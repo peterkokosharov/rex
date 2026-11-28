@@ -23,6 +23,11 @@ dest = "ai-rex.cmd"
 src = "rex.config.example"
 dest = "rex.config.example"
 
+# Marks rex/ as a portable install: rex/rex.config is read and state is kept in rex/state (not ~/.config/ai-rex).
+[[payload.file]]
+src = "packaging/ai-rex-install.marker"
+dest = ".ai-rex-install"
+
 [shortcut]
 name = "ai-rex"
 target = "rex/ai-rex.cmd"

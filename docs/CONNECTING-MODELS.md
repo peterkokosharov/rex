@@ -31,10 +31,17 @@ Order of precedence everywhere: flag > environment variable > `rex.config` > def
 
 Facts to know:
 
-- `auto` picks the wire format from the URL host: `anthropic.com` gives `anthropic`, `googleapis.com` gives `gemini`,
-  everything else gives `openai` (`POST <base>/v1/chat/completions`). A trailing `/v1` on the base URL is removed
-  (it is added again), so `http://host:4000` and `http://host:4000/v1` are the same.
-- The key is read from the environment only; ai-rex never prints or logs it. For an OpenAI-compatible endpoint that
+- `auto` picks the wire format from the URL host: `anthropic.com` gives `anthropic`, `googleapis.com` gives `gemini`
+  (but a `googleapis.com` URL whose path ends in `/openai` gives `openai`), everything else gives `openai`.
+- **Base URL rule (OpenAI wire format).** A base URL **without a path** gets `/v1`: `http://host:4000` requests
+  `http://host:4000/v1/chat/completions` and `/v1/models` (every existing local config). A base URL **with a path**
+  is used as given plus `/chat/completions` (and `/models`): `http://host:4000/v1`,
+  `https://openrouter.ai/api/v1`, `https://generativelanguage.googleapis.com/v1beta/openai/`, an Azure deployment
+  path. A query string (`?api-version=...`) stays at the end of the request URL. Changed in step 5 of the
+  2026-11-29 cleanup: before, a trailing `/v1` was stripped and `/v1/chat/completions` always appended, so a base
+  URL such as `https://openrouter.ai/api` (no `/v1`) now needs its full path `https://openrouter.ai/api/v1`.
+- The key is read from the environment only; ai-rex never prints or logs it. A `rex.config` backend with
+  `api_key_env` gets **only** that variable: `AI_REX_API_KEY` is never sent to it (key isolation). For an OpenAI-compatible endpoint that
   needs no key (a local gateway) you set nothing.
 - **Where the settings live.** Plain `ai-rex` (REPL and `-i` / `-f` one-shot) reads flags, environment variables
   and `rex.config` (in the install folder, or named by `--config` / `AI_REX_CONFIG`); see
@@ -219,19 +226,20 @@ Base URL `https://api.openai.com` (ai-rex adds `/v1/chat/completions`). Tested: 
 
 ```bash
 export OPENROUTER_API_KEY=...
-ai-rex --base-url https://openrouter.ai/api --api-key-env OPENROUTER_API_KEY -m openai/gpt-4o-mini -i "say OK" --no-tools
+ai-rex --base-url https://openrouter.ai/api/v1 --api-key-env OPENROUTER_API_KEY -m openai/gpt-4o-mini -i "say OK" --no-tools
 ```
 
-Base URL `https://openrouter.ai/api` (the client adds `/v1/chat/completions`, giving OpenRouter's documented
+Base URL `https://openrouter.ai/api/v1` (the client adds `/chat/completions`, giving OpenRouter's documented
 `https://openrouter.ai/api/v1/chat/completions`). Model names are OpenRouter's `vendor/model`. Tested: **not run
 (no key)**.
 
 ### Other OpenAI-compatible services
 
-Any service that offers `POST /v1/chat/completions` works the same way: `--base-url` = the service root without
-`/chat/completions`, key in `AI_REX_API_KEY` or named with `--api-key-env`. Examples: NVIDIA NIM, a local vLLM,
-Ollama (`http://127.0.0.1:11434`), llama.cpp. Services whose OpenAI-compatible path does **not** end in `/v1` do not
-work with this client; see Gaps.
+Any service that offers `POST <path>/chat/completions` works the same way: `--base-url` = the URL without
+`/chat/completions` (a bare host gets `/v1`), key in `AI_REX_API_KEY` or named with `--api-key-env`. Examples:
+NVIDIA NIM, a local vLLM, Ollama (`http://127.0.0.1:11434`), llama.cpp. A path that does not end in `/v1` works
+too (Gemini `/v1beta/openai/`, Azure deployment paths; the `?api-version=` query is kept), as long as the service
+accepts `Authorization: Bearer`.
 
 ### Anthropic (native Messages API)
 
@@ -261,9 +269,20 @@ export MY_GEMINI=...
 ai-rex --provider gemini --api-key-env MY_GEMINI -m gemini-3.8-flash -i "say OK" --no-tools
 ```
 
-Do **not** point ai-rex at Gemini's OpenAI-compatible URL
-(`https://generativelanguage.googleapis.com/v1beta/openai/`): ai-rex always requests `<base>/v1/chat/completions`,
-which that service does not have. Use the native path above.
+### Gemini (OpenAI-compatible endpoint)
+
+Gemini's OpenAI-compatible URL now works directly (since cleanup step 5): ai-rex requests
+`https://generativelanguage.googleapis.com/v1beta/openai/chat/completions` with `Authorization: Bearer <key>`.
+`auto` keeps this URL on the OpenAI wire format (the path ends in `/openai`). Tested: URL table test only; the
+call itself **not run (no key)**.
+
+```bash
+export GEMINI_API_KEY=...
+ai-rex --base-url https://generativelanguage.googleapis.com/v1beta/openai/ --api-key-env GEMINI_API_KEY \
+       -m gemini-3.8-flash -i "say OK" --no-tools
+```
+
+In `rex.config`: `base_url = https://generativelanguage.googleapis.com/v1beta/openai/`, `api_key_env = GEMINI_API_KEY`.
 
 ## Keeping the settings in a file (optional)
 
@@ -307,9 +326,8 @@ Keys were never printed. kiko was not started, stopped or reconfigured.
   only through `--config` or `AI_REX_CONFIG`. There is no `--save`; edit the file.
 - No flag for the key value, by design; there is no flag to select a kiko model class or to list the endpoint's
   models (`/models` inside the REPL lists them; `curl <base>/v1/models` outside).
-- The OpenAI client always requests `<base>/v1/chat/completions` and `<base>/v1/models`. OpenAI-compatible services
-  with another path (Gemini `/v1beta/openai/`, Azure OpenAI deployments, some others) cannot be reached that way.
-  Gemini works through the native provider; the others need a LiteLLM proxy in front.
+- Azure OpenAI deployment paths are reached as given (`.../openai/deployments/NAME?api-version=...`), but Azure's
+  `api-key` header is not sent (only `Authorization: Bearer`), so key-based Azure still needs a LiteLLM proxy.
 - `ai-rex` sends the key as `Authorization: Bearer` only; an endpoint that needs another header cannot be used
   directly (LiteLLM can sit in front).
 - Anthropic native has no flag for the API version header or beta features.
@@ -347,7 +365,13 @@ and in the repository root.
 
 1. `--config PATH` (a `.yaml` / `.yml` path is the older YAML config instead);
 2. the environment variable `AI_REX_CONFIG=PATH`;
-3. `<install>/rex.config`, when ai-rex runs from a portable install (the folder holding `.ai-rex-install`).
+3. `<install>/rex.config`, when ai-rex runs from a portable install (the folder holding `.ai-rex-install`). For the
+   Windows zip that folder is `rex\` (`%USERPROFILE%\apps\ai-rex\rex\rex.config` after `install.cmd`, or
+   `payload\rex\rex.config` when run unzipped); the zip ships the marker since cleanup step 5.
+ex.config` after `install.cmd`, or
+   `payload
+ex
+ex.config` when run unzipped); the zip ships the marker since cleanup step 5.
 
 A file named by 1 or 2 that does not exist is an error. A run from a git checkout without 1 or 2 reads no file at all (a `rex.config` in the repository root is **not** picked up; pass `--config rex.config` or set `AI_REX_CONFIG`).
 
@@ -363,7 +387,7 @@ endpoint: `--base-url` > `--port` > `AI_REX_BASE_URL` > `AI_REX_PORT` > `base_ur
 | Section | Keys | Meaning |
 |---|---|---|
 | `[backend]` | `default` | the backend used when neither `--backend NAME` nor `AI_REX_BACKEND` picks one |
-| `[backend.NAME]` | `provider`, `base_url`, `model`, `api_key_env`, `timeout`, `max_tokens`, `context_window` | one endpoint; the example has `kiko`, `litellm`, `gemini`, `openrouter`, `openai`, `claude` |
+| `[backend.NAME]` | `provider`, `base_url`, `model`, `api_key_env`, `timeout`, `max_tokens`, `context_window` | one endpoint; the example has `kiko`, `litellm`, `gemini`, `gemini-openai`, `openrouter`, `openai`, `claude` |
 | `[tools]` | `shell`, `shell_path` | shell for the bash tool and `!` commands; the installer records it (Windows: Git Bash or your choice; Linux/macOS/BSD: `$SHELL`) |
 | `[permissions]` | `allow_buffer_size` | how many paths an "allow always" answer remembers per workspace (0 = off) |
 
@@ -382,8 +406,10 @@ ai-rex --backend litellm -i "say OK" --no-tools
 **API keys never go into the file.** `api_key_env` holds the NAME of the environment variable that holds the key
 (`api_key_env = OPENROUTER_API_KEY`). Keys named `api_key`, `key`, `token`, `secret` or `password` are refused with
 the file and line in the message (exit 2); no error ever repeats a value from the file. Order for the key:
-`--api-key-env NAME` > `AI_REX_API_KEY` > `api_key_env` in the file > the provider's own variable
-(`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`) > `LITELLM_API_KEY`; a local kiko needs none.
+`--api-key-env NAME` > `api_key_env` in the file > `AI_REX_API_KEY` > the provider's own variable
+(`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`) > `LITELLM_API_KEY`; a local kiko needs none. A backend
+with `api_key_env` uses only that variable: when it is unset ai-rex stops with an error naming it and never falls
+back to `AI_REX_API_KEY` (key isolation, cleanup step 5; before, `AI_REX_API_KEY` beat the file's `api_key_env`).
 
 Checked 2026-11-28 on Windows 11 with a portable install: `--show-config`, `--backend openai`, `AI_REX_BACKEND` +
 `AI_REX_MODEL`, an unknown backend and an `api_key =` line all behave as described.

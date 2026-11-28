@@ -14,8 +14,9 @@
 #   (context_window: env AI_REX_AGENT__CONTEXT_WINDOW > rex.config > endpoint probe > built-in table > 32k)
 #   e.g. -m opus beats AI_REX_MODEL, which beats "model =" below, which beats the default "sonnet".
 #   For the endpoint: --base-url > --port > AI_REX_BASE_URL > AI_REX_PORT > base_url below > http://127.0.0.1:4000
-#   For the key: --api-key-env NAME > AI_REX_API_KEY > api_key_env below > the provider's own variable
-#   (OPENAI_API_KEY, ANTHROPIC_API_KEY, GEMINI_API_KEY) > LITELLM_API_KEY.
+#   For the key: --api-key-env NAME > api_key_env below > AI_REX_API_KEY > the provider's own variable
+#   (OPENAI_API_KEY, ANTHROPIC_API_KEY, GEMINI_API_KEY) > LITELLM_API_KEY. A backend with api_key_env gets only
+#   that variable (AI_REX_API_KEY is never sent to it; an unset variable is an error).
 #
 # API KEYS ARE NEVER WRITTEN IN THIS FILE. "api_key_env" holds the NAME of an environment variable that holds the
 # key. ai-rex refuses keys named api_key, key, token, secret or password here.
@@ -31,8 +32,9 @@ default = kiko
 
 # One section per backend: [backend.NAME]. Keys (all optional):
 #   provider     auto | openai | anthropic | gemini   (API dialect; auto = OpenAI-compatible unless the URL is
-#                api.anthropic.com or *.googleapis.com)
-#   base_url     endpoint; ai-rex calls <base_url>/v1/chat/completions (a trailing /v1 is not doubled)
+#                api.anthropic.com or *.googleapis.com without an /openai path)
+#   base_url     endpoint; ai-rex calls <base_url>/chat/completions and <base_url>/models. A bare host
+#                (http://127.0.0.1:4000) gets /v1; a URL with a path is used as given (.../v1, .../v1beta/openai/)
 #   model        model name as the endpoint knows it
 #   api_key_env  NAME of the environment variable holding the key (empty / absent = no key, fine for local kiko)
 #   timeout      HTTP timeout in seconds (default 600; one step through a gateway can take minutes)
@@ -60,12 +62,18 @@ model = claude-sonnet
 
 [backend.gemini]
 # Google Gemini through the native API (key from https://aistudio.google.com/apikey).
-# Not the OpenAI-compatible URL https://generativelanguage.googleapis.com/v1beta/openai/ : ai-rex always appends
-# /v1/chat/completions, which that endpoint does not serve. The native adapter needs only the host.
+# The native adapter needs only the host. The OpenAI-compatible URL works too: see [backend.gemini-openai].
 provider = gemini
 base_url = https://generativelanguage.googleapis.com
 model = gemini-3.8-flash
 # context_window = 1000000
+api_key_env = GEMINI_API_KEY
+
+[backend.gemini-openai]
+# Google Gemini through its OpenAI-compatible endpoint (same key as above; the path is used as given).
+provider = openai
+base_url = https://generativelanguage.googleapis.com/v1beta/openai/
+model = gemini-3.8-flash
 api_key_env = GEMINI_API_KEY
 
 [backend.openrouter]

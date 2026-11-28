@@ -77,14 +77,14 @@ class Profile:
         return "\n\n".join(layer.text for layer in self.layers if layer.text).strip()
 
 
-def install_dir() -> Optional[Path]:
-    """The portable install folder (``DEST`` holding ``.ai-rex-install``), or None when run from a checkout."""
-    # DEST/lib/ai_runtime_rex/core/profiles/__init__.py -> DEST
-    try:
-        dest = Path(__file__).resolve().parents[4]
-    except IndexError:
-        return None
-    return dest if (dest / INSTALL_MARKER).is_file() else None
+def install_dir(start: Optional[Path] = None) -> Optional[Path]:
+    """The portable install folder (the one holding ``.ai-rex-install``), or None when run from a checkout.
+
+    Same rule as the allow buffer and rex.config lookup: ``DEST/lib/ai_runtime_rex/...`` (install_ai_rex.py) and
+    ``<install>/rex/ai_runtime_rex/...`` with the marker in ``rex`` (the Windows zip) are both found.
+    """
+    from ..permissions.allow_buffer import install_dir as find
+    return find(start or Path(__file__))
 
 
 def layer_roots(workspace: Path | str, config: Any = None, home: Optional[Path] = None,

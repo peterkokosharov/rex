@@ -169,10 +169,11 @@ def test_api_key_env_names_the_variable(tmp_path):
     assert o["api_key"].startswith("missing")
 
 
-def test_env_key_beats_file_api_key_env(tmp_path):
+def test_file_api_key_env_beats_env_key(tmp_path):
+    # Key isolation (cleanup step 5): a backend naming api_key_env never gets AI_REX_API_KEY.
     sel = rc.select(_write(tmp_path), "paid", {})
     out, origins = _endpoint(sel, environ={"AI_REX_API_KEY": "k-env", "REX_TEST_KEY": SECRET})
-    assert out["api_key"] == "k-env" and origins["api_key"] == "set (env AI_REX_API_KEY)"
+    assert out["api_key"] == SECRET and "REX_TEST_KEY" in origins["api_key"]
 
 
 def test_env_config_max_tokens_from_file(tmp_path, monkeypatch):

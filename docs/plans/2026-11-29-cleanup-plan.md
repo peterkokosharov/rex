@@ -6,7 +6,7 @@ Licensed under MIT License
 
 # ai-rex cleanup plan (before the rex TUI)
 
-Date: 2026-11-29. Branch `refactor/ai-runtime-rex`. Status: **steps 1-4 done**, steps 5-15 open.
+Date: 2026-11-29. Branch `refactor/ai-runtime-rex`. Status: **steps 1-5 done**, steps 6-15 open.
 
 The owner approved a big cleanup of ai-rex before the `rex` TUI is built. This plan orders the work into small
 green steps; each step is **one future agent job** with a "done when". It comes *before* the library migration of
@@ -126,7 +126,21 @@ rewrite; new tests follow the rule.
 **Done when:** those rules have no open issue outside `loop.py`, `rules.py`, `runtime/__main__.py`,
 `claude_cli_gateway.py` and tests style rules after the next Sonar scan; suite green.
 
-### 5. Bug fixes with a stated behaviour change: endpoint URL, key leak, zip marker
+### 5. Bug fixes with a stated behaviour change: endpoint URL, key leak, zip marker - DONE (2026-11-29)
+
+Result (baseline before the step: 1591 passed, 42 skipped, 4 deselected, 259 subtests, 412 s). `core/llm/client.py`:
+`_api_root()` keeps a base URL with a path as given (+ `/chat/completions`, `/models`, query string kept for Azure),
+a bare host gets `/v1`; LiteLLM's `/model/info` probe stays at the host root. `envconfig.detect_provider`: a
+`googleapis.com` URL ending in `/openai` is `openai`. `envconfig.resolve_endpoint`: the backend's `api_key_env` comes
+before `AI_REX_API_KEY` (key isolation; `make_llm` gets the resolved value, so no fallback there). Zip:
+`packaging/app.toml` ships `packaging/ai-rex-install.marker` as `rex/.ai-rex-install`; `profiles.install_dir` now
+uses the same upward search as the allow buffer and rex.config (it looked only at `parents[4]`, the installer
+layout). Tests: `tests/test_step5_fixes.py` (URL table, key isolation, marker in `app.toml`, both install layouts,
+a real zip build that reads `rex\rex.config`). Docs: `CONNECTING-MODELS.md`, `AI-REX.md`, `rex.config.example` (new
+`[backend.gemini-openai]`), `packaging/README-win.txt`, `RELEASE.md`. `tests/test_rex_config.py`: the old precedence test (env key beats
+the file's `api_key_env`) now pins the new order. Public API snapshot unchanged. After: 1613 passed, 42 skipped,
+4 deselected, 259 subtests, 340 s.
+
 
 - OpenAI wire format, base URL as given: `core/llm/client.py` today strips any trailing `/v1` and appends
   `/v1/chat/completions` and `/v1/models`, so `https://generativelanguage.googleapis.com/v1beta/openai/` cannot be

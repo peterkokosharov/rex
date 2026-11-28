@@ -15,6 +15,7 @@ Endpoint precedence: ``--base-url`` > ``--port`` > ``AI_REX_BASE_URL`` > ``AI_RE
 (a flag always beats the environment; within each level the full URL beats the port).
 - ``AI_REX_API_KEY``   API key; else the provider's own variable (``OPENAI_API_KEY``, ``ANTHROPIC_API_KEY``,
   ``GEMINI_API_KEY``), else ``LITELLM_API_KEY``. ``--api-key-env NAME`` names another variable. Local kiko needs none.
+  A rex.config backend with ``api_key_env`` uses only that variable: ``AI_REX_API_KEY`` is never sent to it.
 - ``AI_REX_TIMEOUT``   HTTP timeout in seconds, default 600 (one model step through a gateway can take minutes)
 - ``AI_REX_MAX_TOKENS`` output token limit of the native Anthropic adapter (default 32000 for Sonnet/Opus, else 8192)
 - ``AI_REX_<SECTION>__<KEY>`` any other engine setting, e.g. ``AI_REX_AGENT__MAX_STEPS=30``
@@ -44,14 +45,16 @@ KEY_ENV = {"openai": "OPENAI_API_KEY", "anthropic": "ANTHROPIC_API_KEY", "gemini
 
 
 def detect_provider(provider: Optional[str], base_url: Optional[str]) -> str:
-    """auto = OpenAI-compatible unless the base URL clearly names Anthropic or Google."""
+    """auto = OpenAI-compatible unless the base URL clearly names Anthropic or Google (native Gemini, not .../openai)."""
     if provider and provider != "auto":
         return provider
     host = (urlparse(base_url or "").hostname or "").lower()
     if host.endswith("anthropic.com"):
         return "anthropic"
     if host.endswith("googleapis.com"):
-        return "gemini"
+        # Google's OpenAI-compatible endpoint (.../v1beta/openai/) speaks the OpenAI wire format.
+        path = urlparse(base_url or "").path.rstrip("/")
+        return "openai" if path.endswith("/openai") else "gemini"
     return "openai"
 
 
@@ -110,14 +113,15 @@ def resolve_endpoint(model: Optional[str] = None, port: Optional[int] = None, ba
         if not key and strict:
             raise ValueError(f"environment variable {api_key_env} is not set")
         src["api_key"] = f"{'set' if key else 'missing'} (flag --api-key-env {api_key_env})"
-    elif env.get("AI_REX_API_KEY"):
-        key, src["api_key"] = env["AI_REX_API_KEY"], "set (env AI_REX_API_KEY)"
     elif "api_key_env" in fv:
+        # Key isolation: a backend that names its variable gets only that one, never AI_REX_API_KEY.
         name, where = fv["api_key_env"]
         key = env.get(name)
         if not key and strict:
             raise ValueError(f"environment variable {name} is not set (api_key_env, {where})")
         src["api_key"] = f"{'set' if key else 'missing'} (env {name}, named in {where})"
+    elif env.get("AI_REX_API_KEY"):
+        key, src["api_key"] = env["AI_REX_API_KEY"], "set (env AI_REX_API_KEY)"
     if not key and "api_key" not in src:
         for var in (KEY_ENV.get(kind, ""), "LITELLM_API_KEY"):
             if var and env.get(var):

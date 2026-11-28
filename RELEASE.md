@@ -4,6 +4,25 @@ LLM: nvidia nemotron ultra
 Licensed under MIT License
 -->
 
+# Unreleased (refactor/ai-runtime-rex)
+
+Behaviour changes (cleanup step 5, 2026-11-29):
+
+- OpenAI wire format, base URL as given: a base URL with a path is used as given plus `/chat/completions` and
+  `/models`; a bare host (`http://127.0.0.1:4000`, every existing local config) still gets `/v1`; `.../v1` keeps
+  working. Gemini's `https://generativelanguage.googleapis.com/v1beta/openai/` and Azure-style deployment paths
+  (the `?api-version=` query is kept) now work directly; `auto` keeps a `googleapis.com/.../openai` URL on the
+  OpenAI wire format. **Breaking** only for a base URL whose path lacks the version, e.g.
+  `https://openrouter.ai/api` must now be `https://openrouter.ai/api/v1`.
+- Key isolation: a rex.config backend with `api_key_env` uses only that variable; `AI_REX_API_KEY` is no longer sent
+  to it (before, `AI_REX_API_KEY` beat the file's `api_key_env`). An unset `api_key_env` variable is an error.
+- Windows zip: `rex\` now holds `.ai-rex-install`, so the zip (installed or unzipped) is a portable install:
+  `rex\rex.config` is read and state (history, sessions, allow buffer, saved permission rules) is kept in
+  `rex\state\` instead of `%USERPROFILE%\.config\ai-rex` and `<workspace>\.ai-rex`. Older state is not moved.
+  Layka and Sisi still find the `rex` folder and `rex\ai-rex.cmd`; their env settings
+  (`AI_REX_LITELLM__BASE_URL`, `AI_REX_LITELLM__API_KEY`) still win over `rex.config`, and the `--jsonl` / `--acp`
+  modes read `rex.config` only with `--config`; what changes for them is where state is written (`rex\state\`).
+
 # Release v0.3.0 (2026-11-23)
 
 - Permissions: allow/ask/deny rules, command hooks (pre_tool/post_tool), allow-always store.

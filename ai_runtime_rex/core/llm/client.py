@@ -12,6 +12,7 @@ import json
 import os
 from dataclasses import dataclass, field, fields
 from typing import Any, AsyncIterator, Iterator, Optional
+from urllib.parse import urlsplit, urlunsplit
 
 from ..config import Config
 from kikolib import http, retry
@@ -19,6 +20,21 @@ from kikolib.http import HttpBackend, Response
 
 # Seconds per HTTP read. One agent step through a CLI gateway can take 20-80 s or more, so 60 s was too short.
 DEFAULT_TIMEOUT = 600.0
+
+
+def _api_root(base_url: str) -> tuple[str, str]:
+    """(path prefix of the OpenAI endpoints, query string) for a base URL.
+
+    A base URL without a path (``http://127.0.0.1:4000``) gets ``/v1``; one with a path is used as given
+    (``.../v1``, ``.../api/v1``, ``.../v1beta/openai``, an Azure deployment path). A query string
+    (``?api-version=...``) is kept and put after the endpoint path.
+    """
+    parts = urlsplit(base_url.strip())
+    path = parts.path.rstrip("/")
+    if not path:
+        path = "/v1"
+    return urlunsplit((parts.scheme, parts.netloc, path, "", "")), parts.query
+
 
 # A LiteLLM ``max_tokens`` below this is taken as an output limit, not a window.
 MIN_MAX_TOKENS_WINDOW = 32768
@@ -149,11 +165,10 @@ class LiteLLMClient:
         timeout: float = DEFAULT_TIMEOUT,
         http_backend: Optional[HttpBackend] = None,
     ) -> None:
-        base_url = base_url.strip().rstrip("/")
-        # Paths below add /v1 themselves; a base_url that already ends in /v1 must not double it.
-        while base_url.endswith("/v1"):
-            base_url = base_url[:-3].rstrip("/")
-        self.base_url = base_url
+        # Endpoints are <api base>/chat/completions and <api base>/models; a bare host gets /v1 (_api_root).
+        self.api_base, self._query = _api_root(base_url)
+        # LiteLLM's own /model/info sits at the host root, next to /v1.
+        self.base_url = self.api_base.removesuffix("/v1")
         self.api_key = api_key
         self.default_model = model
         self.timeout = timeout
@@ -205,8 +220,8 @@ class LiteLLMClient:
             return None
 
     def list_models(self) -> list[dict[str, Any]]:
-        """GET /v1/models"""
-        url = f"{self.base_url}/v1/models"
+        """GET <api base>/models"""
+        url = self._url("/models")
         resp = self._request_with_retry("GET", url, headers=self._headers())
         if resp.status != 200:
             raise RuntimeError(f"Failed to list models: {resp.status}")
@@ -218,7 +233,7 @@ class LiteLLMClient:
 
         Tries the LiteLLM proxy ``GET /model/info`` (``max_input_tokens``;
         ``max_tokens`` only when it is at least 32768, since it is usually the
-        output limit) and then ``GET /v1/models`` (``context_length`` and similar). One short
+        output limit) and then ``GET <api base>/models`` (``context_length`` and similar). One short
         attempt per model, cached for the life of the client; any failure
         returns None silently.
         """
@@ -233,8 +248,12 @@ class LiteLLMClient:
         self._window_cache[name] = found
         return found
 
-    def _probe_get(self, path: str, timeout: float) -> Any:
-        resp = self._http.request("GET", f"{self.base_url}{path}", headers=self._headers(), timeout=timeout)
+    def _url(self, path: str) -> str:
+        """<api base><path>, with the base URL's query string (Azure ``api-version``) at the end."""
+        return f"{self.api_base}{path}" + (f"?{self._query}" if self._query else "")
+
+    def _probe_get(self, url: str, timeout: float) -> Any:
+        resp = self._http.request("GET", url, headers=self._headers(), timeout=timeout)
         if resp.status != 200:
             return None
         return resp.json()
@@ -248,7 +267,7 @@ class LiteLLMClient:
         return number if number > 0 else None
 
     def _probe_model_info(self, name: str, timeout: float) -> Optional[int]:
-        data = self._probe_get("/model/info", timeout)
+        data = self._probe_get(f"{self.base_url}/model/info", timeout)
         for entry in (data or {}).get("data") or []:
             if not isinstance(entry, dict) or entry.get("model_name") != name:
                 continue
@@ -263,7 +282,7 @@ class LiteLLMClient:
         return None
 
     def _probe_v1_models(self, name: str, timeout: float) -> Optional[int]:
-        data = self._probe_get("/v1/models", timeout)
+        data = self._probe_get(self._url("/models"), timeout)
         for entry in (data or {}).get("data") or []:
             if not isinstance(entry, dict) or entry.get("id") != name:
                 continue
@@ -283,8 +302,8 @@ class LiteLLMClient:
         max_tokens: Optional[int] = None,
         stream: bool = False,
     ) -> Response | Iterator[ChatCompletionChunk]:
-        """POST /v1/chat/completions"""
-        url = f"{self.base_url}/v1/chat/completions"
+        """POST <api base>/chat/completions"""
+        url = self._url("/chat/completions")
 
         payload: dict[str, Any] = {
             "model": model or self.default_model,

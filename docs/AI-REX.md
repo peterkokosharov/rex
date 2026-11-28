@@ -64,13 +64,18 @@ Linux/macOS).
 
 | What | Portable install | From a checkout or the .deb |
 |---|---|---|
-| Code, launcher, `rex.config`, `rex.config.example` | `<install>/` | the checkout |
+| Code, launcher, `rex.config`, `rex.config.example` | `<install>/` (Windows zip: `rex\`) | the checkout |
 | REPL input history | `<install>/state/history` | `~/.config/ai-rex/history` |
 | Run history (prompts and answers) | `<install>/state/history.jsonl` | `~/.config/ai-rex/history.jsonl` |
 | Sessions (`--session`, `--continue`) | `<install>/state/sessions/` | `~/.config/ai-rex/sessions/` |
 | Allow buffer ("allow always" answers) | `<install>/state/allow-buffer/` | `<workspace>/.ai-rex/allow-buffer/` |
 | Saved permission rules | `<install>/state/permissions/` | `~/.config/ai-rex/permissions/` |
 | Wrapper (Linux/macOS) | `~/.local/bin/ai-rex` (removed by `uninstall.sh`) | - |
+
+The Windows zip (`install.cmd`, or run unzipped from `payload\rex\`) is a portable install too since cleanup
+step 5: it ships `rex\.ai-rex-install`, so `<install>` is the `rex\` folder (`%USERPROFILE%\apps\ai-rex\rex\`):
+`rex\rex.config` is read and state goes to `rex\state\`. Before, the zip used `~/.config/ai-rex` and the workspace
+like a checkout; history, sessions and saved permission rules from that time stay there and are not moved.
 
 `AI_REX_STATE_DIR` moves the state folder anywhere. Read, never written by a portable install: the user files
 `~/.config/ai-rex/AGENTS.md`, `~/.config/ai-rex/skills/`, `~/.config/ai-rex/agents/`; the older YAML config
@@ -247,7 +252,7 @@ printed), `130` interrupted.
 | Variable | Use |
 |---|---|
 | `AI_REX_MODEL`, `AI_REX_PORT`, `AI_REX_BASE_URL`, `AI_REX_PROVIDER`, `AI_REX_TIMEOUT` | the fallbacks in the table above |
-| `AI_REX_API_KEY` | key for any provider |
+| `AI_REX_API_KEY` | key for any provider, except a rex.config backend that names its own `api_key_env` |
 | `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY` | provider-specific keys (used when `AI_REX_API_KEY` is unset) |
 | `LITELLM_BASE_URL`, `LITELLM_API_KEY` | older names, still honoured as fallbacks |
 | `AI_REX_PROFILE` | instruction layers when `--profile` is not given |
@@ -366,7 +371,7 @@ The engine's internal shape is the OpenAI chat shape; adapters map it.
 
 | Provider | Wire format | Covers |
 |---|---|---|
-| `openai` (default) | `/v1/chat/completions`, SSE streaming, tool calls | kiko, LiteLLM proxy, OpenAI, NVIDIA NIM, vLLM, Ollama, llama.cpp, OpenRouter |
+| `openai` (default) | `<base>/chat/completions` (a bare host gets `/v1`), SSE streaming, tool calls | kiko, LiteLLM proxy, OpenAI, NVIDIA NIM, vLLM, Ollama, llama.cpp, OpenRouter |
 | `anthropic` | native `/v1/messages` (x-api-key, content blocks, tool_use/tool_result) | api.anthropic.com |
 | `gemini` | native `streamGenerateContent` (functionDeclarations/functionCall) | generativelanguage.googleapis.com |
 
@@ -410,6 +415,9 @@ set ANTHROPIC_API_KEY=sk-ant-... & ai-rex --provider anthropic -m <model> -i "hi
 
 # Gemini native, key in a custom variable
 set MY_GEMINI=... & ai-rex --provider gemini --api-key-env MY_GEMINI -m <model> -i "hi"
+
+# Gemini through its OpenAI-compatible URL (the path is used as given)
+set GEMINI_API_KEY=... & ai-rex --base-url https://generativelanguage.googleapis.com/v1beta/openai/ --api-key-env GEMINI_API_KEY -m <model> -i "hi"
 
 # pipes and files
 type notes.txt | ai-rex -i "summarise in 3 bullets" --no-tools -o summary.md
