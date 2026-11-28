@@ -170,19 +170,43 @@ def test_non_interactive_defaults_to_powershell_51_and_flag_wins():
         ss.choose_shell("git-bash", environ=ENV, which=lambda n: None, isfile=_files())
 
 
-def test_record_merges_into_settings_file(tmp_path):
-    (tmp_path / "ai-rex.json").write_text(json.dumps({"version": 1, "other": 5, "tools": {"x": 1}}), encoding="utf-8")
+def test_record_writes_tools_into_rex_config_and_keeps_the_rest(tmp_path):
+    from ai_runtime_rex.runtime.rexconfig import load
+    (tmp_path / "rex.config").write_text("# mine\n[backend]\ndefault = k\n\n[backend.k]\nmodel = m\n\n"
+                                         "[tools]\n# keep me\nshell = cmd\n\n[permissions]\nallow_buffer_size = 7\n",
+                                         encoding="utf-8")
     ss.record(tmp_path, {"shell": "bash", "shell_path": "C:/Git/bin/bash.exe"})
-    data = json.loads((tmp_path / "ai-rex.json").read_text(encoding="utf-8"))
-    assert data["other"] == 5 and data["tools"] == {"x": 1, "shell": "bash", "shell_path": "C:/Git/bin/bash.exe"}
+    text = (tmp_path / "rex.config").read_text(encoding="utf-8")
+    rc = load(tmp_path / "rex.config")
+    assert rc.tools["shell"].value == "bash" and rc.tools["shell_path"].value == "C:/Git/bin/bash.exe"
+    assert rc.permissions["allow_buffer_size"].value == 7 and rc.backends["k"]["model"].value == "m"
+    assert "# mine" in text and "# keep me" in text and "shell = cmd" not in text
+    assert not (tmp_path / "ai-rex.json").exists()
+
+
+def test_record_creates_rex_config_from_the_example(tmp_path):
+    (tmp_path / "rex.config.example").write_text("# example\n[permissions]\nallow_buffer_size = 5\n", encoding="utf-8")
+    ss.record(tmp_path, {"shell": "cmd", "shell_path": "C:/W/cmd.exe"})
+    text = (tmp_path / "rex.config").read_text(encoding="utf-8")
+    assert text.startswith("# example") and "[tools]\nshell = cmd\nshell_path = C:/W/cmd.exe" in text
 
 
 def test_setup_records(tmp_path):
+    from ai_runtime_rex.runtime.rexconfig import load
     out = io.StringIO()
     tools = ss.setup(tmp_path, None, interactive=False, out=out, force=True, environ=ENV,
                      which=lambda n: None, isfile=_files(PS51))
     assert tools["shell"] == "powershell" and "recorded in" in out.getvalue()
-    assert ss.read_settings(tmp_path)["tools"]["shell_path"].replace("\\", "/") == PS51
+    assert load(tmp_path / "rex.config").tools["shell_path"].value.replace("\\", "/") == PS51
+
+
+def test_setup_keep_existing_leaves_a_set_shell_alone(tmp_path):
+    (tmp_path / "rex.config").write_text("[tools]\nshell = cmd\n", encoding="utf-8")
+    out = io.StringIO()
+    assert ss.setup(tmp_path, None, interactive=False, out=out, force=True, keep_existing=True, environ=ENV,
+                    which=lambda n: None, isfile=_files(PS51)) is None
+    assert (tmp_path / "rex.config").read_text(encoding="utf-8") == "[tools]\nshell = cmd\n"
+    assert "kept" in out.getvalue()
 
 
 # --- run time: precedence and a missing recorded shell ------------------------------------------------------

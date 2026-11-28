@@ -7,11 +7,15 @@
     python scripts/install_ai_rex.py DEST [--shell S]   install (or update) into DEST
     python scripts/install_ai_rex.py --uninstall DEST   delete DEST (only if it holds an ai-rex install)
 
-Windows: the install records the shell for commands in DEST/ai-rex.json (tools.shell, tools.shell_path): Git
-Bash when found (no question); otherwise it asks once (1 PowerShell, 2 cmd). --shell git-bash|powershell|cmd
-answers it; without a terminal the answer is PowerShell. DEST/install.cmd redoes only this step.
+Settings: DEST/rex.config.example is always refreshed; DEST/rex.config is created from it only when missing (an
+existing rex.config is never overwritten). ai-rex reads DEST/rex.config at start (see rex.config.example).
 
-Nothing outside DEST is touched: no PATH change, no registry, no shortcut, no config file. The install prints
+Windows: a new install records the shell for commands in DEST/rex.config ([tools] shell, shell_path): Git Bash
+when found (no question); otherwise it asks once (1 PowerShell, 2 cmd). --shell git-bash|powershell|cmd answers
+it; without a terminal the answer is PowerShell. An update keeps the shell already set in rex.config;
+DEST/install.cmd records it again. Older installs' DEST/ai-rex.json is still read as a fallback.
+
+Nothing outside DEST is touched: no PATH change, no registry, no shortcut, no file in the home folder. The install prints
 the full launcher path (DEST\\ai-rex.cmd on Windows, DEST/ai-rex elsewhere). DEST also gets uninstall.cmd and
 uninstall.sh.
 """
@@ -61,7 +65,7 @@ echo refusing: "%AIREX_DIR%" holds no ai-rex install
 exit /b 1
 """
 INSTALL_CMD = """@echo off
-REM Detects and records again the shell ai-rex uses for commands (DEST\\ai-rex.json). Option: --shell git-bash, powershell or cmd
+REM Detects and records again the shell ai-rex uses for commands ([tools] in DEST\\rex.config). Option: --shell git-bash, powershell or cmd
 setlocal
 set "PYTHONPATH=%~dp0lib"
 set "PY=python"
@@ -75,6 +79,27 @@ here="$(cd "$(dirname "$0")" && pwd)"
 echo "Deleting $here"
 rm -rf "$here"
 """
+
+
+CONFIG = "rex.config"
+EXAMPLE = "rex.config.example"
+
+
+def install_config(dest: Path) -> bool:
+    """Refresh DEST/rex.config.example; create DEST/rex.config from it only when missing. True = created now."""
+    example = ROOT / EXAMPLE
+    if not example.is_file():
+        return False
+    shutil.copyfile(example, dest / EXAMPLE)
+    target = dest / CONFIG
+    if target.exists():
+        return False
+    try:
+        with open(target, "xb") as fh:  # exclusive create: never overwrite, even in a race
+            fh.write(example.read_bytes())
+    except FileExistsError:
+        return False
+    return True
 
 
 def install(dest: Path) -> Path:
@@ -100,6 +125,7 @@ def install(dest: Path) -> Path:
         if (ROOT / doc).exists():
             shutil.copy2(ROOT / doc, dest / Path(doc).name)
     (dest / MARKER).write_text("ai-rex portable install\n", encoding="utf-8")
+    install_config(dest)
     return dest / ("ai-rex.cmd" if sys.platform == "win32" else "ai-rex")
 
 
@@ -122,12 +148,16 @@ def main() -> int:
         uninstall(args.dest)
         print(f"removed {args.dest}")
         return 0
+    had_config = (args.dest.resolve() / CONFIG).exists()
     launcher = install(args.dest)
+    created = not had_config and (args.dest.resolve() / CONFIG).exists()
     print(f"installed into {args.dest.resolve()}")
+    config = args.dest.resolve() / CONFIG
+    print(f"settings:  {config} ({'created from ' + EXAMPLE if created else 'kept as it was'})")
     if sys.platform == "win32":
         sys.path.insert(0, str(ROOT))
         from ai_runtime_rex.runtime.shellsetup import setup
-        setup(args.dest.resolve(), args.shell)
+        setup(args.dest.resolve(), args.shell, keep_existing=not created and args.shell is None)
     print(f"run:       {launcher}")
     print(f"uninstall: delete the folder, or run {args.dest.resolve() / 'uninstall.cmd'}")
     return 0

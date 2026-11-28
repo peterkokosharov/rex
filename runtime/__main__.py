@@ -38,7 +38,13 @@ def create_parser() -> argparse.ArgumentParser:
         description="Claude-like runtime for OpenAI-compatible models via LiteLLM proxy",
     )
     parser.add_argument("--version", action="version", version="%(prog)s " + runtimelib.__version__)
-    parser.add_argument("--config", type=Path, default=None, help="Path to config file")
+    parser.add_argument("--config", type=Path, default=None, metavar="PATH",
+                        help="Settings file: a rex.config (INI; default <install>/rex.config, env AI_REX_CONFIG), "
+                             "or an older config.yaml (.yaml/.yml)")
+    parser.add_argument("--backend", default=None, metavar="NAME",
+                        help="Use the [backend.NAME] section of rex.config (env AI_REX_BACKEND, else [backend] default)")
+    parser.add_argument("--show-config", action="store_true",
+                        help="Print the effective settings and where each came from (flag/env/file/default), then exit")
     parser.add_argument("--env-file", type=Path, default=None, help="Path to .env file")
     parser.add_argument("-m", "--model", default=None, help="Model alias/id (env AI_REX_MODEL, default sonnet)")
     parser.add_argument("-i", "--input", default=None, dest="input_text", metavar="TEXT",
@@ -107,7 +113,8 @@ def main() -> int:
     argv = sys.argv[1:]
     protocol_mode = bool(argv) and (argv[0] == "acp" or any(a in ("--jsonl", "--ui-jsonl", "--acp") for a in argv))
     set_quiet(protocol_mode)  # deprecation notes only in REPL / one-shot mode
-    env_only = not (protocol_mode or any(a in ("--config", "--env-file") for a in argv)
+    legacy_flag = _legacy_config_arg(argv)
+    env_only = not (protocol_mode or legacy_flag or any(a == "--env-file" or a.startswith("--env-file=") for a in argv)
                     or (argv and argv[0] in ("acp", "skills", "profile")))
     if not env_only and not (argv and argv[0] in ("skills", "profile")):
         migrate_legacy_config()  # one-time copy ~/.config/runtime -> ~/.config/ai-rex (old dir is kept)
@@ -136,33 +143,53 @@ def main() -> int:
             print(f"ai-rex: cannot use --cwd: {exc}", file=sys.stderr)
             return 2
 
-    # Load config. Plain REPL / one-shot use the environment only (no file read or written, see
-    # runtime.envconfig); --config/--env-file and the bridge modes (--jsonl, --acp) keep the file config.
-    if args.config or args.env_file:
-        config = Config.load(args.config, args.env_file)
-    elif env_only:
+    # Load config. Plain REPL / one-shot use flags, the environment and rex.config (runtime.rexconfig: --config
+    # PATH, AI_REX_CONFIG or <install>/rex.config; nothing is written, see runtime.envconfig). A YAML --config,
+    # --env-file and the bridge modes (--jsonl, --acp) without a rex.config --config keep the older file config.
+    from ai_runtime_rex.runtime import rexconfig
+    legacy = args.config if args.config and rexconfig.is_legacy(args.config) else None
+    rex_flag = args.config if args.config and not legacy else None
+    selection = rexconfig.Selection()
+    origins: dict[str, str] = {}
+    if rex_flag and args.env_file:
+        print("ai-rex: --env-file works only with a YAML --config, not with a rex.config", file=sys.stderr)
+        return 2
+    if legacy or args.env_file:
+        if args.backend:
+            print("ai-rex: --backend needs a rex.config, not a YAML --config or --env-file", file=sys.stderr)
+            return 2
+        config = Config.load(legacy, args.env_file)
+    elif env_only or rex_flag:
         from ai_runtime_rex.runtime.envconfig import env_config
         try:
+            selection = rexconfig.select(rex_flag, args.backend)
             config = env_config(model=args.model, port=args.port, base_url=args.base_url,
-                                provider=args.provider, api_key_env=args.api_key_env, timeout=args.timeout)
+                                provider=args.provider, api_key_env=args.api_key_env, timeout=args.timeout,
+                                file=selection.endpoint(), origins=origins, strict=not args.show_config)
         except ValueError as exc:
             print(f"ai-rex: {exc}", file=sys.stderr)
             return 2
     else:
+        if args.backend:
+            print("ai-rex: --backend with --jsonl/--acp needs --config PATH/rex.config", file=sys.stderr)
+            return 2
         config = get_config()
 
     if args.model:
         config.set("liteLLM.model", args.model)
+        origins["model"] = "flag --model"
     if (args.port or args.base_url) and not env_only:
         config.set("liteLLM.base_url", args.base_url or f"http://127.0.0.1:{args.port}")
     if args.profile:
         config.set("agent.profile", ",".join(args.profile))
     if args.max_tokens:
         config.set("liteLLM.max_tokens", args.max_tokens)  # the native adapters' output limit, also in the REPL
+        origins["max_tokens"] = "flag --max-tokens"
     if env_only:
         apply_permission_store(config)
     try:
-        apply_allow_buffer(config, args.allow_buffer, env_only=env_only)
+        origins["allow_buffer_size"] = apply_allow_buffer(config, args.allow_buffer, env_only=env_only,
+                                                          file=selection.permission("allow_buffer_size"))
     except ValueError as exc:
         print(f"ai-rex: {exc}", file=sys.stderr)
         return 2
@@ -180,7 +207,10 @@ def main() -> int:
     except McpConfigError as exc:
         print(f"ai-rex: {exc}", file=sys.stderr)
         return 2
-    apply_shell_choice(config, args.shell)
+    origins["shell"] = apply_shell_choice(config, args.shell, rex=selection)
+    if args.show_config:
+        print_effective_config(config, selection, origins, legacy=legacy, env_file=args.env_file)
+        return 0
     tool_note = apply_tool_mode(config, flag=bool(args.unsafe_local_tools), env_only=env_only)
     if args.unsafe_local_tools and not (args.jsonl or args.acp):
         print("WARNING: --unsafe-local-tools enabled. Tools run on host without Docker guard.", file=sys.stderr)
@@ -242,26 +272,40 @@ def main() -> int:
 
 
 def apply_shell_choice(config: Config, flag: Optional[str] = None, environ: Any = None, install: Any = "detect",
-                       nt: Optional[bool] = None, isfile: Any = None) -> None:
-    """Shell for the bash tool and ! commands: ``--shell`` > ``AI_REX_SHELL`` > config ``tools.shell`` > (Windows)
-    the shell recorded at install time in ``<install>/ai-rex.json`` > automatic detection."""
+                       nt: Optional[bool] = None, isfile: Any = None, rex: Any = None, err: Any = None) -> str:
+    """Shell for the bash tool and ! commands: ``--shell`` > ``AI_REX_SHELL`` > config ``tools.shell`` (e.g. env
+    ``AI_REX_TOOLS__SHELL``) > rex.config ``[tools] shell`` / ``shell_path`` > (Windows) the shell recorded at
+    install time in the older ``<install>/ai-rex.json`` > automatic detection. Returns where the choice came from."""
     env = os.environ if environ is None else environ
     if flag:
         config.set("tools.shell", flag)
-        return
+        return "flag --shell"
     if env.get("AI_REX_SHELL"):
         config.set("tools.shell", env["AI_REX_SHELL"])
-        return
+        return "env AI_REX_SHELL"
     if config.get("tools.shell"):
-        return
+        return "env AI_REX_TOOLS__SHELL / config file"
+    shell = rex.tool("shell") if rex is not None else None
+    if shell is not None:
+        config.set("tools.shell", shell.value)
+        path = rex.tool("shell_path")
+        if path is not None and shell.value != "auto":
+            if (isfile or os.path.isfile)(str(path.value)):
+                config.set("tools.shell_path", str(path.value))
+            else:
+                print(f"ai-rex: shell_path {path.value} ({path.where}) not found; using the {shell.value} found "
+                      f"automatically (fix rex.config or run install.cmd)", file=err or sys.stderr)
+        return f"file {shell.where}"
     if not ((os.name == "nt") if nt is None else nt):
-        return  # Linux, macOS, BSD: auto = the login shell (SHELL) first
-    from ai_runtime_rex.runtime.shellsetup import apply_recorded_shell
+        return "default (login shell)"  # Linux, macOS, BSD: auto = the login shell (SHELL) first
+    from ai_runtime_rex.runtime.shellsetup import SETTINGS_NAME, apply_recorded_shell
     if install == "detect":
         from ai_runtime_rex.core.permissions.allow_buffer import install_dir
         install = install_dir()
     kwargs = {"isfile": isfile} if isfile is not None else {}
-    apply_recorded_shell(config, install, **kwargs)
+    if apply_recorded_shell(config, install, **kwargs):
+        return f"recorded in {Path(install) / SETTINGS_NAME}"
+    return "default (automatic detection)"
 
 
 def apply_tool_mode(config: Config, flag: bool, env_only: bool, docker: Optional[bool] = None) -> Optional[str]:
@@ -303,25 +347,86 @@ def apply_permission_store(config: Config, environ: Any = None) -> None:
         config.set("permissions.persist", False)
 
 
-def apply_allow_buffer(config: Config, flag: Any = None, env_only: bool = True, environ: Any = None) -> None:
-    """Set ``permissions.allow_buffer_size``: flag > ``AI_REX_ALLOW_BUFFER`` > config > 1024 (env-only mode).
+def apply_allow_buffer(config: Config, flag: Any = None, env_only: bool = True, environ: Any = None,
+                       file: Any = None) -> str:
+    """Set ``permissions.allow_buffer_size``: flag > ``AI_REX_ALLOW_BUFFER`` > config (env
+    ``AI_REX_PERMISSIONS__ALLOW_BUFFER_SIZE`` or a YAML config) > rex.config ``[permissions]`` (``file``, a
+    ``rexconfig.Setting``) > 1024 (env-only mode). Returns where the value came from.
 
-    Outside env-only mode (``--config``, bridges) the buffer is on only when the flag, the variable or the config
-    file sets it. Raises ValueError for a value outside 0..1000000.
+    Outside env-only mode (YAML ``--config``, bridges) the buffer is on only when the flag, the variable or a
+    config file sets it. Raises ValueError for a value outside 0..1000000.
     """
     from ai_runtime_rex.core.permissions.allow_buffer import DEFAULT_SIZE, ENV_SIZE, parse_size
     env = os.environ if environ is None else environ
     if flag is not None:
         config.set("permissions.allow_buffer_size", parse_size(flag))
-    elif env.get(ENV_SIZE):
+        return "flag --allow-buffer"
+    if env.get(ENV_SIZE):
         try:
             config.set("permissions.allow_buffer_size", parse_size(env[ENV_SIZE]))
         except ValueError as exc:
             raise ValueError(f"{ENV_SIZE}: {exc}") from None
-    elif config.get("permissions.allow_buffer_size") is not None:
+        return f"env {ENV_SIZE}"
+    if config.get("permissions.allow_buffer_size") is not None:
         config.set("permissions.allow_buffer_size", parse_size(config.get("permissions.allow_buffer_size")))
-    elif env_only:
+        return "env AI_REX_PERMISSIONS__ALLOW_BUFFER_SIZE / config file"
+    if file is not None:
+        config.set("permissions.allow_buffer_size", file.value)
+        return f"file {file.where}"
+    if env_only:
         config.set("permissions.allow_buffer_size", DEFAULT_SIZE)
+        return "default"
+    return "default (off)"
+
+
+def _legacy_config_arg(argv: list[str]) -> bool:
+    """True when ``--config`` names an older YAML config (a rex.config keeps the env-first modes)."""
+    from ai_runtime_rex.runtime.rexconfig import is_legacy
+    for i, arg in enumerate(argv):
+        if arg == "--config" and i + 1 < len(argv):
+            return is_legacy(argv[i + 1])
+        if arg.startswith("--config="):
+            return is_legacy(arg.split("=", 1)[1])
+    return False
+
+
+def print_effective_config(config: Config, selection: Any, origins: dict, legacy: Any = None, env_file: Any = None,
+                           out: Any = None) -> None:
+    """``--show-config``: every effective setting and where it came from. API keys show only as set / missing."""
+    out = out or sys.stdout
+    lite = config.get("liteLLM", {}) or {}
+    file_src = "config file (YAML / .env)" if (legacy or env_file) else None
+
+    def row(name: str, value: Any, origin: str) -> None:
+        print(f"  {name:<18} {value!s:<40} [{origin}]", file=out)
+
+    print("ai-rex settings (precedence: flag > env > rex.config > default)", file=out)
+    if legacy or env_file:
+        print(f"  {'config file':<18} {legacy or '-'}  (env file: {env_file or '-'})", file=out)
+    elif selection.config is not None:
+        print(f"  {'config file':<18} {selection.config.path}  ({selection.origin})", file=out)
+    else:
+        print(f"  {'config file':<18} none  ({selection.origin or 'not read'})", file=out)
+    if selection.backend:
+        row("backend", selection.backend, selection.backend_origin)
+    elif not (legacy or env_file):
+        row("backend", "-", "no --backend, AI_REX_BACKEND or [backend] default")
+    for key in ("provider", "base_url", "model"):
+        row(key, lite.get(key, "-"), file_src or origins.get(key, "default"))
+    key = lite.get("api_key")
+    if file_src:
+        row("api key", "set" if key and key != "none" else "missing", file_src)
+    else:
+        text = origins.get("api_key", "missing")
+        state, _, why = text.partition(" ")
+        row("api key", state, why.strip("()") or "-")
+    row("timeout", lite.get("timeout", 600.0), file_src or origins.get("timeout", "default"))
+    row("max_tokens", lite.get("max_tokens", "per model"), file_src or origins.get("max_tokens", "default"))
+    row("shell", config.get("tools.shell") or "auto", origins.get("shell", "default"))
+    if config.get("tools.shell_path"):
+        row("shell_path", config.get("tools.shell_path"), origins.get("shell", "default"))
+    size = config.get("permissions.allow_buffer_size")
+    row("allow_buffer_size", "off" if size in (None, 0) else size, origins.get("allow_buffer_size", "default"))
 
 
 def current_allow_buffer(config: Config) -> Any:

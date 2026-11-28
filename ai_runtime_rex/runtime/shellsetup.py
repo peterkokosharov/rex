@@ -2,7 +2,7 @@
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
 # AI models: claude-opus-5-5
 # Licensed under MIT License
-"""Install-time shell choice for Windows, kept in the install folder's ``ai-rex.json``.
+"""Install-time shell choice for Windows, kept in the install folder's ``rex.config`` (``[tools]``).
 
 At install time (``scripts/install_ai_rex.py``, or ``install.cmd`` in the install folder to redo only this step):
 
@@ -11,9 +11,15 @@ At install time (``scripts/install_ai_rex.py``, or ``install.cmd`` in the instal
 * not found -> ask once: 1) PowerShell (pwsh if present, else Windows PowerShell 5.1)  2) cmd;
   ``--shell`` answers it for a non-interactive install, and without a terminal the answer is PowerShell.
 
-At run time on Windows the precedence is ``--shell`` > ``AI_REX_SHELL`` > config ``tools.shell`` > this recorded
-setting > automatic detection (only without a setting, e.g. from a repo checkout). A recorded shell that no
-longer exists gives one stderr line and PowerShell for that run (never a silent cmd).
+The choice is written as ``shell`` / ``shell_path`` in the ``[tools]`` section of ``<install>/rex.config`` (the
+file is created from ``rex.config.example`` when missing; other lines and comments are kept). The installer
+records it only into a rex.config it has just created; ``install.cmd`` replaces the two lines on request.
+Installs made before rex.config keep working: their ``<install>/ai-rex.json`` is still read as a fallback.
+
+At run time the precedence is ``--shell`` > ``AI_REX_SHELL`` > config ``tools.shell`` > rex.config ``[tools]`` >
+(Windows) the older ``ai-rex.json`` record > automatic detection (only without a setting, e.g. from a repo
+checkout). A recorded shell that no longer exists gives one stderr line and PowerShell for that run (never a
+silent cmd).
 
 On Linux, macOS and the BSDs nothing is recorded: ``auto`` uses the login shell (``SHELL``) first.
 
@@ -25,11 +31,21 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sys
 from pathlib import Path
 from typing import Any, Callable, Mapping, Optional
 
-SETTINGS_NAME = "ai-rex.json"
+SETTINGS_NAME = "ai-rex.json"  # older installs; read as a fallback, no longer written
+CONFIG_NAME = "rex.config"
+EXAMPLE_NAME = "rex.config.example"
+_HEADER = re.compile(r"^\s*\[([^\]]*)\]")
+_TOOLS_KEY = re.compile(r"^(shell|shell_path)\s*[=:]", re.IGNORECASE)
+MINIMAL_CONFIG = """# ai-rex settings (INI). Full example with every option: rex.config.example in this folder.
+# Precedence: command-line flag > environment variable > this file > built-in default.
+
+[tools]
+"""
 CHOICES = ("git-bash", "powershell", "cmd")
 _KIND = {"git-bash": "bash", "powershell": "powershell", "cmd": "cmd"}
 
@@ -148,27 +164,71 @@ def choose_shell(choice: Optional[str] = None, *, interactive: bool = False, ask
     return {"shell": _KIND[choice], "shell_path": found[0], "shell_label": found[1]}
 
 
+def set_tools_lines(text: str, values: Mapping[str, str]) -> str:
+    """``text`` (a rex.config) with ``shell`` / ``shell_path`` in ``[tools]`` set to ``values``; every other line,
+    comment and section is kept. A missing ``[tools]`` section is appended."""
+    lines = text.splitlines()
+    start = next((i for i, line in enumerate(lines) if (m := _HEADER.match(line)) and m.group(1).strip() == "tools"),
+                 None)
+    if start is None:
+        if lines and lines[-1].strip():
+            lines.append("")
+        lines.append("[tools]")
+        start = len(lines) - 1
+    end = next((i for i in range(start + 1, len(lines)) if _HEADER.match(lines[i])), len(lines))
+    body = [line for line in lines[start + 1:end] if not _TOOLS_KEY.match(line)]
+    new = [f"{key} = {values[key]}" for key in ("shell", "shell_path") if values.get(key)]
+    lines[start + 1:end] = new + body
+    return "\n".join(lines) + "\n"
+
+
+def config_has_shell(install: Path) -> bool:
+    """True when ``<install>/rex.config`` already sets ``[tools] shell``."""
+    from ai_runtime_rex.runtime.rexconfig import RexConfigError, load
+    path = Path(install) / CONFIG_NAME
+    if not path.is_file():
+        return False
+    try:
+        return "shell" in load(path).tools
+    except RexConfigError:
+        return True  # a file we cannot read is the user's to fix; never rewrite it
+
+
 def record(install: Path, tools: Mapping[str, str]) -> Path:
-    """Merge ``tools`` into the install folder's settings file."""
-    data = read_settings(install)
-    data.setdefault("version", 1)
-    section = data.get("tools") if isinstance(data.get("tools"), dict) else {}
-    section.update(tools)
-    data["tools"] = section
-    return write_settings(install, data)
+    """Write ``shell`` / ``shell_path`` into ``[tools]`` of ``<install>/rex.config`` (created from the example, or a
+    minimal file, when missing). Atomic: temporary file + rename. Returns the rex.config path."""
+    install = Path(install)
+    path = install / CONFIG_NAME
+    if path.is_file():
+        text = path.read_text(encoding="utf-8-sig")
+    elif (install / EXAMPLE_NAME).is_file():
+        text = (install / EXAMPLE_NAME).read_text(encoding="utf-8-sig")
+    else:
+        text = MINIMAL_CONFIG
+    text = set_tools_lines(text, tools)
+    from ai_runtime_rex.runtime.rexconfig import parse
+    parse(text, path)  # never leave a file behind that ai-rex would refuse
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    tmp.write_text(text, encoding="utf-8")
+    os.replace(tmp, path)
+    return path
 
 
 def setup(install: Path, choice: Optional[str] = None, *, interactive: Optional[bool] = None,
-          out: Any = None, **finders: Any) -> Optional[dict[str, str]]:
-    """Detect / ask and record the shell (Windows only; returns None elsewhere)."""
+          out: Any = None, keep_existing: bool = False, **finders: Any) -> Optional[dict[str, str]]:
+    """Detect / ask and record the shell (Windows only; returns None elsewhere). ``keep_existing``: leave a
+    rex.config that already sets ``[tools] shell`` alone (the installer's update path)."""
     out = out or sys.stdout
     if os.name != "nt" and not finders.get("force"):
         return None
     finders.pop("force", None)
+    if keep_existing and config_has_shell(install):
+        print(f"shell: kept the setting in {Path(install) / CONFIG_NAME} (install.cmd records it again)", file=out)
+        return None
     if interactive is None:
         interactive = bool(sys.stdin and sys.stdin.isatty())
     tools = choose_shell(choice, interactive=interactive, out=out, **finders)
-    path = record(install, tools)
+    path = record(install, {"shell": tools["shell"], "shell_path": tools["shell_path"]})
     print(f"shell: {tools['shell_label']} ({tools['shell_path']}), recorded in {path}", file=out)
     return tools
 
@@ -178,9 +238,10 @@ def setup(install: Path, choice: Optional[str] = None, *, interactive: Optional[
 def apply_recorded_shell(config: Any, install: Optional[Path], err: Any = None,
                          isfile: Callable[[str], bool] = os.path.isfile,
                          ps_finder: Optional[Callable[[], Optional[tuple[str, str]]]] = None) -> Optional[str]:
-    """Use the install folder's recorded shell when nothing else chose one (Windows).
+    """Use the shell recorded in the older ``<install>/ai-rex.json`` when nothing else chose one (Windows).
 
-    Call only when no ``--shell``, ``AI_REX_SHELL`` or config ``tools.shell`` is set. Returns the kind used,
+    Call only when no ``--shell``, ``AI_REX_SHELL``, config ``tools.shell`` or rex.config ``[tools] shell`` is
+    set. Returns the kind used,
     or None (no record). A recorded path that is gone: one stderr line and PowerShell for this run.
     """
     tools = read_settings(install).get("tools")
