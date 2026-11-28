@@ -107,6 +107,26 @@ def create_parser() -> argparse.ArgumentParser:
 
 
 def main() -> int:
+    """Entry point; output into a closed pipe (``ai-rex ... | head``) ends quietly with 141 like a POSIX tool."""
+    try:
+        return _main()
+    except BrokenPipeError:
+        quiet_broken_pipe()
+        return 141
+
+
+def quiet_broken_pipe(stream: Any = None) -> None:
+    """Point stdout at the null device so the final flush at interpreter exit cannot raise again."""
+    stream = stream if stream is not None else sys.stdout
+    try:
+        devnull = os.open(os.devnull, os.O_WRONLY)
+        os.dup2(devnull, stream.fileno())
+        os.close(devnull)
+    except (OSError, ValueError, AttributeError):
+        pass
+
+
+def _main() -> int:
     # cp1252/cp1251 consoles crash on box-drawing glyphs; never fail on output encoding.
     from runtimelib.cli.jsonl_bridge import force_utf8_stdio
     force_utf8_stdio()
@@ -915,7 +935,7 @@ def register_core_commands(registry: CommandRegistry, config: Config) -> None:
         # Check Docker
         import subprocess
         try:
-            result = subprocess.run(["docker", "version"], capture_output=True, timeout=5)
+            result = subprocess.run(["docker", "version"], stdin=subprocess.DEVNULL, capture_output=True, timeout=5)
             if result.returncode == 0:
                 print("✓ Docker: available")
             else:
@@ -941,7 +961,7 @@ def register_core_commands(registry: CommandRegistry, config: Config) -> None:
 
         import json
         from runtimelib.agent import create_agent_loop
-        from runtimelib.cli.render import Renderer
+        from runtimelib.cli.render import Renderer, terminal_safe
 
         as_json = bool(config.get("cli.json", False))
         no_stream = bool(config.get("cli.no_stream", False))
@@ -1009,7 +1029,7 @@ def register_core_commands(registry: CommandRegistry, config: Config) -> None:
                 # renderer wasn't used for tokens; print collected/final
                 text = response or "".join(tokens)
                 if text:
-                    print(text)
+                    print(terminal_safe(text))
             else:
                 renderer.final(response)
             if not (response or "").strip():
@@ -1089,7 +1109,19 @@ def run_interactive(registry: CommandRegistry, config: Config, tool_note: Option
     print(ansi.gray("Commands: /help /model /models /timeout /context /reset /shell /mcp /allow /doctor /exit  |  ! <command> runs locally  |  Ctrl+C interrupts, Ctrl+D exits"))
     print(ansi.gray("─" * min(80, ansi.term_width())))
 
+    from runtimelib.cli.tty import snapshot
+    restore_tty = snapshot()  # the user's terminal settings, put back after every command and at exit
+    import atexit
+    atexit.register(restore_tty)
+    try:
+        return _repl_loop(interface, registry, config, ansi, restore_tty)
+    finally:
+        restore_tty()
+
+
+def _repl_loop(interface: Any, registry: CommandRegistry, config: Config, ansi: Any, restore_tty: Any) -> int:
     while True:
+        restore_tty()
         try:
             prompt = ansi.cyan("ai-rex") + ansi.gray(" › ")
             raw = interface.read(prompt)

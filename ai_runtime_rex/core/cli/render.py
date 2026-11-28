@@ -1,14 +1,119 @@
 # SPDX-License-Identifier: MIT
-"""Terminal renderer for agent output (stdlib only)."""
+# Author: Peter Kokosharov <peter.kokosharov@gmail.com>
+# AI models: claude-opus-5-5
+"""Terminal renderer for agent output (stdlib only).
+
+Everything that comes from the model or a tool goes through :class:`TerminalText` before it reaches the
+terminal: escape sequences (cursor moves, scroll regions, mode switches, title changes) and control
+characters are removed, a bare carriage return becomes a newline, and a sequence split across two stream
+chunks is held until it is complete. Only the renderer's own colour codes reach the terminal, always closed.
+"""
 
 from __future__ import annotations
 
 import json
 import sys
-import textwrap
+import textwrap  # noqa: F401 - kept for callers that import it from here
 from typing import Any
 
 from . import ansi
+
+ESC = "\x1b"
+BEL = "\x07"
+# Introducers of string sequences (OSC, DCS, SOS, PM, APC): they run until BEL or ESC backslash.
+_STRING_INTRO = "]PX^_"
+# Longest incomplete escape sequence held between chunks; anything longer is dropped as garbage.
+MAX_PENDING = 4096
+
+
+def _escape_end(data: str, i: int) -> int | None:
+    """Index just after the escape sequence that starts at ``data[i]`` (ESC), or None when it is incomplete."""
+    n = len(data)
+    if i + 1 >= n:
+        return None
+    kind = data[i + 1]
+    if kind == "[":  # CSI: parameters 0x30-0x3F, intermediates 0x20-0x2F, final byte 0x40-0x7E
+        j = i + 2
+        while j < n:
+            c = ord(data[j])
+            if 0x40 <= c <= 0x7E:
+                return j + 1
+            if not 0x20 <= c <= 0x3F:
+                return j  # malformed: drop what was read, the odd character takes the normal path
+            j += 1
+        return None
+    if kind in _STRING_INTRO:
+        j = i + 2
+        while j < n:
+            if data[j] == BEL:
+                return j + 1
+            if data[j] == ESC:
+                if j + 1 >= n:
+                    return None
+                if data[j + 1] == "\\":
+                    return j + 2
+            j += 1
+        return None
+    j = i + 1  # ESC c, ESC 7, nF sequences (ESC ( B): intermediates 0x20-0x2F, then one final character
+    while j < n and 0x20 <= ord(data[j]) <= 0x2F:
+        j += 1
+    if j >= n:
+        return None
+    return j + 1
+
+
+def _keep(ch: str) -> bool:
+    code = ord(ch)
+    return ch in "\n\t" or not (code < 32 or 0x7F <= code <= 0x9F)
+
+
+class TerminalText:
+    """Turns model / tool text into text that is safe to write to a terminal, chunk by chunk.
+
+    ``feed`` may hold back the tail of a chunk (an escape sequence or a CR split across chunks);
+    ``flush`` returns what is held (an incomplete escape sequence is dropped, a held CR is a newline).
+    """
+
+    def __init__(self) -> None:
+        self._pending = ""
+
+    def feed(self, text: str) -> str:
+        data = self._pending + text
+        self._pending = ""
+        out: list[str] = []
+        i, n = 0, len(data)
+        while i < n:
+            ch = data[i]
+            if ch == ESC:
+                end = _escape_end(data, i)
+                if end is None:
+                    if n - i <= MAX_PENDING:
+                        self._pending = data[i:]
+                    break
+                i = end
+                continue
+            if ch == "\r":
+                if i + 1 >= n:
+                    self._pending = "\r"
+                    break
+                if data[i + 1] != "\n":
+                    out.append("\n")  # a bare CR would make the next text overwrite this line
+                i += 1
+                continue
+            if _keep(ch):
+                out.append(ch)
+            i += 1
+        return "".join(out)
+
+    def flush(self) -> str:
+        held, self._pending = self._pending, ""
+        return "\n" if held == "\r" else ""
+
+
+def terminal_safe(text: Any) -> str:
+    """One complete piece of model / tool text, made safe for the terminal."""
+    clean = TerminalText()
+    return clean.feed(str(text)) + clean.flush()
 
 
 class Renderer:
@@ -17,15 +122,29 @@ class Renderer:
         self.verbose = verbose
         self.saw_tokens = False
         self.at_line_start = True
+        self._text = TerminalText()
 
     def _write(self, text: str) -> None:
+        if not text:
+            return
         self.stream.write(text)
         self.stream.flush()
         self.at_line_start = text.endswith("\n")
 
     def _nl(self) -> None:
+        self._write(self._text.flush())
         if not self.at_line_start:
             self._write("\n")
+
+    def end_line(self) -> None:
+        """Leave the terminal clean: held text out, attributes reset, cursor at the start of a line.
+
+        Called before anything else uses the terminal (a tool, a permission question, the prompt, exit).
+        """
+        self._nl()
+        if ansi.COLOR and self.saw_tokens:
+            self.stream.write(ansi.RESET)
+            self.stream.flush()
 
     def info(self, msg: str) -> None:
         self._nl()
@@ -33,22 +152,22 @@ class Renderer:
 
     def error(self, msg: str) -> None:
         self._nl()
-        self._write(ansi.red(f"error: {msg}") + "\n")
+        self._write(ansi.red(f"error: {terminal_safe(msg)}") + "\n")
 
     def warn(self, msg: str) -> None:
         self._nl()
-        self._write(ansi.yellow(f"warn: {msg}") + "\n")
+        self._write(ansi.yellow(f"warn: {terminal_safe(msg)}") + "\n")
 
     def on_token(self, token: str) -> None:
         if not token:
             return
         self.saw_tokens = True
-        self._write(token)
+        self._write(self._text.feed(str(token)))
 
     def on_tool_start(self, name: str, args: dict[str, Any]) -> None:
-        self._nl()
-        summary = self._tool_summary(name, args)
-        self._write(ansi.cyan(f"• {name}") + ansi.gray(f" {summary}") + "\n")
+        self.end_line()
+        summary = terminal_safe(self._tool_summary(name, args))
+        self._write(ansi.cyan(f"• {terminal_safe(name)}") + ansi.gray(f" {summary}") + "\n")
 
     def on_tool_end(self, result: Any) -> None:
         # tool results can be noisy; show short status
@@ -61,10 +180,11 @@ class Renderer:
                     txt = json.dumps(data, ensure_ascii=False)
                 except Exception:
                     txt = str(data)
+                txt = terminal_safe(txt)
                 txt = txt[:500] + ("..." if len(txt) > 500 else "")
                 self._write(ansi.gray(f"  └ ok: {txt}") + "\n")
         else:
-            msg = str(err) if err else "failed"
+            msg = terminal_safe(err) if err else "failed"
             hint = ""
             low = msg.lower()
             if "permission denied while trying to connect to the docker api" in low:
@@ -79,9 +199,9 @@ class Renderer:
     def final(self, response: str | None) -> None:
         if response and not self.saw_tokens:
             self._nl()
-            self._write(response.rstrip() + "\n")
-        elif self.saw_tokens and not self.at_line_start:
-            self._write("\n")
+            self._write(terminal_safe(response).rstrip() + "\n")
+        else:
+            self.end_line()
 
     def _tool_summary(self, name: str, args: dict[str, Any]) -> str:
         a = {k: v for k, v in args.items() if not k.startswith("_")}

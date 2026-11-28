@@ -1,5 +1,12 @@
 # SPDX-License-Identifier: MIT
-"""Small ANSI helpers (stdlib only)."""
+# Author: Peter Kokosharov <peter.kokosharov@gmail.com>
+# AI models: claude-opus-5-5
+"""Small ANSI helpers (stdlib only).
+
+Output is append-only: colour codes (SGR), each closed with RESET, and nothing else. No cursor moves, no
+line erase, no carriage-return redraws: they break JetBrains JediTerm and GNOME Terminal when mixed with
+streamed text.
+"""
 
 from __future__ import annotations
 
@@ -18,12 +25,13 @@ def supports_color(stream=None) -> bool:
 
 
 COLOR = supports_color()
+RESET = "\033[0m"
 
 
 def _wrap(code: str, text: str) -> str:
     if not COLOR:
         return text
-    return f"\033[{code}m{text}\033[0m"
+    return f"\033[{code}m{text}{RESET}"
 
 
 def bold(text: str) -> str:
@@ -56,10 +64,6 @@ def cyan(text: str) -> str:
 
 def gray(text: str) -> str:
     return _wrap("90", text)
-
-
-def clear_line() -> str:
-    return "\033[2K\r" if COLOR else "\r"
 
 
 def term_width() -> int:

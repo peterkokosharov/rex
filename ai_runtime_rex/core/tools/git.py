@@ -141,7 +141,7 @@ class GitTool(Tool):
             if read_only:  # the repository's own filter drivers would run on status / diff
                 env = git_env(pairs + repo_filter_overrides(git, cwd, env), read_only=True)
             try:
-                p = subprocess.run(args, executable=git, cwd=cwd, env=env, capture_output=True, text=True,
+                p = subprocess.run(args, executable=git, cwd=cwd, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True,
                                    errors="replace", timeout=GIT_TIMEOUT)
             except subprocess.TimeoutExpired:
                 return {"exit_code": 124, "stdout": "", "stderr": f"git {operation} timed out after {GIT_TIMEOUT:g}s"}
@@ -233,11 +233,11 @@ def repo_filter_overrides(git: str, cwd: Any, env: dict[str, str]) -> list[tuple
     import subprocess
     scoped = True
     try:
-        p = subprocess.run([git, "config", "--list", "--show-scope", "-z"], executable=git, cwd=cwd, env=env,
+        p = subprocess.run([git, "config", "--list", "--show-scope", "-z"], executable=git, cwd=cwd, env=env, stdin=subprocess.DEVNULL,
                            capture_output=True, timeout=30)
         if p.returncode != 0:
             scoped = False
-            p = subprocess.run([git, "config", "--list", "-z"], executable=git, cwd=cwd, env=env,
+            p = subprocess.run([git, "config", "--list", "-z"], executable=git, cwd=cwd, env=env, stdin=subprocess.DEVNULL,
                                capture_output=True, timeout=30)
     except (OSError, subprocess.SubprocessError):
         return []

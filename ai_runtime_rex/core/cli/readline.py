@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# LLM: nvidia nemotron ultra
+# LLM: nvidia nemotron ultra, claude-opus-5-5
 # Licensed under MIT License
 
 """Readline interface with history and tab completion."""
@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import atexit
 import os
+import re
 from pathlib import Path
 from typing import Callable, Optional
 
@@ -25,6 +26,20 @@ except ImportError:  # pragma: no cover - depends on platform
         readline = None  # type: ignore[assignment]
 
 READLINE_AVAILABLE = readline is not None
+
+_SGR = re.compile(r"(\x1b\[[0-9;]*m)")
+
+
+def readline_prompt(prompt: str, gnu: bool | None = None) -> str:
+    """``prompt`` with its colour codes marked invisible (\001 ... \002) for GNU readline / libedit.
+
+    Unmarked, readline counts the escape bytes as columns: a long input or a history recall then wraps
+    at the wrong place and overwrites the start of the line. pyreadline3 (Windows) does not know the
+    markers, so they are added only on POSIX.
+    """
+    if gnu is None:
+        gnu = readline is not None and os.name != "nt"
+    return _SGR.sub(lambda m: "\x01" + m.group(1) + "\x02", prompt) if gnu else prompt
 
 
 class HistoryManager:
@@ -100,7 +115,7 @@ class ReadlineInterface:
 
     def read(self, prompt: str = "> ") -> str:
         """Read a line with history and completion."""
-        line = input(prompt)
+        line = input(readline_prompt(prompt))
         if line.strip():
             self.history.add(line)
         return line
