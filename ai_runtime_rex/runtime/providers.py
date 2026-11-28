@@ -46,7 +46,7 @@ def model_max_tokens(model: str) -> int:
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    """Refuse every redirect: urllib would resend the key headers (x-api-key, x-goog-api-key, Authorization) to
+    """Refuse every redirect: urllib would resend the key headers (x-api-key, Authorization) to
     whatever host the Location names. An API endpoint that redirects is misconfigured; say so instead."""
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: ANN001

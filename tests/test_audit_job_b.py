@@ -445,3 +445,13 @@ def test_leak_give_up_shows_prose_once():
     shown = "".join(tokens)
     assert out.strip() == "Let me read it."  # the leaked call is never shown; only a reply of nothing but markup stays raw
     assert shown.count("Let me read it.") == 3 and shown.count("<invoke") == 0
+
+
+def test_base_url_scheme_checked_for_flag_and_env():
+    import pytest
+    for bad in ("localhost:4000", "ftp://x/v1", "file:///etc/passwd"):
+        with pytest.raises(ValueError, match="must start with http:// or https://"):
+            resolve_endpoint(base_url=bad, environ={})
+        with pytest.raises(ValueError, match="AI_REX_BASE_URL"):
+            resolve_endpoint(environ={"AI_REX_BASE_URL": bad})
+    assert resolve_endpoint(base_url="https://x.example/v1", environ={})["base_url"] == "https://x.example/v1"

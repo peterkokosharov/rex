@@ -103,6 +103,9 @@ def resolve_endpoint(model: Optional[str] = None, port: Optional[int] = None, ba
         src["base_url"] = "env AI_REX_PORT"
     elif "base_url" in fv:
         base_url, src["base_url"] = fv["base_url"]
+    if base_url is not None and src.get("base_url", "").startswith(("flag --base-url", "env ")):
+        if not base_url.startswith(("http://", "https://")):  # NOSONAR S5332 - scheme check of a user-given URL (loopback gateways use http)
+            raise ValueError(f"base URL from {src['base_url']} must start with http:// or https:// (got {base_url!r})")
     kind = detect_provider(provider, base_url)
     gemini = provider == "gemini"
     if gemini and port is None and (base_url is None or (_is_gemini_host(base_url) and not urlparse(base_url).path.strip("/"))):

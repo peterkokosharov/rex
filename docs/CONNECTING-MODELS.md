@@ -360,10 +360,6 @@ and in the repository root.
 3. `<install>/rex.config`, when ai-rex runs from a portable install (the folder holding `.ai-rex-install`). For the
    Windows zip that folder is `rex\` (`%USERPROFILE%\apps\ai-rex\rex\rex.config` after `install.cmd`, or
    `payload\rex\rex.config` when run unzipped); the zip ships the marker since cleanup step 5.
-ex.config` after `install.cmd`, or
-   `payload
-ex
-ex.config` when run unzipped); the zip ships the marker since cleanup step 5.
 
 A file named by 1 or 2 that does not exist is an error. A run from a git checkout without 1 or 2 reads no file at all (a `rex.config` in the repository root is **not** picked up; pass `--config rex.config` or set `AI_REX_CONFIG`).
 

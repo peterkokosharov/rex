@@ -6,6 +6,10 @@ Licensed under MIT License
 
 # Unreleased (refactor/ai-runtime-rex)
 
+**Layka / Sisi users (Windows zip): state moved.** History, sessions, the allow buffer and saved permission rules now
+live in `rex\state\`. The old state (`%USERPROFILE%\.config\ai-rex`, `<workspace>\.ai-rex`) is **not migrated**:
+history, sessions and the allow buffer start fresh. Copy files by hand if you need the old ones.
+
 Behaviour changes (cleanup step 6, 2026-11-29):
 
 - Native Gemini API removed (policy: upstream OpenAI chat-completions format only; native Anthropic stays). Last
