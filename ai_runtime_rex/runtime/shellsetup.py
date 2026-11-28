@@ -39,6 +39,8 @@ import sys
 from pathlib import Path
 from typing import Any, Callable, Mapping, Optional
 
+_BASH_EXE = "bash.exe"
+
 SETTINGS_NAME = "ai-rex.json"  # older installs; read as a fallback, no longer written
 CONFIG_NAME = "rex.config"
 EXAMPLE_NAME = "rex.config.example"
@@ -92,12 +94,12 @@ def find_git_bash(environ: Optional[Mapping[str, str]] = None, which: Optional[C
                 # Inside Git Bash, PATH finds <git>/usr/bin/bash.exe; <git>/bin/bash.exe is the launcher that
                 # sets up the Git Bash environment (PATH with the Unix tools) for a program started from Windows.
                 top = os.path.dirname(os.path.dirname(os.path.dirname(str(found))))
-                wrapper = os.path.join(top, "bin", "bash.exe")
+                wrapper = os.path.join(top, "bin", _BASH_EXE)
                 if isfile(wrapper):
                     return wrapper
             return str(found)
-    for var, rel in (("LOCALAPPDATA", ("Programs", "Git", "bin", "bash.exe")),
-                     ("ProgramFiles", ("Git", "bin", "bash.exe"))):
+    for var, rel in (("LOCALAPPDATA", ("Programs", "Git", "bin", _BASH_EXE)),
+                     ("ProgramFiles", ("Git", "bin", _BASH_EXE))):
         root = env.get(var)
         if root:
             cand = os.path.join(root, *rel)

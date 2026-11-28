@@ -83,7 +83,7 @@ class Asker(Protocol):
 class DenyAsker:
     """Default asker: denies every question (one-shot, no UI)."""
 
-    def ask(self, request: PermissionRequest) -> str:
+    def ask(self, request: PermissionRequest) -> str:  # NOSONAR S1172 - asker interface; this one always denies
         return DENY
 
 
@@ -215,7 +215,7 @@ class PermissionGate:
         return self._ask(name, clean, verdict, tool, hook_decision)
 
     def _ask(self, name: str, clean: dict[str, Any], verdict: Any, tool: Optional[Tool],
-             hook_decision: Optional[str]) -> GateDecision:
+             hook_decision: Optional[str]) -> GateDecision:  # NOSONAR S1172 - kept for the call shape
         summary, detail = self._describe(name, clean, tool)
         remember, folder = self._buffer_offer(name, clean, verdict.kind)
         self._counter += 1

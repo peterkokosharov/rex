@@ -82,7 +82,7 @@ class SearchEngine(ABC):
         """Search for query and return a list of result dicts."""
         raise NotImplementedError
 
-    async def fetch_html(self, url: str, params: dict[str, str] | None = None,
+    async def fetch_html(self, url: str, params: dict[str, str] | None = None,  # NOSONAR S7503 - async engine interface, sync HTTP client inside
                          headers: dict[str, str] | None = None) -> str:
         """Fetch HTML content from URL (raises RuntimeError on any failure)."""
         full_url = url
@@ -119,7 +119,7 @@ class SearchEngine(ABC):
         if not url:
             return ""
         url = html.unescape(url.strip())
-        if url.startswith(("http://", "https://")):
+        if url.startswith(("http://", "https://")):  # NOSONAR S5332 - scheme check on a search result link
             return url
         # Resolve //host, /path and relative refs against the engine's own base
         # (not a hard-coded bing.com).

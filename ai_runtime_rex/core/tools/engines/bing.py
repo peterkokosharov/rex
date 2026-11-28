@@ -59,7 +59,7 @@ class BingEngine(SearchEngine):
             if len(results) >= max_results:
                 break
             title_match = re.search(
-                r'<h2[^>]*>\s*<a[^>]*href="([^"]*)"[^>]*>(.{0,400}?)</a>',
+                r'<h2[^>]{0,500}>\s*<a[^>]{0,500}href="([^"]*)"[^>]{0,500}>(.{0,400}?)</a>',
                 block, re.IGNORECASE | re.DOTALL,
             )
             if not title_match:

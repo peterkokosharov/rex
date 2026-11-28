@@ -30,7 +30,7 @@ def normalize_url(url: str) -> str:
     # Remove trailing slash
     url = url.rstrip("/")
     # Normalize protocol
-    if url.startswith("http://"):
+    if url.startswith("http://"):  # NOSONAR S5332 - this is the upgrade to https
         url = "https://" + url[7:]
     # Remove www.
     url = re.sub(r"^https?://www\.", "https://", url)

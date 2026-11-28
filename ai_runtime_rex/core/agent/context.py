@@ -35,7 +35,7 @@ COMPACT_NOTE = "[Context compacted: {n} earlier messages were omitted to fit the
 CANCELLED_RESULT = '{"success": false, "result": null, "error": "cancelled: the tool call was not run"}'
 COMPACTED_ARGS = '{"_compacted": true}'
 
-_SIZE_RE = re.compile(r"(?<![\d.])(\d+(?:\.\d+)?)\s*([km])(?![\w])", re.IGNORECASE)
+_SIZE_RE = re.compile(r"(?<![\d.])(\d++(?:\.\d++)?+)\s*+([km])(?![\w])", re.IGNORECASE)  # possessive: linear
 _UNIT = {"k": 1_000, "m": 1_000_000}
 
 
@@ -168,7 +168,7 @@ def compact_threshold(window: int, ratio: float = COMPACT_RATIO) -> int:
 
 
 def _copy(message: ChatMessage, content: Optional[str] = None) -> ChatMessage:
-    return replace(message, content=content) if content is not None else replace(message)
+    return replace(message, content=content) if content is not None else replace(message)  # NOSONAR S5886 - dataclasses.replace returns the same type
 
 
 def ensure_tool_results(messages: Sequence[ChatMessage]) -> list[ChatMessage]:
@@ -230,7 +230,7 @@ def _shrink(message: ChatMessage) -> Optional[ChatMessage]:
             replace(tc, function={**tc.function, "arguments": COMPACTED_ARGS})
             for tc in message.tool_calls
         ]
-        return replace(message, tool_calls=calls)
+        return replace(message, tool_calls=calls)  # NOSONAR S5886 - dataclasses.replace returns the same type
     return None
 
 

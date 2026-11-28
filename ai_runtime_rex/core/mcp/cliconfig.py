@@ -36,9 +36,11 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
+_MCP_SERVERS_KEY = "mcp.servers"
+
 ENV_CONFIG = "AI_REX_MCP_CONFIG"
 ENV_STARTUP = "AI_REX_MCP_STARTUP_TIMEOUT"
-_VAR = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}")
+_VAR = re.compile(r"\$\{([A-Za-z_]\w*)(?::-([^}]*))?\}", re.ASCII)
 _NAME = re.compile(r"^[A-Za-z0-9_-]+$")
 _QUOTES = "\"'"
 
@@ -210,10 +212,10 @@ def apply(config: Any, mcp_configs: Sequence[str] = (), inline: Sequence[str] = 
     from_config = current is True or str(current).strip().lower() in ("1", "true", "yes", "on")
     config.set("mcp.trust_readonly", bool(trust_readonly) or from_config)
     if no_mcp:
-        config.set("mcp.servers", {})
+        config.set(_MCP_SERVERS_KEY, {})
         return []
     warned: set[str] = set()
-    existing = config.get("mcp.servers", {})
+    existing = config.get(_MCP_SERVERS_KEY, {})
     servers: dict[str, Any] = dict(existing) if isinstance(existing, dict) else {}
     for path in env_paths(env):
         try:
@@ -237,7 +239,7 @@ def apply(config: Any, mcp_configs: Sequence[str] = (), inline: Sequence[str] = 
                 if isinstance(raw, dict):
                     raw.setdefault("startup_timeout", value)
     if servers:
-        config.set("mcp.servers", servers)
+        config.set(_MCP_SERVERS_KEY, servers)
     rules = [allow_rule(a) for a in allow]
     if rules:
         current = config.get("permissions.allow", [])

@@ -117,7 +117,7 @@ class Config:
         try:
             import json
             current[parts[-1]] = json.loads(value)
-        except (json.JSONDecodeError, ValueError):
+        except ValueError:
             current[parts[-1]] = value
 
     def get(self, key: str, default: Any = None) -> Any:

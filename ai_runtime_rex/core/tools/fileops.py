@@ -44,7 +44,9 @@ DESCRIPTION = """Workspace files. Operations:
 
 def _norm(p: Any) -> str:
     text = str(p or ".").replace("\\", "/").strip("/")
-    return "" if text in ("", ".") else (text[2:] if text.startswith("./") else text)
+    if text in ("", "."):
+        return ""
+    return text[2:] if text.startswith("./") else text
 
 
 def _build_output(parent: str, root: Path | None = None) -> bool:

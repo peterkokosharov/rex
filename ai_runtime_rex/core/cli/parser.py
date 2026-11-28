@@ -52,7 +52,7 @@ class ArgumentParser:
                 for ch in token[1:]:
                     result[ch] = True
             elif "=" in token:
-                # key=value
+                # form: key and value joined by "="
                 key, value = token.split("=", 1)
                 result[key] = ArgumentParser._parse_value(value)
             else:

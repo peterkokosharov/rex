@@ -116,12 +116,12 @@ class REX:
 
     # ==================== Tool Provider Mode (RONI) ====================
 
-    async def run_agent(
+    async def run_agent(  # NOSONAR S7503 - async interface, work is synchronous today
         self,
         task: str,
         role: AgentRole,
         tools: list[str],
-        permissions: "PermissionPolicy",
+        permissions: "PermissionPolicy",  # NOSONAR S1172 - part of the tool-provider interface
         context: dict[str, Any] | None = None,
     ) -> AgentResult:
         """Execute single agent task. Blocks until completion."""
@@ -180,7 +180,7 @@ class REX:
                 except Exception:
                     pass
 
-    async def spawn_subagent(
+    async def spawn_subagent(  # NOSONAR S7503 - async interface, work is synchronous today
         self,
         parent_context: AgentContext,
         task: str,

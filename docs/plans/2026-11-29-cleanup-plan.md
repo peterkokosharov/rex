@@ -6,7 +6,7 @@ Licensed under MIT License
 
 # ai-rex cleanup plan (before the rex TUI)
 
-Date: 2026-11-29. Branch `refactor/ai-runtime-rex`. Status: **step 1 done**, steps 2-15 open.
+Date: 2026-11-29. Branch `refactor/ai-runtime-rex`. Status: **steps 1-4 done**, steps 5-15 open.
 
 The owner approved a big cleanup of ai-rex before the `rex` TUI is built. This plan orders the work into small
 green steps; each step is **one future agent job** with a "done when". It comes *before* the library migration of
@@ -98,7 +98,21 @@ with `asyncio.run()` and drop `pytest-asyncio` from the dev extras, so every mac
 **Done when:** the suite shows fewer than 50 warnings, none of them `__package__ != __spec__.parent`; a test asserts
 `runtimelib.X is ai_runtime_rex.core.X` and that the real module's `__spec__.name` starts with `ai_runtime_rex.`.
 
-### 4. Remaining low-risk Sonar items outside the monoliths and the gateway
+### 4. Remaining low-risk Sonar items outside the monoliths and the gateway - DONE (2026-11-29)
+
+Result (baseline before the step: 1584 passed, 42 skipped, 4 deselected, 259 subtests, 556 s). Fixed in code: S5713
+(7 redundant exception classes), S7632, S1871, S108, S1481, S3358 (4), S1192 (constants in `bash.py`, `shellsetup.py`,
+`allow_buffer.py`, `cliconfig.py`, `oneshot.py`, `guard/__init__.py`, orchestrator URL default), S6353 (`re.ASCII`),
+S125, S1135, S6389 (bidi character written as `‮` escape in the test data), S8786 (`shell_family` uses `rstrip`;
+`_OPTION_LINE`, the AGENTS.md profile line, `_SIZE_RE` and the Bing/DuckDuckGo title regexes made linear; timing and
+behaviour tests in `tests/test_sonar_step4.py`). Justified with a short `NOSONAR` comment: S5332 (scheme checks and
+loopback defaults), S5754 (worker-thread / remove-trace catch-alls), S8572 (user-facing one-line errors without a
+traceback), S5886 (`dataclasses.replace` keeps the type), S1172 / S7503 (interface signatures), S7504 (snapshot copies
+before mutation), S1940 (`not x > 0` rejects NaN), S7483, S1192 in the declarative rule tables, S8786 in
+`tools/run_tests.py`. Already gone after earlier steps: S1186 (`exec_module` is no longer empty), S1764. Not touched:
+test-style rules (S9073, S5778, S8997, S9083, S5906, ...) and `loop.py`, `rules.py`, `runtime/__main__.py`,
+`claude_cli_gateway.py`. The Sonar count drops after the next scan.
+
 
 S5713 redundant exception classes (loop.py:859, mcp:328, install_ai_rex:475, providers:73, skills:76, diagram:120,
 config/sources:148, config/config:120), S1186 empty `exec_module` in `runtimelib` (comment), S7632 suppression

@@ -288,7 +288,7 @@ class HttpTransport(MCPTransport):
     """
 
     def __init__(self, url: str, headers: dict[str, str] | None = None, timeout: float = 30.0) -> None:
-        if not url.lower().startswith(("http://", "https://")):
+        if not url.lower().startswith(("http://", "https://")):  # NOSONAR S5332 - scheme check of a user-given URL (loopback MCP servers use http)
             raise ValueError(f"MCP http url must start with http:// or https://: {url}")
         self._url = url
         self._headers = {str(k): str(v) for k, v in (headers or {}).items()}
@@ -325,7 +325,7 @@ class HttpTransport(MCPTransport):
                 raise RuntimeError(f"MCP http error {exc.code}: redirects are not followed "
                                    "(configure the final URL)") from exc
             raise RuntimeError(f"MCP http error {exc.code}") from exc
-        except (urllib.error.URLError, OSError) as exc:
+        except OSError as exc:
             if "timed out" in str(exc):
                 raise TimeoutError(f"MCP request {message.get('method')} timed out after {timeout:g}s") from exc
             raise RuntimeError(f"MCP server is gone: {exc}") from exc
@@ -542,7 +542,7 @@ class MCPClientManager:
             client.close()
 
     def disconnect_all(self) -> None:
-        for client in list(self._clients.values()):
+        for client in list(self._clients.values()):  # NOSONAR S7504 - snapshot before close()/clear()
             client.close()
         self._clients.clear()
 

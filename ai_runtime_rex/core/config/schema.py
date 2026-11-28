@@ -38,10 +38,7 @@ class Field:
                     value = int(value)
                 elif self.type == float:
                     value = float(value)
-                elif self.type == list and isinstance(value, str):
-                    import json
-                    value = json.loads(value)
-                elif self.type == dict and isinstance(value, str):
+                elif self.type in (list, dict) and isinstance(value, str):
                     import json
                     value = json.loads(value)
                 else:

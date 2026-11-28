@@ -73,7 +73,7 @@ class ReadSkillFileTool(_SkillTool):
             return self._unknown(kwargs.get("name"))
         try:
             return {"ok": True, "content": read_skill_file(skill, kwargs.get("relpath"))}
-        except (PermissionError, ValueError, OSError) as exc:
+        except (ValueError, OSError) as exc:
             return {"ok": False, "error": str(exc)}
 
 

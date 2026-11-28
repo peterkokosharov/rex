@@ -117,7 +117,7 @@ class DiagramTool(Tool):
         root = self._workspace_root()
         try:
             resolve_in_workspace(rel, root)
-        except (PermissionError, ValueError, OSError) as exc:
+        except (ValueError, OSError) as exc:
             return {"ok": False, "error": f"cannot write diagram: {exc}"}
 
         tmp_dir = tempfile.mkdtemp(prefix="rex-diagram-")

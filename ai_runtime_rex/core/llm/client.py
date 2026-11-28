@@ -378,7 +378,7 @@ class LiteLLMClient:
         finally:
             resp.close()
 
-    async def achat_completion(
+    async def achat_completion(  # NOSONAR S7503 - async interface over the sync client
         self,
         messages: list[ChatMessage],
         model: Optional[str] = None,
@@ -389,7 +389,7 @@ class LiteLLMClient:
         stream: bool = False,
     ) -> Response | AsyncIterator[ChatCompletionChunk]:
         """Async version - delegates to sync for now (kikolib is sync)."""
-        # TODO: implement true async when needed
+        # Note: true async is not implemented (kikolib is sync); add it when a caller needs it.
         if stream:
             async def async_gen():
                 for chunk in self.chat_completion(

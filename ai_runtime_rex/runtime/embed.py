@@ -177,7 +177,7 @@ class Session:
             try:
                 final = self.loop.run(message)
                 q.put(AgentEvent("final", text=final or ""))
-            except BaseException as exc:  # surface the failure as an event, never hang the caller
+            except BaseException as exc:  # NOSONAR S5754 - worker thread: every failure becomes an "error" event so the caller never hangs
                 q.put(AgentEvent("error", text=str(exc)))
             finally:
                 done.put(_DONE)

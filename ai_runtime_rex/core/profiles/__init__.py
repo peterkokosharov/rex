@@ -38,7 +38,7 @@ LAYER_FILE = "LAYER.md"
 MAX_BYTES = 16 * 1024
 BUILTIN_DIR = Path(__file__).resolve().parent / "agents"
 INSTALL_MARKER = ".ai-rex-install"
-_PROFILE_LINE = re.compile(r"^[ \t>]*(?:<!--)?[ \t]*ai-rex-profile[ \t]*:[ \t]*([^\n]*?)[ \t]*(?:-->)?[ \t]*$",
+_PROFILE_LINE = re.compile(r"^[ \t>]*(?:<!--)?[ \t]*ai-rex-profile[ \t]*:([^\n]*)$",
                            re.IGNORECASE | re.MULTILINE)
 
 
@@ -202,6 +202,8 @@ def profile_from_agents_md(*texts: str) -> str:
         text = _FENCED.sub("", text or "")  # examples inside ``` blocks do not count
         for m in _PROFILE_LINE.finditer(text):
             value = m.group(1).strip()
+            if value.endswith("-->"):  # closing of an HTML comment, cut here to keep the regex linear
+                value = value[:-3].strip()
     return value
 
 

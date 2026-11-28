@@ -47,10 +47,10 @@ BACKEND_KEYS = ("provider", "base_url", "model", "api_key_env", "timeout", "max_
 SECTION_KEYS = {"backend": ("default",), "tools": ("shell", "shell_path"), "permissions": ("allow_buffer_size",)}
 SECRET_KEYS = ("api_key", "apikey", "key", "token", "secret", "password", "api_token", "access_token")
 _NAME = re.compile(r"^[A-Za-z0-9_-]+$")
-_ENV_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+_ENV_NAME = re.compile(r"^[A-Za-z_]\w*$", re.ASCII)
 _KEY_PREFIXES = ("sk-", "sk_", "aiza", "xai-", "gsk_", "pk-", "or-")
 _SECTION_LINE = re.compile(r"^\[([^\]]*)\]")
-_OPTION_LINE = re.compile(r"^([^#;\[\s][^=:]*?)\s*[=:]")
+_OPTION_LINE = re.compile(r"^([^#;\[\s][^=:]*)[=:]")  # group is stripped by the caller (no lazy+\s* backtracking)
 
 
 class RexConfigError(ValueError):
@@ -140,7 +140,7 @@ def _looks_like_key(value: str) -> bool:
     return len(value) > 40 or low.startswith(_KEY_PREFIXES)
 
 
-def _check(path: Path, section: str, key: str, value: str, line: int) -> Any:
+def _check(path: Path, section: str, key: str, value: str, line: int) -> Any:  # NOSONAR S1172 - section kept for the uniform call shape
     """The checked (and converted) value of one entry; RexConfigError naming file and line otherwise."""
     at = f"{path}, line {line}"
     if key in ("provider",):
@@ -149,7 +149,7 @@ def _check(path: Path, section: str, key: str, value: str, line: int) -> Any:
             raise RexConfigError(f"{at}: provider must be one of {', '.join(PROVIDERS)}")
         return low
     if key == "base_url":
-        if not value.startswith(("http://", "https://")):
+        if not value.startswith(("http://", "https://")):  # NOSONAR S5332 - scheme check of a user-given URL (loopback gateways use http)
             raise RexConfigError(f"{at}: base_url must start with http:// or https://")
         return value
     if key == "api_key_env":
@@ -162,7 +162,7 @@ def _check(path: Path, section: str, key: str, value: str, line: int) -> Any:
             number = float(value)
         except ValueError:
             number = 0.0
-        if not number > 0:
+        if not number > 0:  # NOSONAR S1940 - "not >" also rejects NaN, "<=" would not
             raise RexConfigError(f"{at}: timeout must be a number of seconds above 0")
         return number
     if key == "max_tokens":

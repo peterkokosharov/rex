@@ -19,6 +19,11 @@ from ..guard import get_guard_client
 from ..config import Config
 from ..procutil import kill_tree, popen_group_kwargs, safe_which
 
+_BIN_SH = "/bin/sh"
+_PS5_LABEL = "Windows PowerShell 5.1"
+_CMD_EXE = "cmd.exe"
+_GIT_BASH = "Git Bash"
+
 NO_BASH_WINDOWS = ("ai-rex needs Git Bash on Windows: install Git for Windows from "
                    "https://git-scm.com/download/win")
 
@@ -45,7 +50,7 @@ def find_bash() -> str | None:
                 if cand and os.path.isfile(cand):
                     return cand
         return None
-    return found or shutil.which("sh") or "/bin/sh"
+    return found or shutil.which("sh") or _BIN_SH
 
 
 BASH_DESCRIPTION = (
@@ -101,7 +106,7 @@ def shell_family(path: str) -> str:
     name = os.path.basename(str(path).replace("\\", "/")).lower()
     if name.endswith(".exe"):
         name = name[:-4]
-    name = re.sub(r"[-\d.]+$", "", name) or name  # bash5.2, ksh93, zsh-5.9
+    name = name.rstrip("-0123456789.") or name  # bash5.2, ksh93, zsh-5.9
     return _FAMILY.get(name, "sh")
 
 
@@ -130,8 +135,8 @@ def posix_default(platform: str | None = None, which: Any = None, isfile: Any = 
     else:
         order = ["bash", "sh"]
     for name in order:
-        if name == "sh" and isfile("/bin/sh"):
-            return "/bin/sh"
+        if name == "sh" and isfile(_BIN_SH):
+            return _BIN_SH
         found = which(name)
         if found:
             return str(found)
@@ -204,7 +209,7 @@ class Shell:
 def find_powershell(which: Any = None) -> tuple[str, str] | None:
     """(path, label) of pwsh (PowerShell 7) or Windows PowerShell 5.1, or None."""
     which = which or safe_which
-    for name, label in (("pwsh", "PowerShell 7"), ("powershell", "Windows PowerShell 5.1")):
+    for name, label in (("pwsh", "PowerShell 7"), ("powershell", _PS5_LABEL)):
         path = which(name)
         if path and (os.name != "nt" or path.lower().endswith(".exe")):
             return path, label
@@ -212,14 +217,14 @@ def find_powershell(which: Any = None) -> tuple[str, str] | None:
         cand = os.path.join(os.environ.get("SystemRoot") or r"C:\Windows",
                             "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
         if os.path.isfile(cand):
-            return cand, "Windows PowerShell 5.1"
+            return cand, _PS5_LABEL
     return None
 
 
 def find_cmd() -> str | None:
     if os.name != "nt":
         return None
-    cand = os.path.join(os.environ.get("SystemRoot") or r"C:\Windows", "System32", "cmd.exe")
+    cand = os.path.join(os.environ.get("SystemRoot") or r"C:\Windows", "System32", _CMD_EXE)
     return cand if os.path.isfile(cand) else None
 
 
@@ -252,18 +257,18 @@ def resolve_shell(choice: str = "auto", nt: bool | None = None, bash: Any = None
 
     if path and choice in ("bash", "powershell", "cmd") and isfile(path):
         if choice == "bash":
-            return Shell("bash", path, "Git Bash") if nt else _posix_shell(path)
+            return Shell("bash", path, _GIT_BASH) if nt else _posix_shell(path)
         if choice == "powershell":
-            label = "PowerShell 7" if os.path.basename(path).lower().startswith("pwsh") else "Windows PowerShell 5.1"
+            label = "PowerShell 7" if os.path.basename(path).lower().startswith("pwsh") else _PS5_LABEL
             return Shell("powershell", path, label)
-        return Shell("cmd", path, "cmd.exe")
+        return Shell("cmd", path, _CMD_EXE)
 
     def get_bash() -> Shell | None:
         found = bash()
         if not found:
             return None
         if nt:
-            return Shell("bash", found, "Git Bash")
+            return Shell("bash", found, _GIT_BASH)
         return _posix_shell(found)
 
     def get_ps() -> Shell | None:
@@ -272,7 +277,7 @@ def resolve_shell(choice: str = "auto", nt: bool | None = None, bash: Any = None
 
     def get_cmd() -> Shell | None:
         path = cmd() if nt else None
-        return Shell("cmd", path, "cmd.exe") if path else None
+        return Shell("cmd", path, _CMD_EXE) if path else None
 
     if choice == "bash":
         return get_bash()
@@ -285,7 +290,7 @@ def resolve_shell(choice: str = "auto", nt: bool | None = None, bash: Any = None
     if nt:
         env_bash = _windows_shell_env(environ, isfile) if use_env else None
         if env_bash:
-            return Shell("bash", env_bash, "Git Bash")
+            return Shell("bash", env_bash, _GIT_BASH)
         return get_bash() or get_ps() or get_cmd()
     login = login_shell(environ, isfile, executable) if use_env else None
     if login:
@@ -312,7 +317,7 @@ def describe(shell: Shell | None, note: str | None = None) -> str:
     if shell is None or shell.kind in POSIX_KINDS:
         body = BASH_DESCRIPTION
     else:
-        name = "PowerShell" if shell.kind == "powershell" else "cmd.exe"
+        name = "PowerShell" if shell.kind == "powershell" else _CMD_EXE
         tail = "| Select-Object -Last 60" if shell.kind == "powershell" else "a shorter output"
         body = (f"Run one {name} command in the workspace; returns exit code, stdout, stderr.\n"
                 "Use it for builds, tests, linters, version checks and quick inspections; read the output "

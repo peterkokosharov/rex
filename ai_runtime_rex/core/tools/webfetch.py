@@ -215,7 +215,7 @@ class WebFetchTool(Tool):
             parameters={
                 "type": "object",
                 "properties": {
-                    "url": {"type": "string", "description": "http:// or https:// URL"},
+                    "url": {"type": "string", "description": "http:// or https:// URL"},  # NOSONAR S5332 - help text
                     "max_chars": {"type": "integer", "description": "Maximum characters returned",
                                   "default": DEFAULT_MAX_CHARS},
                 },

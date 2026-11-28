@@ -434,7 +434,7 @@ def clean_legacy(mode: str, home: Optional[Path] = None, current: Optional[Path]
             remove_trace(t)
             removed.append(t.path)
             print(f"  removed {t.path}", file=out)
-        except (OSError, SystemExit) as exc:
+        except (OSError, SystemExit) as exc:  # NOSONAR S5754 - remove_trace refuses by SystemExit; one failure must not stop the other removals
             print(f"  could not remove {t.path}: {exc}", file=out)
     return removed
 
@@ -472,7 +472,7 @@ def probe(base_url: str, timeout: float = 3.0) -> tuple[bool, str]:
             return True, f"HTTP {resp.status} from {url}"
     except urllib.error.HTTPError as exc:
         return True, f"HTTP {exc.code} from {url}, the server answers"
-    except (urllib.error.URLError, OSError, ValueError) as exc:
+    except (OSError, ValueError) as exc:
         return False, f"{url}: {getattr(exc, 'reason', exc)}"
 
 
@@ -563,14 +563,13 @@ def main() -> int:  # NOSONAR S3516 - exit-code protocol; failures leave through
                          f"{sys.version.split()[0]} ({sys.executable})")
     if args.uninstall:
         dest = args.dest.resolve()
-        if args.legacy_only:
-            pass
-        elif (dest / MARKER).exists() or args.legacy == "off":
-            for path in uninstall(args.dest, args.bin_dir):
-                print(f"removed {path}")
-            print(f"removed {dest}")
-        else:
-            print(f"no current ai-rex install in {dest}")
+        if not args.legacy_only:
+            if (dest / MARKER).exists() or args.legacy == "off":
+                for path in uninstall(args.dest, args.bin_dir):
+                    print(f"removed {path}")
+                print(f"removed {dest}")
+            else:
+                print(f"no current ai-rex install in {dest}")
         if args.legacy != "off":
             clean_legacy(args.legacy, current=None, current_image=True)
         return 0

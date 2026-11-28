@@ -29,8 +29,8 @@ def run(cmd: list[str], cwd: Path = ROOT) -> tuple[int, str]:
 def counts(text: str) -> dict[str, int]:
     out = {"passed": 0, "failed": 0, "skipped": 0}
     for line in reversed(text.strip().splitlines()):
-        if re.search(r"\d+ (passed|failed|skipped|errors?).* in [\d.]+s", line):
-            for n, word in re.findall(r"(\d+) (passed|failed|skipped|errors?)", line):
+        if re.search(r"\d+ (passed|failed|skipped|errors?).* in [\d.]+s", line):  # NOSONAR S8786 - one short pytest summary line, dev tool
+            for n, word in re.findall(r"(\d+) (passed|failed|skipped|errors?)", line):  # NOSONAR S8786 - same short line
                 out["failed" if word.startswith("error") else word] += int(n)
             break
     return out

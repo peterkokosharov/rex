@@ -35,7 +35,7 @@ class _NullSessionManager:
     session_id = "embedded"
     checkpoint_manager = None
 
-    def append(self, entry_type: str, data: dict[str, Any]) -> None:
+    def append(self, entry_type: str, data: dict[str, Any]) -> None:  # NOSONAR S1172 - no-op session store: same signature as the real one
         return None
 
 

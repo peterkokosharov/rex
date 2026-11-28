@@ -70,7 +70,7 @@ def _open(url: str, headers: dict[str, str], body: dict, timeout: float):
         except Exception:  # noqa: BLE001
             detail = ""
         raise ProviderError(f"HTTP {exc.code} from {urllib.request.urlparse(url).netloc}: {detail}") from None
-    except (urllib.error.URLError, OSError) as exc:
+    except OSError as exc:
         raise ProviderError(f"cannot reach {urllib.request.urlparse(url).netloc}: {getattr(exc, 'reason', exc)}") from None
 
 
@@ -398,7 +398,10 @@ def gemini_events(events: Iterator[tuple[str, str]], model: str = "",
         if meta:
             usage = {"prompt_tokens": int(meta.get("promptTokenCount") or 0),
                      "completion_tokens": int(meta.get("candidatesTokenCount") or 0)}
-    reason = "tool_calls" if n_calls else ("length" if finish == "MAX_TOKENS" else "stop")
+    if n_calls:
+        reason = "tool_calls"
+    else:
+        reason = "length" if finish == "MAX_TOKENS" else "stop"
     yield _chunk({}, finish=reason, usage=usage, model=model)
 
 

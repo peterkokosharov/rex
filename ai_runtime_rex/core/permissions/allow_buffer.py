@@ -39,6 +39,8 @@ from collections import OrderedDict
 from pathlib import Path
 from typing import Any, Iterable, Mapping, Optional
 
+_DOT_AI_REX = ".ai-rex"
+
 VERSION = 1
 DEFAULT_SIZE = 1024
 MAX_SIZE = 1_000_000
@@ -96,7 +98,7 @@ def state_dir(workspace: str | os.PathLike[str], environ: Optional[Mapping[str, 
         install = install_dir()
     if install is not None:
         return Path(install) / "state" / SUBDIR
-    return Path(real(workspace)) / ".ai-rex" / SUBDIR
+    return Path(real(workspace)) / _DOT_AI_REX / SUBDIR
 
 
 def buffer_file(workspace: str | os.PathLike[str], directory: Path) -> Path:
@@ -352,7 +354,7 @@ class AllowBuffer:
     def _ignore_in_git(self) -> None:
         """A buffer folder inside the workspace gets a ``.gitignore`` so it is never committed."""
         top = self.path.parent.parent if self.path is not None else None
-        if top is None or top.name != ".ai-rex":
+        if top is None or top.name != _DOT_AI_REX:
             return
         ignore = top / ".gitignore"
         if not ignore.exists():
@@ -376,7 +378,7 @@ class AllowBuffer:
             return False
         try:
             target = _fold(real(os.path.join(self.workspace, raw.strip() or ".")))
-            folder = _fold(real(self.path.parent.parent if self.path.parent.parent.name == ".ai-rex"
+            folder = _fold(real(self.path.parent.parent if self.path.parent.parent.name == _DOT_AI_REX
                                 else self.path.parent))
         except (OSError, ValueError):
             return False
@@ -411,7 +413,7 @@ _REGISTRY_ATEXIT: list[bool] = []
 
 
 def _flush_all() -> None:
-    for buf in list(_REGISTRY.values()):
+    for buf in list(_REGISTRY.values()):  # NOSONAR S7504 - snapshot, the registry can change while flushing
         try:
             buf.flush()
         except Exception:
@@ -456,8 +458,10 @@ def allow_command(buf: Optional[AllowBuffer], text: str, set_size: Any = None) -
         if first in KINDS and tail.strip():
             kind, rest = first, tail.strip()
         n = buf.remove(rest, kind)
-        return (0, [f"removed {n} entr{'y' if n == 1 else 'ies'} for {rest}"]) if n else \
-            (1, [f"no entry for {rest} (see /allow list)"])
+        if not n:
+            return (1, [f"no entry for {rest} (see /allow list)"])
+        noun = "entry" if n == 1 else "entries"
+        return (0, [f"removed {n} {noun} for {rest}"])
     if verb == "clear":
         n = buf.clear()
         return 0, [f"allow buffer cleared ({n} entries removed)"]

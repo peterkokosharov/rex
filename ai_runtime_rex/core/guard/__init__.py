@@ -19,6 +19,8 @@ from typing import Any, Optional
 
 from ..config import Config
 
+_GUARD_IMAGE = "ai-rex-guard:latest"
+
 # Tags that older checkouts built (rex-guard before the rename; runtime/guard from an early compose layout).
 OLD_IMAGES = ("rex-guard:latest", "runtime/guard:latest")
 
@@ -28,7 +30,7 @@ class GuardClient:
 
     def __init__(
         self,
-        image: str = "ai-rex-guard:latest",
+        image: str = _GUARD_IMAGE,
         workspace: Optional[Path] = None,
         cpus: str = "2.0",
         memory: str = "4G",
@@ -65,7 +67,7 @@ class GuardClient:
     def from_config(cls, config: Config) -> "GuardClient":
         guard_cfg = config.get("docker_guard", {})
         return cls(
-            image=guard_cfg.get("image", "ai-rex-guard:latest"),
+            image=guard_cfg.get("image", _GUARD_IMAGE),
             workspace=Path(guard_cfg.get("workspace_mount", "/workspace")).resolve()
                 if guard_cfg.get("workspace_mount") else Path.cwd(),
             cpus=guard_cfg.get("cpus", "2.0"),
@@ -78,7 +80,7 @@ class GuardClient:
     def _resolve_image(self) -> str:
         """Use an older image (``rex-guard:latest``, ``runtime/guard:latest``) when ``ai-rex-guard:latest`` is not
         built yet. A configured ``docker_guard.image`` other than the default is used as it is."""
-        if self.image != "ai-rex-guard:latest":
+        if self.image != _GUARD_IMAGE:
             return self.image
 
         def exists(name: str) -> bool:
@@ -88,7 +90,7 @@ class GuardClient:
             except (OSError, subprocess.SubprocessError):
                 return False
 
-        if exists("ai-rex-guard:latest"):
+        if exists(_GUARD_IMAGE):
             return self.image
         for old in OLD_IMAGES:
             if exists(old):

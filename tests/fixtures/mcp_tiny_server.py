@@ -62,7 +62,7 @@ def main():
                     fh.write(str(args.get("note", "")) + "\n")
                 out = text("saved")
             elif name == "dirty":
-                out = text("a\x07b‮c")
+                out = text("a\x07b\u202ec")
             else:
                 out = text("unknown tool", )
                 out["isError"] = True

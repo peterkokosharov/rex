@@ -139,9 +139,9 @@ class _FakeClient:
 
 
 def test_description_capped_and_cleaned():
-    desc = "ok‮evil\x1b[31m" + "x" * 5000
+    desc = "ok\u202eevil\x1b[31m" + "x" * 5000
     tool = McpTool("s", _FakeClient(), "t", desc, {})
-    assert "‮" not in tool.description and "\x1b" not in tool.description
+    assert "\u202e" not in tool.description and "\x1b" not in tool.description
     assert len(tool.description) <= MAX_DESCRIPTION + 60
     assert tool.schema.description == tool.description
 
@@ -155,7 +155,7 @@ def test_stderr_tail_capped_and_cleaned(tmp_path):
     with pytest.raises(RuntimeError) as exc:
         m.connect("noisy")
     text = str(exc.value)
-    assert "‮" not in text and "\x1b" not in text
+    assert "\u202e" not in text and "\x1b" not in text
     assert len(text) < mcp_mod.MAX_STDERR_TAIL + 300
 
 

@@ -22,7 +22,7 @@ from ..config import Config
 
 
 # ASCII only, max 128 chars, no leading dot/dash, no trailing dot (Windows drops it: "abc." == "abc").
-_SAFE_ID = re.compile(r"[A-Za-z0-9_](?:[A-Za-z0-9_.-]{0,126}[A-Za-z0-9_-])?")
+_SAFE_ID = re.compile(r"\w(?:[\w.-]{0,126}[\w-])?", re.ASCII)
 
 
 def _check_id(value: str, what: str = "id") -> str:
@@ -136,7 +136,7 @@ class RedisMergeLock:
         self.lock_timeout = 30  # seconds
         self._acquired = False
 
-    async def _acquire(self, timeout: float = 30.0):
+    async def _acquire(self, timeout: float = 30.0):  # NOSONAR S7483 - own polling lock with a monotonic deadline
         start = time.monotonic()
         while True:
             # SET key value NX EX timeout
@@ -271,7 +271,7 @@ class SandboxManager:
     def commit_and_merge(self, agent_id: str, message: str) -> dict:
         """Serialize all merges to main via cross-process/distributed lock."""
         _check_id(agent_id, "agent_id")
-        with self._merge_lock.acquire(timeout=30.0) as lock:
+        with self._merge_lock.acquire(timeout=30.0):
             # 1. Commit in worktree
             self._git_commit_in_worktree(agent_id, message)
             # 2. Merge to main (single writer)

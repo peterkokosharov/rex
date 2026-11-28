@@ -31,6 +31,8 @@ from contextlib import asynccontextmanager
 
 from .policy import RolePolicy, get_role_policy
 
+DEFAULT_LITELLM_URL = "http://127.0.0.1:4000"  # NOSONAR S5332 - loopback gateway default
+
 if TYPE_CHECKING:
     from .taskspawn import TaskSpawnTool
 
@@ -303,26 +305,13 @@ class Orchestrator:
             # Build runtime config from context
             runtime_config = self._build_runtime_config(handle.context)
 
-            # Build proper config dict for Config class
-            config_dict = {
-                "liteLLM": {
-                    "base_url": runtime_config.get("liteLLM", {}).get("base_url", "http://127.0.0.1:4000"),
-                    "api_key": runtime_config.get("liteLLM", {}).get("api_key", "dummy"),
-                    "model": runtime_config.get("liteLLM", {}).get("model", "gemini-lite"),
-                },
-                "agent": {
-                    "max_steps": handle.context.max_steps,
-                    "allowed_tools": handle.context.allowed_tools,
-                },
-            }
-
             # Create AgentLoop
             from runtimelib.config import Config
             from runtimelib.agent import create_agent_loop
             loop = create_agent_loop(
                 config=Config({
                     "liteLLM": {
-                        "base_url": runtime_config.get("liteLLM", {}).get("base_url", "http://127.0.0.1:4000"),
+                        "base_url": runtime_config.get("liteLLM", {}).get("base_url", DEFAULT_LITELLM_URL),
                         "api_key": runtime_config.get("liteLLM", {}).get("api_key", "dummy"),
                         "model": runtime_config.get("liteLLM", {}).get("model", "gemini-lite"),
                     },
@@ -391,7 +380,7 @@ class Orchestrator:
         return {
             "liteLLM": {
                 "model": context.model,
-                "base_url": self.config.get("liteLLM", {}).get("base_url", "http://127.0.0.1:4000"),
+                "base_url": self.config.get("liteLLM", {}).get("base_url", DEFAULT_LITELLM_URL),
                 "api_key": self.config.get("liteLLM", {}).get("api_key", "dummy"),
             },
             "agent": {
@@ -588,7 +577,7 @@ class Orchestrator:
 
     async def cleanup(self) -> None:
         """Clean up all worktrees and resources."""
-        for agent_id in list(self.worktrees.keys()):
+        for agent_id in list(self.worktrees.keys()):  # NOSONAR S7504 - copy: remove_worktree mutates the dict
             await self.remove_worktree(agent_id)
 
     async def __aenter__(self) -> "Orchestrator":

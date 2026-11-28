@@ -20,6 +20,8 @@ from typing import Any, Optional
 
 from runtimelib.agent import create_agent_loop
 
+_MODEL_KEY = "liteLLM.model"
+
 EXIT_OK, EXIT_ERROR, EXIT_USAGE, EXIT_DENIED, EXIT_INTERRUPTED = 0, 1, 2, 3, 130
 LOG = logging.getLogger("ai-rex")
 
@@ -115,7 +117,7 @@ def open_session(config: Any, session: Optional[str], continue_last: bool) -> An
     else:
         latest = SessionStore.latest_for_cwd(directory)
         session = latest.id if latest is not None else None  # nothing to continue: start a new one
-    return SessionStore(directory, session_id=session, model=str(config.get("liteLLM.model", "")))
+    return SessionStore(directory, session_id=session, model=str(config.get(_MODEL_KEY, "")))
 
 
 def save_session(store: Any, loaded: list, messages: list) -> None:
@@ -173,15 +175,15 @@ def run_oneshot(config: Any, opts: Options, *, llm_factory: Any = None, stdin: A
             attached = piped_stdin(stdin)  # alone it is the prompt, with -i it is attached
         system = read_text_arg(opts.system) if opts.system else None
     except OSError as exc:
-        LOG.error("cannot read input: %s", exc)
+        LOG.error("cannot read input: %s", exc)  # NOSONAR S8572 - user-facing one-line error; a traceback is not wanted
         return EXIT_USAGE
     except UnicodeDecodeError as exc:
-        LOG.error("cannot read input: not UTF-8 text (%s)", exc.reason)
+        LOG.error("cannot read input: not UTF-8 text (%s)", exc.reason)  # NOSONAR S8572 - user-facing one-line error; a traceback is not wanted
         return EXIT_USAGE
     try:
         store = open_session(config, opts.session, opts.continue_last)
     except (ValueError, OSError) as exc:
-        LOG.error("%s", exc)
+        LOG.error("%s", exc)  # NOSONAR S8572 - user-facing one-line error; a traceback is not wanted
         return EXIT_USAGE
     prompt = build_prompt(opts.text, attached)
     if not prompt:
@@ -201,7 +203,7 @@ def run_oneshot(config: Any, opts: Options, *, llm_factory: Any = None, stdin: A
             if target.is_dir() or not target.parent.is_dir():
                 raise OSError(f"{opts.output}: not a writable file path")
         except OSError as exc:
-            LOG.error("cannot open output file: %s", exc)
+            LOG.error("cannot open output file: %s", exc)  # NOSONAR S8572 - user-facing one-line error; a traceback is not wanted
             return EXIT_USAGE
         sink = _LazyFile(opts.output, "a" if opts.append else "w")
     live = not opts.buffered and not opts.as_json
@@ -234,12 +236,14 @@ def run_oneshot(config: Any, opts: Options, *, llm_factory: Any = None, stdin: A
     try:
         # --no-tools drops the built-in tools; MCP servers the user named explicitly stay (mcp__* only).
         mcp_on = bool(config.get("mcp.servers"))
-        kw: dict[str, Any] = {"tool_names": ["mcp__*"] if mcp_on else []} if opts.no_tools else {}
+        kw: dict[str, Any] = {}
+        if opts.no_tools:
+            kw["tool_names"] = ["mcp__*"] if mcp_on else []
         llm = llm_factory() if llm_factory else None
         if opts.temperature is not None or opts.max_tokens is not None:
             from runtimelib.llm import LiteLLMClient
             llm = _Tuned(llm or LiteLLMClient.from_config(config), opts.temperature, opts.max_tokens)
-        LOG.debug("model=%s endpoint=%s", config.get("liteLLM.model"), config.get("liteLLM.base_url"))
+        LOG.debug("model=%s endpoint=%s", config.get(_MODEL_KEY), config.get("liteLLM.base_url"))
         loop = create_agent_loop(config, llm_client=llm, on_token=on_token, on_tool_start=on_tool_start,
                                  on_tool_end=on_tool_end, asker=opts.asker, **kw)
         if system:
@@ -255,9 +259,10 @@ def run_oneshot(config: Any, opts: Options, *, llm_factory: Any = None, stdin: A
                 save_session(store, loaded, loop.state.messages)
     except KeyboardInterrupt:
         code = EXIT_INTERRUPTED
-    except Exception as exc:  # noqa: BLE001 - one line for the user, not a traceback
+    except Exception as exc:  # noqa: BLE001
+        # one line for the user, not a traceback
         error = str(exc)
-        LOG.error("%s", exc)
+        LOG.error("%s", exc)  # NOSONAR S8572 - user-facing one-line error; a traceback is not wanted
         code = EXIT_ERROR
     finally:
         close = getattr(locals().get("loop"), "close_mcp", None)
@@ -266,7 +271,7 @@ def run_oneshot(config: Any, opts: Options, *, llm_factory: Any = None, stdin: A
     text = "".join(written) or response
     try:
         if opts.as_json:
-            sink.write(json.dumps({"ok": code == EXIT_OK, "model": config.get("liteLLM.model"), "response": text,
+            sink.write(json.dumps({"ok": code == EXIT_OK, "model": config.get(_MODEL_KEY), "response": text,
                                    "tools": tools_used, "denied": denied, "error": error,
                                    "session": store.id if store is not None else None,
                                    "seconds": round(time.monotonic() - started, 3)}, ensure_ascii=False) + "\n")
@@ -279,7 +284,7 @@ def run_oneshot(config: Any, opts: Options, *, llm_factory: Any = None, stdin: A
                 sink.write("\n")
         sink.flush()
     except OSError as exc:
-        LOG.error("cannot write output: %s", exc)
+        LOG.error("cannot write output: %s", exc)  # NOSONAR S8572 - user-facing one-line error; a traceback is not wanted
         code = EXIT_USAGE if code == EXIT_OK else code
     finally:
         if sink is not stdout:

@@ -26,11 +26,11 @@ class DefaultPermissionPolicy(PermissionPolicy):
             PermissionRule(tool="read_skill_file", operation=None, result=PermissionResult.ALLOW),
             PermissionRule(tool="render_diagram", operation=None, result=PermissionResult.ALLOW),
             PermissionRule(tool="fileops", operation=None, result=PermissionResult.ALLOW),
-            PermissionRule(tool="bash", operation="pytest *", result=PermissionResult.ALLOW),
-            PermissionRule(tool="bash", operation="cargo test *", result=PermissionResult.ALLOW),
-            PermissionRule(tool="bash", operation="npm test *", result=PermissionResult.ALLOW),
-            PermissionRule(tool="bash", operation="build *", result=PermissionResult.ALLOW),
-            PermissionRule(tool="bash", operation="lint *", result=PermissionResult.ALLOW),
+            PermissionRule(tool="bash", operation="pytest *", result=PermissionResult.ALLOW),  # NOSONAR S1192 - declarative rule table: literals read better inline
+            PermissionRule(tool="bash", operation="cargo test *", result=PermissionResult.ALLOW),  # NOSONAR S1192 - declarative rule table: literals read better inline
+            PermissionRule(tool="bash", operation="npm test *", result=PermissionResult.ALLOW),  # NOSONAR S1192 - declarative rule table: literals read better inline
+            PermissionRule(tool="bash", operation="build *", result=PermissionResult.ALLOW),  # NOSONAR S1192 - declarative rule table: literals read better inline
+            PermissionRule(tool="bash", operation="lint *", result=PermissionResult.ALLOW),  # NOSONAR S1192 - declarative rule table: literals read better inline
             PermissionRule(tool="bash", operation="format *", result=PermissionResult.ALLOW),
             PermissionRule(tool="bash", operation="curl *", result=PermissionResult.ALLOW),
             PermissionRule(tool="bash", operation="wget *", result=PermissionResult.ALLOW),
@@ -54,11 +54,11 @@ class DefaultPermissionPolicy(PermissionPolicy):
             PermissionRule(tool="bash", operation="pip install *", result=PermissionResult.ALLOW),
             PermissionRule(tool="bash", operation="cargo build *", result=PermissionResult.ALLOW),
             PermissionRule(tool="bash", operation="npm run build *", result=PermissionResult.ALLOW),
-            PermissionRule(tool="git", operation="commit *", result=PermissionResult.ALLOW),
+            PermissionRule(tool="git", operation="commit *", result=PermissionResult.ALLOW),  # NOSONAR S1192 - declarative rule table: literals read better inline
             PermissionRule(tool="git", operation="add *", result=PermissionResult.ALLOW),
-            PermissionRule(tool="git", operation="diff *", result=PermissionResult.ALLOW),
-            PermissionRule(tool="git", operation="status *", result=PermissionResult.ALLOW),
-            PermissionRule(tool="git", operation="log *", result=PermissionResult.ALLOW),
+            PermissionRule(tool="git", operation="diff *", result=PermissionResult.ALLOW),  # NOSONAR S1192 - declarative rule table: literals read better inline
+            PermissionRule(tool="git", operation="status *", result=PermissionResult.ALLOW),  # NOSONAR S1192 - declarative rule table: literals read better inline
+            PermissionRule(tool="git", operation="log *", result=PermissionResult.ALLOW),  # NOSONAR S1192 - declarative rule table: literals read better inline
             PermissionRule(tool="git", operation="branch *", result=PermissionResult.ALLOW),
             PermissionRule(tool="git", operation="checkout *", result=PermissionResult.ALLOW),
             PermissionRule(tool="websearch", operation=None, result=PermissionResult.ALLOW),
@@ -69,10 +69,10 @@ class DefaultPermissionPolicy(PermissionPolicy):
         "TESTER": [
             PermissionRule(tool="load_skill", operation=None, result=PermissionResult.ALLOW),
             PermissionRule(tool="read_skill_file", operation=None, result=PermissionResult.ALLOW),
-            PermissionRule(tool="fileops", operation="read *", result=PermissionResult.ALLOW),
-            PermissionRule(tool="fileops", operation="list *", result=PermissionResult.ALLOW),
-            PermissionRule(tool="fileops", operation="glob *", result=PermissionResult.ALLOW),
-            PermissionRule(tool="fileops", operation="grep *", result=PermissionResult.ALLOW),
+            PermissionRule(tool="fileops", operation="read *", result=PermissionResult.ALLOW),  # NOSONAR S1192 - declarative rule table: literals read better inline
+            PermissionRule(tool="fileops", operation="list *", result=PermissionResult.ALLOW),  # NOSONAR S1192 - declarative rule table: literals read better inline
+            PermissionRule(tool="fileops", operation="glob *", result=PermissionResult.ALLOW),  # NOSONAR S1192 - declarative rule table: literals read better inline
+            PermissionRule(tool="fileops", operation="grep *", result=PermissionResult.ALLOW),  # NOSONAR S1192 - declarative rule table: literals read better inline
             PermissionRule(tool="bash", operation="pytest *", result=PermissionResult.ALLOW),
             PermissionRule(tool="bash", operation="cargo test *", result=PermissionResult.ALLOW),
             PermissionRule(tool="bash", operation="npm test *", result=PermissionResult.ALLOW),
@@ -80,7 +80,7 @@ class DefaultPermissionPolicy(PermissionPolicy):
             PermissionRule(tool="git", operation="diff *", result=PermissionResult.ALLOW),
             PermissionRule(tool="git", operation="status *", result=PermissionResult.ALLOW),
             PermissionRule(tool="git", operation="log *", result=PermissionResult.ALLOW),
-            PermissionRule(tool="fileops", operation="write *", result=PermissionResult.DENY, reason="Tester cannot write files"),
+            PermissionRule(tool="fileops", operation="write *", result=PermissionResult.DENY, reason="Tester cannot write files"),  # NOSONAR S1192 - declarative rule table: literals read better inline
             PermissionRule(tool="fileops", operation="edit *", result=PermissionResult.DENY, reason="Tester cannot edit files"),
             PermissionRule(tool="git", operation="commit *", result=PermissionResult.DENY, reason="Tester cannot commit"),
             PermissionRule(tool="git", operation="push *", result=PermissionResult.DENY, reason="Tester cannot push"),

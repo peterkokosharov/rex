@@ -479,7 +479,7 @@ class ACPServer:
 
     def _shutdown(self, msg: dict[str, Any]) -> None:
         self._stopping = True
-        for session in list(self.sessions.values()):
+        for session in list(self.sessions.values()):  # NOSONAR S7504 - snapshot before close()/clear()
             session.close()
         self.sessions.clear()
         self.respond(msg.get("id"), {})
@@ -539,7 +539,7 @@ class ACPServer:
                 self.error(msg.get("id"), -32000, "server is shutting down")
                 continue
             self._handle(msg)
-        for session in list(self.sessions.values()):
+        for session in list(self.sessions.values()):  # NOSONAR S7504 - snapshot before close()/clear()
             session.close()
         self.sessions.clear()
         return 0

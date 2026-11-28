@@ -62,7 +62,7 @@ class DuckDuckGoEngine(SearchEngine):
             if len(results) >= max_results:
                 break
             title_match = re.search(
-                r'data-testid="result-title-a"[^>]*href="([^"]*)"[^>]*>(.{0,400}?)</a>',
+                r'data-testid="result-title-a"[^>]{0,500}href="([^"]*)"[^>]{0,500}>(.{0,400}?)</a>',
                 block, re.IGNORECASE | re.DOTALL,
             )
             if not title_match:

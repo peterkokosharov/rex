@@ -33,7 +33,7 @@ class SandboxProfile:
 class RolePolicy:
     """Complete policy for an agent role."""
     name: str
-    model: str = "gemini/gemini-flash"
+    model: str = "gemini/gemini-flash"  # NOSONAR S1192 - declarative rule table: literals read better inline
     model_class: str = "SONNET"      # OPUS, SONNET, HAIKU, FABLE, CODER, EYES, TUTOR, ROUTER
     max_steps: int = 25
     allowed_tools: list[str] = field(default_factory=lambda: ["fileops", "bash", "git", "websearch"])
@@ -74,8 +74,8 @@ DEFAULT_POLICIES: dict[str, RolePolicy] = {
             cpus="1.0",
         ),
         permissions={
-            "allow": ["task:*", "fileops:*", "bash:*", "git:*", "websearch:*"],
-            "deny": ["git:push"],
+            "allow": ["task:*", "fileops:*", "bash:*", "git:*", "websearch:*"],  # NOSONAR S1192 - declarative rule table: literals read better inline
+            "deny": ["git:push"],  # NOSONAR S1192 - declarative rule table: literals read better inline
         },
     ),
     "CODER": RolePolicy(
@@ -90,7 +90,7 @@ DEFAULT_POLICIES: dict[str, RolePolicy] = {
             cpus="2.0",
         ),
         permissions={
-            "allow": ["fileops:*", "bash:pytest *", "bash:cargo test *", "bash:go test *", "bash:npm test *", "git:commit", "git:diff", "git:status", "git:log"],
+            "allow": ["fileops:*", "bash:pytest *", "bash:cargo test *", "bash:go test *", "bash:npm test *", "git:commit", "git:diff", "git:status", "git:log"],  # NOSONAR S1192 - declarative rule table: literals read better inline
             "deny": ["git:push", "bash:rm -rf *", "bash:sudo *"],
         },
     ),
@@ -107,7 +107,7 @@ DEFAULT_POLICIES: dict[str, RolePolicy] = {
         ),
         permissions={
             "allow": ["fileops:read", "bash:pytest *", "bash:npm test *", "bash:go test *", "bash:cargo test *", "git:status", "git:diff"],
-            "deny": ["fileops:write", "fileops:edit", "git:commit", "git:push"],
+            "deny": ["fileops:write", "fileops:edit", "git:commit", "git:push"],  # NOSONAR S1192 - declarative rule table: literals read better inline
         },
     ),
     "REVIEWER": RolePolicy(
