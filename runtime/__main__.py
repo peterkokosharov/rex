@@ -230,6 +230,8 @@ def _main() -> int:
         print(f"ai-rex: {exc}", file=sys.stderr)
         return 2
     origins["shell"] = apply_shell_choice(config, args.shell, rex=selection)
+    _CONTEXT_WHERE.clear()
+    _CONTEXT_WHERE.update(context_where(selection, legacy, args.env_file))
     if args.show_config:
         print_effective_config(config, selection, origins, legacy=legacy, env_file=args.env_file)
         return 0
@@ -444,6 +446,16 @@ def print_effective_config(config: Config, selection: Any, origins: dict, legacy
         row("api key", state, why.strip("()") or "-")
     row("timeout", lite.get("timeout", 600.0), file_src or origins.get("timeout", "default"))
     row("max_tokens", lite.get("max_tokens", "per model"), file_src or origins.get("max_tokens", "default"))
+    window, models = config.get("agent.context_window"), config.get("models") or {}
+    entry = models.get(lite.get("model"), {}) if isinstance(models, dict) else {}
+    if window and os.environ.get(CONTEXT_ENV):
+        row("context_window", window, f"env {CONTEXT_ENV}")
+    elif isinstance(entry, dict) and entry.get("context_window"):
+        row("context_window", entry["context_window"], origins.get("context_window", "config file"))
+    elif window:
+        row("context_window", window, file_src or "config")
+    else:
+        row("context_window", "per model", "default (probe, built-in table, else 32k)")
     row("shell", config.get("tools.shell") or "auto", origins.get("shell", "default"))
     if config.get("tools.shell_path"):
         row("shell_path", config.get("tools.shell_path"), origins.get("shell", "default"))
@@ -623,6 +635,24 @@ def _interrupt_repl_loop() -> None:
         loop.interrupt()
 _LAST_CONTEXT: dict[str, Any] = {}
 _DEFAULT_WINDOW_HINTED: set[str] = set()
+CONTEXT_ENV = "AI_REX_AGENT__CONTEXT_WINDOW"
+_CONTEXT_WHERE: dict[str, str] = {}
+
+
+def context_where(selection: Any, legacy: Any = None, env_file: Any = None) -> dict[str, str]:
+    """Where to set the context size, worded for the config actually in use (for the startup warning)."""
+    if legacy or env_file:
+        path = legacy or env_file
+        return {"how": f"set models.{{model}}.context_window in {path}"}
+    conf = getattr(selection, "config", None)
+    if conf is not None:
+        name = selection.backend
+        section = f"[backend.{name}]" if name else "a [backend.NAME] section"
+        return {"how": f"set context_window in {section} of {conf.path}"}
+    if getattr(selection, "origin", "") == "":  # the YAML config of the user (bridge modes, no rex.config)
+        return {"how": "set models.{model}.context_window in the YAML config (see config_dir() / config.yaml)"}
+    return {"how": "no config file is read (use --config PATH to a rex.config and set context_window in its "
+                   "[backend.NAME] section)"}
 
 
 def _fmt_tokens(n: int) -> str:
@@ -644,7 +674,8 @@ def _on_context(status: dict[str, Any], quiet: bool = False) -> None:
         _DEFAULT_WINDOW_HINTED.add(model)
         print(
             f"Context size of model {model} is unknown (default {_fmt_tokens(status['limit'])}); "
-            f"set models.{model}.context_window in the configuration.",
+            f"{(_CONTEXT_WHERE.get('how') or 'set models.{model}.context_window in the configuration').format(model=model)}"
+            f", or set the environment variable {CONTEXT_ENV}=<tokens>.",
             file=sys.stderr,
         )
     if status.get("warning"):

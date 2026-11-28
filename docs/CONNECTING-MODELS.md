@@ -349,7 +349,9 @@ and in the repository root.
 2. the environment variable `AI_REX_CONFIG=PATH`;
 3. `<install>/rex.config`, when ai-rex runs from a portable install (the folder holding `.ai-rex-install`).
 
-A file named by 1 or 2 that does not exist is an error. A run from a git checkout without 1 or 2 reads no file.
+A file named by 1 or 2 that does not exist is an error. A run from a git checkout without 1 or 2 reads no file at all (a `rex.config` in the repository root is **not** picked up; pass `--config rex.config` or set `AI_REX_CONFIG`).
+
+**Context window.** When ai-rex cannot learn a model's context size (the endpoint does not report it and the model is not in the built-in table) it assumes 32k and warns once. Fix it with `context_window = 131072` in that model's `[backend.NAME]` section; it applies to the `model` of that section only (a different `-m` model does not inherit it). Order: env `AI_REX_AGENT__CONTEXT_WINDOW` > `rex.config` > endpoint probe > built-in table > 32k. `ai-rex --show-config` prints the value and where it came from. The warning names the place for the config in use: `[backend.NAME]` of the rex.config path, the `models.<name>.context_window` key of a YAML config, or `--config` when no file is read.
 
 **Precedence of every setting:** command-line flag > environment variable > `rex.config` > built-in default. For
 example `-m opus` beats `AI_REX_MODEL`, which beats `model =` in the file, which beats the default `sonnet`. For the
@@ -361,7 +363,7 @@ endpoint: `--base-url` > `--port` > `AI_REX_BASE_URL` > `AI_REX_PORT` > `base_ur
 | Section | Keys | Meaning |
 |---|---|---|
 | `[backend]` | `default` | the backend used when neither `--backend NAME` nor `AI_REX_BACKEND` picks one |
-| `[backend.NAME]` | `provider`, `base_url`, `model`, `api_key_env`, `timeout`, `max_tokens` | one endpoint; the example has `kiko`, `litellm`, `gemini`, `openrouter`, `openai`, `claude` |
+| `[backend.NAME]` | `provider`, `base_url`, `model`, `api_key_env`, `timeout`, `max_tokens`, `context_window` | one endpoint; the example has `kiko`, `litellm`, `gemini`, `openrouter`, `openai`, `claude` |
 | `[tools]` | `shell`, `shell_path` | shell for the bash tool and `!` commands; the installer records it (Windows: Git Bash or your choice; Linux/macOS/BSD: `$SHELL`) |
 | `[permissions]` | `allow_buffer_size` | how many paths an "allow always" answer remembers per workspace (0 = off) |
 

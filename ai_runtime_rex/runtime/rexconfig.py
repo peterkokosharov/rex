@@ -15,7 +15,8 @@ Precedence of every setting: command-line flag > environment variable > rex.conf
 Sections and keys (other names are an error that names the file and the line)::
 
     [backend]            default = NAME          the backend used without --backend / AI_REX_BACKEND
-    [backend.NAME]       provider, base_url, model, api_key_env, timeout, max_tokens
+    [backend.NAME]       provider, base_url, model, api_key_env, timeout, max_tokens,
+                         context_window (tokens, for the model of that backend)
     [tools]              shell, shell_path       (the shell for the bash tool and ! commands)
     [permissions]        allow_buffer_size
 
@@ -41,7 +42,8 @@ ENV_BACKEND = "AI_REX_BACKEND"
 
 PROVIDERS = ("auto", "openai", "anthropic", "gemini")
 SHELLS = ("auto", "bash", "powershell", "cmd")
-BACKEND_KEYS = ("provider", "base_url", "model", "api_key_env", "timeout", "max_tokens")
+BACKEND_KEYS = ("provider", "base_url", "model", "api_key_env", "timeout", "max_tokens",
+                "context_window")
 SECTION_KEYS = {"backend": ("default",), "tools": ("shell", "shell_path"), "permissions": ("allow_buffer_size",)}
 SECRET_KEYS = ("api_key", "apikey", "key", "token", "secret", "password", "api_token", "access_token")
 _NAME = re.compile(r"^[A-Za-z0-9_-]+$")
@@ -166,6 +168,10 @@ def _check(path: Path, section: str, key: str, value: str, line: int) -> Any:
     if key == "max_tokens":
         if not value.isdigit() or int(value) <= 0:
             raise RexConfigError(f"{at}: max_tokens must be a whole number above 0")
+        return int(value)
+    if key == "context_window":
+        if not value.isdigit() or int(value) <= 0:
+            raise RexConfigError(f"{at}: context_window must be a whole number of tokens above 0 (e.g. 131072)")
         return int(value)
     if key == "shell":
         low = value.strip().lower()

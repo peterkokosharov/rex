@@ -11,6 +11,7 @@
 #
 # PRECEDENCE (highest first)
 #   command-line flag  >  environment variable  >  rex.config  >  built-in default
+#   (context_window: env AI_REX_AGENT__CONTEXT_WINDOW > rex.config > endpoint probe > built-in table > 32k)
 #   e.g. -m opus beats AI_REX_MODEL, which beats "model =" below, which beats the default "sonnet".
 #   For the endpoint: --base-url > --port > AI_REX_BASE_URL > AI_REX_PORT > base_url below > http://127.0.0.1:4000
 #   For the key: --api-key-env NAME > AI_REX_API_KEY > api_key_env below > the provider's own variable
@@ -36,12 +37,16 @@ default = kiko
 #   api_key_env  NAME of the environment variable holding the key (empty / absent = no key, fine for local kiko)
 #   timeout      HTTP timeout in seconds (default 600; one step through a gateway can take minutes)
 #   max_tokens   output limit of the native anthropic / gemini adapters (default 32000 for Sonnet/Opus, else 8192)
+#   context_window  context size in tokens of this backend's model (e.g. 131072). Set it when ai-rex warns
+#                "Context size of model X is unknown". Applies only to the model named in this section; env
+#                AI_REX_AGENT__CONTEXT_WINDOW wins over it.
 
 [backend.kiko]
 # Local kiko gateway (OpenAI format, your Claude subscription behind it). Needs no key.
 provider = openai
 base_url = http://127.0.0.1:4000/v1
 model = sonnet
+# context_window = 200000      (a model the endpoint does not report, e.g. nemotron-ultra: 131072)
 # other kiko models: haiku, opus (see http://127.0.0.1:4000/v1/models)
 
 [backend.litellm]
@@ -49,6 +54,7 @@ model = sonnet
 provider = openai
 base_url = http://127.0.0.1:4001/v1
 model = claude-sonnet
+# context_window = 200000
 # Only if the proxy has a master key:
 # api_key_env = LITELLM_API_KEY
 
@@ -59,6 +65,7 @@ model = claude-sonnet
 provider = gemini
 base_url = https://generativelanguage.googleapis.com
 model = gemini-3.8-flash
+# context_window = 1000000
 api_key_env = GEMINI_API_KEY
 
 [backend.openrouter]
@@ -66,6 +73,7 @@ api_key_env = GEMINI_API_KEY
 provider = openai
 base_url = https://openrouter.ai/api/v1
 model = anthropic/claude-sonnet-5-5
+# context_window = 200000
 api_key_env = OPENROUTER_API_KEY
 
 [backend.openai]
@@ -73,6 +81,7 @@ api_key_env = OPENROUTER_API_KEY
 provider = openai
 base_url = https://api.openai.com/v1
 model = gpt-5
+# context_window = 400000
 api_key_env = OPENAI_API_KEY
 
 [backend.claude]
@@ -82,6 +91,7 @@ base_url = https://api.anthropic.com
 model = claude-sonnet-5-5
 api_key_env = ANTHROPIC_API_KEY
 # max_tokens = 32000
+# context_window = 200000
 
 
 [tools]

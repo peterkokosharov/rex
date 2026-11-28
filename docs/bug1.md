@@ -1,3 +1,5 @@
+Fixed in 50a49c2 (rex.config `context_window` in [backend.NAME]; warning names the config in use; --show-config row).
+
 # Bug 1: Context Window Warning Not Resolved by YAML Config
 
 Date: 2026-11-28  
@@ -49,4 +51,6 @@ Alternatively, the wrapper script (`~/.local/bin/ai-rex`) includes this env var 
 - `ai_runtime_rex/core/config/paths.py` — `config_dir()` / `migrate_legacy_config()`
 
 ## Note
-The `rex.config` INI format does not support `models` or `agent.context_window` sections. The only way to set the context window when running from a checkout is via the `AI_REX_AGENT__CONTEXT_WINDOW` environment variable. Consider adding `context_window` support to the INI config parser, or updating the warning message to suggest the env var instead of the YAML key.
+(Correction: a source checkout reads NO rex.config unless `--config` / `AI_REX_CONFIG` names one; the repo-root rex.config claim above was wrong. In that case the new warning text says to use `--config`.)
+
+The `rex.config` INI format did not support `models` or `agent.context_window` sections. The only way to set the context window when running from a checkout is via the `AI_REX_AGENT__CONTEXT_WINDOW` environment variable. Consider adding `context_window` support to the INI config parser, or updating the warning message to suggest the env var instead of the YAML key.

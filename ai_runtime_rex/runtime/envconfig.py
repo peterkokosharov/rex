@@ -187,6 +187,15 @@ def env_config(model: Optional[str] = None, port: Optional[int] = None, base_url
         src["max_tokens"] = "env AI_REX_MAX_TOKENS"
     elif "max_tokens" in fv:
         lite["max_tokens"], src["max_tokens"] = fv["max_tokens"]
+    agent = data.get("agent") if isinstance(data.get("agent"), dict) else {}
+    if agent.get("context_window"):
+        src["context_window"] = "env AI_REX_AGENT__CONTEXT_WINDOW"
+    elif "context_window" in fv:
+        # The value belongs to the model of that backend; a different model (flag / env) must not inherit it.
+        file_model = fv["model"][0] if "model" in fv else None
+        if file_model is None or file_model == lite.get("model"):
+            value, src["context_window"] = fv["context_window"]
+            data.setdefault("models", {})[lite["model"]] = {"context_window": value}
     if origins is not None:
         origins.update(src)
     return Config(data)
