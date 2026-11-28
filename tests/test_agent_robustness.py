@@ -225,3 +225,44 @@ def test_skip_folder_can_be_inspected_when_asked(tmp_path):
 
 def test_crlf_file_reads_without_carriage_returns():
     assert number_lines("a\r\nb\r\n") == "1\ta\n2\tb"
+
+
+# --- tool-call markup is never shown (display and output files) ---
+
+_NARR = "I'll check the folder.\n"
+
+
+def test_strip_call_markup_removes_native_blocks():
+    from ai_runtime_rex.core.agent.loop import strip_call_markup
+    text = (_NARR + "\n<function_calls>\n<invoke name=\"shell\">\n<parameter name=\"cmd\">ls -la\nwc -l x\n</parameter>\n"
+            "</invoke>\n</function_calls>\n\nThen I read it.\n"
+            "<function_calls>\n<invoke name=\"a\">\n</invoke>\n</function_calls>\n\n\nDone.\n"
+            "<invoke name=\"x\"></invoke>\n</invoke>\nEnd.\n")
+    assert strip_call_markup(text) == _NARR + "\nThen I read it.\n\nDone.\nEnd.\n"
+
+
+def test_strip_call_markup_keeps_code_blocks_and_inline():
+    from ai_runtime_rex.core.agent.loop import strip_call_markup
+    text = "Example:\n```xml\n<invoke name=\"a\">\n<parameter>x</parameter>\n</invoke>\n```\nUse `<invoke>` tags; <b>ok</b>.\n"
+    assert strip_call_markup(text) == text
+
+
+def test_stream_guard_hides_markup_in_chunks():
+    from ai_runtime_rex.core.agent.loop import StreamGuard
+    chunks = ["Step one.\n\n<func", "tion_calls>\n<invoke name=\"s\">\n<param", "eter name=\"c\">echo hi\nline2</parameter>\n",
+              "</invoke>\n</function_calls>\n\nStep two.\n```\n<invoke>\n```\nend"]
+    g = StreamGuard()
+    out = "".join(g.feed(c) for c in chunks) + g.finish(False)
+    assert out == "Step one.\n\nStep two.\n```\n<invoke>\n```\nend"
+
+
+def test_loop_never_shows_markup_between_narration():
+    tokens: list[str] = []
+    leak = ('Looking.\n<function_calls>\n<invoke name="fileops">\n<parameter name="path">a</parameter>\n</invoke>\n'
+            '</function_calls>\nMore text after.\n')
+    loop = _loop([[_text(leak)]], tokens)
+    result = loop.run("go")
+    shown = "".join(tokens)
+    for bad in ("<invoke", "</invoke", "<function_calls", "<parameter"):
+        assert bad not in shown and bad not in result
+    assert "Looking." in result and "More text after." in result

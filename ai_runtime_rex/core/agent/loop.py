@@ -470,7 +470,9 @@ Workspace: the current directory. Use RELATIVE paths such as "src/Main.java" or 
                 # Nudges used up: never lose the text. It was held back while streaming; show it with a warning.
                 self._note("the model kept writing tool calls as text; showing its reply as it is")
                 if getattr(self, "_held_text", ""):
-                    self.on_token(self._held_text)  # the part the stream guard held back (prose before it was shown)
+                    held = self._held_text
+                    # the part the stream guard held back; raw only when the reply is nothing but a leaked call
+                    self.on_token(held if not strip_call_markup(response.content or "") else strip_call_markup(held))
 
             # Regular text response
             if response.content:
@@ -481,7 +483,9 @@ Workspace: the current directory. Use RELATIVE paths such as "src/Main.java" or 
                 self.hook_engine.trigger(HookEvent.AGENT_END,
                     session_id=self.session_manager.session_id, agent_id=self.agent_id,
                     role=self.role, metadata={"output": response.content})
-                return response.content
+                # Markup is never shown. Only a reply that is nothing but a leaked call (nudges used up) stays as it
+                # is, so a failed turn is not silent.
+                return strip_call_markup(response.content) or (response.content if leaked else "")
 
             # If no content and no tool calls, return empty response instead of looping
             if not response.content and not response.tool_calls:
@@ -670,7 +674,7 @@ Workspace: the current directory. Use RELATIVE paths such as "src/Main.java" or 
         rest = guard.finish(False)
         self._held_text = ""
         if leaked_tool_call(full_content):
-            self._held_text = rest  # never shown as the answer; run() shows it only if the model keeps doing it
+            self._held_text = guard.raw_rest  # never shown as the answer; run() shows it only if the model keeps doing it
         elif rest:
             self.on_token(rest)  # held markup-looking text that is not a call (JSON answer, XML snippet)
 
@@ -949,6 +953,64 @@ def leaked_tool_call(text: str) -> bool:
     return any(_markup_tail(plain[m.start():]) for m in _LEAK_START.finditer(plain))
 
 
+_CALL_TAG = re.compile(r"</?(?:[A-Za-z][\w-]*:)?(?:function_calls|invoke|parameter|tool_use|tool_call)\b[^>]*>")
+_CALL_BLOCK_TAG = re.compile(r"<(/?)(?:[A-Za-z][\w-]*:)?(?:function_calls|invoke)\b[^>]*>")
+
+
+class MarkupFilter:
+    """Drops native tool-call XML (function_calls / invoke / parameter, with or without a namespace prefix) from text
+    shown to the user, line by line. Fenced code blocks (```) are passed through untouched, and only markup that starts
+    a line is dropped, so inline `code` and prose that merely mentions a tag stay. Blank lines left next to dropped
+    markup are collapsed. Only the DISPLAY goes through this; the model's history keeps the original text."""
+
+    def __init__(self) -> None:
+        self.in_fence = False
+        self.depth = 0  # inside a call block: open function_calls/invoke minus closed
+        self.last_blank = True
+        self.dropped = False  # something was dropped since the last kept non-blank line
+
+    @property
+    def in_block(self) -> bool:
+        return self.depth > 0 and not self.in_fence
+
+    def passthrough(self, head: str) -> None:
+        """A line that starts with ``head`` was streamed as it is: only keep the fence state right."""
+        if head.lstrip().startswith("```"):
+            self.in_fence = not self.in_fence
+        self.last_blank = False
+        self.dropped = False
+
+    def line(self, line: str) -> str:
+        stripped = line.strip()
+        if stripped.startswith("```"):
+            self.in_fence = not self.in_fence
+            self.last_blank = self.dropped = False
+            return line
+        if self.in_fence:
+            return line
+        if self.depth > 0 or _CALL_TAG.match(stripped):
+            for m in _CALL_BLOCK_TAG.finditer(line):
+                self.depth += -1 if m.group(1) else 1
+            self.depth = max(self.depth, 0)
+            self.dropped = True
+            return ""
+        if not stripped:
+            if self.dropped and self.last_blank:
+                return ""
+            self.last_blank = True
+            return line
+        self.last_blank = self.dropped = False
+        return line
+
+    def text(self, text: str) -> str:
+        return "".join(self.line(ln) for ln in text.splitlines(keepends=True))
+
+
+def strip_call_markup(text: str) -> str:
+    """``text`` without tool-call markup blocks (see MarkupFilter): what the user is shown and what goes to files."""
+    return MarkupFilter().text(text) if text else text
+
+
 class StreamGuard:
     """Streams answer text line by line, holding a line that starts with ``{`` or ``<`` until it is complete.
 
@@ -960,6 +1022,8 @@ class StreamGuard:
         self.buf = ""
         self.mid_line = False  # part of the current line was already emitted
         self.blocked = False
+        self.filt = MarkupFilter()
+        self.raw_rest = ""
 
     def feed(self, text: str) -> str:
         self.buf += text
@@ -999,7 +1063,8 @@ class StreamGuard:
 
     def finish(self, leaked: bool) -> str:
         rest, self.buf = self.buf, ""
-        return "" if leaked else rest
+        self.raw_rest = rest  # unfiltered, for the caller's give-up path
+        return "" if leaked else self.filt.text(rest)
 
 
 def create_agent_loop(config: Optional[Config] = None, **kwargs) -> AgentLoop:

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# AI models: claude-opus-5-5, nvidia-nemotron-super
+# AI models: claude-opus-5-5, nvidia-nemotron-super, claude-sonnet-5-5
 # Licensed under MIT License
 
 """Tiny OpenAI-compatible gateway in front of the local Claude Code CLI.
@@ -739,12 +739,30 @@ def parse_native(text: str, spec: ToolSpec) -> dict[str, Any] | None:
     if prose.count("```") % 2:
         return None  # the markup is inside an open code block
 
+    run = _native_run(s, start.start(), spec)
+    if run is None:
+        return None
+    calls, pos = run
+    if s[pos:].strip():
+        return None  # text after the calls: not the reply's tool part
+    envelope: dict[str, Any] = {"tool_calls": calls}
+    if prose:
+        envelope["content"] = prose
+    return envelope
+
+
+def _native_run(s: str, begin: int, spec: ToolSpec) -> tuple[list[dict[str, Any]], int] | None:
+    """One run of native calls that starts at ``begin`` (an opening wrapper or invoke tag).
+
+    Returns (calls, end) with ``end`` just after the last closing tag, or None when the markup there
+    is not a well-formed run. Raises ProtocolError for a duplicate parameter.
+    """
     def at(p: int) -> re.Match[str] | None:
         while p < len(s) and s[p].isspace():
             p += 1
         return _NATIVE_TAG_RE.match(s, p)
 
-    pos = start.start()
+    pos = begin
     m = at(pos)
     while m and not m.group(1) and m.group(2) in _WRAPPERS and not m.group(3).strip():
         pos = m.end()
@@ -788,12 +806,93 @@ def parse_native(text: str, spec: ToolSpec) -> dict[str, Any] | None:
     while m and m.group(1) and m.group(2) in _WRAPPERS:
         pos = m.end()
         m = at(pos)
-    if s[pos:].strip():
-        return None  # text after the calls: not the reply's tool part
+    return calls, pos
+
+
+def _in_inline_code(s: str, index: int) -> bool:
+    """True when ``index`` sits after an odd number of backticks on its own line."""
+    return s.count("`", s.rfind("\n", 0, index) + 1, index) % 2 == 1
+
+
+def _collapse_blank_lines(text: str) -> str:
+    """Two or more blank lines (they may hold spaces) become one; the ends are trimmed."""
+    return re.sub(r"\n[ \t]*(?:\n[ \t]*){2,}", "\n\n", text).strip()
+
+
+def parse_native_inline(text: str, spec: ToolSpec) -> tuple[dict[str, Any], str] | None:
+    """Native call runs anywhere in a reply: prose before, between and after them.
+
+    Each run must start a line outside code (fenced, indented, `inline`) and parse in full. If any
+    candidate run is malformed the whole reply is left alone (None): nothing half-valid is passed on
+    and no unparsed markup is ever cut out. Returns (envelope, content); content is the reply with
+    exactly the consumed runs removed and the blank lines closed up.
+    """
+    s = _LEADING_BLANK_LINES_RE.sub("", (text or "").rstrip())
+    spans: list[tuple[int, int]] = []
+    calls: list[dict[str, Any]] = []
+    pos = 0
+    while True:
+        cand = None
+        for m in _NATIVE_TAG_RE.finditer(s, pos):
+            if m.group(1) or m.group(2) == "parameter":
+                continue
+            line_start = s.rfind("\n", 0, m.start()) + 1
+            indent = s[line_start:m.start()]
+            if (indent.strip() or _code_indent(indent) or s[:m.start()].count("```") % 2
+                    or _in_inline_code(s, m.start())):
+                continue
+            cand = (m, line_start)
+            break
+        if cand is None:
+            break
+        run = _native_run(s, cand[0].start(), spec)
+        if run is None:
+            empty = _EMPTY_WRAPPER_RE.match(s, cand[0].start())
+            if empty:  # an empty wrapper is no call; it stays in the text (scrubbed once a call is found)
+                pos = empty.end()
+                continue
+            return None
+        run_calls, end = run
+        stray = _NATIVE_TAG_RE.match(s, end + (len(s[end:]) - len(s[end:].lstrip())))
+        if stray and stray.group(1):
+            return None  # a stray closing tag right after the run: a broken call, not a clean one
+        calls.extend(run_calls)
+        spans.append((cand[1], end))
+        pos = end
+    if not calls:
+        return None
+    parts, last = [], 0
+    for a, b in spans:
+        parts.append(s[last:a])
+        last = b
+    parts.append(s[last:])
+    content = _collapse_blank_lines("\n\n".join(p.strip("\r\n") for p in parts if p.strip()))
     envelope: dict[str, Any] = {"tool_calls": calls}
-    if prose:
-        envelope["content"] = prose
-    return envelope
+    if content:
+        envelope["content"] = content
+    return envelope, content
+
+
+_WRAPPER_TAG = r"<\s*/?\s*(?:" + _NATIVE_NS + r")?(?:function_calls|tool_calls)\s*>"
+_WRAPPER_LINE_RE = re.compile(r"^ {0,3}" + _WRAPPER_TAG + r"[ \t]*(?:\r?\n|\Z)", re.MULTILINE)
+_EMPTY_WRAPPER_RE = re.compile(
+    r"<\s*(?:" + _NATIVE_NS + r")?(function_calls|tool_calls)\s*>\s*<\s*/\s*(?:" + _NATIVE_NS
+    + r")?\1\s*>[ \t]*")
+
+
+def scrub_wrapper_residue(content: str | None) -> str | None:
+    """Drop lines that hold only a call wrapper tag (an empty or stray wrapper) outside code fences.
+
+    Run only on the content of a reply whose calls were already taken, so such a wrapper is what is
+    left of the consumed markup. Fenced blocks and indented code are never touched.
+    """
+    if not content or "<" not in content:
+        return content
+    pieces = re.split(r"(```.*?(?:```|\Z))", content, flags=re.DOTALL)
+    cleaned = "".join(
+        piece if i % 2 else _WRAPPER_LINE_RE.sub("", _EMPTY_WRAPPER_RE.sub("", piece))
+        for i, piece in enumerate(pieces))
+    return content if cleaned == content else _collapse_blank_lines(cleaned)
 
 
 def _unquoted(text: str) -> str:
@@ -1084,6 +1183,14 @@ def interpret_reply(result: dict[str, Any], spec: ToolSpec,
     auto. ``info["form"]`` is set to "envelope", "native" or "text".
     """
     info = {} if info is None else info
+    content, calls = _interpret_reply(result, spec, info)
+    if calls:
+        content = scrub_wrapper_residue(content)
+    return content, calls
+
+
+def _interpret_reply(result: dict[str, Any], spec: ToolSpec,
+                     info: dict[str, Any]) -> tuple[str | None, list[tuple[str, dict]]]:
     text = str(result.get("text") or "")
     structured = result.get("structured")
     if isinstance(structured, dict):  # --json-schema result: already an object
@@ -1103,6 +1210,10 @@ def interpret_reply(result: dict[str, Any], spec: ToolSpec,
         if envelope is not None:
             info["form"] = "salvaged"
             return validate_envelope(envelope, spec)
+        inline = parse_native_inline(text, spec)
+        if inline is not None:
+            info["form"] = "native"
+            return validate_envelope(inline[0], spec)
         info["form"] = "text"
         if not text.strip():
             raise ProtocolError("empty reply: give tool_calls or content")

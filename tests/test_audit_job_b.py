@@ -474,5 +474,5 @@ def test_leak_give_up_shows_prose_once():
     loop = _loop([leak, leak, leak], tokens)
     out = loop.run("go")
     shown = "".join(tokens)
-    assert out.endswith('<invoke name="fileops">')
-    assert shown.count("Let me read it.") == 3 and shown.count("<invoke") == 1  # prose per reply, markup once
+    assert out.strip() == "Let me read it."  # the leaked call is never shown; only a reply of nothing but markup stays raw
+    assert shown.count("Let me read it.") == 3 and shown.count("<invoke") == 0

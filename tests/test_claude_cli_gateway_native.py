@@ -149,12 +149,17 @@ def test_native_respects_parallel_and_forced():
     "Example:\n```\n" + RECORDED + "\n```",
     "Example:\n```xml\n" + RECORDED,
     "Use " + inv("fileops", [("operation", "read"), ("path", "a")], sep="") + " to read it.",
-    RECORDED + "\nThen I will summarise.",
     "The tag " + tag("invoke", "fileops") + " is native syntax.",
 ])
 def test_prose_that_mentions_markup_is_not_a_call(text):
     content, calls = interp(text)
     assert calls == [] and content == text
+
+
+def test_call_followed_by_narration_is_a_call_and_the_narration_stays():
+    # changed 2026-11-28: text after the calls no longer hides them; only the consumed markup is cut out
+    content, calls = interp(RECORDED + "\nThen I will summarise.")
+    assert calls == [READ_POM] and content == "Then I will summarise."
 
 
 def test_malformed_native_is_prose_but_worth_a_nudge():
@@ -390,3 +395,129 @@ def test_refusal_prose_still_keeps_the_first_answer_when_the_nudge_fails(make_sr
     runner = Script("No such tool available: bash", "Still no.")
     body = post(make_srv(runner), REQ)
     assert body["choices"][0]["message"]["content"] == "No such tool available: bash"
+
+
+# ---------------------------------------------------------------- consumed markup never stays in the content
+
+LIST_ROOT = ("lister", {"path": "."})
+CALL_LIST = inv("fileops", [("operation", "list"), ("path", ".")])
+CALL_READ = inv("fileops", [("operation", "read"), ("path", "pom.xml")])
+MIXED = ("I'll look at the project first.\n\n" + tag("function_calls") + "\n" + CALL_LIST + "\n" + CALL_READ + "\n"
+         + tag("function_calls", close=True) + "\n\nThen I will summarise what I find.")
+EXPECT_CALLS = [("fileops", {"operation": "list", "path": "."}), READ_POM]
+EXPECT_TEXT = "I'll look at the project first.\n\nThen I will summarise what I find."
+
+
+def _no_markup(content):
+    assert content is None or all(w not in content for w in ("invoke", "function_calls", "tool_calls", "parameter"))
+
+
+def test_narration_calls_narration_keeps_only_the_narration():
+    content, calls = interp(MIXED)
+    assert calls == EXPECT_CALLS
+    assert content == EXPECT_TEXT
+
+
+def test_narration_calls_narration_with_namespace_prefix_and_loose_blank_lines():
+    text = ("Start.\n\n\n\n" + wrap(CALL_LIST.replace("<", "<" + NS).replace("<" + NS + "/", "<" + "/" + NS), ns=NS)
+            + "\n\n\n\nEnd.")
+    content, calls = interp(text)
+    assert calls == [EXPECT_CALLS[0]] and content == "Start.\n\nEnd."
+
+
+def test_calls_between_two_blocks_are_each_removed():
+    text = ("One.\n" + wrap(CALL_LIST) + "\nTwo.\n" + wrap(CALL_READ) + "\nThree.")
+    content, calls = interp(text)
+    assert calls == EXPECT_CALLS
+    assert content == "One.\nTwo.\nThree." or content == "One.\n\nTwo.\n\nThree."
+    _no_markup(content)
+
+
+def test_only_markup_leaves_no_content():
+    content, calls = interp(wrap(CALL_LIST) + "\n\n" + "")
+    assert calls == [EXPECT_CALLS[0]] and not content
+
+
+def test_empty_wrapper_leftover_is_removed_from_an_envelope_content():
+    env = json.dumps({"content": "Reading now.\n" + tag("function_calls") + "\n" + tag("function_calls", close=True),
+                      "tool_calls": [{"name": "fileops", "arguments": {"operation": "read", "path": "pom.xml"}}]})
+    content, calls = interp(env)
+    assert calls == [READ_POM] and content == "Reading now."
+
+
+def test_empty_wrapper_leftover_before_a_native_call_is_removed():
+    text = "Note.\n" + tag("function_calls") + "\n" + tag("function_calls", close=True) + "\n" + RECORDED
+    content, calls = interp(text)
+    assert calls == [READ_POM] and content == "Note."
+
+
+def test_wrapper_only_content_becomes_empty():
+    env = json.dumps({"content": tag("function_calls") + "\n" + tag("function_calls", close=True),
+                      "tool_calls": [{"name": "fileops", "arguments": {"operation": "read", "path": "pom.xml"}}]})
+    content, calls = interp(env)
+    assert calls == [READ_POM] and not content
+
+
+def test_markup_in_a_code_fence_stays_when_a_real_call_is_extracted():
+    fence = "```xml\n" + wrap(CALL_LIST) + "\n```"
+    text = "The format looks like this:\n" + fence + "\nNow the real one.\n\n" + wrap(CALL_READ) + "\n\nDone."
+    content, calls = interp(text)
+    assert calls == [READ_POM]
+    assert fence in content and "The format looks like this:" in content
+    assert content.endswith("Now the real one.\n\nDone.")
+    assert content.count("pom.xml") == 0
+
+
+def test_empty_wrapper_in_a_fence_stays_next_to_an_extracted_call():
+    fence = "```\n" + tag("function_calls") + "\n" + tag("function_calls", close=True) + "\n```"
+    content, calls = interp("See:\n" + fence + "\n" + RECORDED)
+    assert calls == [READ_POM] and content == "See:\n" + fence
+
+
+def test_unparsed_markup_is_not_removed():
+    # a broken call in the middle: nothing is parsed, nothing is stripped; the reply stays as it was
+    broken = tag("invoke", "fileops") + "\n" + tag("parameter", "path") + "pom.xml"
+    text = "Start.\n" + broken + "\nEnd."
+    content, calls = interp(text)
+    assert calls == [] and content == text
+
+
+def test_one_bad_call_among_good_ones_strips_nothing():
+    text = "Start.\n" + wrap(CALL_LIST) + "\nMiddle.\n" + inv("bash", [("command", "ls")]) + "\nEnd."
+    with pytest.raises(gw.ProtocolError):
+        interp(text)
+
+
+def test_inline_mention_with_a_real_call_keeps_the_sentence():
+    text = ("Use " + "`" + tag("invoke", "x") + "` as the tag.\n" + RECORDED)
+    content, calls = interp(text)
+    assert calls == [READ_POM] and content == "Use `" + tag("invoke", "x") + "` as the tag."
+
+
+def _sse(srv, payload):
+    req = urllib.request.Request(
+        f"http://127.0.0.1:{srv.server_address[1]}/v1/chat/completions", data=json.dumps(payload).encode(),
+        headers={"Content-Type": "application/json"}, method="POST")
+    with urllib.request.urlopen(req, timeout=20) as r:
+        raw = r.read().decode()
+    return [json.loads(line[6:]) for line in raw.splitlines() if line.startswith("data: {")]
+
+
+def test_handler_non_stream_content_has_no_markup(make_srv):
+    body = post(make_srv(Script(MIXED)), REQ)
+    assert _calls(body) == EXPECT_CALLS
+    assert body["choices"][0]["message"]["content"] == EXPECT_TEXT
+
+
+def test_handler_stream_content_has_no_markup(make_srv):
+    chunks = _sse(make_srv(Script(MIXED)), {**REQ, "stream": True})
+    delta = chunks[0]["choices"][0]["delta"]
+    assert delta["content"] == EXPECT_TEXT
+    assert [(c["function"]["name"], json.loads(c["function"]["arguments"])) for c in delta["tool_calls"]] == EXPECT_CALLS
+
+
+def test_handler_stream_wrapper_only_leftover_is_empty(make_srv):
+    env = json.dumps({"content": tag("function_calls") + tag("function_calls", close=True),
+                      "tool_calls": [{"name": "fileops", "arguments": {"operation": "read", "path": "pom.xml"}}]})
+    chunks = _sse(make_srv(Script(env)), {**REQ, "stream": True})
+    assert not chunks[0]["choices"][0]["delta"]["content"]
