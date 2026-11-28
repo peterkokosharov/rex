@@ -173,7 +173,7 @@ default for old callers); config singleton: add an explicit `reset_config()` for
 `get_config()` (full removal = arch step 10, C8).
 **Done when:** a test runs two `AgentLoop`s in one process with different instructions and read state; suite green.
 
-### 8. Split `core/agent/loop.py` (1111 lines)
+### 8. Split `core/agent/loop.py` (1111 lines) - DONE (2026-11-29)
 
 First add tests for `_execute_tool_calls` paths that lack them (denied, hook-blocked, tool error, interrupt, unknown
 tool, malformed arguments). Then move tool-call execution into `agent/tool_calls.py` (the 150-line nested method
@@ -181,6 +181,12 @@ becomes a small pipeline: parse -> permission -> pre-hook -> run -> post-hook ->
 streaming into `agent/llm_turn.py`, and the dead `enable_tools` branch (S5797) out. `AgentLoop` keeps every public
 method and attribute; names that tests patch stay reachable from `loop`.
 **Done when:** `loop.py` < 500 lines, no function over cognitive complexity 25, suite green with unchanged tests.
+**Result:** characterisation tests first (`tests/test_tool_calls_characterisation.py`, green before and after). New
+modules in `core/agent/`: `tool_calls.py` (parse -> gate -> pre-hook -> run -> post-hook -> message, result
+formatting), `llm_turn.py` (request, streaming, usage, truncation retry, nudges), `markup.py` (leak detection,
+`MarkupFilter`, `StreamGuard`, unchanged), `prompt.py` (system prompt), `context_status.py` (context accounting mixin
+of `AgentLoop`). `loop.py` 478 lines and re-exports every moved name; `enable_tools` dead branch gone; S5713 fixed in
+`_complete_arguments`. Prints, `atexit` and `signal` stay in `loop.py`, so the layering ALLOWED list is unchanged.
 
 ### 9. Split `core/permissions/rules.py` (1360 lines)
 
