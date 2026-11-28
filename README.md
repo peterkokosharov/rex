@@ -618,3 +618,4 @@ MIT
 ## Roadmap / TODO
 
 - IDE side panels (VS Code extensions on kiko, ACP for Zed/IntelliJ): [docs/TODO-IDE-PANELS.md](docs/TODO-IDE-PANELS.md)
+- Browser UI (rex-web) and embeddable widget, phased P1-P4: [docs/TODO-WEB-UI.md](docs/TODO-WEB-UI.md)
