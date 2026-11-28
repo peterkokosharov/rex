@@ -614,3 +614,7 @@ Code here is largely written by AI models under the author's direction.
 ## License
 
 MIT
+
+## Roadmap / TODO
+
+- IDE side panels (VS Code extensions on kiko, ACP for Zed/IntelliJ): [docs/TODO-IDE-PANELS.md](docs/TODO-IDE-PANELS.md)
