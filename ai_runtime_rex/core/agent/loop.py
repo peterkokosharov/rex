@@ -342,8 +342,12 @@ Workspace: the current directory. Use RELATIVE paths such as "src/Main.java" or 
 
     def _shell_line(self) -> str:
         """The bash tool's active shell and syntax (e.g. PowerShell on Windows), one line; empty otherwise."""
-        shell = getattr(self.tools.get("bash"), "shell", None) if isinstance(getattr(self, "tools", None), dict) else None
-        note = getattr(shell, "note", None)
+        tool = self.tools.get("bash") if isinstance(getattr(self, "tools", None), dict) else None
+        tool_note = getattr(tool, "shell_note", None)
+        if callable(tool_note):  # the local shell, or the Docker guard container (Linux, not the host)
+            text = tool_note()
+            return ("Shell: " + text + "\n") if text else ""
+        note = getattr(getattr(tool, "shell", None), "note", None)
         return ("Shell: " + note() + "\n") if callable(note) else ""
 
     def interrupt(self) -> None:

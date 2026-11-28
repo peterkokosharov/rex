@@ -408,6 +408,11 @@ def main() -> int:
     workspace = Path(os.environ.get("GUARD_WORKSPACE", "/workspace")).resolve()
     workspace.mkdir(parents=True, exist_ok=True)
 
+    # PID 1 in a container ignores SIGTERM without a handler: `docker stop` and the client's terminate()
+    # would wait for the kill timeout.
+    import signal
+    signal.signal(signal.SIGTERM, lambda signum, frame: sys.exit(143))
+
     server = create_server(workspace)
     server.serve_stdio()
     return 0

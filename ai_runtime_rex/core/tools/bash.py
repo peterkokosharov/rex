@@ -302,7 +302,12 @@ def config_shell(config: Any = None) -> Shell | None:
     return resolve_shell(shell_choice(config), path=str(path) if path else None)
 
 
-def describe(shell: Shell | None) -> str:
+GUARD_NOTE = ("Commands run in the Docker guard container, not on the user's machine: Debian Linux, /bin/sh "
+              "(POSIX sh syntax), the workspace mounted at /workspace, no network unless allowed; tools there: "
+              "coreutils, git, python3, curl. A program that is missing there may still be installed on the host.")
+
+
+def describe(shell: Shell | None, note: str | None = None) -> str:
     """The tool description for ``shell`` (the shell line comes first)."""
     if shell is None or shell.kind in POSIX_KINDS:
         body = BASH_DESCRIPTION
@@ -315,7 +320,9 @@ def describe(shell: Shell | None) -> str:
                 "Default timeout 30 s: pass timeout=600 for builds and test runs.\n"
                 "Prefer fileops for listing, reading and searching files.\n"
                 'Example: {"command": "mvn -q -o test", "description": "run the unit tests", "timeout": 600}')
-    return (shell.note() + "\n" + body) if shell is not None else body
+    if shell is not None:
+        return shell.note() + "\n" + body
+    return (note + "\n" + body) if note else body
 
 
 class BashTool(Tool):
@@ -328,7 +335,7 @@ class BashTool(Tool):
         self.cancel_event: Any = None  # set by the agent loop: Ctrl+C ends the running command
         schema = ToolSchema(
             name="bash",
-            description=describe(self.shell),
+            description=describe(self.shell, None if local else GUARD_NOTE),
             parameters={
                 "type": "object",
                 "properties": {
@@ -359,9 +366,16 @@ class BashTool(Tool):
                 "required": ["command", "description"],
             },
         )
-        super().__init__("bash", describe(self.shell), schema)
+        super().__init__("bash", describe(self.shell, None if local else GUARD_NOTE), schema)
         self._config = config
         self._guard = None
+
+    def shell_note(self) -> str:
+        """One line for the system prompt: the local shell, or the Docker guard container."""
+        if self._config and self._config.get("cli.unsafe_local_tools"):
+            shell = self.shell or config_shell(self._config)
+            return shell.note() if shell is not None else ""
+        return GUARD_NOTE
 
     def _get_guard(self):
         if self._guard is None:
@@ -372,12 +386,16 @@ class BashTool(Tool):
         if self._config and self._config.get("cli.unsafe_local_tools"):
             return self._exec_local(**kwargs)
         guard = self._get_guard()
-        return guard.bash_exec(
-            command=kwargs["command"],
-            timeout=kwargs.get("timeout", 30),
-            cwd=kwargs.get("cwd", "."),
-            env=kwargs.get("env"),
-        )
+        try:
+            return guard.bash_exec(
+                command=kwargs["command"],
+                timeout=kwargs.get("timeout", 30),
+                cwd=kwargs.get("cwd", "."),
+                env=kwargs.get("env"),
+                cancel=self.cancel_event,
+            )
+        except InterruptedError:  # Ctrl+C: the guard was stopped with the command; the next call restarts it
+            return {"exit_code": 130, "stdout": "", "stderr": "[interrupted]"}
 
     def _exec_local(self, **kwargs: Any) -> dict[str, Any]:
         import subprocess

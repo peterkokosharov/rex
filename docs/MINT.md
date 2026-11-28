@@ -141,6 +141,28 @@ script -q /tmp/rex.log python3 -P -m runtime
 (the owner reproduces the problem inside it, then exits; keep `/tmp/rex.log`, do not paste it whole, do not
 include secrets).
 
+## 7b. Regression check: git in the guard, Ctrl+C then the next command
+
+Two bugs seen on this machine (Docker guard mode, the default when `docker` is installed): the agent said git
+was not installed (the guard image had no git), and after Ctrl+C every later bash call failed with
+"Broken pipe" (Ctrl+C killed the guard container). Automatic part:
+```bash
+cd "$REPO" && PYTHONPATH="vendor:." python3 -m pytest tests/test_guard_recovery.py -q </dev/null 2>&1 | tail -5
+docker build -t ai-rex-guard:latest . 2>&1 | tail -3
+docker run --rm --entrypoint git ai-rex-guard:latest --version
+```
+Expect: all passed; the build ends without error (it rebuilds only the local image, nothing is removed);
+`git version 2.x`. If `docker` is missing, write "no docker: guard not used" and skip the rest of 7b.
+
+HUMAN part (ask the owner, one short message, in GNOME Terminal, in `"$REPO"`): start `python3 -P -m runtime`, then
+(a) prompt `run git status with the bash tool, then with the git tool`: both show the repo status, no
+"git: not found" / "No such file or directory: 'git'";
+(b) prompt `run the shell command: sleep 60`, press Ctrl+C while it runs: back to the prompt within a few
+seconds, no traceback;
+(c) prompt `run the shell command: echo after-interrupt`: the output shows `after-interrupt`, no "Broken pipe";
+(d) repeat (c) once more: still works.
+Record OK / what broke per item, verbatim.
+
 ## 8. Report
 
 Write `docs/mint-test-report.md` in the repo with: date (`date -I`), commit (`git log --oneline -1`), one line per

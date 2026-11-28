@@ -103,8 +103,16 @@ class GitTool(Tool):
         operation = kwargs.pop("operation")
         if self._config and self._config.get("cli.unsafe_local_tools"):
             return self._exec_local(operation, **kwargs)
-        guard = self._get_guard()
+        try:
+            return self._exec_guard(self._get_guard(), operation, kwargs)
+        except RuntimeError as e:
+            if "No such file or directory: 'git'" in str(e):
+                raise RuntimeError(f"{e} - the Docker guard image has no git (built before git was added); "
+                                   "rebuild it: docker build -t ai-rex-guard:latest .") from None
+            raise
 
+    @staticmethod
+    def _exec_guard(guard: Any, operation: str, kwargs: dict[str, Any]) -> Any:
         if operation == "status":
             return guard.git_status(kwargs.pop("cwd", "."))
         elif operation == "diff":

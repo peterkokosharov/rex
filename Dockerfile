@@ -10,7 +10,12 @@ FROM python:3.12-slim
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates \
     curl \
+    git \
     && rm -rf /var/lib/apt/lists/*
+
+# The shell and git tools run here, not on the host. The mounted workspace belongs to the host user: git would
+# refuse it as "dubious ownership" when the uids differ.
+RUN git config --system --add safe.directory '*'
 
 # Create non-root user
 RUN useradd -m -u 1000 -s /bin/bash guarduser
