@@ -1089,8 +1089,13 @@ def buffer_target(tool: str, args: dict[str, Any]) -> str | None:
 # ------------------------------------------------------------------- store
 
 def store_path(workspace: str | os.PathLike[str], base_dir: str | os.PathLike[str] | None = None) -> Path:
-    """``<base>/<sha1-of-workspace>.yaml`` (base default ``~/.config/ai-rex/permissions``)."""
-    base = Path(base_dir) if base_dir else Path.home() / ".config" / "ai-rex" / "permissions"
+    """``<base>/<sha1-of-workspace>.yaml`` (base default ``state_home()/permissions``: ``<install>/state/permissions``
+    for a portable install, ``~/.config/ai-rex/permissions`` from a checkout)."""
+    if base_dir:
+        base = Path(base_dir)
+    else:
+        from ..config.paths import state_home
+        base = state_home() / "permissions"
     digest = hashlib.sha1(_norm(str(workspace)).encode("utf-8")).hexdigest()
     return base / f"{digest}.yaml"
 

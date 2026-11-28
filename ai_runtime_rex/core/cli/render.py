@@ -190,7 +190,7 @@ class Renderer:
             if "permission denied while trying to connect to the docker api" in low:
                 hint = " (hint: docker group/newgrp, or /local on for dev)"
             elif "unable to find image 'ai-rex-guard:latest'" in low:
-                hint = " (hint: build guard image, or /local on for dev)"
+                hint = " (hint: docker build -t ai-rex-guard:latest <ai-rex checkout>, or /local on for dev)"
             elif "path traversal attempt" in low:
                 hint = " (hint: guard path policy; use workspace path or /local on for dev)"
             msg = msg[:300] + ("..." if len(msg) > 300 else "")

@@ -19,6 +19,9 @@ from typing import Any, Optional
 
 from ..config import Config
 
+# Tags that older checkouts built (rex-guard before the rename; runtime/guard from an early compose layout).
+OLD_IMAGES = ("rex-guard:latest", "runtime/guard:latest")
+
 
 class GuardClient:
     """Client for Docker guard container."""
@@ -69,7 +72,8 @@ class GuardClient:
         )
 
     def _resolve_image(self) -> str:
-        """Use the old ``rex-guard:latest`` image when ``ai-rex-guard:latest`` is not built yet."""
+        """Use an older image (``rex-guard:latest``, ``runtime/guard:latest``) when ``ai-rex-guard:latest`` is not
+        built yet. A configured ``docker_guard.image`` other than the default is used as it is."""
         if self.image != "ai-rex-guard:latest":
             return self.image
 
@@ -80,10 +84,13 @@ class GuardClient:
             except (OSError, subprocess.SubprocessError):
                 return False
 
-        if not exists("ai-rex-guard:latest") and exists("rex-guard:latest"):
-            print("ai-rex: image ai-rex-guard:latest not found, using the old rex-guard:latest "
-                  "(rebuild with: docker build -t ai-rex-guard:latest .)", file=sys.stderr)
-            return "rex-guard:latest"
+        if exists("ai-rex-guard:latest"):
+            return self.image
+        for old in OLD_IMAGES:
+            if exists(old):
+                print(f"ai-rex: image ai-rex-guard:latest not found, using the old {old} "
+                      "(rebuild with: docker build -t ai-rex-guard:latest .)", file=sys.stderr)
+                return old
         return self.image
 
     def start(self) -> None:

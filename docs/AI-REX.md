@@ -50,8 +50,33 @@ python scripts\install_ai_rex.py C:\Users\<you>\apps\ai-rex
 ```
 
 It prints the full launcher path, e.g. `C:\Users\<you>\apps\ai-rex\ai-rex.cmd`. Uninstall: delete that folder, or run
-`uninstall.cmd` in it (`python scripts\install_ai_rex.py --uninstall <folder>` also works). With pip:
-`pip install .` gives an `ai-rex` console script.
+`uninstall.cmd` in it (`python scripts\install_ai_rex.py --uninstall <folder>` also works). `uninstall.cmd` in the
+repository root also lists traces of older installs (for example `%USERPROFILE%\.config\ai-rex`) and removes them
+after one y/N question. With pip: `pip install .` gives an `ai-rex` console script.
+
+Linux, macOS, FreeBSD: `./install.sh` (POSIX sh, no pip or venv) installs into `~/.local/share/ai-rex` and writes
+the wrapper `~/.local/bin/ai-rex`; `./uninstall.sh` removes both. Details: README, "Linux / macOS".
+
+### Files ai-rex touches
+
+A portable install keeps everything it writes in its folder; uninstall = delete the folder (plus the one wrapper on
+Linux/macOS).
+
+| What | Portable install | From a checkout or the .deb |
+|---|---|---|
+| Code, launcher, `rex.config`, `rex.config.example` | `<install>/` | the checkout |
+| REPL input history | `<install>/state/history` | `~/.config/ai-rex/history` |
+| Run history (prompts and answers) | `<install>/state/history.jsonl` | `~/.config/ai-rex/history.jsonl` |
+| Sessions (`--session`, `--continue`) | `<install>/state/sessions/` | `~/.config/ai-rex/sessions/` |
+| Allow buffer ("allow always" answers) | `<install>/state/allow-buffer/` | `<workspace>/.ai-rex/allow-buffer/` |
+| Saved permission rules | `<install>/state/permissions/` | `~/.config/ai-rex/permissions/` |
+| Wrapper (Linux/macOS) | `~/.local/bin/ai-rex` (removed by `uninstall.sh`) | - |
+
+`AI_REX_STATE_DIR` moves the state folder anywhere. Read, never written by a portable install: the user files
+`~/.config/ai-rex/AGENTS.md`, `~/.config/ai-rex/skills/`, `~/.config/ai-rex/agents/`; the older YAML config
+`~/.config/ai-rex/config.yaml` and `.env` (only `--jsonl` / `--acp` without `--config`, or `--config X.yaml`);
+`~/.kiko/kiko.db` (only `/doctor`). In the workspace: `AGENTS.md` (read) and the files you allow the model to write.
+The diagram tool's temporary folder is deleted after each call.
 
 ### IntelliJ terminal
 

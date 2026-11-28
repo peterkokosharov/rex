@@ -1,6 +1,6 @@
 <!--
 Author: Peter Kokosharov <peter.kokosharov@gmail.com>
-AI models: claude-sonnet-5-5
+AI models: claude-sonnet-5-5, claude-opus-5-5
 Licensed under MIT License
 -->
 
@@ -17,7 +17,8 @@ Three ways, from least to most direct:
 
 ## The settings that matter
 
-Order of precedence everywhere: flag > environment variable > default. Full flag table: [AI-REX.md](AI-REX.md).
+Order of precedence everywhere: flag > environment variable > `rex.config` > default (the file: see
+[Using rex.config](#using-rexconfig)). Full flag table: [AI-REX.md](AI-REX.md).
 
 | What | Flag | Environment variable | Default |
 |---|---|---|---|
@@ -35,10 +36,10 @@ Facts to know:
   (it is added again), so `http://host:4000` and `http://host:4000/v1` are the same.
 - The key is read from the environment only; ai-rex never prints or logs it. For an OpenAI-compatible endpoint that
   needs no key (a local gateway) you set nothing.
-- **Where the settings live.** Plain `ai-rex` (REPL and `-i` / `-f` one-shot) reads flags and environment variables
-  only. `<install>\ai-rex.json` is written by the installer and holds only the shell choice (`tools.shell`,
-  `tools.shell_path`); it does **not** hold an endpoint. To keep an endpoint in a file, use a YAML file with
-  `--config` (see the end of this page).
+- **Where the settings live.** Plain `ai-rex` (REPL and `-i` / `-f` one-shot) reads flags, environment variables
+  and `rex.config` (in the install folder, or named by `--config` / `AI_REX_CONFIG`); see
+  [Using rex.config](#using-rexconfig). Older installs' `<install>\ai-rex.json` held only the shell choice and is
+  still read as a fallback for it.
 - Make a choice permanent by setting the variables in your shell profile (Windows: `setx AI_REX_BASE_URL ...`, then
   open a new terminal; Git Bash: `export` in `~/.bashrc`).
 
@@ -301,9 +302,9 @@ Keys were never printed. kiko was not started, stopped or reconfigured.
 
 ## Gaps
 
-- No persistent endpoint setting for plain `ai-rex`: `ai-rex.json` holds only the shell, and the plain REPL / one-shot
-  do not read a config file. You need environment variables or `--config`. A `--save` or an `ai-rex.json`
-  `endpoint` section does not exist.
+- The bridge modes (`--jsonl`, `--acp`) read `rex.config` only when it is named with `--config PATH`; without it
+  they still use the older YAML config. A run from a git checkout has no install folder, so it reads `rex.config`
+  only through `--config` or `AI_REX_CONFIG`. There is no `--save`; edit the file.
 - No flag for the key value, by design; there is no flag to select a kiko model class or to list the endpoint's
   models (`/models` inside the REPL lists them; `curl <base>/v1/models` outside).
 - The OpenAI client always requests `<base>/v1/chat/completions` and `<base>/v1/models`. OpenAI-compatible services
@@ -336,6 +337,51 @@ Status: documented only. It will be built if someone needs it.
 
 ## Using rex.config
 
-(To be filled in: the `rex.config` file in the install folder, `[backend.*]` sections, `--backend NAME`,
-`--show-config`, precedence flags > env > `rex.config` > defaults. Template: `rex.config.example` in the install
-folder / repo root.)
+`rex.config` keeps the endpoint, model, shell and allow buffer in one INI file, so plain `ai-rex` needs no
+environment variables. The installer (`install.sh`, `scripts/install_ai_rex.py`) creates
+`<install>/rex.config` from `rex.config.example` only when it is missing and never overwrites it; the example is
+refreshed on every install. The commented template, with every key, is `rex.config.example` in the install folder
+and in the repository root.
+
+**Which file is read** (the first that applies; never a file in your home folder or the current directory):
+
+1. `--config PATH` (a `.yaml` / `.yml` path is the older YAML config instead);
+2. the environment variable `AI_REX_CONFIG=PATH`;
+3. `<install>/rex.config`, when ai-rex runs from a portable install (the folder holding `.ai-rex-install`).
+
+A file named by 1 or 2 that does not exist is an error. A run from a git checkout without 1 or 2 reads no file.
+
+**Precedence of every setting:** command-line flag > environment variable > `rex.config` > built-in default. For
+example `-m opus` beats `AI_REX_MODEL`, which beats `model =` in the file, which beats the default `sonnet`. For the
+endpoint: `--base-url` > `--port` > `AI_REX_BASE_URL` > `AI_REX_PORT` > `base_url` in the file >
+`http://127.0.0.1:4000`.
+
+**Sections** (other section or key names are an error that names the file and the line):
+
+| Section | Keys | Meaning |
+|---|---|---|
+| `[backend]` | `default` | the backend used when neither `--backend NAME` nor `AI_REX_BACKEND` picks one |
+| `[backend.NAME]` | `provider`, `base_url`, `model`, `api_key_env`, `timeout`, `max_tokens` | one endpoint; the example has `kiko`, `litellm`, `gemini`, `openrouter`, `openai`, `claude` |
+| `[tools]` | `shell`, `shell_path` | shell for the bash tool and `!` commands; the installer records it (Windows: Git Bash or your choice; Linux/macOS/BSD: `$SHELL`) |
+| `[permissions]` | `allow_buffer_size` | how many paths an "allow always" answer remembers per workspace (0 = off) |
+
+**Choosing a backend:** `--backend NAME` > `AI_REX_BACKEND=NAME` > `[backend] default`. An unknown name is an error
+that lists the backends in the file (exit 2).
+
+```sh
+ai-rex --show-config                      # what is in effect and where each value comes from
+ai-rex --backend openai --show-config     # the same for another backend, without running anything
+ai-rex --backend litellm -i "say OK" --no-tools
+```
+
+`--show-config` prints one line per setting with its origin (`--backend`, `env AI_REX_MODEL`,
+`file <path>:<line>`, `default`); keys show only as `set` or `missing`.
+
+**API keys never go into the file.** `api_key_env` holds the NAME of the environment variable that holds the key
+(`api_key_env = OPENROUTER_API_KEY`). Keys named `api_key`, `key`, `token`, `secret` or `password` are refused with
+the file and line in the message (exit 2); no error ever repeats a value from the file. Order for the key:
+`--api-key-env NAME` > `AI_REX_API_KEY` > `api_key_env` in the file > the provider's own variable
+(`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`) > `LITELLM_API_KEY`; a local kiko needs none.
+
+Checked 2026-11-28 on Windows 11 with a portable install: `--show-config`, `--backend openai`, `AI_REX_BACKEND` +
+`AI_REX_MODEL`, an unknown backend and an `api_key =` line all behave as described.

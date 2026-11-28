@@ -11,6 +11,8 @@ rex itself runs on the host; only the tool-execution guard runs in a container (
 
    The tag must match `docker_guard.image` in the rex config (default `ai-rex-guard:latest`).
    `docker compose build guard` builds the same image.
+   If only an older tag exists (`rex-guard:latest`, or `runtime/guard:latest` from early checkouts), ai-rex uses
+   it and prints one line asking for the rebuild; `install.sh` reports which image it found.
 
 2. Your user must be allowed to talk to Docker: `sudo usermod -aG docker "$USER"`, then log out and in (or `newgrp docker`).
    Without it rex shows "permission denied while trying to connect to the docker API".

@@ -1,5 +1,5 @@
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# AI models: claude-sonnet-5-5
+# AI models: claude-sonnet-5-5, claude-opus-5-5
 # Licensed under MIT License
 """Names of ai-rex config/data directories and environment variables, plus the legacy fallbacks.
 
@@ -30,6 +30,23 @@ def set_quiet(value: bool) -> None:
 def config_dir(home: Path | None = None) -> Path:
     """``~/.config/ai-rex``."""
     return (home or Path.home()) / ".config" / APP_NAME
+
+
+def state_home(environ: "os._Environ[str] | dict[str, str] | None" = None) -> Path:
+    """Where ai-rex writes its own files (REPL history, sessions, run history, permission store).
+
+    ``AI_REX_STATE_DIR`` when set, else ``<install>/state`` for a portable install (the folder holding
+    ``.ai-rex-install``: uninstall = delete that folder), else ``~/.config/ai-rex`` (a git checkout or the .deb).
+    """
+    env = os.environ if environ is None else environ
+    explicit = env.get("AI_REX_STATE_DIR")
+    if explicit:
+        return Path(explicit).expanduser()
+    from ..permissions.allow_buffer import install_dir
+    install = install_dir()
+    if install is not None:
+        return install / "state"
+    return config_dir()
 
 
 def _has_files(path: Path) -> bool:

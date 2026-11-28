@@ -103,12 +103,13 @@ class _LazyFile:
 
 def open_session(config: Any, session: Optional[str], continue_last: bool) -> Any:
     """The ``SessionStore`` for --session / --continue, else None. Directory: ``session.dir`` from the
-    (env-only) config, default ``~/.config/ai-rex/sessions``."""
+    (env-only) config, default ``state_home()/sessions`` (``<install>/state/sessions``)."""
     if not session and not continue_last:
         return None
     from runtimelib.session import SessionStore, validate_session_id
 
-    directory = Path(str(config.get("session.dir", "~/.config/ai-rex/sessions"))).expanduser()
+    from ai_runtime_rex.core.config.paths import state_home
+    directory = Path(str(config.get("session.dir") or state_home() / "sessions")).expanduser()
     if session:
         validate_session_id(session)
     else:

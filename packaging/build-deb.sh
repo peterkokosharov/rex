@@ -26,6 +26,8 @@ g++ -std=c++17 -O2 -fPIC -shared -pthread \
 echo "==> Staging Python modules"
 cp -a "$ROOT/runtime" "$PYDIR/"
 cp -a "$ROOT/runtimelib" "$PYDIR/"
+# runtime/__main__.py imports ai_runtime_rex on every start
+cp -a "$ROOT/ai_runtime_rex" "$PYDIR/"
 # pinned kikolib copy as the top-level package "kikolib" (imports succeed before runtimelib's vendor append)
 cp -a "$ROOT/vendor/kikolib" "$PYDIR/"
 find "$PYDIR" -type d -name __pycache__ -prune -exec rm -rf {} +
@@ -42,6 +44,7 @@ chmod 0755 "$STAGE/usr/bin/ai-rex"
 install -m 0644 "$ROOT/README.md"  "$STAGE/usr/share/doc/ai-rex/README.md"
 install -m 0644 "$ROOT/LICENSE"    "$STAGE/usr/share/doc/ai-rex/copyright"
 install -m 0644 "$ROOT/native/README-WINDOWS.md" "$STAGE/usr/share/doc/ai-rex/native-windows.md"
+install -m 0644 "$ROOT/rex.config.example" "$STAGE/usr/share/doc/ai-rex/rex.config.example"
 
 cat > "$STAGE/DEBIAN/control" <<EOF
 Package: ai-rex
@@ -55,7 +58,7 @@ Replaces: rex (<< 0.4~)
 Breaks: rex (<< 0.4~)
 Description: AI agent runtime with a JSON-lines bridge
  ai-rex is the Python runtime driven by Layka and other front-ends over stdin/stdout.
- This package installs the 'ai-rex' command, the runtime/runtimelib modules, the pinned kikolib 0.2.x and the
+ This package installs the 'ai-rex' command, the runtime/runtimelib/ai_runtime_rex modules, the pinned kikolib 0.2.x and the
  optional native helper as /usr/lib/python3/dist-packages/runtimelib/native/librex_native.so.
 EOF
 

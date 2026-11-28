@@ -125,6 +125,33 @@ curl http://127.0.0.1:5000/health
 curl http://127.0.0.1:5000/v1/models
 ```
 
+### Linux / macOS (install.sh)
+
+Needs only `python3` 3.11 or newer (no pip, no venv) and POSIX `sh`; also works on FreeBSD.
+
+```sh
+./install.sh                          # into ~/.local/share/ai-rex, wrapper ~/.local/bin/ai-rex
+ai-rex --show-config                  # settings in effect and where each one comes from
+ai-rex -i "Reply with the single word OK" --no-tools
+ai-rex                                # interactive REPL
+./uninstall.sh                        # removes the folder and the wrapper
+```
+
+- First the installer lists traces of older installs (`~/.config/ai-rex`, hand-made wrappers `~/.local/bin/ai-rex`,
+  `ai-rex-acp`, `rx`, `~/.cache/ai-rex`, ...) and removes them after one y/N question (default N; `--yes` for
+  scripts, `--keep-old` to skip). A wrapper is removed only when its content shows it runs ai-rex. Docker images
+  are listed, never removed. `./uninstall.sh` asks the same question.
+- Settings: `~/.local/share/ai-rex/rex.config`, made from `rex.config.example` only when missing (never overwritten).
+  The login shell (`$SHELL`) is recorded in its `[tools]` section. See
+  [docs/CONNECTING-MODELS.md](docs/CONNECTING-MODELS.md#using-rexconfig).
+- After installing it runs `ai-rex --show-config`, checks that the configured endpoint answers (kiko:
+  `127.0.0.1:4000`) and, only when `docker` is present, whether the guard image `ai-rex-guard:latest` is built. A
+  missing endpoint or image is reported, it does not fail the install.
+- If `~/.local/bin` is not on your PATH the installer prints the exact line to add to your shell profile.
+- Another folder: `./install.sh /opt/ai-rex` and `./uninstall.sh /opt/ai-rex`. Everything ai-rex writes stays in
+  that folder (`state/` holds history, sessions and the allow buffer); see "Files ai-rex touches" in
+  [docs/AI-REX.md](docs/AI-REX.md).
+
 ### Run CLI (REPL)
 
 ```bash
@@ -388,7 +415,7 @@ Docker guard.
 Tool execution defaults to Docker Guard. Build the image from repo root:
 
 ```bash
-docker build -t ai-rex-guard:latest .
+docker build -t ai-rex-guard:latest .   # older tags rex-guard:latest / runtime/guard:latest are used as a fallback
 ```
 
 If Docker permissions/image are missing, the CLI shows hints; for quick local dev you can use `--local-tools`.

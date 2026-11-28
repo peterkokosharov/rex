@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# LLM: nvidia nemotron ultra, claude-sonnet-5-5
+# LLM: nvidia nemotron ultra, claude-sonnet-5-5, claude-opus-5-5
 # Licensed under MIT License
 
 """Configuration schema validation (stdlib-only, pydantic-style)."""
@@ -144,7 +144,8 @@ def create_runtime_schema() -> ConfigSchema:
 
     # session section
     session = ConfigSchema()
-    session.add_field("history_file", Field(type=str, default="~/.config/ai-rex/history.jsonl", description="History file"))
+    session.add_field("history_file", Field(type=str, default=None,
+                                            description="History file (default: <state>/history.jsonl, see paths.state_home)"))
     session.add_field("checkpoint_interval", Field(type=int, default=10, description="Checkpoint every N steps"))
     session.add_field("max_history", Field(type=int, default=1000, description="Max history entries"))
     schema.add_nested("session", session)

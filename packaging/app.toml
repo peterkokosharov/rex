@@ -1,6 +1,6 @@
 # Project values for the Windows zip (built by packaging/vendor/pkgkit/build.py; see packaging/README.md).
 # Author: Peter Kokosharov <peter.kokosharov@gmail.com>
-# AI models: claude-sonnet-5-5
+# AI models: claude-sonnet-5-5, claude-opus-5-5
 
 [app]
 name = "ai-rex"
@@ -12,11 +12,16 @@ version_file = "runtimelib/__init__.py"
 [payload]
 # The folder inside the install dir stays "rex": Layka and Sisi look for it.
 dir = "rex"
-include = ["runtime", "runtimelib", "vendor/kikolib"]
+# ai_runtime_rex: runtime/__main__.py imports it on every start (missing = the zip did not run).
+include = ["runtime", "runtimelib", "ai_runtime_rex", "vendor/kikolib"]
 
 [[payload.file]]
 src = "packaging/ai-rex.cmd.in"
 dest = "ai-rex.cmd"
+
+[[payload.file]]
+src = "rex.config.example"
+dest = "rex.config.example"
 
 [shortcut]
 name = "ai-rex"

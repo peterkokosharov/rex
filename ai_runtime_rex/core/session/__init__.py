@@ -145,7 +145,8 @@ class SessionManager:
 def default_sessions_dir() -> Path:
     """Directory for per-session files (config ``session.dir``)."""
     from ..config import get_config
-    return Path(get_config().get("session.dir", "~/.config/ai-rex/sessions")).expanduser()
+    from ..config.paths import state_home
+    return Path(get_config().get("session.dir") or state_home() / "sessions").expanduser()
 
 
 @dataclass
@@ -326,7 +327,9 @@ def create_session_manager(
     from ..config import get_config
     config = get_config()
 
-    history_file = Path(history_path or config.get("session.history_file", "~/.config/ai-rex/history.jsonl")).expanduser()
-    checkpoint_path = Path(checkpoint_dir or "~/.config/ai-rex/checkpoints").expanduser() if checkpoint_dir else None
+    from ..config.paths import state_home
+    history_file = Path(history_path or config.get("session.history_file")
+                        or state_home() / "history.jsonl").expanduser()
+    checkpoint_path = Path(checkpoint_dir).expanduser() if checkpoint_dir else None
 
     return SessionManager(history_file, checkpoint_path)

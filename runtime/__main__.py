@@ -137,7 +137,9 @@ def _main() -> int:
     env_only = not (protocol_mode or legacy_flag or any(a == "--env-file" or a.startswith("--env-file=") for a in argv)
                     or (argv and argv[0] in ("acp", "skills", "profile")))
     if not env_only and not (argv and argv[0] in ("skills", "profile")):
-        migrate_legacy_config()  # one-time copy ~/.config/runtime -> ~/.config/ai-rex (old dir is kept)
+        from ai_runtime_rex.core.permissions.allow_buffer import install_dir as _install_dir
+        if _install_dir() is None:  # a portable install writes nothing outside its folder
+            migrate_legacy_config()  # one-time copy ~/.config/runtime -> ~/.config/ai-rex (old dir is kept)
     # `ai-rex acp ...` is the form used in editor configs. Keep the old flat CLI
     # intact; this only takes over when "acp" is the very first argument.
     if argv and argv[0] == "acp":
@@ -1095,7 +1097,8 @@ def run_interactive(registry: CommandRegistry, config: Config, tool_note: Option
 
     global _ASKER
     _ASKER = TerminalAsker(on_interrupt=_interrupt_repl_loop)
-    history_file = Path.home() / ".config" / "ai-rex" / "history"
+    from ai_runtime_rex.core.config.paths import state_home
+    history_file = state_home() / "history"  # <install>/state/history for a portable install
     history_file.parent.mkdir(parents=True, exist_ok=True)
     history = HistoryManager(history_file)
     interface = ReadlineInterface(history, completer=lambda text, state: completer(text, state, registry, config))

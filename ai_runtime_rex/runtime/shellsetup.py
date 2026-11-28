@@ -21,7 +21,10 @@ At run time the precedence is ``--shell`` > ``AI_REX_SHELL`` > config ``tools.sh
 checkout). A recorded shell that no longer exists gives one stderr line and PowerShell for that run (never a
 silent cmd).
 
-On Linux, macOS and the BSDs nothing is recorded: ``auto`` uses the login shell (``SHELL``) first.
+On Linux, macOS and the BSDs (``install.sh``) a new install records the login shell: ``shell = bash`` (meaning
+"a POSIX-style shell at shell_path") and ``shell_path = $SHELL`` when that is an executable file, else the per-OS
+default (BSD ``/bin/sh``; Linux bash, sh; macOS zsh, bash, sh). The syntax family (sh, bash, zsh, ...) is taken
+from the basename of shell_path at run time. An update keeps a shell already set.
 
     python -m ai_runtime_rex.runtime.shellsetup DEST [--shell git-bash|powershell|cmd]
 """
@@ -233,6 +236,41 @@ def setup(install: Path, choice: Optional[str] = None, *, interactive: Optional[
     return tools
 
 
+def posix_tools(environ: Optional[Mapping[str, str]] = None, platform: Optional[str] = None,
+                isfile: Callable[[str], bool] = os.path.isfile,
+                executable: Optional[Callable[[str], bool]] = None,
+                which: Optional[Callable[[str], Any]] = None) -> Optional[dict[str, str]]:
+    """Linux / macOS / BSD: ``{"shell": "bash", "shell_path": ..., "shell_label": ...}`` from ``SHELL`` (an
+    executable absolute path), else the per-OS default; None when no shell is found at all."""
+    from ai_runtime_rex.core.tools.bash import login_shell, posix_default, shell_family
+    kwargs = {"executable": executable} if executable is not None else {}
+    path = login_shell(environ if environ is not None else os.environ, isfile, **kwargs)
+    how = "login shell $SHELL"
+    if path is None:
+        path = posix_default(platform, which, isfile)
+        how = "default for this OS ($SHELL unusable)"
+    if path is None:
+        return None
+    return {"shell": "bash", "shell_path": path, "shell_label": f"{shell_family(path)}, {how}"}
+
+
+def setup_posix(install: Path, *, keep_existing: bool = False, out: Any = None,
+                **finders: Any) -> Optional[dict[str, str]]:
+    """Record the login shell in ``<install>/rex.config`` (Linux, macOS, BSD). ``keep_existing``: leave a
+    rex.config that already sets ``[tools] shell`` alone (the update path)."""
+    out = out or sys.stdout
+    if keep_existing and config_has_shell(install):
+        print(f"shell: kept the setting in {Path(install) / CONFIG_NAME}", file=out)
+        return None
+    tools = posix_tools(**finders)
+    if tools is None:
+        print("shell: none found to record; ai-rex detects one at start (or set [tools] shell_path)", file=out)
+        return None
+    path = record(install, {"shell": tools["shell"], "shell_path": tools["shell_path"]})
+    print(f"shell: {tools['shell_path']} ({tools['shell_label']}), recorded in {path}", file=out)
+    return tools
+
+
 # ------------------------------------------------------------------ run time
 
 def apply_recorded_shell(config: Any, install: Optional[Path], err: Any = None,
@@ -271,7 +309,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         print(f"refusing: {args.dest} holds no ai-rex install", file=sys.stderr)
         return 1
     if os.name != "nt":
-        print("nothing to record: on Linux, macOS and the BSDs ai-rex uses your login shell (SHELL)")
+        setup_posix(args.dest)
         return 0
     setup(args.dest, args.shell)
     return 0
