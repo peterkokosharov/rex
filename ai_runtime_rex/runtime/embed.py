@@ -16,9 +16,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import IO, Any, Callable, Optional
 
-from runtimelib.agent import create_agent_loop
-from runtimelib.config import Config, get_config
-from runtimelib.llm.client import ChatCompletion, ChatCompletionChunk, ChatMessage
+from ai_runtime_rex.core.agent import create_agent_loop
+from ai_runtime_rex.core.config import Config, get_config
+from ai_runtime_rex.core.llm.client import ChatCompletion, ChatCompletionChunk, ChatMessage
 
 # chat(body) -> dict (non-stream) or an iterable of OpenAI chunk dicts (stream).
 ChatCallable = Callable[[dict[str, Any]], "dict[str, Any] | Iterable[dict[str, Any]]"]
@@ -223,7 +223,7 @@ def serve_acp(
 ) -> int:
     """Launch the existing rex ACP server (JSON-RPC over stdio) for IDE clients. Blocks until the client
     disconnects; returns its exit code. Pure wrapper over ``runtimelib.acp.run_acp``."""
-    from runtimelib.acp import run_acp
+    from ai_runtime_rex.core.acp import run_acp
 
     cfg = _build_config(config, endpoint, model, config_overrides)
     return run_acp(cfg, model=model, local_tools=local_tools, stream_in=stream_in, stream_out=stream_out,

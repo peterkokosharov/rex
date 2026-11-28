@@ -64,19 +64,26 @@ def _py() -> str:
 
 def test_launched_gui_like_child_does_not_block_the_tool(tmp_path, monkeypatch):
     """A launcher (cmd /c start msedge ..., xdg-open, open) leaves a long-lived child that inherited the
-    output pipes. The tool must return when the command itself is done, and must not kill that child."""
+    output pipes. The tool must return when the command itself is done, and must not kill that child.
+
+    No absolute time bound: bash start-up alone takes 3-25 s on a loaded Windows machine. Instead the child
+    waits for a release file that only the test creates AFTER the tool returned; a tool that waited for the pipes
+    to close would run into its own timeout (exit code 124) and kill the child."""
     monkeypatch.chdir(tmp_path)
     (tmp_path / "child.py").write_text(
-        "import pathlib, time\ntime.sleep(4)\npathlib.Path('alive2.txt').write_text('x')\ntime.sleep(20)\n")
+        "import pathlib, time\n"
+        "end = time.monotonic() + 120\n"
+        "while not pathlib.Path('release.txt').exists() and time.monotonic() < end:\n"
+        "    time.sleep(0.1)\n"
+        "pathlib.Path('alive2.txt').write_text('x')\ntime.sleep(20)\n")
     (tmp_path / "launcher.py").write_text(
         "import subprocess, sys\nsubprocess.Popen([sys.executable, 'child.py'], close_fds=False)\n")
     cmd = f'"{_py()}" launcher.py; echo launched'
-    started = time.monotonic()
-    out = BashTool(LOCAL).execute(command=cmd, description="t", timeout=60)
-    elapsed = time.monotonic() - started
+    out = BashTool(LOCAL).execute(command=cmd, description="t", timeout=90)
     assert out["exit_code"] == 0 and "launched" in out["stdout"], out
-    assert elapsed < 3.5, elapsed
-    deadline = time.monotonic() + 15
+    assert not (tmp_path / "alive2.txt").exists()  # the child is still waiting: the tool did not wait for it
+    (tmp_path / "release.txt").write_text("go")
+    deadline = time.monotonic() + 30
     while not (tmp_path / "alive2.txt").exists() and time.monotonic() < deadline:
         time.sleep(0.2)
     assert (tmp_path / "alive2.txt").exists(), "the launched child was killed"

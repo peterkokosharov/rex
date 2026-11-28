@@ -76,3 +76,24 @@ def test_serve_acp_starts_and_stops_on_eof():
 def test_agent_event_shape():
     ev = AgentEvent("tool_start", name="bash", args={"cmd": "ls"})
     assert ev.kind == "tool_start" and ev.name == "bash" and ev.args == {"cmd": "ls"}
+
+
+def test_runtimelib_alias_is_the_real_module_with_its_own_spec():
+    """`runtimelib.X is ai_runtime_rex.core.X`, and importing through the alias must not re-stamp the alias spec
+    on the real module (that caused `__package__ != __spec__.parent` DeprecationWarnings)."""
+    import importlib
+    import warnings
+
+    import ai_runtime_rex.core as core
+    import runtimelib
+
+    assert runtimelib is core
+    for sub in ("config.paths", "agent.instructions", "llm.client", "tools.base"):
+        alias = importlib.import_module("runtimelib." + sub)
+        real = importlib.import_module("ai_runtime_rex.core." + sub)
+        assert alias is real
+        assert real.__spec__.name.startswith("ai_runtime_rex.")
+        assert real.__spec__.parent == real.__package__
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        importlib.reload(importlib.import_module("runtimelib.config.paths"))

@@ -23,10 +23,10 @@ from .policy import get_role_policy
 
 # Import runtime tools base - use try/except for different import contexts
 try:
-    from runtimelib.tools.base import Tool, ToolSchema, ToolResult
+    from ai_runtime_rex.core.tools.base import Tool, ToolSchema, ToolResult
 except ImportError:
     try:
-        from ..runtimelib.tools.base import Tool, ToolSchema, ToolResult
+        from ..ai_runtime_rex.core.tools.base import Tool, ToolSchema, ToolResult
     except ImportError:
         # Fallback for direct execution
         class Tool:
@@ -37,10 +37,10 @@ except ImportError:
             pass
 
 try:
-    from runtimelib.config import Config
+    from ai_runtime_rex.core.config import Config
 except ImportError:
     try:
-        from ..runtimelib.config import Config
+        from ..ai_runtime_rex.core.config import Config
     except ImportError:
         class Config:
             pass

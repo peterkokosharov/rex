@@ -8,7 +8,7 @@ requires-python = ">=3.11"
 dependencies = []
 
 [project.optional-dependencies]
-dev = ["pytest", "pytest-asyncio", "ruff", "mypy"]
+dev = ["pytest", "ruff", "mypy"]
 
 [project.scripts]
 ai-rex = "runtime.__main__:main"

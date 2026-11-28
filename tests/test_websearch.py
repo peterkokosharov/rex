@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import asyncio
+import functools
 from pathlib import Path
 
 import pytest
@@ -253,12 +254,22 @@ class TestWebSearchTool:
         assert params["engines"]["default"] == ["brave", "bing", "duckduckgo"]
 
 
+def async_live(fn):
+    """Run an ``async def`` live test with ``asyncio.run`` (no pytest-asyncio)."""
+
+    @functools.wraps(fn)
+    def wrapper(*args, **kwargs):
+        return asyncio.run(fn(*args, **kwargs))
+
+    return wrapper
+
+
 # Live tests (skipped by default, run with pytest -m live)
 class TestLiveSearch:
     """Live search tests - require network, marked as live."""
 
     @pytest.mark.live
-    @pytest.mark.asyncio
+    @async_live
     async def test_brave_live(self):
         """Live test of Brave engine."""
         from runtimelib.tools.engines.brave import BraveEngine
@@ -275,7 +286,7 @@ class TestLiveSearch:
             assert r["engine"] == "brave"
 
     @pytest.mark.live
-    @pytest.mark.asyncio
+    @async_live
     async def test_bing_live(self):
         from runtimelib.tools.engines.bing import BingEngine
 
@@ -286,7 +297,7 @@ class TestLiveSearch:
         assert len(results) <= 3
 
     @pytest.mark.live
-    @pytest.mark.asyncio
+    @async_live
     async def test_ddg_live(self):
         from runtimelib.tools.engines.duckduckgo import DuckDuckGoEngine
 
@@ -297,7 +308,7 @@ class TestLiveSearch:
         assert len(results) <= 3
 
     @pytest.mark.live
-    @pytest.mark.asyncio
+    @async_live
     async def test_websearch_tool_live(self):
         from runtimelib.tools.websearch import WebSearchTool
 

@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import asyncio
+import functools
 import tempfile
 import shutil
 from pathlib import Path
@@ -20,6 +21,27 @@ pytestmark = pytest.mark.skip(reason="orchestrator parked: unreviewed upstream, 
 from orchestrator import Orchestrator, AgentContext, SubagentHandle
 from orchestrator.policy import RolePolicy, get_role_policy, DEFAULT_POLICIES
 from orchestrator.taskspawn import TaskSpawnTool, SpawnRequest
+
+
+def async_test(fn):
+    """Run an ``async def`` test body with ``asyncio.run`` (no pytest-asyncio); initialise and clean up an
+    ``orchestrator`` fixture inside the same event loop."""
+
+    @functools.wraps(fn)
+    def wrapper(*args, **kwargs):
+        async def runner():
+            orch = kwargs.get("orchestrator")
+            try:
+                if orch is not None:
+                    await orch.initialize()
+                return await fn(*args, **kwargs)
+            finally:
+                if orch is not None:
+                    await orch.cleanup()
+
+        return asyncio.run(runner())
+
+    return wrapper
 
 
 class TestRolePolicy:
@@ -132,7 +154,7 @@ class TestOrchestrator:
         shutil.rmtree(temp, ignore_errors=True)
 
     @pytest.fixture
-    async def orchestrator(self, temp_dir):
+    def orchestrator(self, temp_dir):
         """Create orchestrator with temp git repo."""
         # Initialize git repo
         subprocess.run(["git", "init", "-b", "main"], cwd=temp_dir, check=True, capture_output=True)
@@ -140,12 +162,9 @@ class TestOrchestrator:
         subprocess.run(["git", "config", "user.name", "Test User"], cwd=temp_dir, check=True)
         subprocess.run(["git", "commit", "--allow-empty", "-m", "Initial"], cwd=temp_dir, check=True, capture_output=True)
 
-        orch = Orchestrator(project_root=temp_dir)
-        await orch.initialize()
-        yield orch
-        await orch.cleanup()
+        return Orchestrator(project_root=temp_dir)
 
-    @pytest.mark.asyncio
+    @async_test
     async def test_initialize_creates_session(self, temp_dir):
         """Initialize should create session directory."""
         orch = Orchestrator(project_root=temp_dir)
@@ -154,7 +173,7 @@ class TestOrchestrator:
         assert (orch.session_dir / "history.jsonl").exists()
         await orch.cleanup()
 
-    @pytest.mark.asyncio
+    @async_test
     async def test_spawn_subagent(self, orchestrator):
         """Spawning subagent should create handle."""
         handle = await orchestrator.spawn_subagent(
@@ -167,7 +186,7 @@ class TestOrchestrator:
         assert handle.context.task == "Write hello world"
         assert handle.context.depth == 1
 
-    @pytest.mark.asyncio
+    @async_test
     async def test_spawn_subagent_with_worktree(self, orchestrator):
         """Spawning with worktree should create git worktree."""
         handle = await orchestrator.spawn_subagent(
@@ -180,7 +199,7 @@ class TestOrchestrator:
         # Worktree should be in .worktrees/
         assert ".worktrees" in handle.context.worktree_path
 
-    @pytest.mark.asyncio
+    @async_test
     async def test_spawn_subagent_inherits_depth(self, orchestrator):
         """Subagent should inherit depth from parent."""
         # Create parent context
@@ -199,7 +218,7 @@ class TestOrchestrator:
         assert handle.context.depth == 2
         assert handle.context.parent_id == "coder-001"
 
-    @pytest.mark.asyncio
+    @async_test
     async def test_run_agent(self, orchestrator):
         """Running agent should complete task."""
         with patch.object(orchestrator, '_run_subagent', new_callable=AsyncMock) as mock_run:
@@ -213,14 +232,14 @@ class TestOrchestrator:
             result = await handle.wait()
             assert isinstance(result, dict) or hasattr(result, 'success')
 
-    @pytest.mark.asyncio
+    @async_test
     async def test_create_worktree(self, orchestrator):
         """Creating worktree should work."""
         worktree = await orchestrator._create_worktree("test-agent")
         assert Path(worktree).exists()
         assert "test-agent" in worktree
 
-    @pytest.mark.asyncio
+    @async_test
     async def test_commit_and_merge(self, orchestrator):
         """Commit and merge should work."""
         # Create worktree first
@@ -266,7 +285,7 @@ class TestSubagentHandle:
         assert handle.agent_id == "test-001"
         assert handle.context.role == "CODER"
 
-    @pytest.mark.asyncio
+    @async_test
     async def test_wait(self, mock_orchestrator):
         """Wait should complete when task done."""
         context = AgentContext(

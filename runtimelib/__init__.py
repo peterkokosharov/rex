@@ -24,12 +24,18 @@ class _AliasLoader(importlib.abc.Loader):
 
     def __init__(self, target: str) -> None:
         self._target = target
+        self._real_spec = None
 
     def create_module(self, spec):
-        return importlib.import_module(self._target)
+        module = importlib.import_module(self._target)
+        self._real_spec = module.__spec__
+        return module
 
     def exec_module(self, module) -> None:
-        pass
+        # importlib has just stamped the alias spec on the real module; put its own spec back so
+        # `__package__ == __spec__.parent` holds (the alias lives only as a key in sys.modules).
+        if self._real_spec is not None:
+            module.__spec__ = self._real_spec
 
 
 class _AliasFinder(importlib.abc.MetaPathFinder):

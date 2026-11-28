@@ -80,7 +80,12 @@ flag set, `rex.config` section and key names (`BACKEND_KEYS` etc.). Extend `test
 **Done when:** the three tests exist, are green, and fail when a public flag, key or `Agent` parameter is renamed
 (checked once by a throw-away edit).
 
-### 3. Import hygiene and test configuration
+### 3. Import hygiene and test configuration - DONE (2026-11-29)
+
+Result: cause confirmed (importlib stamped the alias spec on the real module); `_AliasLoader.exec_module` restores the
+real spec; warnings 1066 -> 0 in the full run; embed.py and taskspawn.py import `ai_runtime_rex.core`; the two asyncio
+test files use `asyncio.run()`, pytest-asyncio dropped; `test_launched_gui_like_child...` made load-independent
+(bash start-up alone takes 3-25 s on this machine).
 
 The `runtimelib` / `rex_runtime_lib` alias finders return the real `ai_runtime_rex.core.*` module but importlib then
 sets the alias spec on it, so `__spec__.parent` no longer matches `__package__` (probable source of the ~1066
