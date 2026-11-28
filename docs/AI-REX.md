@@ -9,6 +9,7 @@ Licensed under MIT License
 `ai-rex` is the small, script-safe command of rex. With no arguments in a terminal it opens the interactive agent
 in the current folder (the workspace). With `-i`, `-f` or piped input it answers once and exits. It is configured
 by flags and **environment variables only**; it never writes a config file. (`rex`, the future TUI, is a separate app.)
+It has no model of its own and bundles no gateway: it connects to an external OpenAI-compatible endpoint (kiko, LiteLLM, a provider). See [CONNECTING-MODELS.md](CONNECTING-MODELS.md) for exactly how.
 What it does write, precisely, is listed under "Files it reads and writes" below.
 
 **Changed 2026-11-28:** the plain REPL and one-shot runs no longer read `~/.config/ai-rex/config.yaml` or
@@ -344,7 +345,9 @@ The engine's internal shape is the OpenAI chat shape; adapters map it.
 | `anthropic` | native `/v1/messages` (x-api-key, content blocks, tool_use/tool_result) | api.anthropic.com |
 | `gemini` | native `streamGenerateContent` (functionDeclarations/functionCall) | generativelanguage.googleapis.com |
 
-Decision: kiko serves Anthropic models (`opus`, `sonnet`, `haiku`) over the OpenAI-compatible API, so the native
+How to connect to each backend: [CONNECTING-MODELS.md](CONNECTING-MODELS.md).
+
+Decision: kiko (an external gateway, not bundled) serves Anthropic models (`opus`, `sonnet`, `haiku`) over the OpenAI-compatible API, so the native
 Anthropic path is **not needed for kiko**; it exists for people calling Anthropic directly. `auto` picks
 `anthropic` / `gemini` only when the base URL host is `anthropic.com` / `googleapis.com`, otherwise `openai`.
 Native providers default to the public URL and the models `claude-sonnet-5-5` (Anthropic) / `gemini-3.8-flash`

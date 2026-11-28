@@ -9,6 +9,8 @@ Licensed under MIT License
 Date: 2026-11-28. Status: **design for review; no code has moved.** Owner's target architecture (2026-11-28) is
 authoritative; this document maps today's code onto it and plans the way there in small green steps.
 
+> Decision 2026-11-28 (owner): kiko is NOT bundled or embedded in `ai-rex` or `rex`. It is an external backend, one of several (any OpenAI-compatible endpoint); see [CONNECTING-MODELS.md](../CONNECTING-MODELS.md). Statements below about a bundled/embedded kiko are superseded by this.
+
 ## Owner decisions 2026-11-28 (override the naming below)
 
 Made by the owner on 2026-11-28 after reading this design. The command names below are final; the rest of the
@@ -19,7 +21,7 @@ document is adjusted to them.
 | Name | What it is |
 |---|---|
 | `ai-rex` | the **CORE / engine command**: fast, thin shell client for unix pipes (`cmd1 \| ai-rex -i "..." \| grep xx`, also `ai-rex -i "how are you" -m nemotron-ultra --port 4000`), server/proxy mode (`--port`, `--jsonl`, `--acp`), embedded as a process in Layka, IntelliJ and VS Code. Configuration from **environment variables only**; it never writes or edits configuration files. Python: thin app `ai_runtime_rex.core` over `lib_runtime_rex` |
-| `rex` | the **CLI app**: py_tvision TUI to work with the whole rex system in a terminal (IDE terminals too): panels and dialogs for all settings, including the full kiko control (what the kiko tray does today; the tray becomes optional), status line with context % and a kiko health indicator (green = ok, orange = degraded, red = down). Models via kiko or LiteLLM. Python: `ai_runtime_rex.cli` (formerly Strelka) |
+| `rex` | the **CLI app**: py_tvision TUI to work with the whole rex system in a terminal (IDE terminals too): panels and dialogs for all settings, including control of an external kiko (what the kiko tray does today; the tray becomes optional), status line with context % and a kiko health indicator (green = ok, orange = degraded, red = down). Models via kiko or LiteLLM. Python: `ai_runtime_rex.cli` (formerly Strelka) |
 | `rex-desktop` | the **GUI** (`ai_runtime_rex.ui`); reserved, empty for now. Sisi stays a separate C++/Qt repo |
 | `rex-web` | the **web server** (Lassie, `ai_runtime_rex.web`) |
 
@@ -27,7 +29,7 @@ Rationale: the product face (what a person types and uses) gets the short brand 
 engine gets a stable, script-safe name that pipelines and embedding hosts can depend on; the four names read as one
 family.
 
-**kiko bundled, one folder.** kiko (gateway + kikolib) is BUNDLED inside `rex` (the TUI app). The whole app installs
+**kiko external, one folder.** kiko is NOT bundled (decision 2026-11-28; see [CONNECTING-MODELS.md](../CONNECTING-MODELS.md)); `rex` and `ai-rex` connect to a kiko or any OpenAI-compatible endpoint the user runs. The whole app installs
 into ONE folder; deleting the folder uninstalls it completely (code, settings, sessions, logs). Settings written by
 `rex` live in that folder, not in `~/.config` or AppData. `ai-rex` reads the environment only, so `rex` passes its
 settings to the `ai-rex` processes it starts as environment variables.
@@ -398,7 +400,7 @@ added as an alias and `-m` as a short form of `--model`. `--port` with `-i` is m
 | Front-end | Today (checked) | Goes to | Why |
 |---|---|---|---|
 | **rex/core** (command `ai-rex`) | `runtime/__main__.py` readline REPL + one-shot + `--jsonl` + `--acp` | `ai_runtime_rex.core` | the thin headless app and pipe client; the plain line REPL stays here (no py_tvision needed, works over SSH and in a dumb terminal); env-only configuration |
-| **Strelka -> `rex` CLI** (rex/cli) | `~/py-vision (the py-vision repo)`: `src/py_tvision` toolkit (~17k lines in the repo), `src/strelka` = only `config.py`; agent front-end not started | `ai_runtime_rex.cli`, command `rex`; `py_tvision` copied in unchanged (decided 2026-11-28), pinned | the TUI for the whole rex system: settings panels, full kiko control, status line with context % and kiko health (green/orange/red). kiko is bundled; one install folder. In-process by default (`api.Agent` on a worker thread), `--connect` to a running `rex --port` as an option |
+| **Strelka -> `rex` CLI** (rex/cli) | `~/py-vision (the py-vision repo)`: `src/py_tvision` toolkit (~17k lines in the repo), `src/strelka` = only `config.py`; agent front-end not started | `ai_runtime_rex.cli`, command `rex`; `py_tvision` copied in unchanged (decided 2026-11-28), pinned | the TUI for the whole rex system: settings panels, full kiko control, status line with context % and kiko health (green/orange/red). kiko is external (not bundled); one install folder. In-process by default (`api.Agent` on a worker thread), `--connect` to a running `rex --port` as an option |
 | **Lassie** (rex/web) | `~/lassie`: stdlib Python (1 414 lines) + plain HTML/JS/CSS; spawns one `python -m runtime --jsonl` per page, SSE to the browser | `ai_runtime_rex.web` | same stack as rex (stdlib + plain JS), MIT, same author. Its server becomes a thin layer over `bridge/http.py`; keep one process per page until C7 is fixed, then in-process sessions |
 | **Sisi** (Qt GUI) | `~/sisi`: C++/Qt 6, CMake, spawns `python -m runtime --model M --jsonl --local-tools` (`src/rexbridge.cpp:42`) | **stays its own repo**, client of bridge B (JSONL, later WebSocket) | C++ with its own build, packaging and Qt licence questions; a Python Qt GUI would need PySide (not stdlib, breaks the owner's rule). `ai_runtime_rex.ui` stays an empty slot unless the owner wants a stdlib `tkinter` GUI |
 | **Layka** (C++ TUI) | `~/layka`: C++ Turbo Vision, spawns `python -P -m runtime --model M --jsonl` (`src/main.cpp:995`) | **stays a separate private repo** | see below |
@@ -427,9 +429,9 @@ deleted so py_tvision has one source, as with kikolib.
   `rex = ai_runtime_rex.cli.main:main` (the py_tvision TUI), `rex-web = ai_runtime_rex.web.main:main` (Lassie web
   server), `rex-desktop` reserved for the GUI (`ai_runtime_rex.ui`, empty for now).
   The back-compat shims (`runtime`, `runtimelib`, `rex_runtime_lib`) ship in this wheel until removed.
-- **kiko is bundled in `rex` (the TUI app).** The TUI distribution carries the kiko gateway next to the vendored `kikolib`
-  and installs into ONE folder (code, settings, sessions, logs); deleting the folder removes everything. The
-  `ai-rex` engine command alone (library + thin app) stays usable without the kiko gateway (any OpenAI-compatible endpoint).
+- **kiko is NOT bundled** (decision 2026-11-28). The TUI distribution installs into ONE folder (code, settings, sessions,
+  logs); deleting the folder removes everything. Both `ai-rex` and `rex` use an external OpenAI-compatible endpoint (kiko,
+  LiteLLM or a provider), see [CONNECTING-MODELS.md](../CONNECTING-MODELS.md).
 - **Debian package and Windows zip** (existing `packaging/`): one bundle, portable folder, delete = gone; both
   commands `ai-rex` and `rex` inside. Debian's Perl `rex` package also installs `/usr/bin/rex`: our Debian package
   for the TUI is named e.g. `rex-tui` and the command conflict is handled at packaging time; the portable
@@ -519,15 +521,15 @@ same commit).
     (needs steps 9-10 and 16). Each a separate commit with its own tests.
 19. `ai_runtime_rex.cli` (the `rex` TUI, formerly Strelka) and `ai_runtime_rex.web` (Lassie) brought in, each
     from its own repo with history if wanted, each on the public API only (decided 2026-11-28). `py_tvision` is
-    copied in unchanged. The TUI gets the settings panels and dialogs, the full kiko control (replacing the tray as
+    copied in unchanged. The TUI gets the settings panels and dialogs, control of an external kiko (replacing the tray as
     the main control; the tray becomes optional), the status line (context %, kiko health green/orange/red), and
-    the bundled kiko gateway with the one-folder install; it starts `ai-rex` processes with settings passed as
+    the one-folder install (kiko is not bundled); it starts `ai-rex` processes with settings passed as
     environment variables. `orchestrator/` and `core/rex.py` move to `ai_runtime_rex/extras/` (decided).
 
 **Phase 4 - packaging and shim removal**
 
 20. Two `pyproject.toml` files, single version source, Python `>=3.12`, deb/zip scripts updated (one install
-    folder for `rex` with kiko bundled; Debian package for the TUI e.g. `rex-tui`, decided here); a test builds
+    folder for `rex`, kiko not bundled; Debian package for the TUI e.g. `rex-tui`, decided here); a test builds
     both wheels and imports `lib_runtime_rex` from wheel 1 alone (proves the library has no app dependency).
 21. After Layka, Sisi and Lassie start `ai-rex --jsonl` instead of `-m runtime` (one-line change in each repo,
     owner's timing): remove `runtimelib/`, `rex_runtime_lib/`, the `ai_runtime_rex.core.<engine>` aliases and,
@@ -619,6 +621,6 @@ repos read-only on 2026-11-28: `~/lassie` (README, `lassie/rexproc.py`),
 `~/sisi` (README, `src/rexbridge.cpp`), `~/layka` (README, `src/main.cpp`,
 `py_port/`, `LICENSE`), `~/py-vision (the py-vision repo)` (README, `pyproject.toml`, `src/`, last commit `96f432b`),
 `~/kiko-src` (`gateway/`, `embedded/README.md`). ACP details: from memory, not re-checked. Owner decisions
-(commands `ai-rex` / `rex`, bundled kiko, one-folder install, answers to open questions, Debian `rex` package
+(commands `ai-rex` / `rex`, one-folder install; "bundled kiko" withdrawn later the same day, answers to open questions, Debian `rex` package
 clash): owner, 2026-11-28; Debian package name clash noted from the owner's statement, not re-checked against the
 Debian archive.

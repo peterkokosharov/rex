@@ -116,7 +116,7 @@ All documentation is indexed in [`docs/INDEX.md`](docs/INDEX.md) (reading order,
   `--local-tools` rex runs every bash command with Git Bash (`bash -c`), never with cmd.exe; if Git Bash is not
   found the bash tool answers "rex needs Git Bash on Windows: install Git for Windows from
   https://git-scm.com/download/win". Linux and macOS use `bash` (or `/bin/sh`).
-- An OpenAI-compatible endpoint (kiko-lite, LiteLLM, etc.)
+- An OpenAI-compatible endpoint that you run or subscribe to (kiko gateway, LiteLLM, a provider). kiko is a separate program and is not bundled with ai-rex. Step-by-step: [docs/CONNECTING-MODELS.md](docs/CONNECTING-MODELS.md).
 
 Example with a local kiko-lite endpoint:
 
