@@ -15,6 +15,7 @@ a model-specific tokenizer. Sizes are deliberately conservative.
 from __future__ import annotations
 
 import json
+import math
 import re
 from dataclasses import replace
 from typing import Any, Callable, Optional, Sequence
@@ -72,7 +73,7 @@ def clamp_ratio(value: Any) -> float:
         ratio = float(value)
     except (TypeError, ValueError):
         return COMPACT_RATIO
-    if ratio != ratio or ratio <= 0:
+    if math.isnan(ratio) or ratio <= 0:
         return COMPACT_RATIO
     return min(MAX_COMPACT_RATIO, max(MIN_COMPACT_RATIO, ratio))
 

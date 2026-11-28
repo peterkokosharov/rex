@@ -78,9 +78,9 @@ the stdlib-only rule holds.)
   the general instructions file (`AGENTS.md` / `CLAUDE.md`), never a role file. This pairs with the role-based
   permissions rex already has (ORCHESTRATOR/CODER/TESTER, README P1).
   - **Location:** `<workspace>/.ai-rex/roles/<role>.md` (project), then `~/.config/ai-rex/roles/<role>.md` (user).
-    This sits beside the existing `~/.config/ai-rex/roles/<role>.yaml` role configs (README "Role Configs"): the
+    This sits beside the existing `~/.config/ai-rex/roles/<role>.yaml` role configs (`docs/USAGE.md` "Role configs", formerly in the README): the
     `.yaml` carries permissions/config, the `.md` carries the prompt + tools + rules text.
-  - **Precedence** with the existing instructions loading (README "Standing instructions"): a spawned role process
+  - **Precedence** with the existing instructions loading (`docs/USAGE.md` "Standing instructions", formerly in the README): a spawned role process
     loads, in order, (1) user `AGENTS.md`, (2) workspace `AGENTS.md` (trust-gated and 16 KB-capped as today),
     then (3) its `<role>.md` **last**, so the role text wins for that agent. The top session loads only (1)+(2)
     and no role file. A project `<role>.md` is trust-gated exactly like a project `AGENTS.md`.
@@ -102,7 +102,7 @@ the stdlib-only rule holds.)
   and the tables of section 5 are unchanged — a child **process** asks over the same JSONL `permission` messages.
   The REX API names stay; only the execution mechanism under `spawn_subagent` changes thread -> process.
 
-- **R5. IDE integration is unaffected.** rex already plugs into IntelliJ/VS Code via ACP (README "Agent Client
+- **R5. IDE integration is unaffected.** rex already plugs into IntelliJ/VS Code via ACP (`docs/PROTOCOLS.md` "Agent Client
   Protocol"), so this orchestration is internal: the IDE sees a single rex, and the process tree of sub-agents
   stays hidden behind it.
 

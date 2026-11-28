@@ -110,8 +110,10 @@ class GuardClient:
             "--pids-limit", str(self.pids_limit),
             "--network", self.network_mode,
             "--read-only",
-            "--tmpfs", "/tmp",
-            "--tmpfs", "/var/tmp",
+            # Paths inside the guard container, not the host's /tmp: each container gets its own empty
+            # in-memory tmpfs that disappears when it stops; nothing is shared with the host or other users.
+            "--tmpfs", "/tmp",  # NOSONAR S5443 - container-private tmpfs
+            "--tmpfs", "/var/tmp",  # NOSONAR S5443 - container-private tmpfs
             "--security-opt", "no-new-privileges=true",
             "--cap-drop", "ALL",
             "--user", "1000:1000",

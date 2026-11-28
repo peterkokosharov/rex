@@ -55,7 +55,7 @@ repository root also lists traces of older installs (for example `%USERPROFILE%\
 after one y/N question. With pip: `pip install .` gives an `ai-rex` console script.
 
 Linux, macOS, FreeBSD: `./install.sh` (POSIX sh, no pip or venv) installs into `~/.local/share/ai-rex` and writes
-the wrapper `~/.local/bin/ai-rex`; `./uninstall.sh` removes both. Details: README, "Linux / macOS".
+the wrapper `~/.local/bin/ai-rex`; `./uninstall.sh` removes both. Details: README, "Install".
 
 ### Files ai-rex touches
 
@@ -393,7 +393,7 @@ the `claude` CLI. If that CLI offers `--safe-mode`, the gateway uses it and no u
 offers only `--setting-sources` (no `--safe-mode`), your user-level `~/.claude/CLAUDE.md` and user settings are
 loaded into **every** request (the gateway prints a note at startup); keep private notes out of that file or use a
 CLI with `--safe-mode`. How the gateway emulates tool calls (retry, bare JSON answers, quoted markup, untrusted
-text, model names) is described in the README, section on `scripts/claude_cli_gateway.py`.
+text, model names) is described in [CLAUDE-CLI-GATEWAY.md](CLAUDE-CLI-GATEWAY.md).
 
 ```
 # local kiko (default: http://127.0.0.1:4000, model sonnet)

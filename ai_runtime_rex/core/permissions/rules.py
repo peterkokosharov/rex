@@ -1096,7 +1096,10 @@ def store_path(workspace: str | os.PathLike[str], base_dir: str | os.PathLike[st
     else:
         from ..config.paths import state_home
         base = state_home() / "permissions"
-    digest = hashlib.sha1(_norm(str(workspace)).encode("utf-8")).hexdigest()
+    # SHA-1 only names the store file (a stable short id of the workspace path; not a secret, not an integrity
+    # check). SHA-256 would orphan every existing store, so it stays, explicitly marked non-security.
+    digest = hashlib.sha1(  # NOSONAR S4790 - file-name id, not security
+        _norm(str(workspace)).encode("utf-8"), usedforsecurity=False).hexdigest()
     return base / f"{digest}.yaml"
 
 

@@ -1,0 +1,230 @@
+<!--
+Author: Peter Kokosharov <peter.kokosharov@gmail.com>
+AI models: claude-opus-5-5
+Licensed under MIT License
+-->
+
+# ai-rex cleanup plan (before the rex TUI)
+
+Date: 2026-11-29. Branch `refactor/ai-runtime-rex`. Status: **step 1 done**, steps 2-15 open.
+
+The owner approved a big cleanup of ai-rex before the `rex` TUI is built. This plan orders the work into small
+green steps; each step is **one future agent job** with a "done when". It comes *before* the library migration of
+[design/2026-11-28-rex-architecture.md](../design/2026-11-28-rex-architecture.md) section 7 and overlaps it only
+where stated (the overlap is marked "= arch step N").
+
+## Inputs
+
+- Reviews 2026-11-28: [flint-review.md](../flint-review.md), [nemotron-ultra-review.md](../nemotron-ultra-review.md),
+  [mint-baem-free-review.md](../mint-baem-free-review.md), [REVIEW-2026-11-24.md](../REVIEW-2026-11-24.md),
+  [reviews/step0-code-review-opus.md](../reviews/step0-code-review-opus.md); test run
+  [mint-test-report.md](../mint-test-report.md).
+- Architecture: [design/2026-11-28-rex-architecture.md](../design/2026-11-28-rex-architecture.md) (coupling list
+  C1-C22, target layout, 21-step migration), [design/2026-11-28-rex-tui.md](../design/2026-11-28-rex-tui.md).
+- SonarQube, local server, project `rex`, read 2026-11-29 through the read-only web API: 684 open issues (1 bug,
+  13 vulnerabilities, 670 code smells; security hotspots not readable with the token, HTTP 403). Largest groups:
+  S9073 composite test assertions 381 (tests only), S3776 cognitive complexity 105, S1192 duplicated literals 46,
+  S5778 exception tests 38, S8786 regex backtracking 15.
+- Baseline suite on Windows 11, Python 3.14, pytest 9.2: **1569 passed, 42 skipped, 4 deselected, 259 subtests,
+  1066 warnings, 566 s** (commit 2011a73).
+
+## Review findings checked against the tree (not all reviewer claims hold)
+
+| Claim | Fact (2026-11-29) |
+|---|---|
+| ~10 docs referenced by the README do not exist (Flint) | False for the README. The names (`INSTALL.md`, `MODELS.md`, `API-CONTRACT.md`, `CLAUDE-CHAIN-WINDOWS.md`, `FULL-PORT-PLAN.md`, `PY_TVISION_DESIGN.md`, the kiko design note) are files of the **kiko** and **py-vision** repositories, cited as plain text naming that repository. `IDE-VSCODE.md` / `IDE-ACP.md` are deliverables of an open task. `mint-test-report.md` exists. A link test now guards this (step 1). |
+| `__pycache__` tracked in git (Mint) | False: `git ls-files` lists none; `.gitignore` covers it. |
+| `ai-rex` wrapper not executable (Mint) | Fixed earlier: mode 100755 in the index. |
+| `packaging/vendor` duplicates `vendor/kikolib` (Flint, Mint) | False: `packaging/vendor/pkgkit` is a different library (the zip builder), pinned and hash-checked. Both stay. |
+| pytest not installed (Nemotron) | Environment, not code: `TESTING.md` sets up `.venv-test`. |
+| README "smart tool_choice" | Stale: tools are always offered (`loop.py` `enable_tools = True`). Removed from the README in step 1. |
+| 1041 `__package__ != __spec__.parent` warnings | True (1066 here). Seen in modules imported through the `runtimelib` alias finder; step 3. |
+
+## Rules for every step
+
+- One step = one agent job = one commit (or a short series), on `refactor/ai-runtime-rex`.
+- **Tests before moves:** a step that moves or splits code first makes sure tests pin the behaviour it touches.
+- **No behaviour change unless the step says so.** Public API stays compatible: `ai_runtime_rex.api.Agent`, the CLI
+  flags and modes (`-m runtime`, `--jsonl`, `--acp`), `rex.config` keys, the JSONL and ACP wire formats.
+- Where an import path moves, the old path keeps working for one release through a same-object alias (the
+  `runtimelib` pattern) or a re-export; monkeypatch targets in tests keep resolving.
+- After each step run the **full** suite: `.venv-test/Scripts/python.exe -m pytest -q -p no:cacheprovider < /dev/null`
+  under a timeout; report a stall by test name. Totals must not drop (skips may not grow without a reason).
+- Production code: Python standard library only. Do not edit `scripts/claude_cli_gateway.py` before step 15
+  (another agent works on it for kiko). Update README / `docs/INDEX.md` in the same commit as the change.
+- Commits: local identity, trailer `AI-Models: <model id>`; never push, pull or fetch.
+
+## Steps, ordered by risk
+
+### 1. Sonar bug and security items, docs fixes, README trimmed - DONE (2026-11-29)
+
+- `core/agent/context.py` `clamp_ratio`: `ratio != ratio` (S1764) -> `math.isnan(ratio)`; same behaviour.
+- `core/permissions/rules.py` `store_path`: SHA-1 (S4790) only names the per-workspace store file; switching to
+  SHA-256 would orphan existing stores, so it stays with `usedforsecurity=False` and a justified `NOSONAR`.
+- `core/guard/__init__.py` `--tmpfs /tmp`, `/var/tmp` (S5443): paths inside the container, private tmpfs; justified.
+- S3516 at `runtime/__main__.py` (`print_allow_buffer`, `cmd_help`, `cmd_model`, `cmd_context`) and
+  `scripts/install_ai_rex.py` `main`: exit-code / command-registry protocol, constant 0 is by design; justified.
+- README 622 -> ~150 lines, honest "what works / not done"; detail sections moved unchanged to
+  [USAGE.md](../USAGE.md), [PROTOCOLS.md](../PROTOCOLS.md), [CLAUDE-CLI-GATEWAY.md](../CLAUDE-CLI-GATEWAY.md);
+  `docs/INDEX.md` lists every current document; pointers in other docs updated.
+- New tests: `tests/test_sonar_step1.py` (the three behaviour pins), `tests/test_doc_links.py` (links and indexed
+  documents exist).
+
+### 2. Safety nets (tests only) = arch steps 1-2
+
+Add `tests/test_layering.py` (ast scan: library imports no UI / third party, no `signal.signal`, `atexit.register`,
+`print(` in engine modules; today's violations C1-C18 allow-listed so it is green on day one), and
+`tests/test_public_api.py`: snapshot of `ai_runtime_rex.api.__all__` and the `Agent` signature, the `ai-rex --help`
+flag set, `rex.config` section and key names (`BACKEND_KEYS` etc.). Extend `tests/test_jsonl_bridge.py` with a
+`python -P -m runtime --jsonl` ready/bye smoke on a fake LLM if not already covered.
+**Done when:** the three tests exist, are green, and fail when a public flag, key or `Agent` parameter is renamed
+(checked once by a throw-away edit).
+
+### 3. Import hygiene and test configuration
+
+The `runtimelib` / `rex_runtime_lib` alias finders return the real `ai_runtime_rex.core.*` module but importlib then
+sets the alias spec on it, so `__spec__.parent` no longer matches `__package__` (probable source of the ~1066
+DeprecationWarnings; verify first). Fix the loader so the real module keeps its own `__spec__` (alias entry only in
+`sys.modules`), switch the remaining production imports of `runtimelib` (C18 `runtime/embed.py`, C19
+`orchestrator/taskspawn.py`) to `ai_runtime_rex.core`. Two test files use `@pytest.mark.asyncio`
+(`test_orchestrator_spawn.py`, `test_websearch.py`); `pytest-asyncio` is in the Windows `.venv-test` (it warns that
+`asyncio_default_fixture_loop_scope` is unset) but was missing on Mint (unknown-marker warnings). Rewrite those tests
+with `asyncio.run()` and drop `pytest-asyncio` from the dev extras, so every machine runs them the same way.
+**Done when:** the suite shows fewer than 50 warnings, none of them `__package__ != __spec__.parent`; a test asserts
+`runtimelib.X is ai_runtime_rex.core.X` and that the real module's `__spec__.name` starts with `ai_runtime_rex.`.
+
+### 4. Remaining low-risk Sonar items outside the monoliths and the gateway
+
+S5713 redundant exception classes (loop.py:859, mcp:328, install_ai_rex:475, providers:73, skills:76, diagram:120,
+config/sources:148, config/config:120), S1186 empty `exec_module` in `runtimelib` (comment), S7632 suppression
+syntax `runtime/oneshot.py:258`, S1871 `config/schema.py:45`, S5886 return types `context.py:170,232`, S108 empty
+block `install_ai_rex.py:567`, S5754 `embed.py:180` / `install_ai_rex.py:437`, S8786 regex backtracking
+(`bash.py:104`, `rexconfig.py:53`, `profiles:41`, `rules.py:761,762,1010,1116`, `context.py:37`, engines; each with
+a timing test on a long pathological input before the regex changes), S5332 `http://` (loopback defaults and
+user-given URLs: justify), S6389 bidi characters in `tests/test_mcp_hardening.py` and the MCP fixture (intended test
+data: justify), S1192 duplicated literals in non-monolith files. S9073 / S5778 (test style, 419 issues): no bulk
+rewrite; new tests follow the rule.
+**Done when:** those rules have no open issue outside `loop.py`, `rules.py`, `runtime/__main__.py`,
+`claude_cli_gateway.py` and tests style rules after the next Sonar scan; suite green.
+
+### 5. Bug fixes with a stated behaviour change: endpoint URL, key leak, zip marker
+
+- OpenAI wire format, base URL as given: `core/llm/client.py` today strips any trailing `/v1` and appends
+  `/v1/chat/completions` and `/v1/models`, so `https://generativelanguage.googleapis.com/v1beta/openai/` cannot be
+  used. New rule: a base URL with a path is used as given + `/chat/completions` (+ `/models`); a base URL without a
+  path (`http://127.0.0.1:4000`, every existing config) still gets `/v1` (compatible). `.../v1` keeps working.
+- `AI_REX_API_KEY` is sent even to a backend whose `api_key_env` names another variable
+  (`runtime/providers.py:441`, check `envconfig.py` order too): a backend with `api_key_env` uses only that
+  variable.
+- The Windows zip has no `.ai-rex-install` marker, so the portable folder is not recognised (allow buffer, profiles,
+  `rex.config` lookup fall back to the checkout paths): add the marker through `packaging/app.toml` or the zip
+  build, after checking where `install_folder()` expects it relative to `rex/`.
+**Done when:** tests for each (URL table incl. the Gemini OpenAI-compatible URL; key isolation; zip manifest holds
+the marker) are green; `docs/CONNECTING-MODELS.md` and `docs/AI-REX.md` updated in the same commit.
+
+### 6. Remove the native Gemini provider (owner policy: upstream OpenAI format only; kiko did the same)
+
+Remove the `gemini` adapter from `runtime/providers.py` (schema conversion, `thoughtSignature`, `x-goog-api-key`);
+keep native Anthropic. `--provider gemini` / `provider = gemini` becomes a clear usage error naming the OpenAI-compatible
+URL; `auto` with a `googleapis.com` host selects `openai`. Behaviour change, stated in the release note.
+**Done when:** Gemini works through `--base-url https://generativelanguage.googleapis.com/v1beta/openai/` in a
+recorded-fixture test; Gemini-adapter tests removed or turned into the usage-error test; docs updated.
+
+### 7. Global mutable state
+
+`AgentLoop._instructions` class attribute -> instance attribute (test: two loops do not share it);
+`READ_TRACKER` global -> one `ReadTracker` per loop, passed to the file tools (the module global stays as the
+default for old callers); config singleton: add an explicit `reset_config()` for tests and document who may call
+`get_config()` (full removal = arch step 10, C8).
+**Done when:** a test runs two `AgentLoop`s in one process with different instructions and read state; suite green.
+
+### 8. Split `core/agent/loop.py` (1111 lines)
+
+First add tests for `_execute_tool_calls` paths that lack them (denied, hook-blocked, tool error, interrupt, unknown
+tool, malformed arguments). Then move tool-call execution into `agent/tool_calls.py` (the 150-line nested method
+becomes a small pipeline: parse -> permission -> pre-hook -> run -> post-hook -> result message), the LLM turn /
+streaming into `agent/llm_turn.py`, and the dead `enable_tools` branch (S5797) out. `AgentLoop` keeps every public
+method and attribute; names that tests patch stay reachable from `loop`.
+**Done when:** `loop.py` < 500 lines, no function over cognitive complexity 25, suite green with unchanged tests.
+
+### 9. Split `core/permissions/rules.py` (1360 lines)
+
+Move bash command parsing / wrapper normalisation into `permissions/bash_parse.py`, the persistent store
+(`store_path`, `load_store`, save) into `permissions/store.py`; rule matching stays in `rules.py`, which re-exports
+the moved names. Break up the 120-complexity function at `rules.py:190`.
+**Done when:** `rules.py` < 600 lines, every old `rules.X` name still importable, suite green.
+
+### 10. Split `runtime/__main__.py` (1263 lines)
+
+Into `runtime/cli_args.py` (argparse), `runtime/setup.py` (config assembly, guard / local choice),
+`runtime/repl_commands.py` (`register_core_commands`, the 140-complexity function), keeping `runtime/__main__.py`
+as `main()` + dispatch. Module names chosen so they can later move as-is to `ai_runtime_rex/core/` (arch step 15).
+Config key literals (S1192) become constants.
+**Done when:** `__main__.py` < 400 lines, `python -m runtime --help` output byte-identical to before, suite green.
+
+### 11. Cognitive-complexity hot spots (one sub-job per file, any order)
+
+`runtime/oneshot.py:164` (63), `runtime/envconfig.py:58` (58), `core/mcp/cliconfig.py:112` (54),
+`core/tools/fileops.py:269` (56), `guard/entrypoint.py:142` (99), `core/acp/server.py:378` (49),
+`runtime/providers.py` (5 functions 24-38), `core/agent/instructions.py:79` (38), `core/agent/context.py:91` (41),
+`core/tools/bash.py:239,423` (41, 31), `core/permissions/allow_buffer.py:435` (33), `runtime/rexconfig.py` (32, 34).
+Pure refactors behind existing tests (add missing ones first).
+**Done when:** each listed function is <= 25, suite green after every sub-job.
+
+### 12. Package seams: decide and move (with shims)
+
+| Folder | Decision |
+|---|---|
+| `ai_runtime_rex/` | stays: the one namespace (engine now, apps later) |
+| `runtime/` | stays as the command module (`-m runtime` is a public contract of Layka, Sisi, Lassie, C22) until arch step 21 |
+| `runtimelib/`, `rex_runtime_lib/` | shims; emit a `DeprecationWarning` once on import (not in our own code paths); removed at arch step 21 |
+| `orchestrator/` | moves to `ai_runtime_rex/extras/orchestrator/` (owner decision 2026-11-28); `orchestrator` stays a shim; packaged |
+| `core/rex.py`, `core/permissions/policy.py` + `executor.py` | move to `ai_runtime_rex/extras/` (legacy `REX` facade and old permission system, C14); shims left |
+| `native/` | stays: C++ source of the optional ctypes helper (`core/native`) with a Python fallback; add an English `native/README.md`, move the Bulgarian `BUILD-NOTES.md` to `docs/history/` |
+| `vendor/kikolib/` | stays, pinned and unmodified (single source = kiko repo) |
+| `packaging/vendor/pkgkit/` | stays (zip builder, not a duplicate) |
+
+One version source (C21): `ai_runtime_rex/__init__.py`, read by `pyproject.toml`, `packaging/app.toml`
+(`version_file`) and the shims. The library package `lib_runtime_rex` itself is **not** created here: that is arch
+Phase 2 (steps 12-14) after this cleanup.
+**Done when:** imports through every old path still work (alias identity test), the wheel contains `extras`,
+versions agree (test), suite green.
+
+### 13. Orchestration as its own layer (Nemotron finding)
+
+Runtime keeps: loop, tools, sandbox, permissions, session, hooks, protocols. Moves to the orchestrator layer
+(`ai_runtime_rex/extras/orchestrator`): the `task` tool (one implementation instead of `core/tools/taskspawn.py` +
+`orchestrator/taskspawn.py`, registered only by the orchestrator), role configs (ORCHESTRATOR / CODER / ... from
+`core/permissions/policy.py` and `~/.config/ai-rex/roles/`) as an orchestrator policy file, and the policy knobs:
+an `AgentPolicy` value (`max_steps`, tool offering, tool_choice mode) passed into `AgentLoop` with today's
+defaults (60 steps, tools always offered), settable from `rex.config` / env for the plain command. The layering
+test forbids `core` -> `extras` imports. Depends on steps 8 and 12; coordinate with arch step 8 (tool wiring out of
+the loop).
+**Done when:** `core` has no orchestration code, `max_steps` comes from the policy, layering test green, suite green.
+
+### 14. Packaging and type checking
+
+Python floor decision for packaging (`pyproject.toml` and the zip say 3.11, ruff/mypy target 3.12; arch section 6
+proposes 3.12 everywhere): settle it once and make all four places agree. mypy: enable `disallow_untyped_defs` per
+module, starting with the modules split in steps 8-10 and `api.py`; record the list in `pyproject.toml`.
+**Done when:** `mypy` passes on the opted-in modules, a test checks the version floor agrees across files.
+
+### 15. LATER: split `scripts/claude_cli_gateway.py` (1672 lines) - coordinate with the kiko agent first
+
+Only after the agent working on it for kiko has finished. Split into request parsing, prompt building, tool
+envelope parsing / validation, process runner and HTTP server modules; fix its Sonar items (S6019 at 692, 891;
+S5869 / S8786 at 206-211; S108 at 1650; S1192; complexity 25-51 in eight functions).
+**Done when:** the gateway tests are unchanged and green, no function over 25.
+
+## After the cleanup
+
+Continue with the architecture migration (arch section 7): Phase 1 steps 3-11 (step 3 C9/C10 duplicates, 4 lazy
+`core/__init__`, 5-7 side effects, 8 tool wiring, 9 workspace parameter, 10 explicit config, 11 one permission
+system), then Phase 2 (`lib_runtime_rex`), Phase 3 (apps, `rex` TUI), Phase 4 (two wheels, shim removal), in the
+owner's embedding order (Layka -> IntelliJ -> Odoo).
+
+---
+
+Sources: rex working tree `C:\private\rex`, branch `refactor/ai-runtime-rex`, commit 2011a73 (read 2026-11-29);
+the review and report files listed under Inputs (all dated 2026-11-28 unless stated); SonarQube local server,
+project `rex`, `api/issues/search` read 2026-11-29; baseline pytest run 2026-11-29.

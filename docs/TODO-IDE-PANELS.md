@@ -44,7 +44,7 @@ stdin/stdout. Clients **(to verify)**: Zed (native), JetBrains AI Assistant (cus
 working directory), VS Code through community ACP extensions, Neovim and Emacs plugins.
 
 ai-rex already has an ACP bridge: `ai-rex acp` / `python -m runtime --acp`, see `runtime/__main__.py` and
-`runtimelib/acp` (and the README section "Agent Client Protocol"). On old master it was the `ai-rex-acp` wrapper.
+`runtimelib/acp` (and [PROTOCOLS.md](PROTOCOLS.md), "Agent Client Protocol"). On old master it was the `ai-rex-acp` wrapper.
 Check which code is current on this branch before you start.
 
 Tasks:

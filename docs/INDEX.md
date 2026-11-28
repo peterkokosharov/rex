@@ -1,41 +1,78 @@
 # Documentation index
 
-All documentation except `README.md`, `RELEASE.md` and `AGENTS.md` (repository root) lives here.
+All documentation except `README.md`, `RELEASE.md`, `TESTING.md` and `AGENTS.md` (repository root) lives here.
+Updated 2026-11-29 (cleanup step 1: README shortened, its detail sections moved to `docs/USAGE.md`,
+`docs/PROTOCOLS.md` and `docs/CLAUDE-CLI-GATEWAY.md`). `tests/test_doc_links.py` checks that every link and every
+document named here exists.
 
 ## Reading order for a new contributor
 
-1. `README.md` - what rex is, how to run it, configuration, protocols (JSONL bridge, ACP).
-2. `AGENTS.md` - working rules for agents and contributors in this repository.
-3. `docs/architecture/role-based-agent-architecture.md` - the design; read the status block at the top first,
-   then section 10 for what exists.
-4. `docs/plans/2026-11-23-rex-gaps.md` - design record for permissions, hooks, edit, MCP, sessions, webfetch,
-   context warning; open work is listed at its end.
-5. `docs/plans/2026-11-23-gateway-tool-calling.md` - how the Claude CLI gateway does tool calling.
-6. `RELEASE.md` - how a release is built (Debian package, Windows zip).
+1. `README.md` - what ai-rex is, what works, install, quick start, where everything is documented.
+2. `docs/AI-REX.md` - the `ai-rex` command in full (flags, environment, files, providers, MCP).
+3. `AGENTS.md` - working rules for agents and contributors in this repository.
+4. `docs/design/2026-11-28-rex-architecture.md` - the target architecture (library + thin apps) and its migration
+   plan; `docs/plans/2026-11-29-cleanup-plan.md` - the cleanup steps that come first.
+5. `docs/plans/2026-11-23-rex-gaps.md` - design record for permissions, hooks, edit, MCP, sessions, webfetch,
+   context warning.
+6. `RELEASE.md` and `TESTING.md` - how a release is built and how the tests run.
 7. `docs/history/` - only when you need the background; nothing there is authoritative.
 
-## All documents
+## Current documents
 
 | Path | What | Status |
 |------|------|--------|
-| `README.md` | Overview, usage, configuration | current |
+| `README.md` | Overview, what works, install, quick start, documentation map | current |
 | `RELEASE.md` | Release and packaging procedure | current |
+| `TESTING.md` | Test prerequisites, one-command runner, suites | current |
 | `AGENTS.md` | Rules for agents working on rex | current |
-| `docs/architecture/role-based-agent-architecture.md` | Original v1.0 design with a current status block and implementation table | current (design text partly superseded, see its status block) |
-| `docs/architecture/process-globals.md` | Process-wide shared state and the decision for each (orchestration step 0) | current |
-| `docs/architecture/gemini-review-procedure.md` | How to run `scripts/review_architecture.py` (LLM review of the architecture doc) | current |
-| `docs/plans/2026-11-23-rex-gaps.md` | Plan and design record: permissions, hooks, edit, MCP, sessions, webfetch, context warning | current (mostly implemented, sessions wiring open) |
-| `docs/plans/2026-11-23-gateway-tool-calling.md` | Plan and status notes: tool calling through `scripts/claude_cli_gateway.py` | current (implemented, live run pending) |
+| `docs/AI-REX.md` | The `ai-rex` command: modes, flags, environment, exit codes, files, MCP, providers | current |
+| `docs/USAGE.md` | Install details, REPL, one-shot, guard, diagrams, skills, `AGENTS.md`, config file, permission rules | current (moved from README) |
+| `docs/PROTOCOLS.md` | JSON-lines bridge (`--jsonl`) and ACP (`ai-rex acp`) | current (moved from README) |
+| `docs/CLAUDE-CLI-GATEWAY.md` | `scripts/claude_cli_gateway.py`: the `claude` CLI as an OpenAI-compatible endpoint | current (moved from README) |
+| `docs/CONNECTING-MODELS.md` | kiko, LiteLLM, direct providers, `rex.config` | current |
+| `docs/AI-REX-AGENT-API.md` | In-process `ai_runtime_rex.api.Agent` for embedding | current |
 | `docs/AGENT-PROFILES.md` | Layered agent instructions (profiles): tree, selection, own layers, task skills | current |
 | `docs/AGENTS-TEMPLATE.md` | AGENTS.md template a project can drop in | current |
-| `docs/RENAME-AI-REX.md` | rex -> ai-rex rename: old/new names, migration, upgrade | current |
+| `docs/CODE-STANDARDS.md` | Code style shared by py-vision and rex | current |
 | `docs/guard-docker.md` | Run the guard in Docker on Linux: build, docker group, uid, network | current |
-| `docs/history/original-task.md` | The original task statement | historical |
-| `docs/history/model-classes.md` | 30-class model taxonomy design, never built | historical |
-| `docs/history/gemini-review.md` | One-off review of an early draft of the architecture doc | historical |
-| `docs/history/research/aider-deep-research.md` | Aider analysis (Bulgarian) | historical |
-| `docs/history/ocs/01-research.html` | Early research note on open-source coding agents | historical |
-| `docs/history/ocs/02-plan.html` | Early implementation plan (Bulgarian) | historical |
-| `docs/history/ocs/03-architecture.html` | Early architecture note with diagrams (Bulgarian) | historical |
-| `docs/history/ocs/architecture-single-file.html` | HTML rendering of an early draft of the architecture doc | historical |
-| `docs/history/ocs/*-diagram*.svg` | Diagrams used by the three HTML notes above | historical |
+| `docs/MINT.md` | Linux Mint test runbook for an agent | current |
+| `docs/RENAME-AI-REX.md` | rex -> ai-rex rename: old/new names, migration, upgrade | current |
+| `docs/RENAME-MAP.md` | Old path -> new path of the `ai_runtime_rex` refactor | partly superseded by the architecture doc |
+| `docs/design/2026-11-28-rex-architecture.md` | Target architecture: `lib_runtime_rex` + thin apps, 21-step migration | current (design) |
+| `docs/design/2026-11-28-rex-tui.md` | The `rex` TUI (py_tvision) | current (design) |
+| `docs/design/2026-11-28-rex-positioning.md` | Independent positioning review of the library idea | opinion |
+| `docs/design/2026-11-28-banner-variants.md` | Start-up banner proposals | proposal |
+| `docs/DESIGN-orchestration.md` | Orchestration design (sub-agents as processes, revision 3) | design, partly built |
+| `docs/plans/2026-11-29-cleanup-plan.md` | Cleanup of ai-rex before the TUI: ordered steps, one job each | current (step 1 done) |
+| `docs/plans/2026-11-23-rex-gaps.md` | Permissions, hooks, edit, MCP, sessions, webfetch, context warning | mostly implemented |
+| `docs/plans/2026-11-23-gateway-tool-calling.md` | Tool calling through `scripts/claude_cli_gateway.py` | implemented |
+| `docs/plans/2026-11-23-debian-packaging.md` | Debian packaging plan | see `RELEASE.md` for the current procedure |
+| `docs/architecture/role-based-agent-architecture.md` | Original v1.0 design with a status block | design text partly superseded |
+| `docs/architecture/process-globals.md` | Process-wide shared state and the decision for each | current |
+| `docs/architecture/gemini-review-procedure.md` | How to run `scripts/review_architecture.py` | current |
+| `docs/websearch/DESIGN.md` | Web search engines design | current |
+| `docs/TODO-IDE-PANELS.md` | IDE side panels task (its `IDE-VSCODE` and `IDE-ACP` pages are deliverables, not written yet) | open task |
+| `docs/TODO-WEB-UI.md` | Browser UI task, phases P1-P4 | open task |
+| `docs/REVIEW-PROCEDURE.md` | How an independent review is run | current |
+
+## Reviews and reports (records, not maintained)
+
+| Path | What |
+|------|------|
+| `docs/flint-review.md` | Flint review 2026-11-28. Its "missing docs" list mostly names files of the kiko and py-vision repositories, which the rex docs cite as plain text; only the IDE task deliverables are really missing |
+| `docs/nemotron-ultra-review.md` | Nemotron Ultra review 2026-11-28 (runtime vs orchestration split) |
+| `docs/mint-baem-free-review.md` | Review 2026-11-28 on Mint |
+| `docs/mint-test-report.md` | Mint test run 2026-11-28, all 8 tests pass |
+| `docs/REVIEW-2026-11-24.md` | Review 2026-11-24 |
+| `docs/reviews/` | Step reviews (orchestration design, step 0 code review) |
+| `docs/bug1.md`, `docs/report-work.md` | Single bug and work reports |
+
+## Historical
+
+| Path | What |
+|------|------|
+| `docs/history/original-task.md` | The original task statement |
+| `docs/history/model-classes.md` | 30-class model taxonomy design, never built |
+| `docs/history/gemini-review.md` | One-off review of an early draft of the architecture doc |
+| `docs/history/research/aider-deep-research.md` | Aider analysis (Bulgarian) |
+| `docs/history/ocs/` | Early research, plan and architecture notes (HTML, partly Bulgarian) with diagrams |

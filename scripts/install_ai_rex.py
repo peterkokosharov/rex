@@ -541,7 +541,7 @@ def post_check(launcher: Path, out: Any = None, run: Callable[..., Any] = subpro
     return reachable
 
 
-def main() -> int:
+def main() -> int:  # NOSONAR S3516 - exit-code protocol; failures leave through SystemExit
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("dest", type=Path)
     ap.add_argument("--uninstall", action="store_true")

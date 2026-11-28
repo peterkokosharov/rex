@@ -476,7 +476,7 @@ def current_allow_buffer(config: Config) -> Any:
     return get_buffer(str(Path.cwd()), parse_size(raw))
 
 
-def print_allow_buffer(config: Config) -> int:
+def print_allow_buffer(config: Config) -> int:  # NOSONAR S3516 - exit-code protocol
     """``--allow-buffer-list``: print the workspace's allow buffer and exit."""
     from ai_runtime_rex.core.permissions.allow_buffer import format_entries
     buf = current_allow_buffer(config)
@@ -791,7 +791,7 @@ def register_core_commands(registry: CommandRegistry, config: Config) -> None:
         return run_allow_command(config, text)
 
     @registry.register("help", "Show help for commands")
-    def cmd_help(args: dict[str, Any]) -> int:
+    def cmd_help(args: dict[str, Any]) -> int:  # NOSONAR S3516 - registry protocol
         if args:
             cmd = args.get("_0", "") or args.get("command", "")
             if cmd in registry._help:
@@ -858,7 +858,7 @@ def register_core_commands(registry: CommandRegistry, config: Config) -> None:
         return 0
 
     @registry.register("model", "Show or change the active model")
-    def cmd_model(args: dict[str, Any]) -> int:
+    def cmd_model(args: dict[str, Any]) -> int:  # NOSONAR S3516 - registry protocol
         name = args.get("_0", "") or args.get("name", "")
         if not name:
             print(config.get("liteLLM.model", "(not set)"))
@@ -915,7 +915,7 @@ def register_core_commands(registry: CommandRegistry, config: Config) -> None:
         return 0
 
     @registry.register("context", "Show the size of the current context")
-    def cmd_context(args: dict[str, Any]) -> int:
+    def cmd_context(args: dict[str, Any]) -> int:  # NOSONAR S3516 - registry protocol
         loop = _REPL_LOOP
         if loop is None:
             print("No active context.")
