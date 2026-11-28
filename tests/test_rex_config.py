@@ -253,7 +253,8 @@ def test_shipped_example_parses_with_all_backends():
     urls = {name: s["base_url"].value for name, s in cfg.backends.items()}
     assert urls["kiko"] == "http://127.0.0.1:4000/v1" and urls["litellm"] == "http://127.0.0.1:4001/v1"
     assert urls["openrouter"] == "https://openrouter.ai/api/v1" and urls["openai"] == "https://api.openai.com/v1"
-    assert urls["gemini"].startswith("https://generativelanguage.googleapis.com")
+    assert urls["gemini"] == "https://generativelanguage.googleapis.com/v1beta/openai/"
+    assert "gemini-openai" not in urls
     assert cfg.backends["claude"]["provider"].value == "anthropic"
     assert cfg.default.value == "kiko" and cfg.permissions["allow_buffer_size"].value == 1024
     for name, section in cfg.backends.items():

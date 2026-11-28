@@ -204,7 +204,7 @@ always beats the environment, so `--port 4001` wins over `AI_REX_BASE_URL`.
 | `-m`, `--model NAME` | model name | `AI_REX_MODEL` | `sonnet` |
 | `-p`, `--port N` | port of the local gateway on 127.0.0.1 | `AI_REX_PORT` | `4000` |
 | `--base-url URL` | gateway URL, wins over `--port` | `AI_REX_BASE_URL`, `LITELLM_BASE_URL` | `http://127.0.0.1:<port>` |
-| `--provider P` | `auto`, `openai`, `anthropic`, `gemini` | `AI_REX_PROVIDER` | `auto` |
+| `--provider P` | `auto`, `openai`, `anthropic`, `gemini` (shortcut for Google's OpenAI-compatible endpoint) | `AI_REX_PROVIDER` | `auto` |
 | `--api-key-env NAME` | name of the env var that holds the key (a key value is never a flag) | | |
 | `--system TEXT` / `@FILE` | extra system instructions | | |
 | `--profile LAYERS` | instruction layers, e.g. `programming/java` (repeatable or comma-separated; `auto`, `base`), see "How the agent is instructed" | `AI_REX_PROFILE` | `auto` (detected from the workspace) |
@@ -253,7 +253,7 @@ printed), `130` interrupted.
 |---|---|
 | `AI_REX_MODEL`, `AI_REX_PORT`, `AI_REX_BASE_URL`, `AI_REX_PROVIDER`, `AI_REX_TIMEOUT` | the fallbacks in the table above |
 | `AI_REX_API_KEY` | key for any provider, except a rex.config backend that names its own `api_key_env` |
-| `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY` | provider-specific keys (used when `AI_REX_API_KEY` is unset) |
+| `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY` (or `GOOGLE_API_KEY`) | provider-specific keys (used when `AI_REX_API_KEY` is unset) |
 | `LITELLM_BASE_URL`, `LITELLM_API_KEY` | older names, still honoured as fallbacks |
 | `AI_REX_PROFILE` | instruction layers when `--profile` is not given |
 | `AI_REX_MAX_TOKENS` | output token limit of the native Anthropic adapter when `--max-tokens` is not given |
@@ -373,25 +373,28 @@ The engine's internal shape is the OpenAI chat shape; adapters map it.
 |---|---|---|
 | `openai` (default) | `<base>/chat/completions` (a bare host gets `/v1`), SSE streaming, tool calls | kiko, LiteLLM proxy, OpenAI, NVIDIA NIM, vLLM, Ollama, llama.cpp, OpenRouter |
 | `anthropic` | native `/v1/messages` (x-api-key, content blocks, tool_use/tool_result) | api.anthropic.com |
-| `gemini` | native `streamGenerateContent` (functionDeclarations/functionCall) | generativelanguage.googleapis.com |
+| `gemini` (shortcut) | not a wire format: the `openai` wire format against `https://generativelanguage.googleapis.com/v1beta/openai/` | Google Gemini |
 
 How to connect to each backend: [CONNECTING-MODELS.md](CONNECTING-MODELS.md).
 
 Decision: kiko (an external gateway, not bundled) serves Anthropic models (`opus`, `sonnet`, `haiku`) over the OpenAI-compatible API, so the native
 Anthropic path is **not needed for kiko**; it exists for people calling Anthropic directly. `auto` picks
-`anthropic` / `gemini` only when the base URL host is `anthropic.com` / `googleapis.com`, otherwise `openai`.
-Native providers default to the public URL and the models `claude-sonnet-5-5` (Anthropic) / `gemini-3.8-flash`
-(Gemini, stable per the Gemini model list of 2026-11-28; `gemini-2.5-*` are deprecated). `-m` picks another one.
-The REPL uses the same adapters as one-shot runs. The Gemini adapter sends the key only in `x-goog-api-key`, echoes
-each functionCall's `thoughtSignature` (required by Gemini 3) and Gemini's own call ids, and URL-quotes the model.
-Its schema conversion drops keywords Gemini rejects (`additionalProperties`, `default`, `examples`, `$schema`, ...)
-but never a parameter that happens to have such a name, inlines local `$ref`s, turns `["string", "null"]` into
-`string` + `nullable`, and keeps `required` to parameters that exist. Both native adapters refuse HTTP redirects
+`anthropic` only when the base URL host is `anthropic.com`, otherwise `openai`. The native Anthropic provider
+defaults to the public URL and the model `claude-sonnet-5-5`; `-m` picks another one.
+
+**Gemini (changed in cleanup step 6).** The native Gemini adapter is removed (policy: upstream OpenAI chat-completions
+format only). `--provider gemini` (or `AI_REX_PROVIDER=gemini`, or `provider = gemini` in `rex.config`) is kept as a
+shortcut: it selects the `openai` wire format with base URL `https://generativelanguage.googleapis.com/v1beta/openai/`
+(an old bare `https://generativelanguage.googleapis.com` is upgraded to that), default model `gemini-3.8-flash`, and
+the key from `GEMINI_API_KEY`, else `GOOGLE_API_KEY` (else `AI_REX_API_KEY` / `LITELLM_API_KEY`; none is an error
+naming both). An explicit `--base-url` is kept as given. `auto` never selects a Gemini wire: a `googleapis.com` URL is
+OpenAI-compatible. Only a raw `liteLLM.provider: gemini` in a YAML `--config` file is refused, with an error that
+names the new form. The REPL uses the same adapters as one-shot runs. The native Anthropic adapter refuses HTTP redirects
 (urllib would resend the key to the new host; use the final URL as base URL) and stop a reply over 64 MB. The
 Anthropic adapter asks for 32000 output tokens for Sonnet/Opus models (8192 for others) unless `--max-tokens` /
 `AI_REX_MAX_TOKENS` / `liteLLM.max_tokens` says otherwise. The provider name is case-insensitive (`Anthropic` works);
 an unknown name is a usage error, also from a `--config` file, and a config file without a base URL, key or model
-gets the same defaults as the environment path (public URL, `ANTHROPIC_API_KEY` / `GEMINI_API_KEY`, default model).
+gets the same defaults as the environment path (public URL, `ANTHROPIC_API_KEY`, default model).
 
 **Claude CLI gateway and your CLAUDE.md.** When ai-rex talks to `scripts/claude_cli_gateway.py`, the gateway runs
 the `claude` CLI. If that CLI offers `--safe-mode`, the gateway uses it and no user customization is loaded. If it
@@ -413,10 +416,10 @@ set OPENAI_API_KEY=sk-... & ai-rex --base-url https://api.openai.com -m gpt-4o -
 # Anthropic native
 set ANTHROPIC_API_KEY=sk-ant-... & ai-rex --provider anthropic -m <model> -i "hi"
 
-# Gemini native, key in a custom variable
-set MY_GEMINI=... & ai-rex --provider gemini --api-key-env MY_GEMINI -m <model> -i "hi"
+# Gemini (OpenAI-compatible endpoint; the shortcut fills URL, model and key variable)
+set GEMINI_API_KEY=... & ai-rex --provider gemini -i "hi"
 
-# Gemini through its OpenAI-compatible URL (the path is used as given)
+# the same, spelled out (the path is used as given)
 set GEMINI_API_KEY=... & ai-rex --base-url https://generativelanguage.googleapis.com/v1beta/openai/ --api-key-env GEMINI_API_KEY -m <model> -i "hi"
 
 # pipes and files

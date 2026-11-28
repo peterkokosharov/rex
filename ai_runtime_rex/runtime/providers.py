@@ -11,8 +11,9 @@ shape to and from:
 
 - ``anthropic``: native Messages API, ``POST {base}/v1/messages`` (x-api-key, anthropic-version, content blocks,
   tool_use / tool_result, SSE event types).
-- ``gemini``: native ``POST {base}/v1beta/models/{model}:streamGenerateContent?alt=sse`` (x-goog-api-key,
-  contents/parts, functionDeclarations / functionCall / functionResponse).
+
+There is no native Gemini adapter: Gemini is used through its OpenAI-compatible endpoint (``provider = gemini`` in
+``envconfig`` selects it).
 
 Keys travel only in request headers and are never put into URLs, errors or logs.
 """
@@ -23,8 +24,6 @@ import json
 import os
 import urllib.error
 import urllib.request
-import uuid
-from urllib.parse import quote
 from collections.abc import Iterator
 from typing import Any, Optional
 
@@ -246,197 +245,27 @@ def anthropic_chat(base_url: str, api_key: str, timeout: float = 600.0, default_
     return chat
 
 
-# ------------------------------------------------------------------- Gemini
-# JSON-Schema keywords Gemini's OpenAPI subset rejects. Dropped as KEYWORDS only, never as property names.
-_DROP = {"additionalProperties", "$schema", "$id", "$ref", "definitions", "$defs", "default", "examples"}
-_REF_DEPTH = 8  # a recursive $ref is inlined this deep, then becomes a plain object
-
-
-def _resolve_ref(ref: str, root: dict) -> Any:
-    """A local ``#/$defs/X`` or ``#/definitions/X`` reference, or None."""
-    if not isinstance(ref, str) or not ref.startswith("#/"):
-        return None
-    node: Any = root
-    for part in ref[2:].split("/"):
-        part = part.replace("~1", "/").replace("~0", "~")
-        if not isinstance(node, dict) or part not in node:
-            return None
-        node = node[part]
-    return node if isinstance(node, dict) else None
-
-
-def _gemini_schema(node: Any, root: Any = None, depth: int = 0) -> Any:
-    """JSON Schema -> Gemini schema: drop unsupported keywords (not property names), inline local ``$ref``,
-    collapse ``["T", "null"]`` to ``T`` + ``nullable``, keep ``required`` to the properties that exist."""
-    root = node if root is None else root
-    if isinstance(node, list):
-        return [_gemini_schema(v, root, depth) for v in node]
-    if not isinstance(node, dict):
-        return node
-    if "$ref" in node:
-        target = _resolve_ref(node["$ref"], root) if depth < _REF_DEPTH else None
-        merged = {**(target or {"type": "object"}), **{k: v for k, v in node.items() if k != "$ref"}}
-        return _gemini_schema(merged, root, depth + 1)
-    out: dict[str, Any] = {}
-    for key, value in node.items():
-        if key in _DROP:
-            continue
-        if key == "properties" and isinstance(value, dict):
-            out[key] = {name: _gemini_schema(sub, root, depth) for name, sub in value.items()}
-        elif key == "type" and isinstance(value, list):
-            kinds = [t for t in value if t != "null"]
-            out[key] = kinds[0] if len(kinds) == 1 else (kinds or ["string"])[0]
-            if "null" in value:
-                out["nullable"] = True
-        else:
-            out[key] = _gemini_schema(value, root, depth)
-    if isinstance(out.get("required"), list):
-        props = out.get("properties") if isinstance(out.get("properties"), dict) else {}
-        out["required"] = [r for r in out["required"] if r in props]
-        if not out["required"]:
-            del out["required"]
-    return out
-
-
-def gemini_request(body: dict, signatures: Optional[dict[str, Optional[str]]] = None) -> dict:
-    """``signatures``: tool call id -> the ``thoughtSignature`` Gemini attached to that functionCall part (None when
-    it had none). Gemini 3 rejects a follow-up turn whose functionCall part comes back without its signature. Ids
-    Gemini issued itself (not ``call_*``) are echoed in functionCall / functionResponse."""
-    signatures = signatures or {}
-
-    def native(call_id: str) -> bool:
-        return call_id in signatures and not call_id.startswith("call_")
-
-    system, contents = [], []
-    names: dict[str, str] = {}
-    pending: list[dict] = []
-
-    def flush() -> None:
-        if pending:
-            contents.append({"role": "user", "parts": list(pending)})
-            pending.clear()
-
-    for m in body.get("messages", []):
-        role = m.get("role")
-        if role == "system":
-            system.append(_text(m.get("content")))
-        elif role == "tool":
-            call_id = m.get("tool_call_id", "")
-            resp: dict[str, Any] = {"name": names.get(call_id, "tool"), "response": {"result": _text(m.get("content"))}}
-            if native(call_id):
-                resp["id"] = call_id
-            pending.append({"functionResponse": resp})
-        elif role == "assistant":
-            flush()
-            parts: list[dict] = []
-            if _text(m.get("content")):
-                parts.append({"text": _text(m.get("content"))})
-            for tc in m.get("tool_calls") or []:
-                fn = tc.get("function", {})
-                call_id = tc.get("id", "")
-                names[call_id] = fn.get("name", "")
-                fc: dict[str, Any] = {"name": fn.get("name", ""), "args": _loads(fn.get("arguments"))}
-                if native(call_id):
-                    fc["id"] = call_id
-                part: dict[str, Any] = {"functionCall": fc}
-                if signatures.get(call_id):
-                    part["thoughtSignature"] = signatures[call_id]
-                parts.append(part)
-            if parts:
-                contents.append({"role": "model", "parts": parts})
-        else:
-            flush()
-            contents.append({"role": "user", "parts": [{"text": _text(m.get("content"))}]})
-    flush()
-    req: dict[str, Any] = {"contents": contents}
-    if system:
-        req["systemInstruction"] = {"parts": [{"text": "\n\n".join(s for s in system if s)}]}
-    gen: dict[str, Any] = {}
-    if body.get("temperature") is not None:
-        gen["temperature"] = body["temperature"]
-    if body.get("max_tokens"):
-        gen["maxOutputTokens"] = body["max_tokens"]
-    if gen:
-        req["generationConfig"] = gen
-    tools = _tool_calls_of(body)
-    if tools:
-        req["tools"] = [{"functionDeclarations": [
-            {"name": t["name"], "description": t["description"], "parameters": _gemini_schema(t["parameters"])}
-            for t in tools]}]
-        if body.get("tool_choice") == "none":
-            req["toolConfig"] = {"functionCallingConfig": {"mode": "NONE"}}
-    return req
-
-
-def gemini_events(events: Iterator[tuple[str, str]], model: str = "",
-                  signatures: Optional[dict[str, Optional[str]]] = None) -> Iterator[dict]:
-    """``signatures`` (optional) collects tool call id -> thoughtSignature (or None) for the next request."""
-    n_calls, finish, usage = 0, None, None
-    for _event, data in events:
-        if not data or data == "[DONE]":
-            continue
-        obj = json.loads(data)
-        if obj.get("error"):
-            raise ProviderError(f"gemini: {obj['error'].get('message', 'stream error')}")
-        for cand in obj.get("candidates") or []:
-            for part in (cand.get("content") or {}).get("parts") or []:
-                if part.get("text") and not part.get("thought"):
-                    yield _chunk({"content": part["text"]}, model=model)
-                elif "functionCall" in part:
-                    fc = part["functionCall"]
-                    # Gemini's own id when it sends one, else unique across turns (the loop keys results on it)
-                    call_id = str(fc.get("id") or f"call_{uuid.uuid4().hex[:12]}")
-                    if signatures is not None:
-                        signatures[call_id] = part.get("thoughtSignature")
-                    yield _chunk({"tool_calls": [{"index": n_calls, "id": call_id, "type": "function",
-                                                  "function": {"name": fc.get("name", ""),
-                                                               "arguments": json.dumps(fc.get("args") or {})}}]},
-                                 model=model)
-                    n_calls += 1
-            finish = cand.get("finishReason") or finish
-        meta = obj.get("usageMetadata")
-        if meta:
-            usage = {"prompt_tokens": int(meta.get("promptTokenCount") or 0),
-                     "completion_tokens": int(meta.get("candidatesTokenCount") or 0)}
-    if n_calls:
-        reason = "tool_calls"
-    else:
-        reason = "length" if finish == "MAX_TOKENS" else "stop"
-    yield _chunk({}, finish=reason, usage=usage, model=model)
-
-
-def gemini_chat(base_url: str, api_key: str, timeout: float = 600.0):
-    root = base_url.rstrip("/")
-    signatures: dict[str, Optional[str]] = {}  # per client: thoughtSignature of each functionCall it returned
-
-    def chat(body: dict):
-        model = body.get("model", "")
-        name = quote(model.removeprefix("models/"), safe="-._")  # a model name never adds path or query parts
-        url = f"{root}/v1beta/models/{name}:streamGenerateContent?alt=sse"
-        resp = _open(url, {"x-goog-api-key": api_key}, gemini_request(body, signatures), timeout)
-        stream = gemini_events(_sse(resp), model, signatures)
-        return stream if body.get("stream") else aggregate(stream)
-
-    return chat
-
-
 def make_llm(config: Any) -> Any:
-    """None for ``openai`` (the engine builds its own client); a ``GatewayLLM`` for anthropic / gemini.
+    """None for ``openai`` (the engine builds its own client); a ``GatewayLLM`` for anthropic.
 
     Works for every config source (environment, ``--config``, ``--env-file``): the provider name is normalised
     (``Anthropic`` = ``anthropic``, ``auto`` follows the base URL), an unknown one is a ValueError, and a missing
     base URL, key or model is filled like ``envconfig.resolve_endpoint`` does, or reported as a ValueError.
     """
-    from ai_runtime_rex.runtime.envconfig import KEY_ENV, PUBLIC_MODEL, PUBLIC_URL, detect_provider
+    from ai_runtime_rex.runtime.envconfig import GEMINI_OPENAI_URL, KEY_ENV, PUBLIC_MODEL, PUBLIC_URL, detect_provider
 
     lite = config.get("liteLLM", {}) or {}
     if not isinstance(lite, dict):
         raise ValueError("liteLLM settings must be a mapping")
     raw = str(lite.get("provider") or "openai").strip().lower()
+    if raw == "gemini":
+        raise ValueError("provider gemini has no native adapter any more: use provider openai with base_url "
+                         f"{GEMINI_OPENAI_URL} and the key in GEMINI_API_KEY (or set provider gemini through "
+                         "--provider / AI_REX_PROVIDER / rex.config, which selects that endpoint)")
     kind = detect_provider(raw, lite.get("base_url")) if raw == "auto" else raw
     if kind == "openai":
         return None
-    if kind not in ("anthropic", "gemini"):
+    if kind != "anthropic":
         raise ValueError(f"unknown provider {lite.get('provider')!r} (use auto, openai, anthropic or gemini)")
     from ai_runtime_rex.runtime.embed import GatewayLLM
 
@@ -452,8 +281,5 @@ def make_llm(config: Any) -> Any:
         max_tokens = int(raw_max) if raw_max not in (None, "") else None
     except (TypeError, ValueError):
         raise ValueError("liteLLM.timeout and max_tokens (AI_REX_MAX_TOKENS) must be numbers") from None
-    if kind == "anthropic":
-        chat = anthropic_chat(base_url, api_key, timeout, default_max_tokens=max_tokens)
-    else:
-        chat = gemini_chat(base_url, api_key, timeout)
+    chat = anthropic_chat(base_url, api_key, timeout, default_max_tokens=max_tokens)
     return GatewayLLM(chat, model)

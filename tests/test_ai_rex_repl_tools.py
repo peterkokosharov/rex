@@ -121,7 +121,7 @@ def test_oneshot_tools_on_by_default_and_off_with_no_tools(stub):
 
 
 def test_repl_uses_the_native_provider_adapter(tmp_path, monkeypatch):
-    """The REPL must build the anthropic/gemini adapter like one-shot does (it used the OpenAI client)."""
+    """The REPL must build the anthropic adapter like one-shot does (it used the OpenAI client)."""
     from ai_runtime_rex.runtime.embed import GatewayLLM
 
     calls = []

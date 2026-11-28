@@ -6,6 +6,16 @@ Licensed under MIT License
 
 # Unreleased (refactor/ai-runtime-rex)
 
+Behaviour changes (cleanup step 6, 2026-11-29):
+
+- Native Gemini API removed (policy: upstream OpenAI chat-completions format only; native Anthropic stays). Last
+  version with it: v0.3.0 (commit b96d122 on this branch). Gemini works through
+  `https://generativelanguage.googleapis.com/v1beta/openai/`. `--provider gemini` / `AI_REX_PROVIDER=gemini` /
+  `provider = gemini` in `rex.config` still work as a shortcut for that endpoint (OpenAI wire format, default model
+  `gemini-3.8-flash`, key `GEMINI_API_KEY` else `GOOGLE_API_KEY`); an old bare-host base URL is upgraded to it.
+  `auto` never selects a Gemini wire. A raw `liteLLM.provider: gemini` in a YAML `--config` file is now an error
+  that names the new form. The sample `rex.config.example` has one `[backend.gemini]` (OpenAI-compatible).
+
 Behaviour changes (cleanup step 5, 2026-11-29):
 
 - OpenAI wire format, base URL as given: a base URL with a path is used as given plus `/chat/completions` and

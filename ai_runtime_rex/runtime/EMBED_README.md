@@ -41,7 +41,7 @@ for event in session.stream("and now count to three"):
 
 ## Composition
 
-`rex_runtime_lib` (agent) -> `kiko_runtime_lib` (model gateway) -> provider adapters (OpenAI, Gemini), all
+`rex_runtime_lib` (agent) -> `kiko_runtime_lib` (model gateway) -> provider adapters (OpenAI, Anthropic), all
 in one process. `GatewayLLM` is the seam: `AgentLoop` only ever calls `llm_client.chat_completion(...)`, and
 `GatewayLLM` serves that from `Gateway.chat(body)`. Point `endpoint=` at an HTTP URL instead for any
 OpenAI-compatible server.

@@ -99,7 +99,7 @@ def test_litellm_model_info_stays_at_the_host_root():
 
 def test_auto_provider_keeps_gemini_openai_path_on_the_openai_wire():
     assert detect_provider("auto", GEMINI_OPENAI) == "openai"
-    assert detect_provider("auto", "https://generativelanguage.googleapis.com") == "gemini"
+    assert detect_provider("auto", "https://generativelanguage.googleapis.com") == "openai"
     assert detect_provider("auto", "https://api.anthropic.com") == "anthropic"
 
 

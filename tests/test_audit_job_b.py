@@ -2,7 +2,7 @@
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
 # AI models: claude-opus-5-5
 # Licensed under MIT License
-"""Audit fixes (job B): provider selection, output limit, redirects, Gemini schemas, leak rule, MCP read-only
+"""Audit fixes (job B): provider selection, output limit, redirects, leak rule, MCP read-only
 trust, skip folders, REPL commands, stream interrupt, tool result headers, endpoint precedence."""
 
 from __future__ import annotations
@@ -78,7 +78,6 @@ def test_make_llm_config_file_without_endpoint_uses_defaults_or_clear_error(tmp_
 def test_make_llm_normalises_case_and_rejects_unknown(tmp_path, monkeypatch):
     seen = {}
     monkeypatch.setattr(pv, "anthropic_chat", lambda *a, **k: seen.setdefault("maker", "anthropic"))
-    monkeypatch.setattr(pv, "gemini_chat", lambda *a, **k: seen.setdefault("maker", "gemini"))
     pv.make_llm(_load(tmp_path, {"provider": "Anthropic", "base_url": "http://x", "api_key": "k", "model": "m"}))
     assert seen["maker"] == "anthropic"
     with pytest.raises(ValueError, match="unknown provider"):
@@ -185,36 +184,6 @@ def test_response_size_is_capped(monkeypatch):
     lines = [b"data: " + b"x" * 40 + b"\n"] * 10
     with pytest.raises(pv.ProviderError, match="too large"):
         list(pv._sse(iter(lines)))
-
-
-# --- 4: Gemini schema sanitiser -----------------------------------------------------------------------------
-
-def test_gemini_schema_keeps_property_names_inlines_refs_and_collapses_null():
-    schema = {
-        "type": "object", "additionalProperties": False, "$schema": "x",
-        "properties": {
-            "default": {"type": "string", "default": "a"},
-            "examples": {"type": "string", "examples": ["e"]},
-            "item": {"$ref": "#/$defs/Item"},
-            "maybe": {"type": ["string", "null"]},
-        },
-        "required": ["default", "item", "missing"],
-        "$defs": {"Item": {"type": "integer", "default": 3}},
-    }
-    out = pv._gemini_schema(schema)
-    assert set(out["properties"]) == {"default", "examples", "item", "maybe"}
-    assert out["properties"]["default"] == {"type": "string"}
-    assert out["properties"]["item"] == {"type": "integer"}
-    assert out["properties"]["maybe"] == {"type": "string", "nullable": True}
-    assert out["required"] == ["default", "item"]
-    assert "$defs" not in out and "additionalProperties" not in out and "$schema" not in out
-
-
-def test_gemini_schema_survives_recursive_ref():
-    schema = {"type": "object", "properties": {"node": {"$ref": "#/$defs/N"}},
-              "$defs": {"N": {"type": "object", "properties": {"next": {"$ref": "#/$defs/N"}}}}}
-    out = pv._gemini_schema(schema)
-    assert out["properties"]["node"]["type"] == "object"
 
 
 # --- 5: leak rule --------------------------------------------------------------------------------------------

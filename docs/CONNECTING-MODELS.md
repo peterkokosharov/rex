@@ -13,7 +13,7 @@ Three ways, from least to most direct:
 
 1. [kiko gateway](#1-kiko-gateway) (separate install), including the Claude CLI gateway (`cgw`).
 2. [LiteLLM proxy](#2-litellm-proxy), any provider behind it.
-3. [Direct provider endpoints](#3-direct-provider-endpoints) (OpenAI, Anthropic native, Gemini native, others).
+3. [Direct provider endpoints](#3-direct-provider-endpoints) (OpenAI, Anthropic native, Gemini through its OpenAI-compatible endpoint, others).
 
 ## The settings that matter
 
@@ -26,13 +26,14 @@ Order of precedence everywhere: flag > environment variable > `rex.config` > def
 | Local port only | `-p`, `--port N` | `AI_REX_PORT` | `4000` |
 | Model name | `-m`, `--model NAME` | `AI_REX_MODEL` | `sonnet` |
 | Wire format | `--provider auto\|openai\|anthropic\|gemini` | `AI_REX_PROVIDER` | `auto` |
-| API key | `--api-key-env NAME` (names the variable; a key value is never a flag) | `AI_REX_API_KEY`, else `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` / `GEMINI_API_KEY`, else `LITELLM_API_KEY` | none |
+| API key | `--api-key-env NAME` (names the variable; a key value is never a flag) | `AI_REX_API_KEY`, else `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` / `GEMINI_API_KEY` / `GOOGLE_API_KEY`, else `LITELLM_API_KEY` | none |
 | Timeout per model step | `--timeout S` | `AI_REX_TIMEOUT` | `600` |
 
 Facts to know:
 
-- `auto` picks the wire format from the URL host: `anthropic.com` gives `anthropic`, `googleapis.com` gives `gemini`
-  (but a `googleapis.com` URL whose path ends in `/openai` gives `openai`), everything else gives `openai`.
+- `auto` picks the wire format from the URL host: `anthropic.com` gives `anthropic`, everything else gives `openai`
+  (also `googleapis.com`: there is no native Gemini wire any more). `--provider gemini` is a shortcut, see the Gemini
+  section below.
 - **Base URL rule (OpenAI wire format).** A base URL **without a path** gets `/v1`: `http://host:4000` requests
   `http://host:4000/v1/chat/completions` and `/v1/models` (every existing local config). A base URL **with a path**
   is used as given plus `/chat/completions` (and `/models`): `http://host:4000/v1`,
@@ -255,34 +256,25 @@ ai-rex --provider anthropic -m claude-sonnet-5-5 -i "say OK" --no-tools
 ai-rex --provider anthropic --max-tokens 4096 -i "say OK" --no-tools
 ```
 
-### Gemini (native API)
+### Gemini (OpenAI-compatible endpoint)
 
-Supported: native `streamGenerateContent`, key sent in `x-goog-api-key`. `auto` selects it for `googleapis.com`.
-Default URL `https://generativelanguage.googleapis.com`, default model `gemini-3.8-flash`. Tested: key-missing error
-only; the call itself **not run (no key)**.
+The native Gemini API is removed (cleanup step 6; policy: upstream OpenAI chat-completions format only). ai-rex
+requests `https://generativelanguage.googleapis.com/v1beta/openai/chat/completions` with `Authorization: Bearer <key>`.
+`--provider gemini` (also `AI_REX_PROVIDER=gemini` and `provider = gemini` in `rex.config`) is kept as a shortcut for
+exactly that: OpenAI wire format, default base URL the one above, default model `gemini-3.8-flash`, key from
+`GEMINI_API_KEY`, else `GOOGLE_API_KEY` (no key: an error naming both). An old native base URL (the bare host
+`https://generativelanguage.googleapis.com`) is upgraded to the OpenAI-compatible one; any other `--base-url` is kept
+as given. Tested: a recorded-fixture test against a local stand-in server (path, Bearer key, streaming) and the
+mapping tests; the call to Google itself **not run (no key)**.
 
 ```bash
 export GEMINI_API_KEY=...
 ai-rex --provider gemini -i "say OK" --no-tools
-# key in a differently named variable:
-export MY_GEMINI=...
-ai-rex --provider gemini --api-key-env MY_GEMINI -m gemini-3.8-flash -i "say OK" --no-tools
+# the same, spelled out:
+ai-rex --base-url https://generativelanguage.googleapis.com/v1beta/openai/ --api-key-env GEMINI_API_KEY        -m gemini-3.8-flash -i "say OK" --no-tools
 ```
 
-### Gemini (OpenAI-compatible endpoint)
-
-Gemini's OpenAI-compatible URL now works directly (since cleanup step 5): ai-rex requests
-`https://generativelanguage.googleapis.com/v1beta/openai/chat/completions` with `Authorization: Bearer <key>`.
-`auto` keeps this URL on the OpenAI wire format (the path ends in `/openai`). Tested: URL table test only; the
-call itself **not run (no key)**.
-
-```bash
-export GEMINI_API_KEY=...
-ai-rex --base-url https://generativelanguage.googleapis.com/v1beta/openai/ --api-key-env GEMINI_API_KEY \
-       -m gemini-3.8-flash -i "say OK" --no-tools
-```
-
-In `rex.config`: `base_url = https://generativelanguage.googleapis.com/v1beta/openai/`, `api_key_env = GEMINI_API_KEY`.
+In `rex.config`: `provider = gemini` (fills URL and model) with `api_key_env = GEMINI_API_KEY`, or the spelled-out `base_url`.
 
 ## Keeping the settings in a file (optional)
 
@@ -294,7 +286,7 @@ liteLLM:
   base_url: "http://127.0.0.1:4000"
   api_key: "dummy"        # a key VALUE lives in this file: keep it out of git, or use the environment instead
   model: "haiku"
-  provider: "openai"      # openai (default), anthropic or gemini
+  provider: "openai"      # openai (default) or anthropic (gemini: use openai + the Gemini OpenAI URL here)
   timeout: 300
 ```
 
@@ -315,7 +307,7 @@ Using `--config` also turns the file's other settings on (permission rules, hook
 | LiteLLM 1.111.0 in front of kiko, same multi-step run | passed (needs master key, `PYTHONUTF8=1` on cp1251) |
 | Errors: closed port, native provider without key, `--api-key-env` of an unset variable | expected one-line errors |
 | Claude CLI gateway setup commands, gateway started by hand | not re-run |
-| OpenAI, OpenRouter, Anthropic native, Gemini native | not run (no key in the environment) |
+| OpenAI, OpenRouter, Anthropic native, Gemini (OpenAI endpoint) | not run (no key in the environment) |
 
 Keys were never printed. kiko was not started, stopped or reconfigured.
 
@@ -387,7 +379,7 @@ endpoint: `--base-url` > `--port` > `AI_REX_BASE_URL` > `AI_REX_PORT` > `base_ur
 | Section | Keys | Meaning |
 |---|---|---|
 | `[backend]` | `default` | the backend used when neither `--backend NAME` nor `AI_REX_BACKEND` picks one |
-| `[backend.NAME]` | `provider`, `base_url`, `model`, `api_key_env`, `timeout`, `max_tokens`, `context_window` | one endpoint; the example has `kiko`, `litellm`, `gemini`, `gemini-openai`, `openrouter`, `openai`, `claude` |
+| `[backend.NAME]` | `provider`, `base_url`, `model`, `api_key_env`, `timeout`, `max_tokens`, `context_window` | one endpoint; the example has `kiko`, `litellm`, `gemini`, `openrouter`, `openai`, `claude` |
 | `[tools]` | `shell`, `shell_path` | shell for the bash tool and `!` commands; the installer records it (Windows: Git Bash or your choice; Linux/macOS/BSD: `$SHELL`) |
 | `[permissions]` | `allow_buffer_size` | how many paths an "allow always" answer remembers per workspace (0 = off) |
 
@@ -407,7 +399,7 @@ ai-rex --backend litellm -i "say OK" --no-tools
 (`api_key_env = OPENROUTER_API_KEY`). Keys named `api_key`, `key`, `token`, `secret` or `password` are refused with
 the file and line in the message (exit 2); no error ever repeats a value from the file. Order for the key:
 `--api-key-env NAME` > `api_key_env` in the file > `AI_REX_API_KEY` > the provider's own variable
-(`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`) > `LITELLM_API_KEY`; a local kiko needs none. A backend
+(`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY` / `GOOGLE_API_KEY`) > `LITELLM_API_KEY`; a local kiko needs none. A backend
 with `api_key_env` uses only that variable: when it is unset ai-rex stops with an error naming it and never falls
 back to `AI_REX_API_KEY` (key isolation, cleanup step 5; before, `AI_REX_API_KEY` beat the file's `api_key_env`).
 

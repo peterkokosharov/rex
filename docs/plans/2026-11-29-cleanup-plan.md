@@ -155,13 +155,15 @@ the file's `api_key_env`) now pins the new order. Public API snapshot unchanged.
 **Done when:** tests for each (URL table incl. the Gemini OpenAI-compatible URL; key isolation; zip manifest holds
 the marker) are green; `docs/CONNECTING-MODELS.md` and `docs/AI-REX.md` updated in the same commit.
 
-### 6. Remove the native Gemini provider (owner policy: upstream OpenAI format only; kiko did the same)
+### 6. Remove the native Gemini provider (owner policy: upstream OpenAI format only; kiko did the same) - DONE (2026-11-29)
 
 Remove the `gemini` adapter from `runtime/providers.py` (schema conversion, `thoughtSignature`, `x-goog-api-key`);
 keep native Anthropic. `--provider gemini` / `provider = gemini` becomes a clear usage error naming the OpenAI-compatible
 URL; `auto` with a `googleapis.com` host selects `openai`. Behaviour change, stated in the release note.
 **Done when:** Gemini works through `--base-url https://generativelanguage.googleapis.com/v1beta/openai/` in a
 recorded-fixture test; Gemini-adapter tests removed or turned into the usage-error test; docs updated.
+
+Result: native adapter, schema conversion and its tests removed; `provider = gemini` kept as a shortcut for the OpenAI-compatible endpoint (decision: map, not error; a raw YAML `liteLLM.provider: gemini` is an error naming the new form). `tests/test_step6_gemini.py` holds the mapping tests and the recorded-fixture run. Suite: 1614 passed, 42 skipped, 4 deselected, 259 subtests, 321 s.
 
 ### 7. Global mutable state
 

@@ -6,15 +6,16 @@
 
 Nothing is written. Precedence: flag/argument > environment > rex.config backend (if given) > default. Variables (all optional):
 
-- ``AI_REX_MODEL``     model name, default ``sonnet`` (``claude-sonnet-5-5`` / ``gemini-3.8-flash`` for the native providers)
-- ``AI_REX_PROVIDER``  ``auto`` (default) | ``openai`` | ``anthropic`` | ``gemini``
+- ``AI_REX_MODEL``     model name, default ``sonnet`` (``claude-sonnet-5-5`` for native Anthropic, ``gemini-3.8-flash`` for ``gemini``)
+- ``AI_REX_PROVIDER``  ``auto`` (default) | ``openai`` | ``anthropic`` | ``gemini`` (``gemini`` is only a shortcut for the
+  OpenAI-compatible endpoint of Google, see ``GEMINI_OPENAI_URL``; there is no native Gemini adapter)
 - ``AI_REX_BASE_URL``  gateway base URL (``LITELLM_BASE_URL`` is the fallback); wins over ``AI_REX_PORT``
 - ``AI_REX_PORT``      port of the local gateway, default ``4000``
 
 Endpoint precedence: ``--base-url`` > ``--port`` > ``AI_REX_BASE_URL`` > ``AI_REX_PORT`` > ``http://127.0.0.1:4000``
 (a flag always beats the environment; within each level the full URL beats the port).
 - ``AI_REX_API_KEY``   API key; else the provider's own variable (``OPENAI_API_KEY``, ``ANTHROPIC_API_KEY``,
-  ``GEMINI_API_KEY``), else ``LITELLM_API_KEY``. ``--api-key-env NAME`` names another variable. Local kiko needs none.
+  ``GEMINI_API_KEY`` / ``GOOGLE_API_KEY``), else ``LITELLM_API_KEY``. ``--api-key-env NAME`` names another variable. Local kiko needs none.
   A rex.config backend with ``api_key_env`` uses only that variable: ``AI_REX_API_KEY`` is never sent to it.
 - ``AI_REX_TIMEOUT``   HTTP timeout in seconds, default 600 (one model step through a gateway can take minutes)
 - ``AI_REX_MAX_TOKENS`` output token limit of the native Anthropic adapter (default 32000 for Sonnet/Opus, else 8192)
@@ -39,23 +40,28 @@ DEFAULT_MODEL = "sonnet"
 DEFAULT_PORT = 4000
 NO_KEY = "none"  # the HTTP client insists on a key; local kiko ignores it
 PROVIDERS = ("auto", "openai", "anthropic", "gemini")
-PUBLIC_URL = {"anthropic": "https://api.anthropic.com", "gemini": "https://generativelanguage.googleapis.com"}
-PUBLIC_MODEL = {"anthropic": "claude-sonnet-5-5", "gemini": "gemini-3.8-flash"}
-KEY_ENV = {"openai": "OPENAI_API_KEY", "anthropic": "ANTHROPIC_API_KEY", "gemini": "GEMINI_API_KEY"}
+PUBLIC_URL = {"anthropic": "https://api.anthropic.com"}
+PUBLIC_MODEL = {"anthropic": "claude-sonnet-5-5"}
+KEY_ENV = {"openai": "OPENAI_API_KEY", "anthropic": "ANTHROPIC_API_KEY"}
+# provider=gemini is not a wire format: it selects the OpenAI wire format with these defaults (same key variables).
+GEMINI_OPENAI_URL = "https://generativelanguage.googleapis.com/v1beta/openai/"
+GEMINI_MODEL = "gemini-3.8-flash"
+GEMINI_KEY_ENVS = ("GEMINI_API_KEY", "GOOGLE_API_KEY")
 
 
 def detect_provider(provider: Optional[str], base_url: Optional[str]) -> str:
-    """auto = OpenAI-compatible unless the base URL clearly names Anthropic or Google (native Gemini, not .../openai)."""
+    """The wire format: ``openai`` or ``anthropic``. ``gemini`` is an alias of ``openai`` (see GEMINI_OPENAI_URL);
+    auto = OpenAI-compatible unless the base URL names Anthropic."""
+    if provider == "gemini":
+        return "openai"
     if provider and provider != "auto":
         return provider
     host = (urlparse(base_url or "").hostname or "").lower()
-    if host.endswith("anthropic.com"):
-        return "anthropic"
-    if host.endswith("googleapis.com"):
-        # Google's OpenAI-compatible endpoint (.../v1beta/openai/) speaks the OpenAI wire format.
-        path = urlparse(base_url or "").path.rstrip("/")
-        return "openai" if path.endswith("/openai") else "gemini"
-    return "openai"
+    return "anthropic" if host.endswith("anthropic.com") else "openai"
+
+
+def _is_gemini_host(base_url: Optional[str]) -> bool:
+    return (urlparse(base_url or "").hostname or "").lower().endswith("generativelanguage.googleapis.com")
 
 
 def resolve_endpoint(model: Optional[str] = None, port: Optional[int] = None, base_url: Optional[str] = None,
@@ -98,7 +104,11 @@ def resolve_endpoint(model: Optional[str] = None, port: Optional[int] = None, ba
     elif "base_url" in fv:
         base_url, src["base_url"] = fv["base_url"]
     kind = detect_provider(provider, base_url)
-    if kind in PUBLIC_URL and base_url is None and port is None:
+    gemini = provider == "gemini"
+    if gemini and port is None and (base_url is None or (_is_gemini_host(base_url) and not urlparse(base_url).path.strip("/"))):
+        # the old native form (bare host) and no URL at all both mean Google's OpenAI-compatible endpoint
+        base_url, src["base_url"] = GEMINI_OPENAI_URL, "default for gemini (OpenAI-compatible endpoint)"
+    elif kind in PUBLIC_URL and base_url is None and port is None:
         base_url, src["base_url"] = PUBLIC_URL[kind], f"default for {kind}"
     if port is None:
         raw = env.get("AI_REX_PORT")
@@ -123,16 +133,18 @@ def resolve_endpoint(model: Optional[str] = None, port: Optional[int] = None, ba
     elif env.get("AI_REX_API_KEY"):
         key, src["api_key"] = env["AI_REX_API_KEY"], "set (env AI_REX_API_KEY)"
     if not key and "api_key" not in src:
-        for var in (KEY_ENV.get(kind, ""), "LITELLM_API_KEY"):
+        for var in (*(GEMINI_KEY_ENVS if gemini else (KEY_ENV.get(kind, ""),)), "LITELLM_API_KEY"):
             if var and env.get(var):
                 key, src["api_key"] = env[var], f"set (env {var})"
                 break
         else:
             src["api_key"] = "missing (none sent; fine for a local gateway)"
-    if kind != "openai" and not key:
+    if (kind != "openai" or gemini) and not key:
+        need = " or ".join(GEMINI_KEY_ENVS) if gemini else KEY_ENV[kind]
+        name = "gemini" if gemini else kind
         if strict:
-            raise ValueError(f"provider {kind} needs an API key: set {KEY_ENV[kind]} (or use --api-key-env NAME)")
-        src["api_key"] = f"missing (provider {kind} needs one: {KEY_ENV[kind]} or api_key_env)"
+            raise ValueError(f"provider {name} needs an API key: set {need} (or use --api-key-env NAME)")
+        src["api_key"] = f"missing (provider {name} needs one: {need} or api_key_env)"
 
     if model:
         src["model"] = "flag --model"
@@ -141,7 +153,7 @@ def resolve_endpoint(model: Optional[str] = None, port: Optional[int] = None, ba
     elif "model" in fv:
         model, src["model"] = fv["model"]
     else:
-        model, src["model"] = PUBLIC_MODEL.get(kind, DEFAULT_MODEL), "default"
+        model, src["model"] = GEMINI_MODEL if gemini else PUBLIC_MODEL.get(kind, DEFAULT_MODEL), "default"
 
     raw_timeout: Any = None
     if timeout is not None:
