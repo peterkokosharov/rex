@@ -165,7 +165,7 @@ recorded-fixture test; Gemini-adapter tests removed or turned into the usage-err
 
 Result: native adapter, schema conversion and its tests removed; `provider = gemini` kept as a shortcut for the OpenAI-compatible endpoint (decision: map, not error; a raw YAML `liteLLM.provider: gemini` is an error naming the new form). `tests/test_step6_gemini.py` holds the mapping tests and the recorded-fixture run. Suite: 1614 passed, 42 skipped, 4 deselected, 259 subtests, 321 s.
 
-### 7. Global mutable state
+### 7. Global mutable state - DONE (2026-11-29)
 
 `AgentLoop._instructions` class attribute -> instance attribute (test: two loops do not share it);
 `READ_TRACKER` global -> one `ReadTracker` per loop, passed to the file tools (the module global stays as the

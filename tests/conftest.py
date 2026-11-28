@@ -27,3 +27,6 @@ def _no_standing_instructions(monkeypatch, tmp_path):
     from runtimelib.config import paths
     monkeypatch.setattr(paths, "_warned", set())
     monkeypatch.setattr(paths, "_quiet", False)
+    cfg.reset_config()
+    yield
+    cfg.reset_config()

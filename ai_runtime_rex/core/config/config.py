@@ -221,7 +221,11 @@ def mask_secrets(data: Any) -> Any:
 
 
 def get_config() -> Config:
-    """Global config instance (lazy loaded)."""
+    """Global config instance (lazy loaded).
+
+    Only entry points and lazy fallbacks may call this (CLI/ACP start-up, ``Rex()`` and ``create_client()`` when no
+    config is passed, the session and guard helpers). Library code takes a ``Config`` argument instead; full
+    removal is architecture step 10 (C8). Tests that need a fresh one call ``reset_config()``."""
     global _config
     if _config is None:
         _config = Config.load()
@@ -229,3 +233,9 @@ def get_config() -> Config:
 
 
 _config: Optional[Config] = None
+
+
+def reset_config() -> None:
+    """Drop the cached global config so the next ``get_config()`` loads it again (for tests)."""
+    global _config
+    _config = None

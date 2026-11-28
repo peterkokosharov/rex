@@ -95,8 +95,6 @@ class AgentState:
 class AgentLoop:
     """Main ReAct agent loop."""
 
-    _instructions = Instructions()
-    instruction_paths: list = []
     profile: Optional[Profile] = None
 
     def __init__(
@@ -123,6 +121,9 @@ class AgentLoop:
         quiet: bool = False,
     ) -> None:
         self.config = config
+        # Per-instance state (never class attributes: two agents in one process must not share it).
+        self._instructions = Instructions()
+        self.instruction_paths: list = []
         # Embedders pass quiet=True (no stderr notes) and install_signal_handler=False (host owns Ctrl+C).
         self._quiet = quiet
         # Own read tracker per loop, shared by edit and fileops: a read in one agent

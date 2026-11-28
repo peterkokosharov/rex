@@ -195,6 +195,8 @@ def test_agent_prompt_has_index_only_when_skills_exist(env, monkeypatch):
     loop = AgentLoop.__new__(AgentLoop)
     loop.config = cfg
     loop.tools = {}
+    from runtimelib.agent.instructions import Instructions
+    loop._instructions = Instructions()  # per-instance since step 7; built without __init__
     loop.read_tracker = None  # built without __init__; tools fall back to the default tracker
     loop.state = type("S", (), {"max_steps": 5})()
     loop._init_default_tools()
