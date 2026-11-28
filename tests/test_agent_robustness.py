@@ -247,6 +247,12 @@ def test_strip_call_markup_keeps_code_blocks_and_inline():
     assert strip_call_markup(text) == text
 
 
+def test_strip_call_markup_wrapper_only_leftover():
+    from ai_runtime_rex.core.agent.loop import strip_call_markup
+    assert strip_call_markup("<function_calls>\n</function_calls>\n").strip() == ""
+    assert strip_call_markup("Hi.\n\n<function_calls>\n</function_calls>\n\nBye.\n") == "Hi.\n\nBye.\n"
+
+
 def test_stream_guard_hides_markup_in_chunks():
     from ai_runtime_rex.core.agent.loop import StreamGuard
     chunks = ["Step one.\n\n<func", "tion_calls>\n<invoke name=\"s\">\n<param", "eter name=\"c\">echo hi\nline2</parameter>\n",
