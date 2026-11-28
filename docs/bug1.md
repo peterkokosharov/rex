@@ -1,4 +1,4 @@
-Fixed in 50a49c2 (rex.config `context_window` in [backend.NAME]; warning names the config in use; --show-config row).
+Fixed in a28196b (rex.config `context_window` in [backend.NAME]; warning names the config in use; --show-config row).
 
 # Bug 1: Context Window Warning Not Resolved by YAML Config
 
