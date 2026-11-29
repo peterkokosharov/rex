@@ -50,9 +50,10 @@ target-version = "py312"
 # override below are NOT done yet (their errors are ignored). Delete a module from the list when it is clean;
 # tests/test_mypy_typed_modules.py runs mypy and fails if a listed module is already clean or a new module is not.
 python_version = "3.12"
-mypy_path = "vendor"
+# rexlib: the project folder is a package base, so rexlib/rexlib is the module `rexlib` (strict from step S1 on).
+mypy_path = "vendor,rexlib"
 explicit_package_bases = true
-files = ["ai_runtime_rex", "runtime"]
+files = ["ai_runtime_rex", "runtime", "rexlib/rexlib"]
 follow_imports = "silent"
 warn_return_any = true
 warn_unused_configs = true

@@ -62,5 +62,5 @@ def test_todo_list_names_only_modules_that_still_have_errors(tmp_path):
     failing = {m.group(1).replace("\\", "/") for m in re.finditer(r"^([^\s:]+\.py):\d+: error", r.stdout, re.M)}
     clean = sorted(files - failing)
     assert not clean, f"these modules are already clean: delete them from the mypy override list: {clean}"
-    unlisted = sorted(f for f in failing if f.startswith(("ai_runtime_rex/", "runtime/")) and f not in files)
+    unlisted = sorted(f for f in failing if f.startswith(("ai_runtime_rex/", "runtime/", "rexlib/")) and f not in files)
     assert not unlisted, f"errors in modules that are not on the list: {unlisted}"
