@@ -71,6 +71,7 @@ from runtime.repl_helpers import (
 from runtime.setup import (
     CONTEXT_ENV,
     KEY_SHELL_TIMEOUT,
+    ShellSeams,
     UsageError,
     apply_allow_buffer,
     apply_cli_flags,
@@ -94,6 +95,7 @@ __all__ = [  # the names of the module before the split (tests and older callers
     "one_shot_asker", "print_allow_buffer", "print_effective_config", "register_core_commands",
     "run_allow_command", "run_interactive", "shell_banner", "step_error_message", "quiet_broken_pipe",
     "needs_ascii", "startup_banner",  # the REPL start banner (added after the split)
+    "ShellSeams",  # the injected inputs of apply_shell_choice (added after the split)
 ]
 
 
@@ -327,7 +329,7 @@ def _repl_line(raw: str, line: str, registry: CommandRegistry, config: Config, a
         _guarded(ansi, lambda: registry.execute("chat", {"prompt": line}))
         return
     parts = line[1:].split(maxsplit=1)
-    cmd = parts[0]
+    cmd = parts[0] if parts else ""  # a bare "/" is an unknown command like any other
     arg_str = parts[1] if len(parts) > 1 else ""
     if cmd == "allow":  # raw text: the generic parser would eat the backslashes of Windows paths
         _guarded(ansi, lambda: run_allow_command(config, arg_str), interrupt=False)

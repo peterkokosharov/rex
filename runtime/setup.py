@@ -120,14 +120,32 @@ def apply_cli_flags(loaded: LoadedConfig, args: Any) -> None:
                   trust_readonly=bool(getattr(args, "mcp_trust_readonly", False)))
     except McpConfigError as exc:
         raise UsageError(str(exc)) from None
-    loaded.origins["shell"] = apply_shell_choice(config, args.shell, rex=loaded.selection)
+    loaded.origins["shell"] = apply_shell_choice(config, args.shell, ShellSeams(rex=loaded.selection))
 
 
-def apply_shell_choice(config: Config, flag: Optional[str] = None, environ: Any = None, install: Any = "detect",
-                       nt: Optional[bool] = None, isfile: Any = None, rex: Any = None, err: Any = None) -> str:
+@dataclass
+class ShellSeams:
+    """Inputs of :func:`apply_shell_choice` besides the config and the flag; every field defaults to the real thing.
+
+    ``environ``: the environment (``os.environ``); ``install``: the install folder (``"detect"`` = look it up);
+    ``nt``: Windows or not (``os.name``); ``isfile``: file test (``os.path.isfile``); ``rex``: the rex.config
+    selection (``rexconfig.Selection``, None = no rex.config); ``err``: stream for warnings (stderr).
+    """
+    environ: Any = None
+    install: Any = "detect"
+    nt: Optional[bool] = None
+    isfile: Any = None
+    rex: Any = None
+    err: Any = None
+
+
+def apply_shell_choice(config: Config, flag: Optional[str] = None, seams: Optional[ShellSeams] = None) -> str:
     """Shell for the bash tool and ! commands: ``--shell`` > ``AI_REX_SHELL`` > config ``tools.shell`` (e.g. env
     ``AI_REX_TOOLS__SHELL``) > rex.config ``[tools] shell`` / ``shell_path`` > (Windows) the shell recorded at
     install time in the older ``<install>/ai-rex.json`` > automatic detection. Returns where the choice came from."""
+    seams = seams or ShellSeams()
+    environ, install, nt, isfile, rex, err = (seams.environ, seams.install, seams.nt, seams.isfile, seams.rex,
+                                              seams.err)
     env = os.environ if environ is None else environ
     if flag:
         config.set("tools.shell", flag)

@@ -247,14 +247,14 @@ def test_no_record_means_auto(tmp_path):
 def test_run_time_precedence(tmp_path, flag, env, config_shell, expected):
     cfg = Config({"tools": {"shell": config_shell}} if config_shell else {})
     install = _install(tmp_path, "bash", "E:/G/bin/bash.exe")
-    cli.apply_shell_choice(cfg, flag, {"AI_REX_SHELL": env} if env else {}, install=install, nt=True,
-                           isfile=_files("E:/G/bin/bash.exe"))
+    cli.apply_shell_choice(cfg, flag, cli.ShellSeams(environ={"AI_REX_SHELL": env} if env else {}, install=install,
+                                                    nt=True, isfile=_files("E:/G/bin/bash.exe")))
     assert cfg.get("tools.shell") == expected
     assert (cfg.get("tools.shell_path") is not None) == (expected == "bash" and not (flag or env or config_shell))
 
 
 def test_recorded_shell_ignored_off_windows(tmp_path):
     cfg = Config({})
-    cli.apply_shell_choice(cfg, None, {}, install=_install(tmp_path, "cmd", "C:/x/cmd.exe"), nt=False,
-                           isfile=_files("C:/x/cmd.exe"))
+    cli.apply_shell_choice(cfg, None, cli.ShellSeams(environ={}, install=_install(tmp_path, "cmd", "C:/x/cmd.exe"),
+                                                    nt=False, isfile=_files("C:/x/cmd.exe")))
     assert cfg.get("tools.shell") is None

@@ -274,8 +274,8 @@ def test_shell_from_rex_config_beats_the_old_ai_rex_json(tmp_path):
                                           encoding="utf-8")
     sel = rc.select(_write(tmp_path, "[tools]\nshell = powershell\nshell_path = C:/P/pwsh.exe\n"), None, {})
     cfg = Config({})
-    origin = cli.apply_shell_choice(cfg, None, {}, install=tmp_path, nt=True, rex=sel,
-                                    isfile=_files("E:/G/bash.exe", "C:/P/pwsh.exe"))
+    origin = cli.apply_shell_choice(cfg, None, cli.ShellSeams(environ={}, install=tmp_path, nt=True, rex=sel,
+                                                             isfile=_files("E:/G/bash.exe", "C:/P/pwsh.exe")))
     assert cfg.get("tools.shell") == "powershell" and cfg.get("tools.shell_path") == "C:/P/pwsh.exe"
     assert origin.startswith("file ") and origin.endswith(":2")
 
@@ -285,7 +285,8 @@ def test_old_ai_rex_json_is_still_read_without_a_shell_in_rex_config(tmp_path):
                                           encoding="utf-8")
     sel = rc.select(_write(tmp_path, "[permissions]\nallow_buffer_size = 3\n"), None, {})
     cfg = Config({})
-    origin = cli.apply_shell_choice(cfg, None, {}, install=tmp_path, nt=True, rex=sel, isfile=_files("E:/G/bash.exe"))
+    origin = cli.apply_shell_choice(cfg, None, cli.ShellSeams(environ={}, install=tmp_path, nt=True, rex=sel,
+                                                             isfile=_files("E:/G/bash.exe")))
     assert cfg.get("tools.shell") == "bash" and cfg.get("tools.shell_path") == "E:/G/bash.exe"
     assert "ai-rex.json" in origin
 
@@ -293,17 +294,18 @@ def test_old_ai_rex_json_is_still_read_without_a_shell_in_rex_config(tmp_path):
 def test_shell_flag_and_env_beat_rex_config(tmp_path):
     sel = rc.select(_write(tmp_path), None, {})
     cfg = Config({})
-    assert cli.apply_shell_choice(cfg, "bash", {}, install=None, nt=True, rex=sel) == "flag --shell"
+    assert cli.apply_shell_choice(cfg, "bash", cli.ShellSeams(environ={}, install=None, nt=True, rex=sel)) == "flag --shell"
     cfg = Config({})
-    assert cli.apply_shell_choice(cfg, None, {"AI_REX_SHELL": "powershell"}, install=None, nt=True,
-                                  rex=sel) == "env AI_REX_SHELL"
+    assert cli.apply_shell_choice(cfg, None, cli.ShellSeams(environ={"AI_REX_SHELL": "powershell"}, install=None,
+                                                           nt=True, rex=sel)) == "env AI_REX_SHELL"
     assert cfg.get("tools.shell") == "powershell"
 
 
 def test_missing_shell_path_in_rex_config_warns(tmp_path):
     sel = rc.select(_write(tmp_path, "[tools]\nshell = bash\nshell_path = E:/gone/bash.exe\n"), None, {})
     cfg, err = Config({}), io.StringIO()
-    cli.apply_shell_choice(cfg, None, {}, install=None, nt=True, rex=sel, isfile=_files(), err=err)
+    cli.apply_shell_choice(cfg, None, cli.ShellSeams(environ={}, install=None, nt=True, rex=sel, isfile=_files(),
+                                                    err=err))
     assert cfg.get("tools.shell") == "bash" and cfg.get("tools.shell_path") is None
     assert "E:/gone/bash.exe" in err.getvalue() and "not found" in err.getvalue()
 
