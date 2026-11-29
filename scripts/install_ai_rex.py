@@ -516,7 +516,7 @@ def _print_run_hints(args: argparse.Namespace, launcher: Path, wrapper: Optional
         print(f"run:       {launcher}   and {launcher.with_name(launcher.name.replace('ai-rex', 'rex'))} "
               "(rex rt = ai-rex, rex cli, rex doctor)")
         script = "uninstall.cmd" if sys.platform == "win32" else "uninstall.sh"
-        print(f"uninstall: delete the folder, or run {args.dest.resolve() / script}")
+        print(f"uninstall: run {args.dest.resolve() / script}   (removes the folder and a PATH entry it added)")
 
 
 if __name__ == "__main__":
