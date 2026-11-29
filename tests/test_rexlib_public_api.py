@@ -21,11 +21,11 @@ import inspect
 import rexlib
 
 PROMISED: tuple[str, ...] = ("AnthropicMessages", "ChatCompletion", "ChatCompletionChunk", "ChatMessage",
-                             "ChatRequest", "Decision", "GatewayConfig", "Limits", "LoopHooks", "OpenAIChat",
+                             "ChatRequest", "Container", "Decision", "GatewayConfig", "Limits", "LoopHooks", "OpenAIChat",
                              "PRESETS", "Provider", "ProviderError",
                              "RunOptions", "RunResult", "RunStatus", "SqliteStorage", "Stop", "Storage", "Tool",
                              "ToolCall", "ToolDecision", "ToolPolicy", "ToolRegistry", "ToolResult", "ToolSchema",
-                             "Usage", "function_tool", "open_storage", "run")
+                             "Usage", "detect_container", "function_tool", "open_storage", "run")
 UNSTABLE_0X: tuple[str, ...] = ()
 # Field names and order of every promised dataclass (positional construction depends on the order).
 FIELDS: dict[str, tuple[str, ...]] = {
@@ -33,6 +33,7 @@ FIELDS: dict[str, tuple[str, ...]] = {
     "ChatCompletionChunk": ("id", "model", "choices", "created", "object", "error", "usage"),
     "ChatMessage": ("role", "content", "tool_calls", "tool_call_id"),
     "ChatRequest": ("messages", "model", "tools", "tool_choice", "temperature", "max_tokens", "extra"),
+    "Container": ("os", "host_app", "mode", "hints", "channel", "interactive", "evidence"),
     "GatewayConfig": ("models", "classes", "timezone", "cooldown", "connect_timeout", "read_timeout"),
     "Limits": ("max_turns", "max_input_tokens", "max_output_tokens_per_call", "cost_cap_usd", "run_timeout",
                "tool_timeout", "max_tool_result_chars", "max_calls_per_tool", "max_concurrent_tools"),
@@ -79,6 +80,9 @@ SIGNATURES: dict[str, str] = {
     "SqliteStorage": "(path: 'str | os.PathLike[str]' = ':memory:', *, clock: 'Callable[[], float]' = <built-in "
                      "function time>) -> 'None'",
     "open_storage": "(url: 'str', *, backends: 'Mapping[str, StorageFactory] | None' = None) -> 'Storage'",
+    "detect_container": ("(*, channel: 'str | None' = None, mode: 'str | None' = None, host_app: 'str | None' = "
+                         "None, interactive: 'bool | None' = None, config: 'str | os.PathLike[str] | None' = None, "
+                         "probe: 'Probe | None' = None) -> 'Container'"),
     "GatewayConfig": ("(models: 'Mapping[str, ModelConfig]', classes: 'Mapping[str, ClassConfig]', "
                       "timezone: 'str | None' = None, cooldown: 'float' = 30.0, connect_timeout: 'float' = 10.0, "
                       "read_timeout: 'float' = 300.0) -> None"),
@@ -117,6 +121,23 @@ def test_gateway_config_and_presets_snapshot():
     gateway = importlib.import_module("rexlib.gateway")
     assert {"ClassConfig", "ConfigError", "ModelConfig", "Preset", "Price", "PROVIDERS"} <= set(vars(gateway))
     assert issubclass(gateway.ConfigError, ValueError)
+
+
+CONTAINER_VALUES = {"HOST_APPS": ("intellij", "vscode", "windows-terminal", "conhost", "apple-terminal", "iterm",
+                                  "ssh", "tmux", "screen", "unknown"),
+                    "MODES": ("native", "docker", "sandbox", "embedded"),
+                    "CHANNELS": ("tui", "gui", "web", "cli", "embedded"),
+                    "HINTS": ("ci", "codespaces", "flatpak", "podman", "wsl"),
+                    "DECLARABLE": ("channel", "host_app", "interactive", "mode")}
+
+
+def test_container_values_snapshot():
+    container = importlib.import_module("rexlib.container")
+    assert {name: getattr(container, name) for name in CONTAINER_VALUES} == CONTAINER_VALUES,         "rexlib.container values changed: update on purpose (SemVer!)"
+    assert container.ENV_VAR == "REX_CONTAINER" and issubclass(container.ContainerError, ValueError)
+    assert container.Evidence._fields == ("field", "value", "source")
+    assert tuple(f.name for f in dataclasses.fields(container.OsInfo)) == ("system", "release", "distro", "machine")
+    assert {"Probe", "load_config", "parse_env", "OsInfo", "Evidence"} <= set(container.__all__)
 
 
 def test_run_status_values_snapshot():

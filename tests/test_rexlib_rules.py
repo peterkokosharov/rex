@@ -9,7 +9,7 @@ Scans ``rexlib/rexlib/**/*.py``. There is NO allow list: every rule holds from t
 
 - Imports: only the standard library, ``rexlib`` itself and ``kikolib``; ``kikolib`` only in the gateway and
   agent tiers. Tiers by top-level name: core = ``__init__``, ``messages``, ``tools`` (not ``tools.builtin``),
-  ``wire``, ``providers``, ``loop``, ``testing``, ``storage``; gateway = ``gateway``, ``proxy``; agent = everything
+  ``wire``, ``providers``, ``loop``, ``testing``, ``storage``, ``container``; gateway = ``gateway``, ``proxy``; agent = everything
   else. The core imports no gateway or agent module; gateway and agent never import each other. Exception: the
   ``if TYPE_CHECKING:`` block of ``__init__.py`` may import each lazy export from the module ``_EXPORTS`` names
   for it (type-only), only when ``__init__.py`` itself defines ``TYPE_CHECKING = False`` (so the block never runs).
@@ -21,7 +21,8 @@ Scans ``rexlib/rexlib/**/*.py``. There is NO allow list: every rule holds from t
   assignment, ``del``), ``os.chdir``, ``os.putenv``, ``logging.basicConfig``, assigning process hooks
   (``sys.excepthook`` ...), ``global``, module-level mutable containers (``__all__`` excepted; also inside
   ``if``/``try``/``with``/``for`` and in tuple targets) and class-level mutable attributes. ``os.environ`` /
-  ``os.getenv`` only under ``settings/``; ``Path.cwd()`` / ``os.getcwd()`` only in ``api.py``; ``sqlite3`` only
+  ``os.getenv`` only under ``settings/`` and ``container/`` (``Probe.real``: detection reads the environment);
+  ``Path.cwd()`` / ``os.getcwd()`` only in ``api.py``; ``sqlite3`` only
   under ``storage/`` (R11).
 - Names resolve through each file's imports (``import os as o``, ``from sys import path``, ``builtins.print``).
 """
@@ -34,9 +35,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 PACKAGE = ROOT / "rexlib" / "rexlib"
-CORE = {"__init__", "messages", "tools", "wire", "providers", "loop", "testing", "storage"}
+CORE = {"__init__", "messages", "tools", "wire", "providers", "loop", "testing", "storage", "container"}
 GATEWAY = {"gateway", "proxy"}
-ENV_READERS = ("settings/",)
+ENV_READERS = ("settings/", "container/")
 SQLITE_USERS = ("storage/",)
 CWD_READERS = ("api.py",)
 MUTABLE_CALLS = {"list", "dict", "set", "bytearray", "defaultdict", "OrderedDict", "deque", "Counter", "ChainMap",

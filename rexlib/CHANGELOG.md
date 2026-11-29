@@ -8,6 +8,25 @@ Licensed under MIT License
 
 ## 0.9.0.dev0 (unreleased)
 
+- `rexlib.container` (core tier, stdlib + `ctypes`): `detect_container(*, channel=None, mode=None, host_app=None,
+  interactive=None, config=None, probe=None) -> Container`, where the runtime lives. `Container` (frozen: `os`
+  = `OsInfo(system, release, distro, machine)`, `host_app`, `mode`, `hints`, `channel`, `interactive`, `evidence`
+  = tuple of `Evidence(field, value, source)`; `source_of(field)`, `to_dict()`; checks its own values). Precedence
+  per field: code arguments > the TOML file `config` (top-level `channel`, `host_app`, `mode`, `interactive`; a
+  missing file is skipped) > `REX_CONTAINER` (`key=value;key=value`) > detection. `load_config` and `parse_env` are
+  strict (unknown keys, bad values, duplicates, empty entries, oversize input refused with `ContainerError`, a
+  `ValueError`); `detect_container` refuses a broken source whole and records `Evidence("refused", reason,
+  source)`; bad code arguments raise. Detection: `TMUX`, `STY`, `TERMINAL_EMULATOR=JetBrains-JediTerm`,
+  `TERM_PROGRAM` (vscode, Apple_Terminal, iTerm.app), `WT_SESSION`, `SSH_CONNECTION`/`SSH_TTY`, parent process
+  names (Linux `/proc`, Windows `CreateToolhelp32Snapshot` through `ctypes`), a Windows console without hints =
+  `conhost`; `/.flatpak-info`, `/run/.containerenv` and `container=podman`, `/.dockerenv`, `/proc/1/cgroup`
+  (docker, containerd, kubepods), `container=docker`, the Windows Sandbox user `WDAGUtilityAccount`;
+  `WSL_DISTRO_NAME`, `CI`/`GITHUB_ACTIONS`, `CODESPACES`; `isatty` of stdin and stdout; `/etc/os-release`. No
+  network, no subprocess (the `platform` module is avoided: on Windows it may start `cmd /c ver`), never raises,
+  unknown = `"unknown"`; values of `SSH_CONNECTION`, `TMUX`, `STY`, `WT_SESSION` never appear in a source.
+  `embedded` is only ever declared. Hints only, never for a security decision. Injectable `Probe` (env, platform,
+  `read_file`, `parents`, `uname`, streams). `Container` and `detect_container` join `rexlib.__all__`; the rules
+  test counts `container` as core and lets `container/` read `os.environ` (`Probe.real`).
 - `rexlib.gateway` (step G1): `GatewayConfig(models, classes, timezone=None, cooldown=30.0, connect_timeout=10.0,
   read_timeout=300.0)` with `from_dict(data, *, presets=None)`, `from_toml(path, *, presets=None)` (stdlib
   `tomllib`) and `targets()`; `ModelConfig` (`provider` `anthropic` / `openai-compatible` / `fake` or a `preset`,

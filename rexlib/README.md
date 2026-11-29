@@ -76,6 +76,28 @@ print(config.targets(), config.models["sonnet"].price)  # cache prices default t
 Presets (`rexlib.PRESETS`): `anthropic`, `openai`, `openrouter`, `gemini`, `nvidia`, `ollama`, `kiko`, `cgw`; an
 app adds its own by passing `presets={**PRESETS, "mine": Preset(...)}`.
 
+Where does the runtime live? `detect_container()` answers like an old CGI User-Agent (Lynx or Netscape): the app
+picks its renderer from the result and keeps one logic. Each value comes with its source; per field, arguments in
+code win over a TOML file the app names, then `REX_CONTAINER` (`key=value;key=value`), then detection. Config and
+variable are strict (a broken one is refused whole and shown as `Evidence("refused", reason, source)`); detection
+reads only environment variables, a few small files and parent process names, never raises and needs no network or
+subprocess. `embedded` is declared by the host app, never guessed. **These are hints: never use them for a security
+decision** (whoever starts the process controls every source).
+
+```python
+from rexlib import detect_container
+
+here = detect_container(channel="tui", config="container.toml")  # a missing file is skipped
+print(here.os.system, here.host_app, here.mode, here.hints, here.channel, here.interactive)
+print(here.source_of("host_app"))  # e.g. "detected: TERMINAL_EMULATOR=JetBrains-JediTerm"
+print(here.to_dict())              # JSON-ready, evidence included
+```
+
+Values: `host_app` intellij, vscode, windows-terminal, conhost, apple-terminal, iterm, ssh, tmux, screen, unknown;
+`mode` native, docker (any OCI container, Podman included), sandbox (Flatpak, Windows Sandbox), embedded; `hints`
+wsl, ci, codespaces, flatpak, podman; `channel` tui, gui, web, cli (the default), embedded. Tests inject a
+`rexlib.container.Probe` (environment, file reader, parent-process lookup, OS name, streams).
+
 Tests live in the rex repository (`tests/test_rexlib_*.py`) and are not part of the wheel.
 
 License: MIT (see `LICENSE`).

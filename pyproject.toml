@@ -38,8 +38,8 @@ packages = [
     "ai_runtime_rex.core.tools.engines", "ai_runtime_rex.extras", "ai_runtime_rex.extras.orchestrator",
     "ai_runtime_rex.extras.permissions", "ai_runtime_rex.runtime",
     "runtime", "runtimelib",
-    "rexlib", "rexlib.gateway", "rexlib.loop", "rexlib.providers", "rexlib.storage", "rexlib.tools",
-    "rexlib.wire",
+    "rexlib", "rexlib.container", "rexlib.gateway", "rexlib.loop", "rexlib.providers", "rexlib.storage",
+    "rexlib.tools", "rexlib.wire",
 ]
 
 [tool.setuptools.package-dir]

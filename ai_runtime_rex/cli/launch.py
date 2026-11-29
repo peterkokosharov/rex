@@ -3,7 +3,8 @@
 # AI models: claude-opus-5-5
 # Licensed under MIT License
 """The ``rex`` command: one name for every mode. ``rex rt`` = ai-rex, ``rex cli`` = the terminal UI, ``rex ui`` and
-``rex web`` (not built yet), ``rex doctor`` (which modes work here and why), ``rex`` / ``rex help`` (short help).
+``rex web`` (not built yet), ``rex doctor`` (which modes work here and why), ``rex sysinfo`` (where this rex runs:
+``rexlib.container`` with sources; ``--json``), ``rex`` / ``rex help`` (short help).
 
 The launchers ``rex`` / ``rex.cmd`` send ``rt`` straight to ``python -m runtime`` (so the output is exactly
 ai-rex's) and every other word here. Nothing is imported at module load except the standard library; the TUI is
@@ -21,7 +22,7 @@ from typing import Callable, Mapping, Optional, TextIO
 
 from . import paths
 
-USAGE = "usage: rex [help | doctor | rt ARGS | cli | ui | web | --version]"
+USAGE = "usage: rex [help | doctor | sysinfo [--json] | rt ARGS | cli | ui | web | --version]"
 NOT_BUILT = "rex {mode}: not built yet; use rex cli (terminal) or rex rt (ai-rex)"
 EXIT_USAGE = 2
 KIKO_HINT = "start your backend (kiko listens on 127.0.0.1:4000) or set [backend] in rex.config"
@@ -97,6 +98,7 @@ def help_text(m: Machine) -> str:
              "  rex ui        the desktop window (not built yet)",
              "  rex web       the browser UI (not built yet)",
              "  rex doctor    which modes work on this machine and why",
+             "  rex sysinfo   where this rex runs (OS, host app, container, channel) and why; --json",
              "  rex help      this text", "", "modes here:"]
     lines += [f"  {name:<4} {'yes' if ok else 'no '}  {why}" for name, ok, why in modes(m)]
     return "\n".join(lines)
@@ -204,6 +206,9 @@ def main(argv: Optional[list[str]] = None) -> int:
         rows, error = show_config()
         print("\n".join(doctor_lines(look(), rows, error)))
         return 0
+    if word == "sysinfo":
+        from . import sysinfo
+        return sysinfo.main(args[1:])
     if word == "cli":
         from . import main as tui
         return tui.main()

@@ -40,6 +40,9 @@ CLI = "ai_runtime_rex.cli"
 CLI_ENGINE_GATE = CLI + ".controllers.engine"
 CLI_ENGINE = ("ai_runtime_rex.api", "ai_runtime_rex.core", "ai_runtime_rex.runtime", "ai_runtime_rex.extras",
               "runtime", "runtimelib", "rex_runtime_lib", "lib_runtime_rex", "rexlib", "kikolib", "orchestrator")
+# rexlib.container (where the process lives: hints for the renderer) is stdlib-only, core tier and no engine part;
+# any cli module may import it (``rex sysinfo``, the Sysinfo dialog). Nothing else of rexlib.
+CLI_MAY_IMPORT_LIB = ("rexlib.container",)
 CLI_VIEW_GROUPS = ("views", "dialogs", "managers")
 CLI_VIEW_MAY_IMPORT = (CLI + ".commands", CLI + ".theme", CLI + ".views", CLI + ".dialogs")
 TOOLKIT = "py_vision_free"
@@ -141,7 +144,7 @@ def cli_rule_hits(dotted: str, imports) -> list[tuple[str, str]]:
         where = f"{mod}:{line}"
         if _under(mod, "ai_runtime_rex.core.cli"):
             hits.append(("cli-imports-core-cli", where))
-        elif _under(mod, *CLI_ENGINE) and dotted != CLI_ENGINE_GATE:
+        elif _under(mod, *CLI_ENGINE) and dotted != CLI_ENGINE_GATE and not _under(mod, *CLI_MAY_IMPORT_LIB):
             hits.append(("cli-imports-engine", where))
         if _under(mod, PRIVATE_TOOLKIT):
             hits.append(("cli-imports-private-toolkit", where))
@@ -217,6 +220,8 @@ def test_scanner_finds_planted_calls(tmp_path):
     ("ai_runtime_rex.cli.views.chat", "ai_runtime_rex.api", "cli-imports-engine"),
     ("ai_runtime_rex.cli.app", "ai_runtime_rex.core.agent", "cli-imports-engine"),
     ("ai_runtime_rex.cli.controllers.agent", "rexlib", "cli-imports-engine"),
+    ("ai_runtime_rex.cli.sysinfo", "rexlib.gateway", "cli-imports-engine"),
+    ("ai_runtime_rex.cli.sysinfo", "rexlib.containers", "cli-imports-engine"),
     ("ai_runtime_rex.cli.controllers.engine", "ai_runtime_rex.core.cli.render", "cli-imports-core-cli"),
     ("ai_runtime_rex.cli.app", PRIVATE_TOOLKIT + ".widgets", "cli-imports-private-toolkit"),
     ("ai_runtime_rex.cli.dialogs.permission", "ai_runtime_rex.cli.controllers.asker", "cli-view-imports-app-side"),
@@ -232,6 +237,8 @@ def test_cli_rules_catch_planted_imports(dotted, mod, rule):
     ("ai_runtime_rex.cli.views.chat", "ai_runtime_rex.cli.commands"),
     ("ai_runtime_rex.cli.dialogs.permission", "ai_runtime_rex.cli.views.status"),
     ("ai_runtime_rex.cli.app", "ai_runtime_rex.cli.controllers.agent"),
+    ("ai_runtime_rex.cli.sysinfo", "rexlib.container"),
+    ("ai_runtime_rex.cli.app", "rexlib.container.model"),
 ])
 def test_cli_rules_allow_the_design_imports(dotted, mod):
     assert cli_rule_hits(dotted, [(mod, 1)]) == []

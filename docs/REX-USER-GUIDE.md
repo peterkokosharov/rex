@@ -5,7 +5,7 @@ an AI model you have configured (by default through a local gateway called kiko)
 against the program and its `--help` output.
 
 Sections: 1 Install - 2 The `rex` command - 3 The interactive prompt - 4 Tools and permissions - 5 One-shot and pipes -
-6 Configuration - 7 IDE terminals - 8 Troubleshooting.
+6 Configuration - 7 IDE terminals - 8 Where rex runs (container) - 9 Troubleshooting.
 
 ## 1. Install once
 
@@ -42,7 +42,7 @@ traces of older installs.
 ## 2. The `rex` command
 
 ```
-rex [help | doctor | rt ARGS | cli | ui | web | --version]
+rex [help | doctor | sysinfo [--json] | rt ARGS | cli | ui | web | --version]
 ```
 
 | Command | What it is | Works where |
@@ -52,6 +52,7 @@ rex [help | doctor | rt ARGS | cli | ui | web | --version]
 | `rex ui` | A desktop window. | Not built yet. |
 | `rex web` | A browser interface. | Not built yet. |
 | `rex doctor` | Tells you which of the above work on this machine, and why. | Everywhere. |
+| `rex sysinfo` | Tells you where rex runs (system, terminal or IDE, container, channel) and how each value was found. `--json` for scripts. | Everywhere. |
 | `rex help` | Prints the short usage text. | Everywhere. |
 
 `rex rt --help` lists every option of the engine. `rex rt X` is exactly the same as the older command `ai-rex X`.
@@ -252,6 +253,25 @@ Main keys:
 Other backends in the example: `litellm`, `gemini`, `openrouter`, `openai`, `claude`.
 
 **Order of precedence** (strongest first): command-line flag, environment variable, `rex.config`, built-in default.
+**`rex sysinfo`**. Prints one row per value: the field, the value and where it came from. Example (Windows 11, run
+from a script, so `interactive` is false and no terminal or IDE was recognised):
+
+```
+rex sysinfo: where this rex runs (hints only, never use them for a security decision)
+  os.system    Windows           detected: uname
+  os.release   11 (build 26200)  detected: uname
+  os.distro    unknown           detected: no os-release file
+  os.machine   AMD64             detected: uname
+  interactive  false             detected: stdin is not a terminal
+  host_app     unknown           detected: no host hint
+  mode         native            detected: no container or sandbox sign
+  channel      cli               declared in code
+  hint         none              no wsl, ci, codespaces, flatpak or podman sign
+```
+
+`rex sysinfo --json` prints the same as JSON (`os`, `host_app`, `mode`, `hints`, `channel`, `interactive`,
+`evidence`). In `rex cli` the same rows are under **Rex > Sysinfo**. Section 8 explains the values.
+
 Useful variables: `AI_REX_MODEL`, `AI_REX_BACKEND`, `AI_REX_BASE_URL`, `AI_REX_PORT`, `AI_REX_TIMEOUT`,
 `AI_REX_SHELL`, `AI_REX_ALLOW_BUFFER`, `AI_REX_STATE_DIR`, `AI_REX_CONFIG`. To see what is really in effect run
 `rex rt --show-config`.
@@ -270,7 +290,48 @@ Note: run rex in a project folder only if you are allowed to send that code to t
 assistant reads a file, its content goes to the model behind the backend. If in doubt, ask first, or work in a folder
 without confidential code.
 
-## 8. Troubleshooting
+## 8. Where rex runs (container)
+
+rex (through `rexlib.container`) works out where it runs, like a web browser that tells a site whether it is a text
+browser or a graphical one. The program picks how to show things from it; what it does stays the same.
+
+| Field | Values | Meaning |
+|---|---|---|
+| `os` | system, release, distro, machine | The operating system; `distro` comes from `/etc/os-release` on Linux. |
+| `host_app` | `intellij`, `vscode`, `windows-terminal`, `conhost`, `apple-terminal`, `iterm`, `ssh`, `tmux`, `screen`, `unknown` | The program around rex: the IDE or terminal window, a remote login, or a terminal multiplexer. |
+| `mode` | `native`, `docker`, `sandbox`, `embedded` | How rex is packaged: directly on the machine, in a container (Docker, Podman, Kubernetes), in a sandbox (Flatpak, Windows Sandbox), or built into another program. |
+| hints | `wsl`, `ci`, `codespaces`, `flatpak`, `podman` | Extra facts: Windows Subsystem for Linux, a CI job, GitHub Codespaces, Flatpak, Podman. |
+| `channel` | `tui`, `gui`, `web`, `cli`, `embedded` | How rex talks to you: full-screen terminal, desktop window, browser, plain command line, or inside another program. |
+| `interactive` | true / false | Whether stdin and stdout are a real terminal. |
+
+**Where each value comes from (the first one that has it wins):**
+
+1. The program itself ("declared in code"): `rex sysinfo` says `channel cli`, the Sysinfo dialog of `rex cli` says
+   `channel tui`.
+2. A file `container.toml` in the install folder ("config file"). Only these keys are allowed, anything else makes
+   rex ignore the whole file (shown as a `refused` row):
+
+   ```toml
+   channel = "gui"
+   host_app = "vscode"
+   mode = "native"
+   interactive = false
+   ```
+
+3. The variable `REX_CONTAINER` ("env REX_CONTAINER"), for example `REX_CONTAINER=host_app=ssh;mode=docker`. The
+   same keys; one wrong entry makes rex ignore the whole variable (a `refused` row says why).
+4. Detection ("detected: ..."): environment variables such as `TERMINAL_EMULATOR=JetBrains-JediTerm` (IntelliJ),
+   `TERM_PROGRAM` (VS Code, Apple Terminal, iTerm), `WT_SESSION` (Windows Terminal), `SSH_CONNECTION`, `TMUX`,
+   `STY`, `WSL_DISTRO_NAME`, `CI`, `CODESPACES`; files such as `/.dockerenv`, `/run/.containerenv`,
+   `/.flatpak-info`; and the names of the parent processes. Detection never uses the network, never starts another
+   program and never stops rex: what it cannot tell is `unknown`.
+
+`embedded` is never guessed: only the program that embeds rex can say it.
+
+**Warning: these are hints only.** Whoever starts rex can set every one of these sources, so never use them to
+decide what is allowed or safe.
+
+## 9. Troubleshooting
 
 | Symptom | What to do |
 |---|---|
@@ -283,4 +344,5 @@ without confidential code.
 
 Sources: scripts/install_ai_rex.py, install.sh, uninstall.cmd, uninstall.sh, rex.config.example, runtime/ and
 ai_runtime_rex/ (code), `rex help`, `rex doctor` and `rex rt --help` output of 2026-11-29; permission and tool
-behaviour read from ai_runtime_rex/core/permissions and ai_runtime_rex/core/tools.
+behaviour read from ai_runtime_rex/core/permissions and ai_runtime_rex/core/tools; `rex sysinfo` output and
+rexlib/rexlib/container of 2026-11-29.

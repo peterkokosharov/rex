@@ -75,6 +75,26 @@ src = "rexlib/rexlib/storage/sqlite.py"
 dest = "rexlib/storage/sqlite.py"
 
 [[payload.file]]
+src = "rexlib/rexlib/container/__init__.py"
+dest = "rexlib/container/__init__.py"
+
+[[payload.file]]
+src = "rexlib/rexlib/container/detect.py"
+dest = "rexlib/container/detect.py"
+
+[[payload.file]]
+src = "rexlib/rexlib/container/model.py"
+dest = "rexlib/container/model.py"
+
+[[payload.file]]
+src = "rexlib/rexlib/container/probe.py"
+dest = "rexlib/container/probe.py"
+
+[[payload.file]]
+src = "rexlib/rexlib/container/resolve.py"
+dest = "rexlib/container/resolve.py"
+
+[[payload.file]]
 src = "rexlib/rexlib/gateway/__init__.py"
 dest = "rexlib/gateway/__init__.py"
 

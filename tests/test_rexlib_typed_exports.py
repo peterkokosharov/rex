@@ -59,6 +59,9 @@ config = GatewayConfig.from_dict({{"models": {{"m": {{"provider": "fake"}}}}, "c
 first: str = config.classes["c"].models[0]
 targets: tuple[str, ...] = config.targets()
 preset_url: str = PRESETS["anthropic"].base_url
+here: Container = detect_container(channel="tui")
+host: str = here.host_app
+hint_list: tuple[str, ...] = here.hints
 with open_storage("sqlite://:memory:") as store:
     total: float = store.spent("scope", 0.0)
     gone: bool = store.delete_session("s")
