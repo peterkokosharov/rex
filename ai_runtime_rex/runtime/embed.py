@@ -9,6 +9,7 @@ ACP launcher. Wiring only; no agent logic is added. ``rex_runtime_lib`` remains 
 
 from __future__ import annotations
 
+import dataclasses
 import queue
 import threading
 from collections.abc import Iterable, Iterator
@@ -17,6 +18,7 @@ from pathlib import Path
 from typing import IO, Any, Callable, Iterator, Optional
 
 from ai_runtime_rex.core.agent import create_agent_loop
+from ai_runtime_rex.core.agent.gate import DENY, DenyAsker, PermissionRequest, strip_internal
 from ai_runtime_rex.core.config import Config, get_config
 from ai_runtime_rex.core.llm.client import ChatCompletion, ChatCompletionChunk, ChatMessage
 
@@ -80,13 +82,36 @@ _DONE = object()  # sentinel: the worker thread finished
 
 @dataclass
 class AgentEvent:
-    """One streamed event. ``kind`` is 'token' | 'tool_start' | 'tool_end' | 'final' | 'error'."""
+    """One streamed event. ``kind`` is 'token' | 'tool_start' | 'tool_end' | 'permission' | 'permission_done' |
+    'context' | 'final' | 'error'. ``data`` carries the payload of the newer kinds: the ``PermissionRequest``
+    fields for 'permission', ``{"id", "decision"}`` for 'permission_done', the context status for 'context'."""
 
     kind: str
     text: str = ""
     name: str = ""
     args: dict[str, Any] | None = None
     result: Any = None
+    data: dict[str, Any] | None = None
+
+
+class _EventAsker:
+    """Wraps the real asker: reports the question ('permission') and the answer ('permission_done') to ``emit``.
+    A failing asker still fails (the gate denies); its event says 'deny'."""
+
+    def __init__(self, inner: Any, emit: Callable[[AgentEvent], None]) -> None:
+        self.inner = inner
+        self._emit = emit
+
+    def ask(self, request: PermissionRequest) -> str:
+        self._emit(AgentEvent("permission", text=request.summary, name=request.tool,
+                              data=dataclasses.asdict(request)))
+        decision = DENY
+        try:
+            decision = str(self.inner.ask(request))
+            return decision
+        finally:
+            self._emit(AgentEvent("permission_done", name=request.tool,
+                                  data={"id": request.id, "decision": decision}))
 
 
 def _build_config(config: Optional[Config], endpoint: Optional[dict], model: Optional[str],
@@ -132,6 +157,10 @@ class Session:
         self._user_on_tool_start = on_tool_start
         self._user_on_tool_end = on_tool_end
         self._sink: "queue.Queue[AgentEvent] | None" = None
+        self._user_on_context = loop_kwargs.pop("on_context", None)
+        self._last_context: Optional[dict[str, Any]] = None
+        gate = loop_kwargs.get("gate")
+        inner = loop_kwargs.pop("asker", None) or (gate.asker if gate is not None else DenyAsker())
         self.loop = create_agent_loop(
             self._cfg,
             llm_client=llm_client,
@@ -140,10 +169,23 @@ class Session:
             on_token=self._on_token,
             on_tool_start=self._on_tool_start,
             on_tool_end=self._on_tool_end,
+            on_context=self._on_context,
+            asker=_EventAsker(inner, self._emit),
             **loop_kwargs,
         )
 
     # -- callbacks: forward to the user's hooks and, while streaming, to the sink --
+    def _emit(self, event: AgentEvent) -> None:
+        sink = self._sink
+        if sink is not None:
+            sink.put(event)
+
+    def _on_context(self, status: dict) -> None:
+        # Held until the turn's 'final' / 'error' is queued, so 'context' follows it (the loop reports before).
+        self._last_context = dict(status)
+        if self._user_on_context:
+            self._user_on_context(status)
+
     def _on_token(self, text: str) -> None:
         if self._sink is not None:
             self._sink.put(AgentEvent("token", text=text))
@@ -152,7 +194,7 @@ class Session:
 
     def _on_tool_start(self, name: str, args: dict) -> None:
         if self._sink is not None:
-            self._sink.put(AgentEvent("tool_start", name=name, args=args))
+            self._sink.put(AgentEvent("tool_start", name=name, args=strip_internal(args)))
         if self._user_on_tool_start:
             self._user_on_tool_start(name, args)
 
@@ -167,10 +209,12 @@ class Session:
         return self.loop.run(message)
 
     def stream(self, message: str) -> Iterator[AgentEvent]:
-        """Send a user message and yield ``AgentEvent``s (tokens, tool start/end) as they happen, ending with a
-        'final' event (or 'error'). The loop runs on a worker thread; leaving the iteration early interrupts it."""
+        """Send a user message and yield ``AgentEvent``s (tokens, tool start/end, permission questions and
+        answers) as they happen, then a 'final' event (or 'error') followed by a 'context' event with the context
+        status. The loop runs on a worker thread; leaving the iteration early interrupts it."""
         q: "queue.Queue[AgentEvent]" = queue.Queue()
         self._sink = q
+        self._last_context = None
         done: "queue.Queue[object]" = queue.Queue()
 
         def work() -> None:
@@ -180,6 +224,8 @@ class Session:
             except BaseException as exc:  # NOSONAR S5754 - worker thread: every failure becomes an "error" event so the caller never hangs
                 q.put(AgentEvent("error", text=str(exc)))
             finally:
+                if self._last_context is not None:
+                    q.put(AgentEvent("context", data=self._last_context))
                 done.put(_DONE)
 
         worker = threading.Thread(target=work, name="rex-session", daemon=True)

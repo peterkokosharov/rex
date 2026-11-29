@@ -26,7 +26,7 @@ AGENT_INIT = [
     ("asker", None), ("llm_client", None), ("config_overrides", None),
 ]
 AGENT_METHODS = ["close", "interrupt", "model", "reset", "run", "stream"]
-AGENT_EVENT_FIELDS = ["kind", "text", "name", "args", "result"]
+AGENT_EVENT_FIELDS = ["kind", "text", "name", "args", "result", "data"]  # TUI plan E2: deliberate addition
 
 CLI_FLAGS = {
     "-h", "--help", "--version", "--config", "--backend", "--show-config", "--env-file", "-m", "--model", "-i",

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# AI models: claude-sonnet-5-5
+# AI models: claude-sonnet-5-5, claude-opus-5-5
 # Licensed under MIT License
 """Embedding API: ``from ai_runtime_rex.api import Agent``.
 
@@ -73,7 +73,8 @@ class Agent:
 
     def stream(self, text: str, events: bool = False) -> Iterator[Any]:
         """Yield the answer text chunks as they arrive (``events=True``: ``AgentEvent`` objects incl. tool
-        start/end and a final 'final'/'error' event). Without ``events`` an LLM error raises ``RuntimeError``."""
+        start/end, permission questions and answers, a 'final'/'error' event and then a 'context' event; see
+        ``docs/AI-REX-AGENT-API.md``). Without ``events`` an LLM error raises ``RuntimeError``."""
         for ev in self._session.stream(text):
             if events:
                 yield ev

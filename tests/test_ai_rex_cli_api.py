@@ -130,7 +130,7 @@ def test_agent_stream_events(stub):
 
     port, _ = stub
     kinds = [e.kind for e in Agent(port=port).stream("hi", events=True)]
-    assert "token" in kinds and kinds[-1] == "final"
+    assert "token" in kinds and kinds[-2:] == ["final", "context"]  # TUI plan E2: context follows final
 
 
 def test_agent_base_url_and_error(stub):

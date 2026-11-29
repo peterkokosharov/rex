@@ -1,10 +1,12 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# AI models: claude-sonnet-5-5
+# AI models: claude-sonnet-5-5, claude-opus-5-5
 # Licensed under MIT License
 """Characterisation of the in-process event stream (``api.Agent.stream(events=True)``, ``Session.stream``,
 ``AgentLoop`` callbacks) on a scripted fake LLM. No network. Pins today's behaviour, quirks included, before the
-TUI plan's engine changes (E2-E5) touch it."""
+TUI plan's engine changes (E2-E5) touch it. Changed deliberately by E2: a 'context' event follows each
+'final' / 'error'; permission questions appear as 'permission' / 'permission_done'; tool_start.args has no
+loop-internal keys."""
 import json
 import threading
 
@@ -77,8 +79,8 @@ def test_plain_answer_event_order_and_payload():
     tokens = [e for e in events if e.kind == "token"]
     assert "".join(t.text for t in tokens) == "Hello world"
     assert all(t.name == "" and t.args is None and t.result is None for t in tokens)
-    assert _kinds(events) == ["token"] * len(tokens) + ["final"]
-    final = events[-1]
+    assert _kinds(events) == ["token"] * len(tokens) + ["final", "context"]  # E2: context after final
+    final = events[-2]
     assert final.text == "Hello world"
     assert final.name == "" and final.args is None and final.result is None
 
@@ -91,17 +93,17 @@ def test_tool_call_order_and_payload(tmp_path):
     (tmp_path / "f.txt").write_text("secret-content", encoding="utf-8")
     script = Script(_call("fileops", {"operation": "read", "path": "f.txt"}), _text("done"))
     events = list(_agent(script, tools=["fileops"]).stream("read it", events=True))
-    assert _kinds(events) == ["tool_start", "tool_end", "token", "final"]
+    assert _kinds(events) == ["tool_start", "tool_end", "token", "final", "context"]  # E2: context after final
     start, end = events[0], events[1]
     assert start.name == "fileops"
     assert start.args["operation"] == "read" and start.args["path"] == "f.txt"
-    # Quirk: the loop's internal keys are in the args the stream hands out.
-    assert set(start.args) - {"operation", "path"} == {"_role", "_agent_id"}
+    # E2: the loop's internal keys (_role, _agent_id) are stripped from the args the stream hands out.
+    assert set(start.args) == {"operation", "path"}
     assert end.name == "fileops"
     assert end.args is None and end.text == ""
     assert end.result.tool_name == "fileops" and end.result.success is True
     assert "secret-content" in json.dumps(end.result.result)
-    assert events[-1].text == "done"
+    assert events[-2].text == "done"
     # The tool result went back to the model in the second request.
     assert any(m.get("role") == "tool" for m in script.bodies[1]["messages"])
 
@@ -119,7 +121,7 @@ def test_text_before_a_tool_call_is_followed_by_a_separator_token():
 def test_unknown_tool_gives_tool_end_without_tool_start():
     events = list(_agent(Script(_call("nosuchtool", {}), _text("sorry"))).stream("go", events=True))
     kinds = _kinds(events)
-    assert "tool_start" not in kinds and kinds[-1] == "final"
+    assert "tool_start" not in kinds and kinds[-2:] == ["final", "context"]
     end = next(e for e in events if e.kind == "tool_end")
     assert end.name == "nosuchtool" and end.result.success is False
     assert "Unknown tool" in end.result.error
@@ -151,8 +153,8 @@ def test_asker_is_called_on_the_worker_thread_and_allow_runs_the_tool():
     assert kinds.index("tool_start") < kinds.index("tool_end")
     end = next(e for e in events if e.kind == "tool_end")
     assert end.result.success is True and "hello-from-bash" in json.dumps(end.result.result)
-    # Nothing about the question reaches the stream (E2 adds permission events).
-    assert set(kinds) <= {"token", "tool_start", "tool_end", "final"}
+    # E2: the question and its answer reach the stream (shapes pinned in test_stream_events.py).
+    assert set(kinds) <= {"token", "tool_start", "tool_end", "permission", "permission_done", "final", "context"}
 
 
 def test_asker_deny_makes_a_failed_tool_end():
@@ -167,15 +169,15 @@ def test_asker_deny_makes_a_failed_tool_end():
 
 def test_llm_error_becomes_error_event_and_is_last():
     events = list(_agent(Script(RuntimeError("backend down"))).stream("hi", events=True))
-    assert _kinds(events) == ["error"]
+    assert _kinds(events) == ["error", "context"]  # E2: context after error
     assert events[0].text == "backend down"
     assert events[0].name == "" and events[0].args is None and events[0].result is None
 
 
 def test_llm_error_after_tool_keeps_earlier_events():
     events = list(_agent(Script(_call("nosuchtool", {}), RuntimeError("boom"))).stream("go", events=True))
-    assert _kinds(events) == ["tool_end", "error"]
-    assert events[-1].text == "boom"
+    assert _kinds(events) == ["tool_end", "error", "context"]  # E2: context after error
+    assert events[-2].text == "boom"
 
 
 def test_llm_error_raises_without_events_flag():
@@ -185,7 +187,7 @@ def test_llm_error_raises_without_events_flag():
 
 def test_empty_model_reply_is_an_error_event():
     events = list(_agent(Script(_text())).stream("hi", events=True))
-    assert _kinds(events) == ["error"]
+    assert _kinds(events) == ["error", "context"]  # E2: context after error
     assert "empty response" in events[0].text
 
 
@@ -196,7 +198,7 @@ def test_run_raises_on_error():
 
 def test_agent_usable_after_an_error():
     agent = _agent(Script(RuntimeError("once"), _text("fine")))
-    assert _kinds(list(agent.stream("a", events=True))) == ["error"]
+    assert _kinds(list(agent.stream("a", events=True))) == ["error", "context"]  # E2: context after error
     assert agent.run("b") == "fine"
 
 
@@ -237,7 +239,8 @@ def test_interrupt_from_another_thread_ends_with_final_interrupted_text():
     agent.interrupt()
     release.set()
     events.extend(gen)
-    assert events[-1].kind == "final" and events[-1].text == "[Interrupted by the user]"
+    assert _kinds(events)[-2:] == ["final", "context"]  # E2: context after final
+    assert events[-2].text == "[Interrupted by the user]"
     assert "error" not in _kinds(events)
     assert "".join(e.text for e in events if e.kind == "token") == "first"  # no token after the stop
 
@@ -253,23 +256,24 @@ def test_interrupt_during_the_gate_cancels_the_tool_call():
     agent = _agent(Script(_call("bash", {"command": "echo never"})), tools=["bash"], asker=Asker())
     holder["agent"] = agent
     events = list(agent.stream("x", events=True))
-    assert _kinds(events) == ["final"]  # no tool_start, no tool_end
-    assert events[0].text == "[Interrupted by the user]"
+    # no tool_start, no tool_end; E2: the question and its answer, then context after final
+    assert _kinds(events) == ["permission", "permission_done", "final", "context"]
+    assert events[2].text == "[Interrupted by the user]"
 
 
 def test_second_stream_continues_the_conversation_and_clears_the_sink():
     script = Script(_text("one"), _text("two"))
     agent = _agent(script)
-    assert list(agent.stream("a", events=True))[-1].text == "one"
+    assert list(agent.stream("a", events=True))[-2].text == "one"  # E2: [-1] is context
     assert agent._session._sink is None
-    assert list(agent.stream("b", events=True))[-1].text == "two"
+    assert list(agent.stream("b", events=True))[-2].text == "two"
     assert [m["content"] for m in script.bodies[1]["messages"] if m["role"] == "user"] == ["a", "b"]
 
 
-def test_on_context_is_called_after_each_turn_but_not_in_the_stream():
+def test_on_context_is_called_after_each_turn_and_also_reaches_the_stream():
     calls = []
     session = _session(Script(_text("x"), _text("y")), on_context=calls.append)
-    assert _kinds(list(session.stream("a"))) == ["token", "final"]
+    assert _kinds(list(session.stream("a"))) == ["token", "final", "context"]  # E2: context in the stream
     assert len(calls) == 1
     assert set(calls[0]) >= {"used", "limit", "percent", "model", "source"}
     assert calls[0]["limit"] == 100000 and calls[0]["model"] == "fake"
@@ -280,7 +284,7 @@ def test_on_context_is_called_after_each_turn_but_not_in_the_stream():
 def test_on_context_is_also_called_after_an_error():
     calls = []
     session = _session(Script(RuntimeError("e")), on_context=calls.append)
-    assert _kinds(list(session.stream("a"))) == ["error"]
+    assert _kinds(list(session.stream("a"))) == ["error", "context"]  # E2: context after error
     assert len(calls) == 1
 
 

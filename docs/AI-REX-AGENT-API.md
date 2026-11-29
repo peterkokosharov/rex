@@ -31,3 +31,26 @@ for chunk in agent.stream("Now in one sentence"):   # text chunks; events=True g
 - Configuration is the same environment as the `ai-rex` command (see `docs/AI-REX.md`); explicit arguments win.
 - `agent.reset()` forgets the conversation; `agent.interrupt()` stops a running call; errors raise.
 - Tests can pass `llm_client=` (any object with `chat_completion`, e.g. `GatewayLLM(fake_chat, "m")`).
+
+## Events (`stream(text, events=True)`)
+
+Each item is an `AgentEvent(kind, text, name, args, result, data)`. The kinds are the engine's canonical names
+(the same as the JSONL wire format of `ai-rex --jsonl`, except `permission_done`, which exists only in-process).
+
+| kind | when | fields |
+|------|------|--------|
+| `token` | a chunk of answer text | `text` |
+| `tool_start` | a tool call starts (after the permission check) | `name`, `args` (the model's arguments; loop-internal keys removed) |
+| `tool_end` | a tool call ended (also for a denied or unknown tool) | `name`, `result` (`ToolResult`: `success`, `result`, `error`) |
+| `permission` | the gate asks the `asker` (also the default deny) | `name` = tool, `text` = summary, `data` = the `PermissionRequest` fields (`id`, `tool`, `kind`, `summary`, `detail`, `args`, `rule`, `reason`, `remember`, `remember_folder`) |
+| `permission_done` | the asker answered (in-process only) | `name` = tool, `data` = `{"id", "decision"}`; a failing asker gives `deny` |
+| `context` | after each `final` / `error` | `data` = `{"used", "limit", "percent", "model", "source"}` plus `"warning": True` the first time the warning percentage is reached |
+| `final` | the turn ended | `text` = the final answer (`[Interrupted by the user]` after a stop) |
+| `error` | the turn failed | `text` = the message |
+
+Order: `permission` and `permission_done` come before the `tool_start` / `tool_end` of that call; `context` is
+always the last event of a turn. The asker runs on the engine's worker thread, so the events are queued before the
+answer is needed. `notice` (engine notes instead of stderr) follows in a later step.
+
+Generic names (`TODO-WEB-UI.md`) map 1:1: `tool_call` = `tool_start`, `tool_result` = `tool_end`,
+`permission_request` = `permission`, `end` = `final` or `error`.

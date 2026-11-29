@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# LLM: claude-opus-4-8
+# LLM: claude-opus-4-8, claude-opus-5-5
 # Licensed under MIT License
 """rex_runtime_lib: the in-process agent facade, driven by a fake OpenAI chat callable (no network)."""
 import io
@@ -34,10 +34,10 @@ def test_send_returns_final_text():
 def test_stream_yields_tokens_then_final():
     events = list(_session().stream("hi"))
     kinds = [e.kind for e in events]
-    assert "token" in kinds and kinds[-1] == "final"
+    assert "token" in kinds and kinds[-2:] == ["final", "context"]  # TUI plan E2: context follows final
     tokens = "".join(e.text for e in events if e.kind == "token")
     assert tokens == "Hello world"
-    assert events[-1].text == "Hello world"
+    assert events[-2].text == "Hello world"
 
 
 def test_user_on_token_callback_fires():
