@@ -23,6 +23,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.test_root_wheel import require_build_tooling
+
 ROOT = Path(__file__).resolve().parent.parent
 PROJECT = ROOT / "rexlib"
 VENDOR = ROOT / "vendor"
@@ -73,7 +75,7 @@ def test_project_files_exist():
 
 
 def _build_wheel(tmp_path: Path) -> Path:
-    pytest.importorskip("setuptools")
+    require_build_tooling()  # fails with a clear message, never skips
     src = tmp_path / "src"
     shutil.copytree(PROJECT, src, ignore=shutil.ignore_patterns("__pycache__", "build", "*.egg-info", "dist"))
     out = subprocess.run([sys.executable, "-m", "pip", "wheel", "--no-deps", "--no-build-isolation", "--no-index",
