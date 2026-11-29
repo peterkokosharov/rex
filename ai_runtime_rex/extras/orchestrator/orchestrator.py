@@ -227,37 +227,23 @@ class Orchestrator:
         worktree: bool = True,
         parent_context: AgentContext | None = None,
     ) -> SubagentHandle:
-        """Spawn a subagent for a delegated task.
+        """Spawn a subagent for a delegated task; returns its handle for monitoring and waiting.
 
-        Args:
-            task: Task description for the subagent
-            role: Agent role (CODER, TESTER, REVIEWER, DEBUGGER, RESEARCHER, ORCHESTRATOR)
-            tools: Override allowed tools for this subagent
-            model_class: Override model class (OPUS, SONNET, HAIKU, FABLE, CODER, EYES, TUTOR, ROUTER)
-            max_steps: Override max steps
-            worktree: Create isolated git worktree
-            parent_context: Parent agent context (for depth tracking)
-
-        Returns:
-            SubagentHandle for monitoring and waiting
+        ``role``: CODER, TESTER, REVIEWER, DEBUGGER, RESEARCHER or ORCHESTRATOR. ``tools``, ``model_class`` (OPUS,
+        SONNET, HAIKU, FABLE, CODER, EYES, TUTOR, ROUTER) and ``max_steps`` override the role policy. ``worktree``:
+        run in an isolated git worktree. ``parent_context``: the parent agent's context (for depth tracking).
         """
         role = role.upper()
         policy = self.get_policy(role)
-
-        # Generate agent ID
         self._subagent_counter += 1
         agent_id = f"{role.lower()}-{self._subagent_counter:03d}"
-
-        # Determine parent
         parent_id = parent_context.agent_id if parent_context else "root"
         depth = (parent_context.depth + 1) if parent_context else 1
 
-        # Create worktree if requested
         worktree_path = str(self.project_root)
         if worktree:
             worktree_path = await self._create_worktree(agent_id)
 
-        # Build context
         context = AgentContext(
             agent_id=agent_id,
             role=role,
@@ -274,24 +260,9 @@ class Orchestrator:
             task=task,
         )
 
-        # Create handle
-        handle = SubagentHandle(
-            agent_id=agent_id,
-            context=context,
-            _orchestrator=self,
-        )
-
-        # Record in history
-        self._write_history({
-            "type": "agent_spawn",
-            "agent_id": agent_id,
-            "role": role,
-            "depth": depth,
-            "task": task,
-            "parent_id": parent_id,
-        })
-
-        # Start subagent execution
+        handle = SubagentHandle(agent_id=agent_id, context=context, _orchestrator=self)
+        self._write_history({"type": "agent_spawn", "agent_id": agent_id, "role": role, "depth": depth, "task": task,
+                             "parent_id": parent_id})
         handle._task = asyncio.create_task(self._run_subagent(handle))
 
         self.subagents[agent_id] = handle

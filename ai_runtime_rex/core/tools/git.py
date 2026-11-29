@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+import copy
 import os
 import re
 from pathlib import Path
@@ -17,6 +18,66 @@ from .base import Tool, ToolSchema
 from ..guard import get_guard_client
 from ..config import Config
 from ..procutil import safe_which
+
+
+_PARAMETERS: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "operation": {
+            "type": "string",
+            "enum": ["status", "diff", "add", "commit", "log", "branch", "checkout"],
+            "description": "Git operation to perform",
+        },
+        "cwd": {
+            "type": "string",
+            "description": "Working directory",
+            "default": ".",
+        },
+        "message": {
+            "type": "string",
+            "description": "Commit message (for commit operation)",
+        },
+        "files": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "Files to stage (for add) or diff",
+        },
+        "staged": {
+            "type": "boolean",
+            "description": "Show staged diff (for diff operation)",
+            "default": False,
+        },
+        "max_count": {
+            "type": "integer",
+            "description": "Max commits to show (for log operation)",
+            "default": 10,
+        },
+        "oneline": {
+            "type": "boolean",
+            "description": "Use oneline format (for log operation)",
+            "default": True,
+        },
+        "all_branches": {
+            "type": "boolean",
+            "description": "Show all branches (for branch operation)",
+            "default": False,
+        },
+        "branch": {
+            "type": "string",
+            "description": "Branch name (for checkout operation)",
+        },
+        "create": {
+            "type": "boolean",
+            "description": "Create new branch (for checkout operation)",
+            "default": False,
+        },
+        "author": {
+            "type": "string",
+            "description": "Author for commit (optional)",
+        },
+    },
+    "required": ["operation"],
+}
 
 
 class GitTool(Tool):
@@ -31,64 +92,7 @@ class GitTool(Tool):
                 "add, commit and checkout change the repository: only when the user asked for it.\n"
                 'Example: {"operation": "log", "max_count": 15, "oneline": true}'
             ),
-            parameters={
-                "type": "object",
-                "properties": {
-                    "operation": {
-                        "type": "string",
-                        "enum": ["status", "diff", "add", "commit", "log", "branch", "checkout"],
-                        "description": "Git operation to perform",
-                    },
-                    "cwd": {
-                        "type": "string",
-                        "description": "Working directory",
-                        "default": ".",
-                    },
-                    "message": {
-                        "type": "string",
-                        "description": "Commit message (for commit operation)",
-                    },
-                    "files": {
-                        "type": "array",
-                        "items": {"type": "string"},
-                        "description": "Files to stage (for add) or diff",
-                    },
-                    "staged": {
-                        "type": "boolean",
-                        "description": "Show staged diff (for diff operation)",
-                        "default": False,
-                    },
-                    "max_count": {
-                        "type": "integer",
-                        "description": "Max commits to show (for log operation)",
-                        "default": 10,
-                    },
-                    "oneline": {
-                        "type": "boolean",
-                        "description": "Use oneline format (for log operation)",
-                        "default": True,
-                    },
-                    "all_branches": {
-                        "type": "boolean",
-                        "description": "Show all branches (for branch operation)",
-                        "default": False,
-                    },
-                    "branch": {
-                        "type": "string",
-                        "description": "Branch name (for checkout operation)",
-                    },
-                    "create": {
-                        "type": "boolean",
-                        "description": "Create new branch (for checkout operation)",
-                        "default": False,
-                    },
-                    "author": {
-                        "type": "string",
-                        "description": "Author for commit (optional)",
-                    },
-                },
-                "required": ["operation"],
-            },
+            parameters=copy.deepcopy(_PARAMETERS),
         )
         super().__init__("git", "Git operations via guard", schema)
         self._config = config

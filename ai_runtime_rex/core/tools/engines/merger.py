@@ -37,6 +37,21 @@ def normalize_url(url: str) -> str:
     return url.lower()
 
 
+def _weighted(engine_results: dict[str, list[dict]], engine_weights: dict[str, float]) -> list[dict]:
+    """Copies of all results with ``adjusted_score`` (engine weight and a per-position penalty) and ``engine``."""
+    all_results = []
+    for engine, results in engine_results.items():
+        weight = engine_weights.get(engine, 0.5)
+        for result in results:
+            adjusted_score = result.get("score", 1.0) * weight - (result.get("rank", 1) - 1) * 0.02
+            adjusted_score = max(adjusted_score, 0.01)
+            result = dict(result)
+            result["adjusted_score"] = adjusted_score
+            result["engine"] = engine  # Ensure engine is set
+            all_results.append(result)
+    return all_results
+
+
 def merge_results(
     engine_results: dict[str, list[dict]],
     max_results: int = 10,
@@ -71,24 +86,9 @@ def merge_results(
             engine_weights.get(result.get("engine", ""), 0.5),
         )
 
-    # Collect all results with engine weight applied
-    all_results = []
-    for engine, results in engine_results.items():
-        weight = engine_weights.get(engine, 0.5)
-        for result in results:
-            # Apply engine weight and a per-position penalty.
-            adjusted_score = result.get("score", 1.0) * weight - (result.get("rank", 1) - 1) * 0.02
-            adjusted_score = max(adjusted_score, 0.01)
-
-            # Create a copy with adjusted score
-            result = dict(result)
-            result["adjusted_score"] = adjusted_score
-            result["engine"] = engine  # Ensure engine is set
-            all_results.append(result)
-
     # Deduplicate by normalized URL, keeping the better result per the rank key.
     seen_urls = {}
-    for result in all_results:
+    for result in _weighted(engine_results, engine_weights):
         norm_url = normalize_url(result.get("url", ""))
         existing = seen_urls.get(norm_url)
         if existing is None or rank_key(result) > rank_key(existing):

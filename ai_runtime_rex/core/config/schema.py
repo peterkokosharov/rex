@@ -98,7 +98,6 @@ class ConfigSchema:
 def create_runtime_schema() -> ConfigSchema:
     """Create the default runtime configuration schema."""
     schema = ConfigSchema()
-
     # liteLLM section
     lite_llm = ConfigSchema()
     lite_llm.add_field("base_url", Field(type=str, required=True, description="LiteLLM proxy base URL"))

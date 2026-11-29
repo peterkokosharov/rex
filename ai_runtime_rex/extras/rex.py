@@ -78,6 +78,16 @@ class SubagentHandle:
             self._result_future.cancel()
 
 
+def _close_mcp(loop: Any) -> None:
+    """MCP server processes must not outlive the agent (best effort)."""
+    close_mcp = getattr(loop, "close_mcp", None)
+    if callable(close_mcp):
+        try:
+            close_mcp()
+        except Exception:
+            pass
+
+
 class REX:
     """Main REX Runtime API — dual mode: Vibe Coding (human) + Tool Provider (RONI)."""
 
@@ -129,7 +139,6 @@ class REX:
         context: dict[str, Any] | None = None,
     ) -> AgentResult:
         """Execute single agent task. Blocks until completion."""
-
         agent_id = f"{role.name.lower()}-{uuid.uuid4().hex[:8]}"
         session_id = self.session_manager.session_id
 
@@ -177,12 +186,7 @@ class REX:
             return AgentResult(success=False, output="", error=str(e))
         finally:
             self._active_agents.pop(agent_id, None)
-            close_mcp = getattr(loop, "close_mcp", None)
-            if callable(close_mcp):
-                try:
-                    close_mcp()  # MCP server processes must not outlive the agent
-                except Exception:
-                    pass
+            _close_mcp(loop)
 
     async def spawn_subagent(  # NOSONAR S7503 - async interface, work is synchronous today
         self,

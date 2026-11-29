@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+import copy
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any, Iterator, Optional
 
@@ -122,6 +123,69 @@ def number_lines(text: Any, offset: Any = None, limit: Any = None) -> Any:
     return "\n".join(out)
 
 
+_PARAMETERS: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "operation": {
+            "type": "string",
+            "enum": ["read", "write", "edit", "list", "glob", "grep"],
+            "description": "Operation to perform",
+        },
+        "path": {
+            "type": "string",
+            "description": "File or directory path",
+        },
+        "content": {
+            "type": "string",
+            "description": "Content for write operation",
+        },
+        "old_str": {
+            "type": "string",
+            "description": "String to replace for edit operation",
+        },
+        "new_str": {
+            "type": "string",
+            "description": "Replacement string for edit operation",
+        },
+        "replace_all": {
+            "type": "boolean",
+            "description": "Replace all occurrences in edit",
+            "default": False,
+        },
+        "pattern": {
+            "type": "string",
+            "description": "Pattern for glob/grep",
+        },
+        "recursive": {
+            "type": "boolean",
+            "description": "Recursive list/glob",
+            "default": False,
+        },
+        "include": {
+            "type": "string",
+            "description": "Include pattern for grep",
+        },
+        "exclude": {
+            "type": "string",
+            "description": "Exclude pattern for grep",
+        },
+        "root": {
+            "type": "string",
+            "description": "glob: folder to search in (default .)",
+        },
+        "offset": {
+            "type": "integer",
+            "description": "read: first line to show (1-based)",
+        },
+        "limit": {
+            "type": "integer",
+            "description": "read: number of lines to show (default 2000)",
+        },
+    },
+    "required": ["operation"],
+}
+
+
 class FileOpsTool(Tool):
     """File operations tool (read, write, edit, list, glob, grep)."""
 
@@ -129,67 +193,7 @@ class FileOpsTool(Tool):
         schema = ToolSchema(
             name="fileops",
             description=DESCRIPTION,
-            parameters={
-                "type": "object",
-                "properties": {
-                    "operation": {
-                        "type": "string",
-                        "enum": ["read", "write", "edit", "list", "glob", "grep"],
-                        "description": "Operation to perform",
-                    },
-                    "path": {
-                        "type": "string",
-                        "description": "File or directory path",
-                    },
-                    "content": {
-                        "type": "string",
-                        "description": "Content for write operation",
-                    },
-                    "old_str": {
-                        "type": "string",
-                        "description": "String to replace for edit operation",
-                    },
-                    "new_str": {
-                        "type": "string",
-                        "description": "Replacement string for edit operation",
-                    },
-                    "replace_all": {
-                        "type": "boolean",
-                        "description": "Replace all occurrences in edit",
-                        "default": False,
-                    },
-                    "pattern": {
-                        "type": "string",
-                        "description": "Pattern for glob/grep",
-                    },
-                    "recursive": {
-                        "type": "boolean",
-                        "description": "Recursive list/glob",
-                        "default": False,
-                    },
-                    "include": {
-                        "type": "string",
-                        "description": "Include pattern for grep",
-                    },
-                    "exclude": {
-                        "type": "string",
-                        "description": "Exclude pattern for grep",
-                    },
-                    "root": {
-                        "type": "string",
-                        "description": "glob: folder to search in (default .)",
-                    },
-                    "offset": {
-                        "type": "integer",
-                        "description": "read: first line to show (1-based)",
-                    },
-                    "limit": {
-                        "type": "integer",
-                        "description": "read: number of lines to show (default 2000)",
-                    },
-                },
-                "required": ["operation"],
-            },
+            parameters=copy.deepcopy(_PARAMETERS),
         )
         super().__init__("fileops", "File operations via guard", schema)
         self._config = config
