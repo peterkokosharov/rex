@@ -122,5 +122,5 @@ def test_has_terminal_needs_both_streams():
 
 def test_launchers_exist_next_to_ai_rex():
     assert (ROOT / "rex").is_file() and (ROOT / "rex.cmd").is_file()
-    assert "ai_runtime_rex.cli.main" in (ROOT / "rex").read_text(encoding="utf-8")
-    assert "ai_runtime_rex.cli.main" in (ROOT / "rex.cmd").read_text(encoding="utf-8")
+    assert "ai_runtime_rex.cli.launch" in (ROOT / "rex").read_text(encoding="utf-8")
+    assert "ai_runtime_rex.cli.launch" in (ROOT / "rex.cmd").read_text(encoding="utf-8")

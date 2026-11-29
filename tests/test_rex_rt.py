@@ -16,7 +16,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 WIN = sys.platform == "win32"
-USAGE = "usage: rex [cli] | rex rt [ai-rex arguments]"
+USAGE = "usage: rex [help | doctor | rt ARGS | cli | ui | web | --version]"
 
 
 def _env():
@@ -109,6 +109,6 @@ def test_rt_does_not_load_the_tui():
     assert r.stdout.strip() == "[]"
     for name in ("rex", "rex.cmd"):
         text = (ROOT / name).read_text(encoding="utf-8")
-        rt_line = next(line for line in text.splitlines() if "runtime" in line and "run_module" in line
-                       or line.strip().startswith("rt)"))
+        rt_line = next(line for line in text.splitlines() if "'runtime'" in line and "run_module" in line
+                       or "-m runtime" in line)
         assert "cli" not in rt_line

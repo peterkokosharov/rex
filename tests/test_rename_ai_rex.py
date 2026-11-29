@@ -5,8 +5,8 @@
 """The product is called ai-rex: no installed command, launcher or package file may be named plain `rex`.
 
 Since TUI plan step T1 `rex` is the name of the terminal UI: the checkout launchers ``rex`` / ``rex.cmd`` at the
-repository root and the ``rex`` entry point run ``ai_runtime_rex.cli.main`` (never the agent CLI). Packaging still
-installs no plain `rex` until the TUI's packaging step.
+repository root run ``ai_runtime_rex.cli.launch`` (``rex rt`` = ai-rex, ``rex cli`` = the TUI) and the ``rex`` entry
+point runs ``ai_runtime_rex.cli.main``. Packaging still installs no plain `rex` until the TUI's packaging step.
 """
 
 from __future__ import annotations
@@ -56,7 +56,7 @@ def test_no_tracked_file_is_named_plain_rex():
             continue
         if p.is_file() and p.name in {"rex", "rex.cmd", "rex.exe", "rex.sh"}:
             tui_launcher = (p.parent == ROOT and p.name in {"rex", "rex.cmd"}
-                            and "ai_runtime_rex.cli.main" in p.read_text(encoding="utf-8"))
+                            and "ai_runtime_rex.cli.launch" in p.read_text(encoding="utf-8"))
             if not tui_launcher:
                 raise AssertionError(f"file named plain rex: {p}")
 
