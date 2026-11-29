@@ -34,6 +34,9 @@ for chunk in agent.stream("Now in one sentence"):   # text chunks; events=True g
   and returns the context status against the new model's window; an empty name raises `ValueError`.
   `agent.context_usage()` returns that status now: `{"used", "limit", "percent", "model", "source"}`, the
   values of the `context` event without its one-time `warning` flag.
+- `agent.status()` returns a plain dict for a status line or a doctor: `model`, `base_url` (user info masked,
+  no query), `tools_mode` (`local` / `guard` / `sandbox`), `shell` (`{"name", "path"}` of the local shell, or
+  None), `allow_buffer` (`{"entries", "size"}`, or None when off) and `max_steps`. It never contains a key.
 - Tests can pass `llm_client=` (any object with `chat_completion`, e.g. `GatewayLLM(fake_chat, "m")`).
 
 ## Events (`stream(text, events=True)`)

@@ -96,6 +96,11 @@ class Agent:
             raise RuntimeError(result["error"])
         return result["context"] or {"model": name}
 
+    def status(self) -> dict[str, Any]:
+        """``{"model", "base_url", "tools_mode", "shell", "allow_buffer", "max_steps"}`` for a status line or a
+        doctor; never contains a key (see ``Session.status``)."""
+        return self._session.status()
+
     def context_usage(self) -> dict[str, Any]:
         """Context status: ``{"used", "limit", "percent", "model", "source"}`` (the same values as the 'context'
         event, without its one-time ``warning`` flag)."""

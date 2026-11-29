@@ -20,6 +20,9 @@ from typing import IO, Any, Callable, Iterator, Optional
 
 from ai_runtime_rex.core.agent import create_agent_loop
 from ai_runtime_rex.core.agent.context_status import switch_model
+from ai_runtime_rex.core.agent.gate import resolve_mode
+from ai_runtime_rex.core.config.config import mask_url_credentials
+from ai_runtime_rex.core.tools.bash import config_shell
 from ai_runtime_rex.core.agent.gate import DENY, DenyAsker, PermissionRequest, strip_internal
 from ai_runtime_rex.core.config import Config, get_config
 from ai_runtime_rex.core.llm.client import ChatCompletion, ChatCompletionChunk, ChatMessage
@@ -319,6 +322,33 @@ class Session:
     def context_usage(self) -> dict[str, Any]:
         """The loop's context status ``{"used","limit","percent","model","source"}`` (no callback)."""
         return self.loop.context_status()
+
+    def status(self) -> dict[str, Any]:
+        """A plain dict for a status line or a doctor (TUI plan E5); never a key: ``model``, ``base_url`` (user
+        info masked, no query), ``tools_mode`` (local / guard / sandbox), ``shell`` (``{"name", "path"}`` of the
+        local shell the bash tool uses, or None), ``allow_buffer`` (``{"entries", "size"}`` or None) and
+        ``max_steps``."""
+        loop, cfg = self.loop, self._cfg
+        bash = getattr(loop, "tools", {}).get("bash")
+        shell = getattr(bash, "shell", None) or config_shell(cfg)
+        buffer = getattr(getattr(getattr(loop, "gate", None), "rules", None), "buffer", None)
+        return {
+            "model": str(cfg.get("liteLLM.model") or ""),
+            "base_url": _public_url(cfg.get("liteLLM.base_url")),
+            "tools_mode": resolve_mode(cfg),
+            "shell": {"name": shell.kind, "path": shell.path} if shell is not None else None,
+            "allow_buffer": {"entries": len(buffer.entries()), "size": buffer.size} if buffer is not None else None,
+            "max_steps": loop.state.max_steps,
+        }
+
+
+def _public_url(url: Any) -> Optional[str]:
+    """``url`` without what may carry a secret: user info masked, query and fragment dropped (None when unset)."""
+    if not url:
+        return None
+    from urllib.parse import urlsplit, urlunsplit
+    parts = urlsplit(mask_url_credentials(str(url)))
+    return urlunsplit((parts.scheme, parts.netloc, parts.path, "", ""))
 
 
 def serve_acp(
