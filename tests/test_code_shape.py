@@ -5,14 +5,15 @@
 
 """The owner's code-shape rules for production code, as a test.
 
-Production code = ``ai_runtime_rex/``, ``runtime/``, ``orchestrator/`` (now a shim), ``scripts/``, ``guard/``
-(vendored code and tests excluded). Rules: a file has at most MAX_FILE_LINES lines, a function or method at most MAX_FUNCTION_LINES lines
+Production code = ``ai_runtime_rex/``, ``runtime/``, ``orchestrator/`` (now a shim), ``scripts/``, ``guard/``,
+``rexlib/`` (vendored code and tests excluded). Rules: a file has at most MAX_FILE_LINES lines, a function or method at most MAX_FUNCTION_LINES lines
 (from its ``def`` line to its last line), and at most MAX_PARAMS parameters (``self`` / ``cls`` of a method not
 counted; ``*args`` and ``**kwargs`` count as one each).
 
 Today's violations are listed in ALLOWED with their current value, like ``tests/test_layering.py``: a new
 violation fails, a listed one that grows fails, and a listed one that shrinks or disappears fails too until its
-entry is lowered or deleted (so the list only ever gets shorter).
+entry is lowered or deleted (so the list only ever gets shorter). ``rexlib/`` never gets an ALLOWED entry
+(rexlib design section 5): a file with an entry is split before or in the commit that moves it there.
 """
 
 from __future__ import annotations
@@ -21,7 +22,8 @@ import ast
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-PRODUCTION = ("ai_runtime_rex", "runtime", "orchestrator", "scripts", "guard")
+PRODUCTION = ("ai_runtime_rex", "runtime", "orchestrator", "scripts", "guard", "rexlib")
+NO_ALLOWANCE = ("rexlib/",)
 EXCLUDED_PARTS = {"__pycache__", "vendor", "tests"}
 MAX_FILE_LINES = 500
 MAX_FUNCTION_LINES = 60
@@ -111,6 +113,12 @@ def test_allow_list_has_no_stale_or_loose_entries():
     stale = [f"{k}: allows {v}, found {found.get(k, 'no violation')}" for k, v in sorted(ALLOWED.items())
              if found.get(k, 0) < v]
     assert not stale, "violation fixed or shrunk: lower or delete these ALLOWED entries:\n" + "\n".join(stale)
+
+
+def test_rexlib_has_no_allowances():
+    assert "rexlib" in PRODUCTION
+    loose = [f"{k}: {v}" for k, v in ALLOWED.items() if k[1].startswith(NO_ALLOWANCE)]
+    assert not loose, "rexlib/ takes no ALLOWED entries; split the code instead:\n" + "\n".join(loose)
 
 
 def test_scanner_counts_lines_and_parameters():
