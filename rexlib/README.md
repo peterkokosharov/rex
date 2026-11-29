@@ -12,7 +12,7 @@ Anthropic Messages providers are in; the other modules move in from the rex engi
 repository).
 
 - Install: `pip install rexlib-py` (the import name is `rexlib`).
-- Python >= 3.12, standard library only; the gateway and agent tiers also need `kikolib` >= 0.3.1, < 0.4 (not bundled).
+- Python >= 3.12, standard library only; the gateway and agent tiers also need `kikolib` >= 0.3.2, < 0.4 (not bundled).
 - `import rexlib` loads no sub-module; public names are re-exported lazily.
 - Stability: from 1.0 the names in `rexlib.__all__` (core and gateway) follow SemVer; the agent tier, app kit and
   bridges stay 0.x and are reachable only by module name.

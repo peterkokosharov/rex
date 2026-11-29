@@ -14,18 +14,22 @@
     model = "claude-sonnet-4-5"   # the upstream model name (default: the model id)
     context = 200000              # optional
     max_output = 8192             # optional; requests are clamped to it (step G2)
-    price = { in = 3.0, out = 15.0 }   # USD per million tokens; cache_read / cache_write default to 10 % / 125 % of in
+    price = { in = 3.0, out = 15.0 }   # USD per million tokens; cache_read / cache_write default to 10 % / 125 %
+                                       # of in (Anthropic's multipliers; set them for other providers)
 
     [classes]
     large = ["sonnet", "gpt"]     # ordered: primary first, the order is the fallback order
     small = { models = ["haiku"], daily_cap_usd = 2.0 }
 
 Every table rejects an unknown key with its name (a typo must not switch a cost cap off). ``key_env`` is the NAME
-of the environment variable holding the key; nothing reads it here (the router does, step G2), and a value that is
-not a variable name is refused without being shown. A key would go only over https or to a loopback host, so a
-plain-http ``base_url`` with a ``key_env`` is refused; credentials inside a URL are refused. Every model must be in
-a class, a name cannot be both a class and a model id, and classes name only known models. Errors are
-``ConfigError`` (a ``ValueError``) naming the place (``models.sonnet.price.in``).
+of the environment variable holding the key (``[A-Z_][A-Z0-9_]*``, not starting like a real key: ``AIza``, ``sk-``,
+``nvapi-``, ``xai-``, ``gsk_``); nothing reads it here (the router does, step G2), and a refused value is never
+shown. A key would go only over https or to a loopback host, so a plain-http ``base_url`` with a ``key_env`` is
+refused; credentials inside a URL (user info, a key in the query), a fragment, a backslash, spaces and control
+characters are refused. Every model must be in a class, a name cannot be both a class and a model id, and classes
+name only known models. ``ModelConfig``, ``ClassConfig`` and ``Price`` check themselves, so a directly built
+``GatewayConfig`` is as safe as one from ``from_dict``; an app's ``presets=`` table is checked the same way. Errors
+are ``ConfigError`` (a ``ValueError``) naming the place (``models.sonnet.price.in``).
 
 Public sources: the Python ``tomllib`` and ``zoneinfo`` documentation; the shape of a model entry follows the
 LiteLLM Router ``model_list`` documentation (https://docs.litellm.ai/docs/routing); the cache price multipliers are
@@ -38,6 +42,7 @@ import datetime
 import math
 import re
 import tomllib
+from urllib.parse import urlsplit
 from collections.abc import Mapping
 from dataclasses import dataclass
 from os import PathLike
@@ -55,9 +60,13 @@ TOP_KEYS = ("models", "classes", "timezone", "cooldown", "connect_timeout", "rea
 MODEL_KEYS = ("preset", "provider", "model", "base_url", "key_env", "context", "max_output", "price")
 PRICE_KEYS = ("in", "out", "cache_read", "cache_write")
 CLASS_KEYS = ("models", "daily_cap_usd")
-CACHE_READ_FACTOR = 0.10  # default cache_read price = 10 % of in (Anthropic prompt caching)
-CACHE_WRITE_FACTOR = 1.25  # default cache_write price = 125 % of in
-_ENV_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,127}")
+# Default cache prices when an entry gives none: Anthropic's published prompt-caching multipliers (cache read = 10 %,
+# 5-minute cache write = 125 % of the input price). Other providers price caching differently: set them explicitly.
+CACHE_READ_FACTOR = 0.10
+CACHE_WRITE_FACTOR = 1.25
+PRICE_DIGITS = 9  # derived prices are rounded to 1e-9 USD per million tokens (no float noise like 0.30000000000000004)
+_ENV_NAME = re.compile(r"[A-Z_][A-Z0-9_]{0,127}")
+KEY_PREFIXES = ("AIza", "sk-", "nvapi-", "xai-", "gsk_")  # how real keys start (Google, OpenAI/Anthropic, NVIDIA ...)
 _NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,127}")  # model ids and class names
 
 
@@ -73,6 +82,10 @@ class Price:
     output: float
     cache_read: float
     cache_write: float
+
+    def __post_init__(self) -> None:
+        for name in ("input", "output", "cache_read", "cache_write"):
+            _number(getattr(self, name), f"price.{name}")
 
 
 @dataclass(frozen=True, slots=True)
@@ -90,6 +103,22 @@ class ModelConfig:
     max_output: int | None = None
     price: Price | None = None
 
+    def __post_init__(self) -> None:
+        """The same checks as ``from_dict``, so a directly built entry is as safe (``key_env = ""`` -> ``None``)."""
+        where = f"models.{self.id}"
+        _name(self.id, "models")
+        if self.provider not in PROVIDERS:
+            raise ConfigError(f"{where}.provider must be one of {', '.join(PROVIDERS)}")
+        _text(self.model, f"{where}.model")
+        key_env = None if self.key_env is None else _key_env(self.key_env, where)
+        object.__setattr__(self, "key_env", key_env)
+        object.__setattr__(self, "base_url", _endpoint(self.provider, self.base_url, key_env, where))
+        for size in ("context", "max_output"):
+            if getattr(self, size) is not None:
+                _count(getattr(self, size), f"{where}.{size}")
+        if self.price is not None and not isinstance(self.price, Price):
+            raise ConfigError(f"{where}.price must be a Price")
+
 
 @dataclass(frozen=True, slots=True)
 class ClassConfig:
@@ -99,11 +128,27 @@ class ClassConfig:
     models: tuple[str, ...]
     daily_cap_usd: float | None = None
 
+    def __post_init__(self) -> None:
+        """The same checks as ``from_dict``; ``models`` becomes a tuple."""
+        where = f"classes.{self.name}"
+        _name(self.name, "classes")
+        if isinstance(self.models, (str, bytes)) or not isinstance(self.models, (list, tuple)) or not self.models:
+            raise ConfigError(f"{where}.models must be a non-empty list of model ids")
+        ids = tuple(_text(member, f"{where}.models") for member in self.models)
+        if len(set(ids)) != len(ids):
+            raise ConfigError(f"{where}.models lists a model twice")
+        object.__setattr__(self, "models", ids)
+        if self.daily_cap_usd is not None:
+            _number(self.daily_cap_usd, f"{where}.daily_cap_usd")
+
 
 @dataclass(frozen=True)
 class GatewayConfig:
     """Checked gateway configuration (``from_dict`` / ``from_toml``). ``models`` and ``classes`` are read-only
-    mappings in configuration order; the cross checks also run on direct construction."""
+    mappings in configuration order; every check also runs on direct construction (each entry checks itself).
+    Not hashable (``__hash__ = None``): it holds mappings."""
+
+    __hash__ = None  # type: ignore[assignment]  # frozen, but its mappings are not hashable
 
     models: Mapping[str, ModelConfig]
     classes: Mapping[str, ClassConfig]
@@ -125,7 +170,7 @@ class GatewayConfig:
     def from_dict(cls, data: Mapping[str, Any], *, presets: Mapping[str, Preset] | None = None) -> GatewayConfig:
         """Build from plain data (TOML-shaped; see the module docstring). ``presets`` default: ``PRESETS``."""
         _check_keys(data, TOP_KEYS, "configuration")
-        table = PRESETS if presets is None else presets
+        table = PRESETS if presets is None else _check_presets(presets)
         models = {mid: _parse_model(mid, raw, table) for mid, raw in _table(data, "models").items()}
         classes = {name: _parse_class(name, raw) for name, raw in _table(data, "classes").items()}
         settings = {key: _number(data[key], key) for key in ("cooldown", "connect_timeout", "read_timeout")
@@ -186,10 +231,15 @@ def _table(data: Mapping[str, Any], key: str) -> Mapping[str, Any]:
     if not isinstance(value, Mapping) or not value:
         raise ConfigError(f"{key} must be a non-empty table")
     for name in value:
-        if not isinstance(name, str) or not _NAME.fullmatch(name):
-            raise ConfigError(f"{key}: name {_show(name)} is not valid (letters, digits and . _ : / @ + -; "
-                              "a letter or digit first; at most 128)")
+        _name(name, key)
     return value
+
+
+def _name(name: object, table: str) -> str:
+    if not isinstance(name, str) or not _NAME.fullmatch(name):
+        raise ConfigError(f"{table}: name {_show(name)} is not valid (letters, digits and . _ : / @ + -; "
+                          "a letter or digit first; at most 128)")
+    return name
 
 
 def _number(value: object, where: str, *, positive: bool = False) -> float:
@@ -218,8 +268,9 @@ def _parse_price(raw: object, where: str) -> Price:
     if "in" not in raw or "out" not in raw:
         raise ConfigError(f"{where} needs 'in' and 'out' (USD per million tokens)")
     given = {key: _number(raw[key], f"{where}.{key}") for key in PRICE_KEYS if key in raw}
-    return Price(given["in"], given["out"], given.get("cache_read", given["in"] * CACHE_READ_FACTOR),
-                 given.get("cache_write", given["in"] * CACHE_WRITE_FACTOR))
+    cache_read = given.get("cache_read", round(given["in"] * CACHE_READ_FACTOR, PRICE_DIGITS))
+    cache_write = given.get("cache_write", round(given["in"] * CACHE_WRITE_FACTOR, PRICE_DIGITS))
+    return Price(given["in"], given["out"], cache_read, cache_write)
 
 
 def _parse_model(model_id: str, raw: object, presets: Mapping[str, Preset]) -> ModelConfig:
@@ -252,13 +303,30 @@ def _preset(raw: Mapping[str, Any], where: str, presets: Mapping[str, Preset]) -
     return presets[name]
 
 
+def _check_presets(presets: Mapping[str, Preset]) -> Mapping[str, Preset]:
+    """An app's presets table: every entry a ``Preset`` with a known provider, a valid ``key_env`` and endpoint."""
+    if not isinstance(presets, Mapping):
+        raise ConfigError("presets must be a mapping of name -> Preset")
+    for name, preset in presets.items():
+        where = f"presets.{_name(name, 'presets')}"
+        if not isinstance(preset, Preset):
+            raise ConfigError(f"{where} must be a Preset")
+        if preset.provider not in PROVIDERS:
+            raise ConfigError(f"{where}.provider must be one of {', '.join(PROVIDERS)}")
+        key_env = None if preset.key_env is None else _key_env(preset.key_env, where)
+        if preset.provider != FAKE:
+            _endpoint(preset.provider, preset.base_url, key_env, where)
+    return presets
+
+
 def _key_env(value: object, where: str) -> str | None:
-    """The variable NAME; ``""`` = no key. Anything else is refused without echoing it (it may be a pasted key)."""
+    """The variable NAME (upper case); ``""`` = no key. Anything else, and anything starting like a real key, is
+    refused without echoing it (it may be a pasted key)."""
     if value == "":
         return None
-    if not isinstance(value, str) or not _ENV_NAME.fullmatch(value):
-        raise ConfigError(f"{where}.key_env must be the NAME of an environment variable (letters, digits, '_'), "
-                          "never the key itself (value not shown)")
+    if not isinstance(value, str) or not _ENV_NAME.fullmatch(value) or value.startswith(KEY_PREFIXES):
+        raise ConfigError(f"{where}.key_env must be the NAME of an environment variable (upper-case letters, "
+                          "digits, '_'), never the key itself (value not shown)")
     return value
 
 
@@ -268,7 +336,11 @@ def _endpoint(provider: str, base_url: object, key_env: str | None, where: str) 
             raise ConfigError(f"{where}: provider 'fake' takes no base_url or key_env")
         return None
     url = _text(base_url, f"{where}.base_url")
+    if "\\" in url or any(ch.isspace() or ord(ch) < 32 for ch in url):
+        raise ConfigError(f"{where}.base_url holds a backslash, a space or a control character (not shown)")
     try:
+        if urlsplit(url).fragment or "#" in url:
+            raise ConfigError(f"{where}.base_url must not carry a fragment ('#...')")
         if url_secrets(url):
             raise ConfigError(f"{where}.base_url carries credentials (user info or a key in the query; not shown); "
                               "name the key's variable in key_env")
@@ -286,14 +358,8 @@ def _parse_class(name: str, raw: object) -> ClassConfig:
         raw = {"models": raw}
     _check_keys(raw, CLASS_KEYS, where)
     raw = cast(Mapping[str, Any], raw)
-    members = raw.get("models")
-    if not isinstance(members, (list, tuple)) or not members:
-        raise ConfigError(f"{where}.models must be a non-empty list of model ids")
-    ids = tuple(_text(member, f"{where}.models") for member in members)
-    if len(set(ids)) != len(ids):
-        raise ConfigError(f"{where}.models lists a model twice")
     cap = _number(raw["daily_cap_usd"], f"{where}.daily_cap_usd") if "daily_cap_usd" in raw else None
-    return ClassConfig(name, ids, cap)
+    return ClassConfig(name, raw.get("models"), cap)  # type: ignore[arg-type]  # ClassConfig checks the list
 
 
 def _check_links(models: Mapping[str, ModelConfig], classes: Mapping[str, ClassConfig]) -> None:

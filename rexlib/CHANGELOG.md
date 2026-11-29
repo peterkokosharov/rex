@@ -20,7 +20,13 @@ Licensed under MIT License
   environment yet (the router does, step G2). `PRESETS` (read-only; apps pass an extended table): `anthropic`,
   `openai`, `openrouter`, `gemini`, `nvidia`, `ollama`, `kiko`, `cgw`, re-checked against the public provider
   documentation. `GatewayConfig` and `PRESETS` join `rexlib.__all__`; the rules test allows the type-only
-  re-exports of `__init__.py` to name gateway modules.
+  re-exports of `__init__.py` to name gateway modules (only with `TYPE_CHECKING = False` defined there).
+  Review fixes: `key_env` is upper case (`[A-Z_][A-Z0-9_]*`) and may not start like a real key (`AIza`, `sk-`,
+  `nvapi-`, `xai-`, `gsk_`); `ModelConfig`, `ClassConfig` (models become a tuple) and `Price` check themselves, so a
+  directly built `GatewayConfig` is as safe as `from_dict`; an app's `presets=` entries are checked (type,
+  provider, `key_env`, endpoint); fragments, backslashes, spaces and control characters in `base_url` are refused;
+  `GatewayConfig` is not hashable (`__hash__ = None`); derived cache prices are rounded (no float noise).
+- Dependency pin raised to `kikolib>=0.3.2,<0.4`.
 - Every name of `rexlib.__all__` now type-checks when imported from the top level (`from rexlib import run,
   OpenAIChat, open_storage`): an `if TYPE_CHECKING:` block with explicit `X as X` re-exports; the runtime stays lazy
   (`TYPE_CHECKING = False` locally, so `import rexlib` still loads no other module).
@@ -59,7 +65,7 @@ Licensed under MIT License
   api.openai.com, which also strips `extra_content` inside `tool_calls`; `ChatRequest.extra` refuses
   credential-like keys. `function_tool`: `null` allowed for `T | None`, `"default"` and the enum `"type"` emitted,
   fixed-length tuples, positional-only parameters and invalid tool names refused.
-- Dependency: `kikolib>=0.3.1,<0.4` (the gateway and agent tiers; the core tier still imports only the stdlib).
+- Dependency: `kikolib>=0.3.1,<0.4`, now `>=0.3.2` (the gateway and agent tiers; the core tier still imports only the stdlib).
 - `AnthropicMessages` (same constructor and methods as `OpenAIChat`) and `rexlib.wire.anthropic_messages`: the
   Messages API mapping moved from rex (request, stream folding unchanged), plus a non-streamed response parser,
   usage with cache tokens, error kinds from Anthropic error types, `tool_choice` mapping (auto, required, a named

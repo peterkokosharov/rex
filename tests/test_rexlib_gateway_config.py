@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import dataclasses
 import datetime
-import math
 from types import MappingProxyType
 from urllib.parse import urlsplit
 
@@ -52,7 +51,7 @@ def test_full_configuration():
     assert sonnet == ModelConfig("sonnet", "anthropic", "claude-sonnet-4-5", "https://api.anthropic.com",
                                  "ANTHROPIC_API_KEY", 200000, 8192, sonnet.price)
     assert sonnet.price is not None and (sonnet.price.input, sonnet.price.output) == (3.0, 15.0)
-    assert math.isclose(sonnet.price.cache_read, 0.3) and math.isclose(sonnet.price.cache_write, 3.75)
+    assert (sonnet.price.cache_read, sonnet.price.cache_write) == (0.3, 3.75)  # rounded: no float noise
     assert config.models["gpt"].price == Price(2.5, 10.0, 1.25, 0.0)  # explicit cache prices win, 0 allowed
     local = config.models["local"]
     assert (local.model, local.key_env, local.price, local.context) == ("local", None, None, None)
@@ -139,7 +138,11 @@ def test_unknown_key_message_lists_the_known_ones_and_cuts_long_names():
     assert "known: models, classes, timezone" in message and "x" * 41 not in message
 
 
-@pytest.mark.parametrize("value", [SECRET, "sk-proj-abc", "my key", "1ABC", 5, ["A"]])
+GEMINI_SHAPED = "AIzaSyD3xAmPlE_kEy0123456789abcdefghijk"
+
+
+@pytest.mark.parametrize("value", [SECRET, "sk-proj-abc", "my key", "1ABC", 5, ["A"], GEMINI_SHAPED, "AIzaSyABC_123",
+                                   "openai_api_key", "Gemini_Key", "gsk_ABC123", "nvapi-abc", "xai-abc"])
 def test_key_env_must_be_a_variable_name_and_is_never_shown(value):
     message = _error({"models": {"m": {"preset": "openai", "key_env": value}}, "classes": {"c": ["m"]}})
     assert "models.m.key_env must be the NAME of an environment variable" in message
@@ -270,6 +273,81 @@ def test_config_is_read_only():
         config.cooldown = 1  # type: ignore[misc]
     with pytest.raises(dataclasses.FrozenInstanceError):
         config.models["sonnet"].model = "other"  # type: ignore[misc]
+
+
+@pytest.mark.parametrize(("url", "ok"), [
+    ("HTTP://llm.example/v1", False), ("HTTPS://llm.example/v1", True), ("http://127.5.6.7:4000/v1", True),
+    ("http://[::ffff:127.0.0.1]:4000/v1", True), ("http://[0:0:0:0:0:0:0:1]:4000/v1", True),
+    ("http://localhost.:4000/v1", False), ("http://127.0.0.1.evil.example/v1", False),
+])
+def test_key_endpoint_hosts(url, ok):
+    entry = {"provider": "openai-compatible", "base_url": url, "key_env": "K"}
+    if ok:
+        assert _config({"m": entry}).models["m"].base_url == url
+    else:
+        assert "plain http" in _error({"models": {"m": entry}, "classes": {"c": ["m"]}})
+
+
+@pytest.mark.parametrize(("url", "message"), [
+    ("http://127.0.0.1@evil.com/v1", "carries credentials"),
+    ("http://127.0.0.1%2f@evil.com/v1", "carries credentials"),
+    ("http://evil.com%2f@127.0.0.1/v1", "carries credentials"),
+    ("http://127.0.0.1\\@evil.com/v1", "backslash"),
+    ("http://evil.com\\@127.0.0.1/v1", "backslash"),
+    ("http://127.0.0.1:4000/v1#frag", "fragment"),
+    ("https://llm.example/v1#", "fragment"),
+    ("https://llm.example/v 1", "space"),
+])
+def test_tricky_base_urls_are_refused(url, message):
+    entry = {"provider": "openai-compatible", "base_url": url, "key_env": "K"}
+    text = _error({"models": {"m": entry}, "classes": {"c": ["m"]}})
+    assert message in text and "evil.com" not in text
+
+
+def test_direct_construction_is_as_safe_as_from_dict():
+    with pytest.raises(ConfigError, match="key_env must be the NAME") as info:
+        ModelConfig("m", "openai-compatible", "m", "https://llm.example/v1", GEMINI_SHAPED)
+    assert GEMINI_SHAPED not in str(info.value)
+    with pytest.raises(ConfigError, match="plain http"):
+        ModelConfig("m", "openai-compatible", "m", "http://llm.example/v1", "K")
+    with pytest.raises(ConfigError, match="carries credentials"):
+        ModelConfig("m", "openai-compatible", "m", f"https://u:{SECRET}@llm.example/v1")
+    with pytest.raises(ConfigError, match="provider 'fake' takes no base_url"):
+        ModelConfig("m", "fake", "m", "https://llm.example")
+    with pytest.raises(ConfigError, match="provider must be one of"):
+        ModelConfig("m", "bedrock", "m")
+    with pytest.raises(ConfigError, match="context must be a whole number"):
+        ModelConfig("m", "fake", "m", context=0)
+    with pytest.raises(ConfigError, match="price must be a Price"):
+        ModelConfig("m", "fake", "m", price={"in": 1})  # type: ignore[arg-type]
+    with pytest.raises(ConfigError, match="price.input must be >= 0"):
+        Price(-1, 0, 0, 0)
+    assert ModelConfig("m", "openai-compatible", "m", "https://llm.example/v1", "").key_env is None
+    assert ClassConfig("c", ["a", "b"]).models == ("a", "b")  # type: ignore[arg-type]  # a list becomes a tuple
+    with pytest.raises(ConfigError, match="lists a model twice"):
+        ClassConfig("c", ("a", "a"))
+    with pytest.raises(ConfigError, match="non-empty list"):
+        ClassConfig("c", "ab")  # type: ignore[arg-type]
+    with pytest.raises(ConfigError, match="daily_cap_usd must be >= 0"):
+        ClassConfig("c", ("a",), -1.0)
+    with pytest.raises(ConfigError, match="name 'bad name' is not valid"):
+        ClassConfig("bad name", ("a",))
+
+
+def test_config_is_not_hashable():
+    with pytest.raises(TypeError):
+        hash(GatewayConfig.from_dict(FULL))
+
+
+def test_presets_supplied_by_an_app_are_checked():
+    data = {"models": {"m": {"preset": "x"}}, "classes": {"c": ["m"]}}
+    assert "presets.x must be a Preset" in _error(data, presets={"x": {"provider": "fake"}})
+    message = _error(data, presets={"x": Preset("openai-compatible", "https://llm.example/v1", GEMINI_SHAPED)})
+    assert "presets.x.key_env must be the NAME" in message and GEMINI_SHAPED not in message
+    assert "presets.x.base_url: refusing" in _error(data, presets={"x": Preset("openai-compatible",
+                                                                              "http://llm.example/v1", "K")})
+    assert "presets.x.provider must be one of" in _error(data, presets={"x": Preset("grpc", "https://a.example")})
+    assert "presets must be a mapping" in _error(data, presets=[("x", PRESETS["openai"])])
 
 
 def test_direct_construction_is_checked_too():

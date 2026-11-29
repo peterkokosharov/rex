@@ -46,7 +46,7 @@ def test_version_is_the_single_source():
     cfg = tomllib.loads((PROJECT / "pyproject.toml").read_text(encoding="utf-8"))
     assert cfg["tool"]["setuptools"]["dynamic"]["version"] == {"attr": "rexlib.__version__"}
     assert DIST != "rexlib" and "version" in cfg["project"]["dynamic"]  # "rexlib" is taken on PyPI
-    assert cfg["project"]["dependencies"] == ["kikolib>=0.3.1,<0.4"]  # required, never bundled (R5)
+    assert cfg["project"]["dependencies"] == ["kikolib>=0.3.2,<0.4"]  # required, never bundled (R5)
 
 
 def test_import_loads_no_other_module():
@@ -95,10 +95,10 @@ def test_wheel_contents_and_isolated_import(tmp_path):
     assert sorted(n for n in names if not n.startswith(info)) == package
     metadata = zipfile.ZipFile(wheel).read(info + "METADATA").decode("utf-8")
     lines = metadata.splitlines()
-    assert "Requires-Dist: kikolib<0.4,>=0.3.1" in lines and f"Name: {DIST}" in lines
+    assert "Requires-Dist: kikolib<0.4,>=0.3.2" in lines and f"Name: {DIST}" in lines
     site = tmp_path / "site"
     zipfile.ZipFile(wheel).extractall(site)
-    import kikolib  # the pip-installed kikolib of the test venv (kikolib>=0.3.1,<0.4)
+    import kikolib  # the pip-installed kikolib of the test venv (rexlib-py pins >=0.3.2)
 
     beside = tmp_path / "beside"
     shutil.copytree(Path(kikolib.__file__).parent, beside / "kikolib", ignore=shutil.ignore_patterns("__pycache__"))
