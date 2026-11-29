@@ -185,6 +185,9 @@ class Session:
         self._pending: "collections.deque[AgentEvent]" = collections.deque(maxlen=_PENDING_NOTICES)
         # One lock for the notice routing: the sink, the pending queue and the stream state change together.
         self._notice_lock = threading.Lock()
+        # Held by a model switch and by a turn start (always taken before _notice_lock): a turn never starts
+        # while set_model is switching, and a switch never runs during a turn.
+        self._switch_lock = threading.Lock()
         self._streaming = False  # a stream() is being read
         self._closing = False  # a stream() is ending: late notes of its worker are not kept for the next one
         self._turn_active = False  # a turn runs (stream or send): set_model waits for its end
@@ -255,7 +258,7 @@ class Session:
 
     def send(self, message: str) -> str:
         """Send a user message and block until the agent finishes; returns the final assistant text."""
-        with self._notice_lock:
+        with self._switch_lock, self._notice_lock:
             self._turn_active = True
         try:
             return self.loop.run(message)
@@ -263,13 +266,23 @@ class Session:
             self._end_turn()
 
     def _end_turn(self) -> None:
-        """The turn is over: apply a model switch requested during it (on the turn's thread, between turns)."""
-        with self._notice_lock:
-            name, self._next_model, self._turn_active = self._next_model, None, False
-        if name:
-            error = switch_model(self.loop, self._cfg, name)["error"]
-            if error:
+        """The turn is over: apply a model switch requested during it (on the turn's thread, between turns).
+        Never raises: a failed switch, or a notice callback that fails while reporting it, must not hang the stream
+        or hide the turn's own result; the failure becomes a warning notice."""
+        with self._switch_lock:
+            with self._notice_lock:
+                name, self._next_model, self._turn_active = self._next_model, None, False
+            if not name:
+                return
+            try:
+                error = switch_model(self.loop, self._cfg, name)["error"]
+            except Exception as exc:
+                error = f"model switch to {name} failed: {exc}"
+        if error:
+            try:
                 self.loop._notify("warning", error, f"ai-rex: {error}")
+            except Exception:  # NOSONAR S5754 - the user's notice callback failed; the event is already queued
+                pass
 
     def stream(self, message: str) -> Iterator[AgentEvent]:
         """Send a user message and yield ``AgentEvent``s (tokens, tool start/end, permission questions and
@@ -277,7 +290,7 @@ class Session:
         with the context status. Notices raised outside a stream (e.g. by the constructor) come first. The loop runs
         on a worker thread; leaving the iteration early interrupts it."""
         q: "queue.Queue[AgentEvent]" = queue.Queue()
-        with self._notice_lock:
+        with self._switch_lock, self._notice_lock:
             while self._pending:
                 q.put(self._pending.popleft())
             self._sink = q
@@ -293,11 +306,13 @@ class Session:
             except BaseException as exc:  # NOSONAR S5754 - worker thread: every failure becomes an "error" event so the caller never hangs
                 q.put(AgentEvent("error", text=str(exc)))
             finally:
-                self._end_turn()  # a model switch asked for during the turn; its status replaces the turn's
-                if self._last_context is not None:
-                    q.put(AgentEvent("context", data=self._last_context))
-                _turn.emit = None
-                done.put(_DONE)
+                try:
+                    self._end_turn()  # a model switch asked for during the turn; its status replaces the turn's
+                    if self._last_context is not None:
+                        q.put(AgentEvent("context", data=self._last_context))
+                finally:
+                    _turn.emit = None
+                    done.put(_DONE)  # always: the reader waits for it
 
         worker = threading.Thread(target=work, name="rex-session", daemon=True)
         worker.start()
@@ -338,12 +353,13 @@ class Session:
         touching the running turn (no callback, no warning). May block once per new model (window probe)."""
         if not name:
             raise ValueError("empty model name")
-        with self._notice_lock:
-            deferred = self._turn_active
-            if deferred:
-                self._next_model = name
-        if not deferred:
-            return switch_model(self.loop, self._cfg, name)
+        with self._switch_lock:
+            with self._notice_lock:
+                deferred = self._turn_active
+                if deferred:
+                    self._next_model = name
+            if not deferred:  # between turns: switch now; a turn starting meanwhile waits for the lock
+                return switch_model(self.loop, self._cfg, name)
         try:
             return {"model": name, "context": self.loop.context_status(name), "error": None}
         except Exception as exc:

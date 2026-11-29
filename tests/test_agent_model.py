@@ -175,3 +175,73 @@ def test_set_model_between_turns_is_immediate_and_last_request_wins():
     release.set()
     worker.join(10)
     assert models == ["m1"] and agent.model == "m3"
+
+
+# --- Gate A review F1 + nit: a failing deferred switch never hangs; no switch races a turn start -------------
+
+def _session_with_bad_notice(chat):
+    from ai_runtime_rex.runtime.embed import Session
+
+    def bad_notice(severity, text):
+        raise RuntimeError("ui callback broke")
+    return Session(model="fake", llm_client=GatewayLLM(chat, "fake"), quiet=True, on_notice=bad_notice,
+                   install_signal_handler=False, config_overrides={"cli.unsafe_local_tools": True})
+
+
+def _fail_report():
+    raise OSError("probe down")
+
+
+def test_failing_deferred_switch_and_notice_callback_do_not_hang_the_stream():
+    import threading
+    release, started, models = threading.Event(), threading.Event(), []
+    session = _session_with_bad_notice(_blocking_script(release, started, models))
+    kinds = []
+    consumer = threading.Thread(target=lambda: kinds.extend(e.kind for e in session.stream("hi")), daemon=True)
+    consumer.start()
+    assert started.wait(10)
+    session.set_model("other")
+    session.loop.report_context = _fail_report  # the deferred switch's estimate fails -> notice -> callback raises
+    release.set()
+    consumer.join(10)
+    assert not consumer.is_alive()
+    assert kinds == ["token", "final", "notice"]
+    assert session._cfg.get("liteLLM.model") == "other"  # the switch itself happened
+
+
+def test_failing_deferred_switch_does_not_hide_the_send_result():
+    import threading
+    release, started, models = threading.Event(), threading.Event(), []
+    session = _session_with_bad_notice(_blocking_script(release, started, models))
+    result = []
+    worker = threading.Thread(target=lambda: result.append(session.send("hi")))
+    worker.start()
+    assert started.wait(10)
+    session.set_model("other")
+    session.loop.report_context = _fail_report
+    release.set()
+    worker.join(10)
+    assert result == ["ok"]
+
+
+def test_a_turn_waits_for_a_running_switch():
+    import threading
+    import time
+    order = []
+    agent = _agent(lambda body: (order.append("request " + body["model"]), Script()(body))[1])
+    loop = agent._session.loop
+    in_switch, real_report = threading.Event(), loop.report_context
+
+    def slow_report():
+        in_switch.set()
+        time.sleep(0.3)
+        status = real_report()
+        order.append("switch done")
+        return status
+    loop.report_context = slow_report
+    switcher = threading.Thread(target=agent.set_model, args=("m2",))
+    switcher.start()
+    assert in_switch.wait(10)
+    agent.run("x")  # starts while the switch is still running: waits for it
+    switcher.join(10)
+    assert order[:2] == ["switch done", "request m2"]
