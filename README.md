@@ -58,6 +58,10 @@ Windows (portable, one folder, no PATH change, no registry): `python scripts\ins
 folder (or run its `uninstall.cmd`) to uninstall. From a checkout without installing: `ai-rex.cmd` (Windows) or
 `./ai-rex` (Linux/macOS). Details: [docs/AI-REX.md](docs/AI-REX.md) "Install and run".
 
+`rex rt <args>` runs exactly `ai-rex <args>` (same output, exit code, pipes); `rex` alone opens the terminal UI.
+In an IDE terminal (IntelliJ, VS Code) inside the checkout: `.\rex rt` (cmd/PowerShell) or `./rex rt` (Git Bash).
+With the checkout folder on PATH it is just `rex rt -i "hello"` from any project folder.
+
 Docker guard image (the secure default for tool execution):
 
 ```sh

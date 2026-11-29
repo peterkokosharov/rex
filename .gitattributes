@@ -3,6 +3,7 @@ vendor/kikolib/** text eol=lf
 packaging/vendor/pkgkit/** text eol=lf
 # Launchers: shell scripts must keep LF (a CR breaks "#!/bin/sh"), cmd scripts CRLF (cmd.exe labels/goto).
 ai-rex text eol=lf
+rex text eol=lf
 *.sh text eol=lf
 *.cmd text eol=crlf
 *.bat text eol=crlf
