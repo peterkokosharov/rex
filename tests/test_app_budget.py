@@ -66,7 +66,7 @@ AI_REX = {
 ENGINE = {
     *_files("ai_runtime_rex", "__init__", "_shim", "api"),
     *_files("ai_runtime_rex/runtime", "__init__", "embed"),
-    *_files("ai_runtime_rex/core", "__init__", "procutil", "trust"),
+    *_files("ai_runtime_rex/core", "__init__", "procutil", "trust", "yaml_lite"),
     *_files("ai_runtime_rex/core/acp", "__init__", "server"),
     *_files("ai_runtime_rex/core/agent", "__init__", "callbacks", "context", "context_status", "gate",
              "instructions", "llm_turn", "loop", "markup", "policy", "prompt", "state", "tool_calls"),

@@ -15,7 +15,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 from pathlib import Path
-from kikolib import yaml_lite
+
+from ai_runtime_rex.core import yaml_lite
 
 from ai_runtime_rex.core.agent.policy import AgentPolicy
 

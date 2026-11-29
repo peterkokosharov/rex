@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# LLM: nvidia nemotron ultra
+# LLM: nvidia nemotron ultra, claude-opus-5-5
 # Licensed under MIT License
 
 """Configuration sources."""
@@ -12,7 +12,9 @@ import os
 from pathlib import Path
 from typing import Any, Optional
 
-from kikolib import yaml_lite, dotenv
+from kikolib import dotenv
+
+from .. import yaml_lite
 
 from . import paths
 
@@ -50,8 +52,7 @@ class EnvSource(ConfigSource):
 
     def load(self) -> dict[str, Any]:
         if self.path.exists():
-            text = self.path.read_text(encoding="utf-8-sig")
-            return dotenv.parse(text)
+            return dotenv.parse(self.path.read_text(encoding="utf-8-sig"))
         return {}
 
     def save(self, data: dict[str, Any]) -> None:

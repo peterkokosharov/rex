@@ -4,7 +4,7 @@
 # LLM: nvidia nemotron ultra, claude-opus-5-5
 # Licensed under MIT License
 
-"""Configuration system using kikolib.yaml_lite and kikolib.dotenv."""
+"""Configuration system using the engine's own yaml_lite and kikolib.dotenv."""
 
 from __future__ import annotations
 
@@ -13,7 +13,9 @@ import re
 from pathlib import Path
 from typing import Any, Mapping, Optional
 
-from kikolib import yaml_lite, dotenv
+from kikolib import dotenv
+
+from .. import yaml_lite
 
 from . import paths
 
@@ -41,8 +43,7 @@ class Config:
         # Load .env first (lower priority)
         env_data = {}
         if env_path.exists():
-            text = env_path.read_text(encoding="utf-8-sig")
-            env_data = dotenv.parse(text)
+            env_data = dotenv.parse(env_path.read_text(encoding="utf-8-sig"))
 
         # Load YAML config
         yaml_data = {}
@@ -155,7 +156,7 @@ class Config:
         return mask_secrets(self._data)
 
     def save(self, path: Optional[Path] = None) -> None:
-        """YAML config is read-only (kikolib yaml_lite has no writer)."""
+        """YAML config is read-only (yaml_lite has no writer)."""
         raise NotImplementedError("YAML config is read-only")
 
 
