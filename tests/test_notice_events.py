@@ -139,3 +139,72 @@ def test_loop_on_notice_replaces_stderr_even_when_not_quiet(capfd):
     loop.cancel()  # quiet by design: no second note
     assert seen == [("warning", BAD_SIZE), ("info", "Interrupted")]
     assert capfd.readouterr().err == ""
+
+
+# --- review fixes of E3 (L1-L3) ------------------------------------------------------------------------------
+
+def test_note_raised_while_the_stream_closes_is_dropped_but_reaches_the_callback():
+    """L1: the worker of a closed stream raises a note after the close; it must not open the next stream."""
+    import time
+    seen = []
+    holder = {}
+
+    def late_reply(body):
+        yield _chunks("a")[0]
+        session = holder["s"]
+        deadline = time.monotonic() + 5
+        while not session._closing and time.monotonic() < deadline:  # wait until the caller closed the stream
+            time.sleep(0.01)
+        session.loop._note("late note")
+        yield _chunks("b")[0]
+        yield _chunks("", "stop")[1]
+
+    replies = [late_reply, lambda body: iter(_chunks("next"))]
+    session = Session(endpoint={"base_url": "http://x"}, model="fake", llm_client=_llm(
+        lambda body: replies.pop(0)(body)), tools=[], quiet=True, install_signal_handler=False,
+        on_notice=lambda severity, text: seen.append(text))
+    holder["s"] = session
+    for _ in session.stream("q"):
+        break
+    assert seen == ["late note"]
+    assert _notices(session.stream("q2")) == []
+
+
+def test_notices_racing_the_stream_start_are_neither_lost_nor_late():
+    """L2: notes raised while a stream starts all arrive in that stream; none is left for the next one."""
+    import threading
+    count = 50  # below the pending cap (100): nothing may be dropped
+    go, hammered = threading.Event(), threading.Event()
+
+    def reply(body):
+        assert hammered.wait(10)
+        return iter(_chunks("ok"))
+
+    agent = _agent(Script())
+    session = agent._session
+    session.loop.llm = _llm(reply)
+
+    def hammer():
+        go.wait(10)
+        for i in range(count):
+            session._on_notice("info", f"n{i}")
+        hammered.set()
+
+    worker = threading.Thread(target=hammer)
+    worker.start()
+    gen = session.stream("q")
+    go.set()
+    events = list(gen)
+    worker.join()
+    texts = [e.text for e in events if e.kind == "notice"]
+    assert len(texts) + len(session._pending) == count
+    assert sorted(texts) == sorted(f"n{i}" for i in range(count)) and not session._pending
+
+
+def test_interrupt_between_turns_puts_no_notice_into_the_next_stream():
+    """L3: a stop after the turn ended says nothing; during a stream it still gives the notice."""
+    agent = _agent(Script(_chunks("one"), _chunks("two")))
+    agent.run("q")
+    agent.interrupt()
+    events = list(agent.stream("q2", events=True))
+    assert _notices(events) == []

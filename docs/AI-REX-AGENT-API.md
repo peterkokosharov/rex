@@ -56,7 +56,8 @@ Each item is an `AgentEvent(kind, text, name, args, result, data)`. The kinds ar
 Order: `permission` and `permission_done` come before the `tool_start` / `tool_end` of that call; `context` is
 the last event of a turn, after `final` / `error`. It is missing when the context status cannot be computed, and
 of course when the caller stops iterating early. A `notice` raised outside a stream (by the constructor, or
-during `run()`) is held and comes first in the next stream (at most 100 are kept). `Agent` never prints these
+during `run()`) is held and comes first in the next stream (at most 100 are kept); one raised while a closed
+stream winds down is dropped, and `interrupt()` between turns gives no notice. `Agent` never prints these
 notes on stderr. Hooks, MCP, guard and trust messages are not notices yet (architecture step 6).
 
 A UI asker: `ask(request)` runs on the engine's worker thread, after the `permission` event is queued. The usual
