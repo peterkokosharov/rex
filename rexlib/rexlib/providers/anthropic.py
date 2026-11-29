@@ -14,10 +14,12 @@ from __future__ import annotations
 import json
 from collections.abc import Iterable, Iterator
 from typing import Any
+from urllib.parse import urlsplit, urlunsplit
 
 from ..messages import ChatCompletion, ChatCompletionChunk
 from ..wire import anthropic_messages as wire
 from .base import ChatRequest
+from .errors import display_url
 from .http import CONNECT_TIMEOUT, StdlibHttp
 from .openai import READ_TIMEOUT
 from .transport import ApiKey, JsonEndpoint, check_endpoint, close_quietly
@@ -36,24 +38,27 @@ class AnthropicMessages:
 
     def __init__(self, base_url: str, api_key: ApiKey, model: str, *, timeout: float = READ_TIMEOUT,
                  connect_timeout: float = CONNECT_TIMEOUT, http_backend: Any = None,
-                 deny: Iterable[str] = frozenset()) -> None:
-        self.api_base = base_url.strip().rstrip("/").removesuffix("/v1")
-        check_endpoint(self.api_base, api_key)
+                 deny: Iterable[str] | None = None) -> None:
+        parts = urlsplit(base_url.strip())
+        self.api_base = urlunsplit((parts.scheme, parts.netloc, parts.path.rstrip("/").removesuffix("/v1"), "", ""))
+        check_endpoint(base_url.strip(), api_key)
         self.model = model
         self.timeout = timeout
-        self.deny = frozenset(deny)
+        self.deny = frozenset(deny or ())
         http = http_backend if http_backend is not None else StdlibHttp(connect_timeout)
-        self._endpoint = JsonEndpoint(self.api_base + "/v1/messages", api_key, timeout, http)
+        url = self.api_base + "/v1/messages" + (f"?{parts.query}" if parts.query else "")
+        self._endpoint = JsonEndpoint(url, api_key, timeout, http)
 
     def __repr__(self) -> str:
-        return f"AnthropicMessages({self.api_base!r}, model={self.model!r})"  # never the key
+        return f"AnthropicMessages({display_url(self.api_base)!r}, model={self.model!r})"  # never a credential
 
     def complete(self, request: ChatRequest) -> ChatCompletion:
         """One answer (OpenAI shape, usage with cache tokens). ``ProviderError`` on failure."""
         ep = self._endpoint
-        resp = ep.post(self._payload(request, stream=False), self._headers(False), stream=False)
-        ep.raise_for_status(resp)
-        data = ep.read_json(resp)
+        key = ep.resolve_key()
+        resp = ep.post(self._payload(request, stream=False), self._headers(False, key), stream=False, key=key)
+        ep.raise_for_status(resp, key)
+        data = ep.read_json(resp, key)
         try:
             return wire.parse_message(data)
         except ValueError as exc:
@@ -62,10 +67,11 @@ class AnthropicMessages:
     def stream(self, request: ChatRequest) -> Iterator[ChatCompletionChunk]:
         """Chunks as they arrive; the last one carries the finish reason and usage. An ``error`` event raises."""
         ep = self._endpoint
-        resp = ep.post(self._payload(request, stream=True), self._headers(True), stream=True)
+        key = ep.resolve_key()
+        resp = ep.post(self._payload(request, stream=True), self._headers(True, key), stream=True, key=key)
         try:
-            ep.raise_for_status(resp)
-            chunks = wire.events_to_chunks(wire.sse_events(ep.lines(resp)), request.model or self.model)
+            ep.raise_for_status(resp, key)
+            chunks = wire.events_to_chunks(wire.sse_events(ep.lines(resp, key)), request.model or self.model)
             while True:
                 try:
                     chunk = next(chunks)
@@ -83,9 +89,9 @@ class AnthropicMessages:
             payload.setdefault(key, value)
         return {k: v for k, v in payload.items() if k in _ALWAYS_SENT or k not in self.deny}
 
-    def _headers(self, stream: bool) -> dict[str, str]:
+    @staticmethod
+    def _headers(stream: bool, key: str | None) -> dict[str, str]:
         headers = {"Content-Type": "application/json", "anthropic-version": wire.ANTHROPIC_VERSION}
-        key = self._endpoint.secret()
         if key:
             headers["x-api-key"] = key
         if stream:

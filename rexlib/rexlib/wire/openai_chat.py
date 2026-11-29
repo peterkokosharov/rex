@@ -26,11 +26,11 @@ STREAM_DONE = "[DONE]"  # the data of the last server-sent event of an OpenAI st
 
 # Provider name -> keys never sent (top-level request fields and top-level keys of each message). Everything else
 # passes: Gemini's thought signatures, DeepSeek's reasoning_content, OpenRouter's reasoning_details stay. OpenAI's
-# own API documents neither reasoning_content nor reasoning_details in its message schema, so after a fallback from
-# another vendor they are dropped for it.
+# own API documents none of reasoning_content, reasoning_details or (tool call) extra_content in its message schema,
+# so after a fallback from another vendor they are dropped for it.
 DENY_LISTS: Mapping[str, frozenset[str]] = MappingProxyType({
     "openai-compatible": frozenset(),
-    "openai": frozenset({"reasoning_content", "reasoning_details"}),
+    "openai": frozenset({"reasoning_content", "reasoning_details", "extra_content"}),
 })
 
 
@@ -52,9 +52,21 @@ def endpoint(root: str, query: str, path: str) -> str:
 
 
 def message_dict(message: ChatMessage | Mapping[str, Any], deny: frozenset[str] = frozenset()) -> dict[str, Any]:
-    """One message in wire shape: ``ChatMessage.to_dict()``, or a copy of a dict, without the denied keys."""
+    """One message in wire shape: ``ChatMessage.to_dict()``, or a copy of a dict, without the denied keys (also
+    inside each ``tool_calls`` item, where Gemini puts ``extra_content``)."""
     data = message.to_dict() if isinstance(message, ChatMessage) else dict(message)
-    return {k: v for k, v in data.items() if k not in deny}
+    out = {k: v for k, v in data.items() if k not in deny}
+    if deny and isinstance(out.get("tool_calls"), list):
+        out["tool_calls"] = [{k: v for k, v in tc.items() if k not in deny} if isinstance(tc, Mapping) else tc
+                             for tc in out["tool_calls"]]
+    return out
+
+
+def default_deny(api_base: str) -> frozenset[str]:
+    """The deny-list for an endpoint when the caller gives none: ``DENY_LISTS["openai"]`` for OpenAI's own API
+    host, nothing otherwise."""
+    host = (urlsplit(api_base).hostname or "").lower()
+    return DENY_LISTS["openai"] if host == "api.openai.com" else DENY_LISTS["openai-compatible"]
 
 
 def build_payload(request: ChatRequest, default_model: str, stream: bool = False,

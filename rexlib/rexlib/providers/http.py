@@ -5,7 +5,8 @@
 """A minimal HTTP backend on ``http.client`` (stdlib) for the core tier's providers.
 
 One connection per request, separate connect and read timeouts, TLS with the system's default certificate store,
-no proxy support (the core reads no environment). Any object with the same ``request`` method can replace it, for
+no proxy support (the core reads no environment), lines capped at 1 MiB. There is no overall deadline: the read
+timeout bounds each wait for data, not the whole answer. Any object with the same ``request`` method can replace it, for
 example ``kikolib.http.client()`` (connection reuse, proxies, the Windows certificate store):
 
     request(method, url, headers=None, body=None, timeout=None, stream=False) -> response
@@ -21,7 +22,10 @@ import ssl
 from collections.abc import Iterator, Mapping
 from urllib.parse import urlsplit
 
+from .errors import ProviderError
+
 CONNECT_TIMEOUT = 10.0
+MAX_LINE_BYTES = 1024 * 1024  # one streamed line (one event's data)
 
 
 class StdlibResponse:
@@ -40,8 +44,15 @@ class StdlibResponse:
             self.close()
 
     def iter_lines(self) -> Iterator[str]:
-        """Lines without their line ending, decoded as UTF-8."""
-        for raw in self._resp:
+        """Lines without their line ending, decoded as UTF-8. A line over ``MAX_LINE_BYTES`` raises
+        ``ProviderError`` (``bad_response``): no endpoint sends such lines, a broken or hostile one might."""
+        while True:
+            raw = self._resp.readline(MAX_LINE_BYTES + 1)
+            if not raw:
+                return
+            if len(raw) > MAX_LINE_BYTES:
+                raise ProviderError(f"response line longer than {MAX_LINE_BYTES} bytes",
+                                    kind=ProviderError.BAD_RESPONSE, status=self.status)
             yield raw.decode("utf-8", "replace").rstrip("\r\n")
 
     def close(self) -> None:

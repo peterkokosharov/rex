@@ -12,6 +12,8 @@ from typing import Any, Protocol, runtime_checkable
 
 from ..messages import ChatCompletion, ChatCompletionChunk, ChatMessage
 
+_CREDENTIAL_KEYS = frozenset({"api_key", "apikey", "authorization", "x_api_key", "key", "access_token", "token"})
+
 
 @dataclass(frozen=True)
 class ChatRequest:
@@ -23,6 +25,8 @@ class ChatRequest:
     passes the raw assistant message back. ``model`` None means the provider's default model. ``None`` and empty
     values are left out of the request. ``extra`` holds further request fields (``reasoning_effort``, ``seed``,
     ``response_format``, a vendor's own keys ...); they are sent unless the provider's deny-list names them.
+    Credential-looking ``extra`` keys (``api_key``, ``authorization``, ``x-api-key`` ...) are refused with
+    ``ValueError``: keys belong to the provider object, never into a request body.
     """
 
     messages: Sequence[ChatMessage | Mapping[str, Any]]
@@ -32,6 +36,11 @@ class ChatRequest:
     temperature: float | None = None
     max_tokens: int | None = None
     extra: Mapping[str, Any] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        bad = sorted(k for k in self.extra if k.lower().replace("-", "_") in _CREDENTIAL_KEYS)
+        if bad:
+            raise ValueError(f"ChatRequest.extra must not carry credentials: {', '.join(bad)}")
 
 
 @runtime_checkable

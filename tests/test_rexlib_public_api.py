@@ -57,11 +57,11 @@ def test_promised_dataclass_fields_snapshot():
 # G2, DB1).
 _PROVIDER_SIGNATURE = ("(base_url: 'str', api_key: 'ApiKey', model: 'str', *, timeout: 'float' = 300.0, "
                        "connect_timeout: 'float' = 10.0, http_backend: 'Any' = None, "
-                       "deny: 'Iterable[str]' = frozenset()) -> 'None'")
+                       "deny: 'Iterable[str] | None' = None) -> 'None'")
 SIGNATURES: dict[str, str] = {"AnthropicMessages": _PROVIDER_SIGNATURE, "OpenAIChat": _PROVIDER_SIGNATURE}
 METHODS: dict[str, tuple[str, ...]] = dict.fromkeys(("AnthropicMessages", "OpenAIChat", "Provider"),
                                                    ("complete", "stream"))
-ERROR_KINDS = ("auth", "bad_request", "bad_response", "network", "rate_limit", "server", "timeout")
+ERROR_KINDS = ("auth", "bad_request", "bad_response", "network", "rate_limit", "server", "timeout", "tls")
 
 
 def test_promised_signatures_snapshot():
