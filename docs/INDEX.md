@@ -43,7 +43,8 @@ document named here exists.
 | `docs/design/2026-11-28-rex-positioning.md` | Independent positioning review of the library idea | opinion |
 | `docs/design/2026-11-28-banner-variants.md` | Start-up banner proposals | proposal |
 | `docs/DESIGN-orchestration.md` | Orchestration design (sub-agents as processes, revision 3) | design, partly built |
-| `docs/plans/2026-11-29-cleanup-plan.md` | Cleanup of ai-rex before the TUI: ordered steps, one job each | current (steps 1-12 done) |
+| `docs/plans/2026-11-29-cleanup-plan.md` | Cleanup of ai-rex before the TUI: ordered steps, one job each | current (steps 1-15 done) |
+| `docs/plans/2026-11-29-rex-tui-plan.md` | Build plan for the `rex` TUI: engine events, streaming chat, permission dialog, status line, panels | current (plan, not started) |
 | `docs/plans/2026-11-23-rex-gaps.md` | Permissions, hooks, edit, MCP, sessions, webfetch, context warning | mostly implemented |
 | `docs/plans/2026-11-23-gateway-tool-calling.md` | Tool calling through `scripts/claude_cli_gateway.py` | implemented |
 | `docs/plans/2026-11-23-debian-packaging.md` | Debian packaging plan | see `RELEASE.md` for the current procedure |
