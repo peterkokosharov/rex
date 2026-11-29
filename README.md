@@ -99,6 +99,7 @@ starting with `!` runs in the local shell and is never sent to the model.
 ai_runtime_rex/       the package: core/ (engine: agent, llm, tools, permissions, guard, mcp, acp, ...),
                       runtime/ (env/rex.config resolution, providers, embed facade), api.py (Agent facade)
 runtime/              the command-line app (`python -m runtime` = `ai-rex`); kept as a stable module name
+                      (__main__ = main + dispatch + REPL loop; cli_args, setup, repl_commands, repl_helpers, repl_state)
 orchestrator/         sub-agent orchestration (partial, not packaged yet)
 runtimelib/, rex_runtime_lib/   back-compat import shims to ai_runtime_rex.core (to be removed, see the plan)
 guard/                code that runs inside the Docker guard container (Dockerfile at the repo root)

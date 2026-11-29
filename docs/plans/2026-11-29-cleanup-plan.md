@@ -204,13 +204,27 @@ lines, re-exports every moved name (stdlib modules `hashlib` / `json` are no lon
 `_glob_to_regex` split. No function in the three files over cognitive complexity 25; all other definitions
 AST-identical; public API snapshot and layering ALLOWED unchanged.
 
-### 10. Split `runtime/__main__.py` (1263 lines)
+### 10. Split `runtime/__main__.py` (1263 lines) - DONE (2026-11-29)
 
 Into `runtime/cli_args.py` (argparse), `runtime/setup.py` (config assembly, guard / local choice),
 `runtime/repl_commands.py` (`register_core_commands`, the 140-complexity function), keeping `runtime/__main__.py`
 as `main()` + dispatch. Module names chosen so they can later move as-is to `ai_runtime_rex/core/` (arch step 15).
 Config key literals (S1192) become constants.
 **Done when:** `__main__.py` < 400 lines, `python -m runtime --help` output byte-identical to before, suite green.
+**Result:** characterisation tests first (`tests/test_main_cli_characterisation.py` plus the golden fixture
+`tests/fixtures/main_cli_golden.json`: `--help`, the argument table and argparse errors, `main()` dispatch, one-shot
+`Options`, fake-LLM one-shot and chat runs, `--show-config`, every usage error exit, all core slash commands, the REPL
+line loop, `run_interactive`, module state; green before and after). New modules in `runtime/`: `cli_args.py` (150
+lines: parser in six flag groups, `--help` byte-identical at 80/100/200 columns), `setup.py` (307: `load_config`,
+`apply_endpoint_flags`, `apply_cli_flags`, shell / tool mode / permission store / allow buffer, `--show-config`;
+usage errors raise `UsageError`, printed as `ai-rex: ...` exit 2; config key constants), `repl_commands.py` (484: one
+`_cmd_NAME(config, args)` function per slash command, `/chat` as `_ChatView` + `_chat_loop`), `repl_helpers.py`
+(242: `TerminalAsker`, context warnings, launch-line detection, completion), `repl_state.py` (56: `_REPL_LOOP`,
+`_ASKER`, context and model caches; `runtime.__main__` forwards these names to it with data descriptors so tests and
+`python -m runtime` share one state). `__main__.py` 340 lines: `main()` (BrokenPipe -> 141), `_main` / `_run` /
+`_dispatch`, `run_interactive` (tty restore, atexit) and the REPL loop; it re-exports every old name. No function
+in the six files over cognitive complexity 25 or 60 lines; `apply_shell_choice` (8 parameters) moved unchanged,
+its tests pass all of them by keyword. Public API snapshot and layering ALLOWED unchanged.
 
 ### 11. Cognitive-complexity hot spots (one sub-job per file, any order)
 
