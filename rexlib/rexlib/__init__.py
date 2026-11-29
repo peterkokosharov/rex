@@ -20,6 +20,8 @@ __version__ = "0.9.0.dev0"
 _EXPORTS: MappingProxyType[str, str] = MappingProxyType({
     **dict.fromkeys(("ChatCompletion", "ChatCompletionChunk", "ChatMessage", "ToolCall", "Usage"), "rexlib.messages"),
     **dict.fromkeys(("Tool", "ToolRegistry", "ToolResult", "ToolSchema", "function_tool"), "rexlib.tools"),
+    **dict.fromkeys(("ChatRequest", "Provider", "ProviderError"), "rexlib.providers"),
+    "OpenAIChat": "rexlib.providers.openai",
 })
 
 __all__ = sorted(_EXPORTS)

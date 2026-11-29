@@ -4,37 +4,35 @@
 # LLM: nvidia nemotron ultra, claude-opus-5-5, claude-sonnet-5-5
 # Licensed under MIT License
 
-"""LiteLLM client using kikolib.http for OpenAI-compatible API."""
+"""LiteLLM client using kikolib.http for OpenAI-compatible API.
+
+The wire (base URL rules, request body, SSE decoding, HTTP error messages) is shared with ``rexlib.OpenAIChat``
+through ``rexlib.wire.openai_chat`` and ``rexlib.providers.errors`` (rexlib step S4). This class keeps what the app
+needs on top: ``from_config``, kikolib retries on 429/5xx/connect errors, the raw non-streaming response, the
+LiteLLM model probes. HTTP errors raise ``rexlib.ProviderError`` (a ``RuntimeError``) with the old message.
+"""
 
 from __future__ import annotations
 
 import json
 import os
 from typing import Any, AsyncIterator, Iterator, Optional
-from urllib.parse import urlsplit, urlunsplit
 
 from ..config import Config
 from kikolib import http, retry
 from kikolib.http import HttpBackend, Response
 # One message class set (C9 fixed in rexlib step S2); re-exported here for old importers.
 from rexlib.messages import ChatCompletion, ChatCompletionChunk, ChatMessage, ToolCall  # noqa: F401
+from rexlib.providers.base import ChatRequest
+from rexlib.providers.errors import http_error
+from rexlib.wire import openai_chat as wire
 
 # Seconds per HTTP read. One agent step through a CLI gateway can take 20-80 s or more, so 60 s was too short.
 DEFAULT_TIMEOUT = 600.0
 
 
-def _api_root(base_url: str) -> tuple[str, str]:
-    """(path prefix of the OpenAI endpoints, query string) for a base URL.
-
-    A base URL without a path (``http://127.0.0.1:4000``) gets ``/v1``; one with a path is used as given
-    (``.../v1``, ``.../api/v1``, ``.../v1beta/openai``, an Azure deployment path). A query string
-    (``?api-version=...``) is kept and put after the endpoint path.
-    """
-    parts = urlsplit(base_url.strip())
-    path = parts.path.rstrip("/")
-    if not path:
-        path = "/v1"
-    return urlunsplit((parts.scheme, parts.netloc, path, "", "")), parts.query
+# (path prefix of the OpenAI endpoints, query string) for a base URL; shared with rexlib.OpenAIChat.
+_api_root = wire.api_root
 
 
 # A LiteLLM ``max_tokens`` below this is taken as an output limit, not a window.
@@ -91,7 +89,7 @@ class LiteLLMClient:
         """Parse a single SSE data line."""
         if not line.startswith("data: "):
             return None
-        data = line[6:].strip()
+        data: Any = line[6:].strip()
         try:
             from ..native import parse_sse_data
             parsed = parse_sse_data(line)
@@ -99,12 +97,10 @@ class LiteLLMClient:
             parsed = None
         if parsed is not None:
             data = parsed
-        if data == "[DONE]":
+        event = wire.decode_sse_data(data)
+        if event == wire.STREAM_DONE:
             return {"done": True}
-        try:
-            return json.loads(data)
-        except json.JSONDecodeError:
-            return None
+        return event if isinstance(event, dict) else None
 
     def list_models(self) -> list[dict[str, Any]]:
         """GET <api base>/models"""
@@ -192,21 +188,9 @@ class LiteLLMClient:
         """POST <api base>/chat/completions"""
         url = self._url("/chat/completions")
 
-        payload: dict[str, Any] = {
-            "model": model or self.default_model,
-            "messages": [m.to_dict() for m in messages],
-            "temperature": temperature,
-            "stream": stream,
-        }
-        if tools:
-            payload["tools"] = tools
-        if tool_choice:
-            payload["tool_choice"] = tool_choice
-        if max_tokens:
-            payload["max_tokens"] = max_tokens
-        if stream:
-            payload["stream_options"] = {"include_usage": True}
-
+        request = ChatRequest(messages, model=model, tools=tools, tool_choice=tool_choice, temperature=temperature,
+                              max_tokens=max_tokens)
+        payload = wire.build_payload(request, self.default_model, stream=stream)
         body = json.dumps(payload).encode("utf-8")
 
         if stream:
@@ -231,20 +215,17 @@ class LiteLLMClient:
         resp, _ = retry.send_with_retry(send, self._retry_policy)
         return resp
 
-    @staticmethod
-    def _check_status(resp: Any, url: str) -> None:
+    def _check_status(self, resp: Any, url: str) -> None:
         """Turn an HTTP error into a clear exception instead of an empty answer."""
         status = getattr(resp, "status", 200)
         if not isinstance(status, int) or status < 400:
             return
-        detail = ""
+        raw: Any = b""
         try:
             raw = resp.read()
-            detail = raw.decode("utf-8", "replace") if isinstance(raw, bytes) else str(raw)
         except Exception:
             pass
-        detail = " ".join(detail.split())[:300]
-        raise RuntimeError(f"HTTP {status} from {url}" + (f": {detail}" if detail else ""))
+        raise http_error(status, url, raw, getattr(resp, "headers", None), self.api_key)
 
     def _stream_chat(
         self, url: str, body: bytes
@@ -260,17 +241,14 @@ class LiteLLMClient:
                     detail = resp.read()
                 except Exception:
                     detail = b""
-                if isinstance(detail, bytes) and b"stream_options" in detail:
+                if wire.rejects_stream_options(400, detail):
                     resp.close()
-                    payload = json.loads(body)
-                    payload.pop("stream_options", None)
                     resp = self._http.request(
                         "POST", url, headers=self._headers(stream=True),
-                        body=json.dumps(payload).encode("utf-8"), timeout=self.timeout, stream=True
+                        body=wire.without_stream_options(body), timeout=self.timeout, stream=True
                     )
                 else:
-                    raise RuntimeError(f"HTTP 400 from {url}: " + " ".join(
-                        (detail.decode("utf-8", "replace") if isinstance(detail, bytes) else "").split())[:300])
+                    raise http_error(400, url, detail, getattr(resp, "headers", None), self.api_key)
             self._check_status(resp, url)
             for line in resp.iter_lines():
                 if not line.strip():

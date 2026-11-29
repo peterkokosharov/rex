@@ -7,8 +7,8 @@ Licensed under MIT License
 # rexlib
 
 Stdlib-only building blocks for AI apps: chat messages, tools, model providers, a small agent loop and a model
-gateway (routing, fallback, cost caps, audit). Status: **0.9.0.dev0 skeleton**, nothing is exported yet; the
-modules move in from the rex engine step by step (design: `docs/design/2026-11-29-rexlib-1.0.md` in the rex
+gateway (routing, fallback, cost caps, audit). Status: **0.9.0.dev0**: messages, tools and the OpenAI Chat
+provider are in; the other modules move in from the rex engine step by step (design: `docs/design/2026-11-29-rexlib-1.0.md` in the rex
 repository).
 
 - Install: `pip install rexlib-py` (the import name is `rexlib`).
@@ -16,6 +16,13 @@ repository).
 - `import rexlib` loads no sub-module; public names are re-exported lazily.
 - Stability: from 1.0 the names in `rexlib.__all__` (core and gateway) follow SemVer; the agent tier, app kit and
   bridges stay 0.x and are reachable only by module name.
+
+```python
+from rexlib import ChatMessage, ChatRequest, OpenAIChat
+
+chat = OpenAIChat("https://api.openai.com/v1", "sk-...", "gpt-4o-mini")
+print(chat.complete(ChatRequest([ChatMessage.user("Say hi")])).message.content)
+```
 
 Tests live in the rex repository (`tests/test_rexlib_*.py`) and are not part of the wheel.
 

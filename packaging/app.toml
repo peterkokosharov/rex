@@ -28,6 +28,26 @@ src = "rexlib/rexlib/messages.py"
 dest = "rexlib/messages.py"
 
 [[payload.file]]
+src = "rexlib/rexlib/providers/__init__.py"
+dest = "rexlib/providers/__init__.py"
+
+[[payload.file]]
+src = "rexlib/rexlib/providers/base.py"
+dest = "rexlib/providers/base.py"
+
+[[payload.file]]
+src = "rexlib/rexlib/providers/errors.py"
+dest = "rexlib/providers/errors.py"
+
+[[payload.file]]
+src = "rexlib/rexlib/providers/http.py"
+dest = "rexlib/providers/http.py"
+
+[[payload.file]]
+src = "rexlib/rexlib/providers/openai.py"
+dest = "rexlib/providers/openai.py"
+
+[[payload.file]]
 src = "rexlib/rexlib/tools/__init__.py"
 dest = "rexlib/tools/__init__.py"
 
@@ -46,6 +66,14 @@ dest = "rexlib/tools/function_tool.py"
 [[payload.file]]
 src = "rexlib/rexlib/tools/registry.py"
 dest = "rexlib/tools/registry.py"
+
+[[payload.file]]
+src = "rexlib/rexlib/wire/__init__.py"
+dest = "rexlib/wire/__init__.py"
+
+[[payload.file]]
+src = "rexlib/rexlib/wire/openai_chat.py"
+dest = "rexlib/wire/openai_chat.py"
 
 [[payload.file]]
 src = "packaging/ai-rex.cmd.in"

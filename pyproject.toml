@@ -40,7 +40,7 @@ packages = [
     "ai_runtime_rex.extras.permissions", "ai_runtime_rex.runtime",
     "runtime", "runtimelib",
     "kikolib",
-    "rexlib", "rexlib.tools",
+    "rexlib", "rexlib.providers", "rexlib.tools", "rexlib.wire",
 ]
 
 [tool.setuptools.package-dir]
