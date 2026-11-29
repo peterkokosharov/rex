@@ -14,6 +14,7 @@ when those names exist (steps S4, S6, G2, DB1).
 
 from __future__ import annotations
 
+import dataclasses
 import importlib
 
 import rexlib
@@ -21,6 +22,16 @@ import rexlib
 PROMISED: tuple[str, ...] = ("ChatCompletion", "ChatCompletionChunk", "ChatMessage", "Tool", "ToolCall", "ToolRegistry",
                              "ToolResult", "ToolSchema", "Usage", "function_tool")
 UNSTABLE_0X: tuple[str, ...] = ()
+# Field names and order of every promised dataclass (positional construction depends on the order).
+FIELDS: dict[str, tuple[str, ...]] = {
+    "ChatCompletion": ("id", "model", "choices", "created", "object", "usage"),
+    "ChatCompletionChunk": ("id", "model", "choices", "created", "object", "error", "usage"),
+    "ChatMessage": ("role", "content", "tool_calls", "tool_call_id"),
+    "ToolCall": ("id", "type", "function", "index"),
+    "ToolResult": ("tool_name", "success", "result", "error"),
+    "ToolSchema": ("name", "description", "parameters"),
+    "Usage": ("input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens"),
+}
 
 
 def test_promised_snapshot():
@@ -31,6 +42,12 @@ def test_promised_snapshot():
 def test_every_promised_name_resolves():
     for name in PROMISED:
         assert getattr(rexlib, name) is not None, name
+
+
+def test_promised_dataclass_fields_snapshot():
+    found = {name: tuple(f.name for f in dataclasses.fields(obj)) for name in PROMISED
+             if dataclasses.is_dataclass(obj := getattr(rexlib, name))}
+    assert found == FIELDS, "fields of a promised dataclass changed: update FIELDS on purpose (SemVer!)"
 
 
 def test_unstable_names_resolve_by_module_and_are_not_reexported():

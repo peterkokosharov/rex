@@ -36,6 +36,21 @@ def test_anthropic_usage_counts_cache_reads_and_writes_apart():
     assert usage.total_tokens == 1219
 
 
+def test_litellm_usage_moves_cache_writes_out_of_prompt_tokens():
+    # LiteLLM (Anthropic behind an OpenAI-shaped answer): prompt_tokens = input + cache reads + cache writes
+    usage = Usage.from_dict({"prompt_tokens": 1212, "completion_tokens": 7, "cache_creation_input_tokens": 200,
+                             "prompt_tokens_details": {"cached_tokens": 1000}})
+    assert usage == Usage(input_tokens=12, output_tokens=7, cache_read_tokens=1000, cache_write_tokens=200)
+    assert usage.total_tokens == 1219
+
+
+def test_responses_usage_does_not_count_cached_input_twice():
+    usage = Usage.from_dict({"input_tokens": 1012, "output_tokens": 7, "total_tokens": 1019,
+                             "input_tokens_details": {"cached_tokens": 1000}})
+    assert usage == Usage(input_tokens=12, output_tokens=7, cache_read_tokens=1000, cache_write_tokens=0)
+    assert usage.total_tokens == 1019
+
+
 @pytest.mark.parametrize("data", [None, [], "x", 3])
 def test_no_usage_object(data):
     assert Usage.from_dict(data) is None

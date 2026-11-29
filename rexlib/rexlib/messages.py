@@ -45,19 +45,28 @@ class Usage:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any] | None) -> Usage | None:
-        """Usage from an OpenAI (``prompt_tokens``, ``prompt_tokens_details.cached_tokens``) or Anthropic
-        (``input_tokens``, ``cache_read_input_tokens``, ``cache_creation_input_tokens``) usage object."""
+        """Usage from an OpenAI Chat (``prompt_tokens``, ``prompt_tokens_details.cached_tokens``; LiteLLM adds
+        ``cache_creation_input_tokens``, also counted in ``prompt_tokens``), OpenAI Responses (``input_tokens``,
+        ``input_tokens_details.cached_tokens``, counted in ``input_tokens``) or Anthropic (``input_tokens``,
+        ``cache_read_input_tokens``, ``cache_creation_input_tokens``, counted apart) usage object."""
         if not isinstance(data, dict):
             return None
+        written = _count(data.get("cache_creation_input_tokens"))
         if "prompt_tokens" in data or "completion_tokens" in data:
-            details = data.get("prompt_tokens_details")
-            cached = _count(details.get("cached_tokens")) if isinstance(details, dict) else 0
-            prompt = _count(data.get("prompt_tokens"))
-            return cls(input_tokens=max(prompt - cached, 0), output_tokens=_count(data.get("completion_tokens")),
-                       cache_read_tokens=cached)
-        return cls(input_tokens=_count(data.get("input_tokens")), output_tokens=_count(data.get("output_tokens")),
-                   cache_read_tokens=_count(data.get("cache_read_input_tokens")),
-                   cache_write_tokens=_count(data.get("cache_creation_input_tokens")))
+            cached = _detail(data, "prompt_tokens_details")
+            return cls(input_tokens=max(_count(data.get("prompt_tokens")) - cached - written, 0),
+                       output_tokens=_count(data.get("completion_tokens")), cache_read_tokens=cached,
+                       cache_write_tokens=written)
+        cached = _detail(data, "input_tokens_details")
+        return cls(input_tokens=max(_count(data.get("input_tokens")) - cached, 0),
+                   output_tokens=_count(data.get("output_tokens")),
+                   cache_read_tokens=_count(data.get("cache_read_input_tokens")) + cached, cache_write_tokens=written)
+
+
+def _detail(data: dict[str, Any], key: str) -> int:
+    """``data[key]["cached_tokens"]`` as a count (0 when missing or not a dict)."""
+    details = data.get(key)
+    return _count(details.get("cached_tokens")) if isinstance(details, dict) else 0
 
 
 @dataclass
