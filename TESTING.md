@@ -20,7 +20,7 @@ Linux / macOS:
 ```bash
 cd rex
 python3 -m venv .venv-test
-.venv-test/bin/python -m pip install pytest==9.0.2
+.venv-test/bin/python -m pip install pytest==9.0.2 setuptools kikolib==0.3.1
 ```
 
 Windows (Git Bash or cmd):
@@ -28,10 +28,12 @@ Windows (Git Bash or cmd):
 ```bash
 cd rex
 python -m venv .venv-test
-.venv-test\Scripts\python.exe -m pip install pytest==9.0.2
+.venv-test\Scripts\python.exe -m pip install pytest==9.0.2 setuptools kikolib==0.3.1
 ```
 
-`.venv-test` is git-ignored.
+`.venv-test` is git-ignored. kikolib comes from PyPI (there is no vendored copy); the wheel tests need setuptools.
+The zip and installer tests unpack the pinned kikolib wheel, downloaded once into `build/kikolib-wheel/` (network
+on the first run only).
 
 Optional dev tools (their tests skip cleanly when missing): `pip install cognitive_complexity` enables
 `tests/test_cognitive_complexity.py` (cognitive complexity of production functions, limit 25, with a ratchet list);

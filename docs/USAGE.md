@@ -12,7 +12,10 @@ start `python3 -m runtime` from a checkout work the same with the installed `ai-
 
 ## Install details (prerequisites, Linux / macOS installer)
 
-- Python 3.12+ (the Windows zip installer and install.sh refuse older versions; CI tests 3.12 and 3.14; stdlib-only runtime; no pip/venv required for basic CLI)
+- Python 3.12+ (the Windows zip installer and install.sh refuse older versions; CI tests 3.12 and 3.14; stdlib-only runtime plus `kikolib`, which the installers, the zip and the .deb carry themselves (the pinned PyPI
+  wheel, downloaded once into `build/kikolib-wheel/`, offline afterwards); no pip/venv required for basic CLI. A
+  checkout run without installing needs `python -m pip install "kikolib>=0.3.1,<0.4"` (user site or venv) or the
+  cached wheel (`python scripts/kikolib_wheel.py path` once))
 - **Windows: Git Bash is required** (install Git for Windows from https://git-scm.com/download/win). With
   `--local-tools` rex runs every bash command with Git Bash (`bash -c`), never with cmd.exe; if Git Bash is not
   found the bash tool answers "rex needs Git Bash on Windows: install Git for Windows from

@@ -7,7 +7,7 @@ Licensed under MIT License
 # ai-rex (Runtime AI)
 
 A Claude Code-like coding agent for any OpenAI-compatible model endpoint (kiko, LiteLLM, a provider), written in the
-Python standard library only (plus the vendored, unmodified `kikolib`), with tool execution in a Docker guard
+Python standard library only (plus `kikolib` from PyPI, which every install carries), with tool execution in a Docker guard
 container by default.
 
 > **Renamed to `ai-rex`.** The command, package, config dir (`~/.config/ai-rex`) and env prefix (`AI_REX_`) changed
@@ -37,7 +37,7 @@ architecture in [docs/design/2026-11-28-rex-architecture.md](docs/design/2026-11
 
 ## Install
 
-Needs Python 3.12 or newer (nothing to pip-install) and an OpenAI-compatible endpoint that you run
+Needs Python 3.12 or newer (the installers need no pip) and an OpenAI-compatible endpoint that you run
 or subscribe to; kiko is a separate program and is not bundled. Step by step:
 [docs/CONNECTING-MODELS.md](docs/CONNECTING-MODELS.md). **Windows needs Git Bash** (Git for Windows): with local
 tools every command runs through `bash -c`, never `cmd.exe`.
@@ -57,6 +57,14 @@ only when missing. Another folder: `./install.sh /opt/ai-rex`.
 Windows (portable, one folder, no PATH change, no registry): `python scripts\install_ai_rex.py <folder>`; delete the
 folder (or run its `uninstall.cmd`) to uninstall. From a checkout without installing: `ai-rex.cmd` (Windows) or
 `./ai-rex` (Linux/macOS). Details: [docs/AI-REX.md](docs/AI-REX.md) "Install and run".
+
+Every install carries `kikolib` (the one library ai-rex needs besides the standard library) itself: the
+installers, the Windows zip and the .deb unpack the pinned wheel `kikolib==0.3.1` from PyPI, downloaded once at
+install or build time into `build/kikolib-wheel/` (git-ignored, checksum-pinned; later runs work offline, and an
+offline machine can get the wheel put there by hand). `pip install` of the ai-rex wheel takes `kikolib>=0.3.1,<0.4`
+as a normal dependency. From a checkout without installing, ai-rex uses a pip-installed kikolib
+(`python -m pip install "kikolib>=0.3.1,<0.4"`, user site or a venv) or else imports the cached pinned wheel from
+`build/kikolib-wheel/` (fetch it once: `python scripts/kikolib_wheel.py path`); with neither it says so.
 
 `rex rt <args>` runs exactly `ai-rex <args>` (same output, exit code, pipes); `rex` alone opens the terminal UI.
 In an IDE terminal (IntelliJ, VS Code) inside the checkout: `.\rex rt` (cmd/PowerShell) or `./rex rt` (Git Bash).
@@ -111,9 +119,9 @@ orchestrator/, runtimelib/, rex_runtime_lib/   deprecated import aliases (warn o
                       ai_runtime_rex.extras.orchestrator, ai_runtime_rex.core, ai_runtime_rex.runtime.embed
 guard/                code that runs inside the Docker guard container (Dockerfile at the repo root)
 native/               optional C++ helper (ctypes) with a pure-Python fallback; not needed to run (native/README.md)
-vendor/kikolib/       pinned, unmodified copy of kiko's stdlib-only foundation (SHA256SUMS-checked)
 packaging/            Debian and Windows zip builds (packaging/vendor/pkgkit: pinned zip builder)
-scripts/, tools/      installer, Claude CLI gateway, test runner, header check
+scripts/, tools/      installer (+ kikolib_wheel.py: the pinned kikolib wheel), Claude CLI gateway, test runner,
+                      header check
 tests/                pytest suites (fakes, no network, no Docker needed)
 docs/                 documentation; start at docs/INDEX.md
 ```
@@ -121,8 +129,8 @@ docs/                 documentation; start at docs/INDEX.md
 ## Development
 
 Work on a branch, add tests with the code, run the whole suite ([TESTING.md](TESTING.md):
-`python tools/run_tests.py` inside a venv with pytest), commit locally after each finished step. Production code
-uses the standard library only; pytest is a dev tool. Design changes go into `docs/design/` or `docs/plans/` first.
+`python tools/run_tests.py` inside a venv with pytest and kikolib), commit locally after each finished step. Production code
+uses the standard library and kikolib only; pytest is a dev tool. Design changes go into `docs/design/` or `docs/plans/` first.
 
 ## AI authorship
 

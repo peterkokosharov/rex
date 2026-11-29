@@ -41,7 +41,10 @@ write nothing.
 
 ## Install and run
 
-From a checkout (no install): `C:\private\rex\ai-rex.cmd` (Windows) or `/path/to/rex/ai-rex` (Linux/macOS).
+From a checkout (no install): `C:\private\rex\ai-rex.cmd` (Windows) or `/path/to/rex/ai-rex` (Linux/macOS). This needs
+`kikolib`: a pip-installed one (`python -m pip install "kikolib>=0.3.1,<0.4"`, user site or a venv) or the cached
+pinned wheel in `build/kikolib-wheel/` (fetch it once: `python scripts/kikolib_wheel.py path`). The installs below carry
+kikolib themselves (the pinned PyPI wheel, downloaded once into `build/kikolib-wheel/`; offline afterwards).
 
 Portable install into ONE folder (no PATH change, no registry, no shortcut):
 
