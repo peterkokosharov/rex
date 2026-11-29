@@ -198,3 +198,93 @@ def test_remove_worktree_refuses_keep_changes(tmp_path):
         asyncio.run(orch.remove_worktree("coder-001", keep_changes=True))
     assert "coder-001" in orch.worktrees  # nothing was removed
     assert asyncio.run(orch.remove_worktree("missing")) is False
+
+
+# --- cancelling a sub-agent ----------------------------------------------------------------------------------
+
+class _BlockingLoop:
+    """Fake AgentLoop whose run() blocks until cancel() (as the real loop stops at its next interrupt check)."""
+
+    class state:  # noqa: N801
+        turn_tokens_in = 0
+
+    def __init__(self):
+        self.started = threading.Event()
+        self.stop = threading.Event()
+        self.ended = threading.Event()
+
+    def run(self, task):
+        self.started.set()
+        self.stop.wait(5)
+        self.ended.set()
+        return "interrupted"
+
+    def cancel(self):
+        self.stop.set()
+
+
+def _handle(orch, tmp_path):
+    from ai_runtime_rex.extras.orchestrator.orchestrator import AgentContext, SubagentHandle
+    ctx = AgentContext(agent_id="coder-001", role="CODER", worktree_path=str(tmp_path), session_id="s", task="T")
+    return SubagentHandle(agent_id="coder-001", context=ctx, _orchestrator=orch)
+
+
+def _history(orch):
+    import json
+    return [json.loads(line) for line in orch.history_file.read_text(encoding="utf-8").splitlines()]
+
+
+def test_cancel_running_subagent_wakes_waiters_and_stops_the_worker(tmp_path):
+    orch = _orchestrator(tmp_path)
+    fake = _BlockingLoop()
+    orch._subagent_loop = lambda handle: fake
+
+    async def main():
+        handle = await orch.spawn_subagent(task="T", role="CODER", worktree=False)
+        waiter = asyncio.create_task(handle.wait())
+        while not fake.started.is_set():
+            await asyncio.sleep(0.01)
+        await asyncio.wait_for(handle.cancel(), 2)
+        return await asyncio.wait_for(waiter, 2)
+
+    start = time.perf_counter()
+    result = asyncio.run(main())  # also returns only when the worker thread has ended (executor shutdown)
+    assert time.perf_counter() - start < 3
+    assert fake.ended.is_set()
+    assert not result.success and result.error == "cancelled"
+    assert {"type": "agent_cancelled", "agent_id": "coder-001"} in _history(orch)
+
+
+def test_cancel_before_start_still_finishes_the_handle(tmp_path):
+    orch = _orchestrator(tmp_path)
+    called = []
+    orch._subagent_loop = lambda handle: called.append(1)
+
+    async def main():
+        handle = await orch.spawn_subagent(task="T", role="CODER", worktree=False)
+        handle._task.cancel()  # before the coroutine ever ran
+        return await asyncio.wait_for(handle.wait(), 2)
+
+    result = asyncio.run(main())
+    assert not called
+    assert not result.success and result.error == "cancelled"
+    assert _history(orch)[-1] == {"type": "agent_cancelled", "agent_id": "coder-001"}
+
+
+def test_early_cancel_of_the_agent_loop_is_not_lost(capsys):
+    from ai_runtime_rex.core.agent import LoopOptions, create_agent_loop
+    from ai_runtime_rex.core.config import Config
+
+    config = Config({"liteLLM": {"base_url": "http://127.0.0.1:9", "api_key": "dummy", "model": "m"}})
+    loop = create_agent_loop(config=config, options=LoopOptions(agent_id="sub-1", role="CODER", depth=1))
+
+    def no_llm(*a, **k):
+        raise AssertionError("the model was called after cancel()")
+
+    loop._get_llm_response = no_llm
+    loop.cancel()  # before run(): _run_request clears the interrupt event, the sticky flag survives
+    loop.run("task")
+    assert loop.state.interrupted
+    loop.run("second task")  # sticky: a cancelled loop stays stopped
+    assert loop.state.interrupted
+    assert "[Interrupted]" not in capsys.readouterr().err

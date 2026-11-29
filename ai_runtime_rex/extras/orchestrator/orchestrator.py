@@ -131,21 +131,12 @@ class MergeResult:
 class Orchestrator:
     """Main orchestrator for multi-agent execution.
 
-    Usage:
+    Usage::
+
         orch = Orchestrator(config)
         await orch.initialize()
-
-        # Run a root agent
-        result = await orch.run_agent(
-            task="Fix the login bug in auth.py",
-            role="CODER",
-        )
-
-        # Or spawn subagents manually
-        handle = await orch.spawn_subagent(
-            task="Write tests for auth.py",
-            role="TESTER",
-        )
+        result = await orch.run_agent(task="Fix the login bug in auth.py", role="CODER")  # a root agent
+        handle = await orch.spawn_subagent(task="Write tests for auth.py", role="TESTER")  # or sub-agents
         result = await handle.wait()
     """
 
@@ -160,22 +151,17 @@ class Orchestrator:
         self.project_root = Path(project_root).resolve()
         self.session_id = session_id or f"session-{datetime.now().strftime('%Y%m%d-%H%M%S')}"
         self.policy_file = policy_file
-
-        # Load role policies
-        if policy_file:
+        if policy_file:  # role policies
             from .policy import load_policy_file
             self.policies = load_policy_file(policy_file)
         else:
             from .policy import DEFAULT_POLICIES
             self.policies = DEFAULT_POLICIES
-
-        # Runtime state
         self.session_id = f"session-{datetime.now().strftime('%Y%m%d-%H%M%S')}"
         self.worktrees: dict[str, str] = {}  # agent_id -> path
         self.subagents: dict[str, SubagentHandle] = {}
         self.hooks: list[Callable] = []
         self._subagent_counter = 0
-
         # Runtime components (injected or created lazily)
         self._runtime_loop = None
         self._sandbox_manager = None
@@ -183,7 +169,6 @@ class Orchestrator:
 
     async def initialize(self) -> None:
         """Initialize the orchestrator (create session dir, verify git repo)."""
-        # Create session directory
         self.session_dir = self.project_root / ".runtime" / "sessions" / self.session_id
         self.session_dir.mkdir(parents=True, exist_ok=True)
 
@@ -264,6 +249,7 @@ class Orchestrator:
         self._write_history({"type": "agent_spawn", "agent_id": agent_id, "role": role, "depth": depth, "task": task,
                              "parent_id": parent_id})
         handle._task = asyncio.create_task(self._run_subagent(handle))
+        handle._task.add_done_callback(lambda _t: self._finish_cancelled(handle))  # also a cancel before start
 
         self.subagents[agent_id] = handle
         return handle
@@ -272,7 +258,9 @@ class Orchestrator:
         """Run a subagent to completion using the AgentLoop.
 
         The synchronous ``AgentLoop.run`` runs in a worker thread (``asyncio.to_thread``) so the event loop and
-        the other sub-agents keep going; each loop owns its state, and hook callbacks fire from that thread."""
+        the other sub-agents keep going; each loop owns its state, and hook callbacks fire from that thread.
+        On cancel the loop is told to stop (thread-safe, sticky) and waiters get a "cancelled" result."""
+        loop = None
         try:
             loop = self._subagent_loop(handle)
             # A fresh context: the task is the first and only message (run() adds it).
@@ -281,9 +269,20 @@ class Orchestrator:
             result = AgentResult(success=True, output=result_text, tokens_used=loop.state.turn_tokens_in)  # approx.
             self._finish_subagent(handle, result, {"type": "agent_complete", "agent_id": handle.agent_id,
                                                    "success": True, "output": result.output})
+        except asyncio.CancelledError:
+            if loop is not None:
+                loop.cancel()  # the worker thread stops at its next check, quietly
+            self._finish_cancelled(handle)
+            raise
         except Exception as e:
             self._finish_subagent(handle, AgentResult(success=False, output="", error=str(e)), {
                 "type": "agent_error", "agent_id": handle.agent_id, "error": str(e)})
+
+    def _finish_cancelled(self, handle: SubagentHandle) -> None:
+        """Finish a cancelled sub-agent; a no-op when it has already finished."""
+        if not handle._completed.is_set():
+            self._finish_subagent(handle, AgentResult(success=False, output="", error="cancelled"),
+                                  {"type": "agent_cancelled", "agent_id": handle.agent_id})
 
     def _finish_subagent(self, handle: SubagentHandle, result: AgentResult, record: dict) -> None:
         """Store the result on the handle, wake its waiters and write the history record."""
@@ -487,7 +486,8 @@ class Orchestrator:
     # --- Hook System ---
 
     def subscribe_hooks(self, callback: Callable[[dict], None]) -> None:
-        """Subscribe to lifecycle events."""
+        """Subscribe to lifecycle events. Hooks may fire from worker threads, concurrently; subscribers touching
+        asyncio objects must use ``loop.call_soon_threadsafe``."""
         self.hooks.append(callback)
 
     def _emit_hook(self, event: dict) -> None:

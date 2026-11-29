@@ -139,6 +139,7 @@ class AgentLoop(ContextStatusMixin):
         a sub-agent (depth > 0) must not take Ctrl+C from its parent, and signal.signal() raises ValueError off
         the main thread."""
         self._interrupt_event = threading.Event()
+        self._cancelled = False  # sticky: see cancel()
         top_level = self.depth == 0
         if install_signal_handler and top_level and threading.current_thread() is threading.main_thread():
             signal.signal(signal.SIGINT, self._handle_interrupt)
@@ -257,7 +258,7 @@ class AgentLoop(ContextStatusMixin):
         """The bash tool's active shell and syntax, one line; empty otherwise (see ``prompt.shell_line``)."""
         return shell_line(self)
 
-    def interrupt(self) -> None:
+    def interrupt(self, announce: bool = True) -> None:
         """Request interruption of the current request (safe from another thread)."""
         if self._interrupt_event.is_set():
             return
@@ -266,8 +267,14 @@ class AgentLoop(ContextStatusMixin):
         self.hook_engine.trigger(HookEvent.AGENT_ERROR,
             session_id=self.session_manager.session_id, agent_id=self.agent_id,
             role=self.role, metadata={"error": "Interrupted by user"})
-        if not self._quiet:
+        if announce and not self._quiet:
             print("\n[Interrupted]", file=sys.stderr)
+
+    def cancel(self) -> None:
+        """Stop for good, quietly (thread-safe): the current request and every later one, also when the cancel
+        comes before ``run()`` has started (``_run_request`` clears the interrupt event, not this flag)."""
+        self._cancelled = True
+        self.interrupt(announce=False)
 
     def interrupt_requested(self) -> bool:
         """True once ``interrupt()`` was called for the current request."""
@@ -311,6 +318,8 @@ class AgentLoop(ContextStatusMixin):
         self.state.current_tool_calls = []
         self.state.interrupted = False
         self._interrupt_event.clear()
+        if self._cancelled:  # a cancel that came before this request started
+            self.interrupt(announce=False)
         self.state.turn += 1
         self.state.turn_tokens_in = 0
         self.state.turn_tokens_out = 0
