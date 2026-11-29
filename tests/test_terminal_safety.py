@@ -323,3 +323,19 @@ def test_broken_pipe_exits_quietly(monkeypatch):
 def test_quiet_broken_pipe_tolerates_streams_without_fd():
     import runtime.__main__ as cli
     cli.quiet_broken_pipe(io.StringIO())  # no exception
+
+
+def test_escape_end_edge_cases():
+    # Characterisation (Sonar pass, before/after the _escape_end split).
+    from ai_runtime_rex.core.cli.render import _escape_end
+    assert _escape_end("\x1b", 0) is None
+    assert _escape_end("\x1b[12;3m", 0) == 7
+    assert _escape_end("\x1b[12\x01x", 0) == 4  # malformed CSI: stops before the odd character
+    assert _escape_end("\x1b[12", 0) is None
+    assert _escape_end("\x1b]0;title\x07rest", 0) == 10
+    assert _escape_end("\x1b]0;t\x1b\\", 0) == 7
+    assert _escape_end("\x1b]0;t\x1b", 0) is None
+    assert _escape_end("\x1b]0;t\x1bx\x07", 0) == 8
+    assert _escape_end("\x1b(B", 0) == 3
+    assert _escape_end("\x1b( ", 0) is None
+    assert _escape_end("ab\x1bc", 2) == 4

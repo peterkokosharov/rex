@@ -32,8 +32,6 @@ ALLOWED: dict[tuple[str, str], int] = {
     ("function-params", "ai_runtime_rex/api.py::Agent.__init__"): 9,
     ("file-lines", "ai_runtime_rex/core/acp/server.py"): 597,
     ("function-lines", "ai_runtime_rex/core/config/schema.py::create_runtime_schema"): 61,
-    ("file-lines", "ai_runtime_rex/core/guard/__init__.py"): 515,
-    ("function-lines", "ai_runtime_rex/core/guard/__init__.py::GuardClient._send_request"): 79,
     ("function-lines", "ai_runtime_rex/core/llm/models.py::ModelRegistry._register_defaults"): 290,
     ("file-lines", "ai_runtime_rex/core/mcp/__init__.py"): 579,
     ("function-params", "ai_runtime_rex/core/mcp/cliconfig.py::apply"): 8,
@@ -51,9 +49,7 @@ ALLOWED: dict[tuple[str, str], int] = {
     ("function-params", "ai_runtime_rex/runtime/embed.py::serve_acp"): 9,
     ("function-params", "ai_runtime_rex/runtime/envconfig.py::env_config"): 10,
     ("function-params", "ai_runtime_rex/runtime/envconfig.py::resolve_endpoint"): 11,
-    ("function-lines", "runtime/commands.py::register_runtime_commands"): 103,
-    ("file-lines", "scripts/install_ai_rex.py"): 612,
-    ("function-lines", "scripts/install_ai_rex.py::main"): 65,
+    ("file-lines", "scripts/install_ai_rex.py"): 602,
 }
 
 

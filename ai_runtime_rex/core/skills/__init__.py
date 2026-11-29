@@ -160,27 +160,42 @@ def discover_skills(
     for root, project in root_list:
         if project and not trusted_ws and not include_untrusted:
             continue
-        try:
-            if not root.is_dir():
-                continue
-            search_root = root.resolve()
-            children = sorted(p for p in root.iterdir() if p.is_dir() and (p / SKILL_FILE).is_file())
-        except OSError:
+        listed = _skill_children(root)
+        if listed is None:
             continue
+        search_root, children = listed
         for child in children:
             skill = load_skill_folder(child, warnings)
             if skill is None:
                 continue
-            if project:
-                if not cast(Path, skill.real_root).is_relative_to(search_root):
-                    _warn(f"skill {child} skipped: resolves outside {search_root}", warnings)
-                    continue
-                skill.project, skill.trusted, skill.container = True, trusted_ws, search_root
+            if project and not _contain_project_skill(skill, child, search_root, trusted_ws, warnings):
+                continue
             if skill.name in found:
                 _warn(f"skill {skill.name!r} at {child} ignored: already defined at {found[skill.name].path}", warnings)
                 continue
             found[skill.name] = skill
     return list(found.values())
+
+
+def _skill_children(root: Path) -> tuple[Path, list[Path]] | None:
+    """(resolved root, sorted skill folders) of one search root, or None when it is missing or unreadable."""
+    try:
+        if not root.is_dir():
+            return None
+        search_root = root.resolve()
+        return search_root, sorted(p for p in root.iterdir() if p.is_dir() and (p / SKILL_FILE).is_file())
+    except OSError:
+        return None
+
+
+def _contain_project_skill(skill: Skill, child: Path, search_root: Path, trusted_ws: bool,
+                           warnings: list[str] | None) -> bool:
+    """Mark a project skill; False (with a warning) when it resolves outside its search root."""
+    if not cast(Path, skill.real_root).is_relative_to(search_root):
+        _warn(f"skill {child} skipped: resolves outside {search_root}", warnings)
+        return False
+    skill.project, skill.trusted, skill.container = True, trusted_ws, search_root
+    return True
 
 
 def skill_index(skills: list[Skill], cap: int = INDEX_CAP_BYTES) -> str:

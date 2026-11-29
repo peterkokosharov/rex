@@ -31,6 +31,7 @@ uninstall.cmd and uninstall.sh.
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import os
 import re
 import shlex
@@ -50,61 +51,13 @@ OLD_GUARD_IMAGES = ("rex-guard:latest", "runtime/guard:latest")  # tags that old
 PACKAGES = ("ai_runtime_rex", "runtime", "runtimelib")  # code under DEST/lib
 IGNORE = shutil.ignore_patterns("__pycache__", "*.pyc", "*.egg-info")
 
-CMD = """@echo off
-REM ai-rex launcher (portable install). Uses "py -3" if present, else "python". No PATH change needed.
-setlocal
-REM No trailing ";": an empty PYTHONPATH entry would put the current directory on sys.path.
-set "AIREX_PP=%~dp0lib"
-if defined PYTHONPATH set "AIREX_PP=%AIREX_PP%;%PYTHONPATH%"
-set "PYTHONPATH=%AIREX_PP%"
-set "AIREX_PP="
-set "PY=python"
-where py >nul 2>nul && set "PY=py -3"
-%PY% -P -m runtime %*
-exit /b %ERRORLEVEL%
-"""
-SH = """#!/bin/sh
-# ai-rex launcher (portable install). No PATH change needed.
-here="$(cd "$(dirname "$0")" && pwd)"
-PYTHONPATH="$here/lib${PYTHONPATH:+:$PYTHONPATH}" exec python3 -P -m runtime "$@"
-"""
-UNINSTALL_CMD = """@echo off
-REM Removes this ai-rex install: deletes the folder this file is in.
-REM No ( ) blocks and the path only ever inside quotes: a folder name with ) & %% ^ ! must not break it.
-REM The child cmd expands %%AIREX_DIR%% itself (one pass, inside quotes), so the path is never re-parsed.
-setlocal DisableDelayedExpansion
-set "AIREX_DIR=%~dp0"
-if not exist "%AIREX_DIR%.ai-rex-install" goto refuse
-echo Deleting "%AIREX_DIR%"
-cd /d "%AIREX_DIR%.."
-start "" /b cmd /d /v:off /c "ping -n 2 127.0.0.1 >nul & rd /s /q "%%AIREX_DIR%%""
-exit /b 0
-:refuse
-echo refusing: "%AIREX_DIR%" holds no ai-rex install
-exit /b 1
-"""
-INSTALL_CMD = """@echo off
-REM Detects and records again the shell ai-rex uses for commands ([tools] in DEST\\rex.config). Option: --shell git-bash, powershell or cmd
-setlocal
-set "PYTHONPATH=%~dp0lib"
-set "PY=python"
-where py >nul 2>nul && set "PY=py -3"
-%PY% -P -m ai_runtime_rex.runtime.shellsetup "%~dp0." %*
-exit /b %ERRORLEVEL%
-"""
-UNINSTALL_SH = """#!/bin/sh
-# Removes this ai-rex install: the wrapper install.sh made (only while it still points here), then this folder.
-here="$(cd "$(dirname "$0")" && pwd -P)"
-[ -f "$here/.ai-rex-install" ] || { echo "refusing: $here holds no ai-rex install" >&2; exit 1; }
-if [ -f "$here/.ai-rex-wrapper" ]; then
-    wrapper="$(head -n 1 "$here/.ai-rex-wrapper")"
-    if [ -f "$wrapper" ] && grep -F -x -q "# ai-rex wrapper for $here" "$wrapper"; then
-        rm -f "$wrapper" && echo "Removed $wrapper"
-    fi
-fi
-echo "Deleting $here"
-cd / && rm -rf "$here"
-"""
+# The launcher and uninstall script texts live in install_templates.py next to this file (loaded by path: the
+# installer runs with "python -I", which leaves the script folder off sys.path).
+_spec = importlib.util.spec_from_file_location("install_templates", Path(__file__).with_name("install_templates.py"))
+_templates = importlib.util.module_from_spec(_spec)  # type: ignore[arg-type]
+_spec.loader.exec_module(_templates)  # type: ignore[union-attr]
+CMD, SH, INSTALL_CMD = _templates.CMD, _templates.SH, _templates.INSTALL_CMD
+UNINSTALL_CMD, UNINSTALL_SH = _templates.UNINSTALL_CMD, _templates.UNINSTALL_SH
 
 
 CONFIG = "rex.config"
@@ -346,6 +299,16 @@ def find_legacy(home: Optional[Path] = None, current: Optional[Path] = None, *, 
     a trace). Docker images are only listed (``current_image``: also list ai-rex-guard:latest, for uninstall)."""
     home = Path.home() if home is None else Path(home)
     current = current.resolve() if current is not None else None
+    found = _legacy_dir_traces(home, current)
+    found += [Trace(home / rel, "older config folder name; may belong to another program, check by hand", False)
+              for rel in LIST_ONLY_DIRS if (home / rel).is_dir()]
+    found += _legacy_wrapper_traces(home, current)
+    if images and which("docker"):
+        found += _image_traces(((GUARD_IMAGE,) if current_image else ()) + OLD_GUARD_IMAGES, run)
+    return found
+
+
+def _legacy_dir_traces(home: Path, current: Optional[Path]) -> list[Trace]:
     found: list[Trace] = []
     for rel in LEGACY_DIRS:
         path = home / rel
@@ -357,10 +320,11 @@ def find_legacy(home: Optional[Path] = None, current: Optional[Path] = None, *, 
             found.append(Trace(path, "another ai-rex install (folder and its wrapper)", True, "install"))
         else:
             found.append(Trace(path, _summary(path), True))
-    for rel in LIST_ONLY_DIRS:
-        path = home / rel
-        if path.is_dir():
-            found.append(Trace(path, "older config folder name; may belong to another program, check by hand", False))
+    return found
+
+
+def _legacy_wrapper_traces(home: Path, current: Optional[Path]) -> list[Trace]:
+    found: list[Trace] = []
     for rel in LEGACY_WRAPPERS:
         path = home / rel
         if not (path.exists() or path.is_symlink()):
@@ -375,17 +339,21 @@ def find_legacy(home: Optional[Path] = None, current: Optional[Path] = None, *, 
             found.append(Trace(path, "older or hand-made ai-rex wrapper", True))
         else:
             found.append(Trace(path, "not recognised as an ai-rex wrapper; left alone", False))
-    if images and which("docker"):
-        names = ((GUARD_IMAGE,) if current_image else ()) + OLD_GUARD_IMAGES
-        for name in names:
-            try:
-                r = run(["docker", "image", "inspect", name], stdin=subprocess.DEVNULL, capture_output=True,
-                        text=True, timeout=30)
-            except (OSError, subprocess.SubprocessError):
-                break
-            if r.returncode == 0:
-                found.append(Trace(name, f"docker image (never removed automatically: docker image rm {name})",
-                                   False, "image"))
+    return found
+
+
+def _image_traces(names: tuple[str, ...], run: Callable[..., Any]) -> list[Trace]:
+    """Docker images that exist locally (only listed; the first docker failure ends the check)."""
+    found: list[Trace] = []
+    for name in names:
+        try:
+            r = run(["docker", "image", "inspect", name], stdin=subprocess.DEVNULL, capture_output=True,
+                    text=True, timeout=30)
+        except (OSError, subprocess.SubprocessError):
+            break
+        if r.returncode == 0:
+            found.append(Trace(name, f"docker image (never removed automatically: docker image rm {name})",
+                               False, "image"))
     return found
 
 
@@ -414,20 +382,8 @@ def clean_legacy(mode: str, home: Optional[Path] = None, current: Optional[Path]
     removable = [t for t in traces if t.remove]
     if not removable or mode == "list":
         return []
-    if mode != "yes":
-        if interactive is None:
-            # both ends: on Windows the NUL device counts as a terminal for isatty()
-            interactive = bool(sys.stdin and sys.stdin.isatty() and sys.stdout and sys.stdout.isatty())
-        if not interactive:
-            print("old traces: not removed (no terminal to ask; run uninstall.sh --legacy-only --yes)", file=out)
-            return []
-        try:
-            answer = ask(f"Remove the {len(removable)} item(s) marked [remove]? [y/N] ").strip().lower()
-        except (EOFError, KeyboardInterrupt):
-            answer = ""
-        if answer not in ("y", "yes"):
-            print("old traces: kept", file=out)
-            return []
+    if mode != "yes" and not _confirmed(len(removable), out, ask, interactive):
+        return []
     removed = []
     for t in removable:
         try:
@@ -437,6 +393,24 @@ def clean_legacy(mode: str, home: Optional[Path] = None, current: Optional[Path]
         except (OSError, SystemExit) as exc:  # NOSONAR S5754 - remove_trace refuses by SystemExit; one failure must not stop the other removals
             print(f"  could not remove {t.path}: {exc}", file=out)
     return removed
+
+
+def _confirmed(count: int, out: Any, ask: Callable[[str], str], interactive: Optional[bool]) -> bool:
+    """One y/N question (default N); without a terminal nothing is removed."""
+    if interactive is None:
+        # both ends: on Windows the NUL device counts as a terminal for isatty()
+        interactive = bool(sys.stdin and sys.stdin.isatty() and sys.stdout and sys.stdout.isatty())
+    if not interactive:
+        print("old traces: not removed (no terminal to ask; run uninstall.sh --legacy-only --yes)", file=out)
+        return False
+    try:
+        answer = ask(f"Remove the {count} item(s) marked [remove]? [y/N] ").strip().lower()
+    except (EOFError, KeyboardInterrupt):
+        answer = ""
+    if answer not in ("y", "yes"):
+        print("old traces: kept", file=out)
+        return False
+    return True
 
 
 # ------------------------------------------------------------------ post-install check
@@ -541,7 +515,7 @@ def post_check(launcher: Path, out: Any = None, run: Callable[..., Any] = subpro
     return reachable
 
 
-def main() -> int:  # NOSONAR S3516 - exit-code protocol; failures leave through SystemExit
+def _parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("dest", type=Path)
     ap.add_argument("--uninstall", action="store_true")
@@ -557,22 +531,35 @@ def main() -> int:  # NOSONAR S3516 - exit-code protocol; failures leave through
                          "(ask), or remove without asking (yes); docker images are only listed")
     ap.add_argument("--legacy-only", action="store_true",
                     help="with --uninstall: leave DEST alone, only handle the old traces")
-    args = ap.parse_args()
+    return ap
+
+
+def main() -> int:  # NOSONAR S3516 - exit-code protocol; failures leave through SystemExit
+    args = _parser().parse_args()
     if sys.version_info < MIN_PYTHON:
         raise SystemExit(f"ai-rex needs Python {MIN_PYTHON[0]}.{MIN_PYTHON[1]} or newer; this is "
                          f"{sys.version.split()[0]} ({sys.executable})")
     if args.uninstall:
-        dest = args.dest.resolve()
-        if not args.legacy_only:
-            if (dest / MARKER).exists() or args.legacy == "off":
-                for path in uninstall(args.dest, args.bin_dir):
-                    print(f"removed {path}")
-                print(f"removed {dest}")
-            else:
-                print(f"no current ai-rex install in {dest}")
-        if args.legacy != "off":
-            clean_legacy(args.legacy, current=None, current_image=True)
-        return 0
+        _main_uninstall(args)
+    else:
+        _main_install(args)
+    return 0
+
+
+def _main_uninstall(args: argparse.Namespace) -> None:
+    dest = args.dest.resolve()
+    if not args.legacy_only:
+        if (dest / MARKER).exists() or args.legacy == "off":
+            for path in uninstall(args.dest, args.bin_dir):
+                print(f"removed {path}")
+            print(f"removed {dest}")
+        else:
+            print(f"no current ai-rex install in {dest}")
+    if args.legacy != "off":
+        clean_legacy(args.legacy, current=None, current_image=True)
+
+
+def _main_install(args: argparse.Namespace) -> None:
     if args.legacy != "off":
         clean_legacy(args.legacy, current=args.dest)
     had_config = (args.dest.resolve() / CONFIG).exists()
@@ -589,6 +576,15 @@ def main() -> int:  # NOSONAR S3516 - exit-code protocol; failures leave through
         from ai_runtime_rex.runtime.shellsetup import setup_posix
         setup_posix(args.dest.resolve(), keep_existing=not created)
     wrapper = install_wrapper(args.dest, args.bin_dir) if args.bin_dir is not None else None
+    _print_run_hints(args, launcher, wrapper)
+    note = legacy_config_note()
+    if note:
+        print(note)
+    if args.check:
+        post_check(wrapper if wrapper is not None and sys.platform != "win32" else launcher)
+
+
+def _print_run_hints(args: argparse.Namespace, launcher: Path, wrapper: Optional[Path]) -> None:
     if wrapper is not None:
         hint = path_hint(args.bin_dir)
         print(f"wrapper:   {wrapper}")
@@ -600,12 +596,6 @@ def main() -> int:  # NOSONAR S3516 - exit-code protocol; failures leave through
         print(f"run:       {launcher}")
         script = "uninstall.cmd" if sys.platform == "win32" else "uninstall.sh"
         print(f"uninstall: delete the folder, or run {args.dest.resolve() / script}")
-    note = legacy_config_note()
-    if note:
-        print(note)
-    if args.check:
-        post_check(wrapper if wrapper is not None and sys.platform != "win32" else launcher)
-    return 0
 
 
 if __name__ == "__main__":

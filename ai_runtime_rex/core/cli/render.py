@@ -28,33 +28,46 @@ MAX_PENDING = 4096
 
 def _escape_end(data: str, i: int) -> int | None:
     """Index just after the escape sequence that starts at ``data[i]`` (ESC), or None when it is incomplete."""
-    n = len(data)
-    if i + 1 >= n:
+    if i + 1 >= len(data):
         return None
     kind = data[i + 1]
-    if kind == "[":  # CSI: parameters 0x30-0x3F, intermediates 0x20-0x2F, final byte 0x40-0x7E
-        j = i + 2
-        while j < n:
-            c = ord(data[j])
-            if 0x40 <= c <= 0x7E:
-                return j + 1
-            if not 0x20 <= c <= 0x3F:
-                return j  # malformed: drop what was read, the odd character takes the normal path
-            j += 1
-        return None
+    if kind == "[":
+        return _csi_end(data, i + 2)
     if kind in _STRING_INTRO:
-        j = i + 2
-        while j < n:
-            if data[j] == BEL:
-                return j + 1
-            if data[j] == ESC:
-                if j + 1 >= n:
-                    return None
-                if data[j + 1] == "\\":
-                    return j + 2
-            j += 1
-        return None
-    j = i + 1  # ESC c, ESC 7, nF sequences (ESC ( B): intermediates 0x20-0x2F, then one final character
+        return _string_end(data, i + 2)
+    return _nf_end(data, i + 1)
+
+
+def _csi_end(data: str, j: int) -> int | None:
+    """CSI body from ``j``: parameters 0x30-0x3F, intermediates 0x20-0x2F, final byte 0x40-0x7E."""
+    while j < len(data):
+        c = ord(data[j])
+        if 0x40 <= c <= 0x7E:
+            return j + 1
+        if not 0x20 <= c <= 0x3F:
+            return j  # malformed: drop what was read, the odd character takes the normal path
+        j += 1
+    return None
+
+
+def _string_end(data: str, j: int) -> int | None:
+    """String sequence body (OSC, DCS, SOS, PM, APC) from ``j``: runs until BEL or ESC backslash."""
+    n = len(data)
+    while j < n:
+        if data[j] == BEL:
+            return j + 1
+        if data[j] == ESC:
+            if j + 1 >= n:
+                return None
+            if data[j + 1] == "\\":
+                return j + 2
+        j += 1
+    return None
+
+
+def _nf_end(data: str, j: int) -> int | None:
+    """ESC c, ESC 7, nF sequences (ESC ( B) from ``j``: intermediates 0x20-0x2F, then one final character."""
+    n = len(data)
     while j < n and 0x20 <= ord(data[j]) <= 0x2F:
         j += 1
     if j >= n:

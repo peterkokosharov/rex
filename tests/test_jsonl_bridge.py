@@ -537,3 +537,12 @@ def test_python_p_module_jsonl_ready_and_bye_smoke():
     events = [json.loads(line) for line in result.stdout.splitlines()]
     assert events[0]["type"] == "ready" and "model" in events[0]
     assert events[-1] == {"type": "bye"}
+
+
+def test_blank_and_non_object_lines():
+    # Characterisation (Sonar pass, before/after the _reader split): blank lines are skipped, a JSON value that is
+    # not an object and a broken line each give one error event, and the bridge keeps reading.
+    rc, events, _, _ = _run('\n   \n[1, 2]\n{not json\n{"type":"bye"}\n')
+    assert rc == 0
+    assert [e["type"] for e in events] == ["ready", "error", "error", "bye"]
+    assert events[1]["message"] == "expected a JSON object"

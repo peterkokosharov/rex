@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# AI models: claude-sonnet-5-5
+# AI models: claude-sonnet-5-5, claude-opus-5-5
 # Licensed under MIT License
 
 """Cognitive-complexity guard for production code (dev tool only, never a runtime dependency).
@@ -25,16 +25,7 @@ cc_api = pytest.importorskip("cognitive_complexity.api", reason="dev-only tool: 
 MAX_COMPLEXITY = 25
 
 # "path::Qualified.name" -> current score. Lower or delete entries as the cleanup fixes them.
-ALLOWED: dict[str, int] = {
-    "ai_runtime_rex/core/cli/jsonl_bridge.py::JsonlBridge._reader": 26,
-    "ai_runtime_rex/core/cli/render.py::_escape_end": 30,
-    "ai_runtime_rex/core/guard/__init__.py::GuardClient._send_request": 26,
-    "ai_runtime_rex/core/native/_fallback.py::grep": 26,
-    "ai_runtime_rex/core/skills/__init__.py::discover_skills": 28,
-    "runtime/commands.py::register_runtime_commands": 28,
-    "scripts/install_ai_rex.py::find_legacy": 40,
-    "scripts/install_ai_rex.py::main": 35,
-}
+ALLOWED: dict[str, int] = {}
 
 
 def scan_source(rel: str, source: str) -> dict[str, int]:

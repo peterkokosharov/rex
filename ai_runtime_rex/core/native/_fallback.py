@@ -41,21 +41,29 @@ def grep(root: str, pattern: str, include: str | None = None, exclude: str | Non
     matches: list[dict[str, Any]] = []
     for dirpath, _, fnames in os.walk(root):
         for fn in fnames:
-            if include and not _glob.fnmatch.fnmatch(fn, include):
-                continue
-            if exclude and _glob.fnmatch.fnmatch(fn, exclude):
-                continue
-            fp = os.path.join(dirpath, fn)
-            try:
-                with open(fp, "r", encoding="utf-8", errors="replace") as f:
-                    for i, line in enumerate(f, 1):
-                        if rx.search(line):
-                            matches.append({"path": fp, "line": i, "text": line.rstrip("\n")[:300]})
-                            if len(matches) >= max_matches:
-                                return matches
-            except Exception:
-                pass
+            if _wanted(fn, include, exclude) and _grep_file(os.path.join(dirpath, fn), rx, matches, max_matches):
+                return matches
     return matches
+
+
+def _wanted(name: str, include: str | None, exclude: str | None) -> bool:
+    if include and not _glob.fnmatch.fnmatch(name, include):
+        return False
+    return not (exclude and _glob.fnmatch.fnmatch(name, exclude))
+
+
+def _grep_file(fp: str, rx: re.Pattern[str], matches: list[dict[str, Any]], max_matches: int) -> bool:
+    """Append the matching lines of ``fp``; True when ``max_matches`` is reached. Unreadable files are skipped."""
+    try:
+        with open(fp, "r", encoding="utf-8", errors="replace") as f:
+            for i, line in enumerate(f, 1):
+                if rx.search(line):
+                    matches.append({"path": fp, "line": i, "text": line.rstrip("\n")[:300]})
+                    if len(matches) >= max_matches:
+                        return True
+    except Exception:  # best-effort search: any unreadable file is skipped
+        pass
+    return False
 
 
 def glob(root: str, pattern: str) -> list[str]:

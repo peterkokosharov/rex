@@ -66,6 +66,7 @@ module = [
     "ai_runtime_rex.core.config.config",
     "ai_runtime_rex.core.config.sources",
     "ai_runtime_rex.core.guard",
+    "ai_runtime_rex.core.guard.methods",
     "ai_runtime_rex.core.guard.sandbox",
     "ai_runtime_rex.core.llm.client",
     "ai_runtime_rex.core.mcp",

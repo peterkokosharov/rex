@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from ..config import Config
+from .methods import GuardMethods
 
 _GUARD_IMAGE = "ai-rex-guard:latest"
 
@@ -25,7 +26,7 @@ _GUARD_IMAGE = "ai-rex-guard:latest"
 OLD_IMAGES = ("rex-guard:latest", "runtime/guard:latest")
 
 
-class GuardClient:
+class GuardClient(GuardMethods):
     """Client for Docker guard container."""
 
     def __init__(
@@ -289,44 +290,8 @@ class GuardClient:
         }
 
         try:
-            proc = None
-            for attempt in (1, 2):
-                if not self._started or not self._alive():
-                    self._discard(self._proc)  # exited (old Ctrl+C, crash): start a fresh guard
-                    self.start()
-                proc = self._proc  # read once: stop() may clear it from another thread
-                if not proc or not proc.stdin:
-                    raise RuntimeError("Guard process not running")
-                with self._pending_lock:
-                    self._owner[req_id] = proc
-                    self._results.pop(req_id, None)  # a retry after a dead guard woke this request
-                    event.clear()
-
-                # Bounded wait for the write lock: another agent's write may be stuck on a full
-                # pipe while the guard runs a long call; this call then fails like any timeout.
-                if not self._write_lock.acquire(timeout=timeout):
-                    raise TimeoutError(f"Guard request {method} timed out after {timeout}s (waiting to write)")
-                try:
-                    proc.stdin.write(json.dumps(request) + "\n")
-                    proc.stdin.flush()
-                    break
-                except (OSError, ValueError):  # BrokenPipeError, write to a closed file
-                    if attempt == 2:
-                        raise RuntimeError("Guard process not running (broken pipe after a restart)") from None
-                    self._discard(proc)  # exited between the check and the write: not delivered, send again
-                finally:
-                    self._write_lock.release()
-
-            deadline = time.monotonic() + timeout
-            while not event.is_set():
-                if cancel is not None and cancel.is_set():
-                    self.stop(force=True)  # the running call dies with its container
-                    raise InterruptedError(f"Guard request {method} interrupted")
-                left = deadline - time.monotonic()
-                if left <= 0:
-                    raise TimeoutError(f"Guard request {method} timed out after {timeout}s")
-                event.wait(min(0.1, left) if cancel is not None else left)
-
+            self._deliver(request, event, timeout)
+            self._wait_reply(event, method, timeout, cancel)
             with self._pending_lock:
                 result = self._results.pop(req_id, None)
             if result and result.get("_exited"):
@@ -345,101 +310,47 @@ class GuardClient:
                 self._results.pop(req_id, None)
                 self._owner.pop(req_id, None)
 
-    # --- Tool Methods ---
+    def _deliver(self, request: dict[str, Any], event: threading.Event, timeout: float) -> None:
+        """Write ``request`` to a live guard; a guard that died before the write is replaced once."""
+        req_id, method = request["id"], request["method"]
+        for attempt in (1, 2):
+            if not self._started or not self._alive():
+                self._discard(self._proc)  # exited (old Ctrl+C, crash): start a fresh guard
+                self.start()
+            proc = self._proc  # read once: stop() may clear it from another thread
+            if not proc or not proc.stdin:
+                raise RuntimeError("Guard process not running")
+            with self._pending_lock:
+                self._owner[req_id] = proc
+                self._results.pop(req_id, None)  # a retry after a dead guard woke this request
+                event.clear()
 
-    def bash_exec(self, command: str, timeout: int = 30, cwd: str = ".", env: dict[str, str] | None = None,
-                  cancel: Any = None) -> dict[str, Any]:
-        extra = {"cancel": cancel} if cancel is not None else {}
-        return self._send_request("bash.exec", {
-            "command": command,
-            "timeout": timeout,
-            "cwd": cwd,
-            "env": env or {},
-        }, timeout=timeout + 5, **extra)
+            # Bounded wait for the write lock: another agent's write may be stuck on a full
+            # pipe while the guard runs a long call; this call then fails like any timeout.
+            if not self._write_lock.acquire(timeout=timeout):
+                raise TimeoutError(f"Guard request {method} timed out after {timeout}s (waiting to write)")
+            try:
+                proc.stdin.write(json.dumps(request) + "\n")
+                proc.stdin.flush()
+                return
+            except (OSError, ValueError):  # BrokenPipeError, write to a closed file
+                if attempt == 2:
+                    raise RuntimeError("Guard process not running (broken pipe after a restart)") from None
+                self._discard(proc)  # exited between the check and the write: not delivered, send again
+            finally:
+                self._write_lock.release()
 
-    def fs_read(self, path: str, encoding: str = "utf-8") -> str:
-        result = self._send_request("fs.read", {"path": path, "encoding": encoding})
-        return result["content"]
-
-    def fs_write(self, path: str, content: str, mode: int = 0o644) -> None:
-        self._send_request("fs.write", {"path": path, "content": content, "mode": mode})
-
-    def fs_edit(self, path: str, old_str: str, new_str: str, replace_all: bool = False) -> None:
-        self._send_request("fs.edit", {
-            "path": path,
-            "old_str": old_str,
-            "new_str": new_str,
-            "replace_all": replace_all,
-        })
-
-    def fs_list(self, path: str = ".", recursive: bool = False) -> list[str]:
-        result = self._send_request("fs.list", {"path": path, "recursive": recursive})
-        return result["files"]
-
-    def fs_glob(self, pattern: str, root: str = ".") -> list[str]:
-        result = self._send_request("fs.glob", {"pattern": pattern, "root": root})
-        return result["matches"]
-
-    def fs_grep(self, pattern: str, path: str = ".", include: str | None = None, exclude: str | None = None) -> list[dict[str, Any]]:
-        result = self._send_request("fs.grep", {
-            "pattern": pattern,
-            "path": path,
-            "include": include,
-            "exclude": exclude,
-        })
-        return result["matches"]
-
-    def net_fetch(self, url: str, method: str = "GET", headers: dict[str, str] | None = None,
-                  body: str | None = None, timeout: int = 30) -> dict[str, Any]:
-        return self._send_request("net.fetch", {
-            "url": url,
-            "method": method,
-            "headers": headers or {},
-            "body": body,
-            "timeout": timeout,
-        })
-
-    # --- Git Methods ---
-
-    def git_status(self, cwd: str = ".") -> dict[str, Any]:
-        return self._send_request("git.status", {"cwd": cwd}, timeout=15)
-
-    def git_diff(self, cwd: str = ".", staged: bool = False, files: list[str] | None = None) -> dict[str, Any]:
-        return self._send_request("git.diff", {
-            "cwd": cwd,
-            "staged": staged,
-            "files": files,
-        }, timeout=15)
-
-    def git_add(self, files: list[str], cwd: str = ".") -> dict[str, Any]:
-        return self._send_request("git.add", {"files": files, "cwd": cwd}, timeout=15)
-
-    def git_commit(self, message: str, cwd: str = ".", author: str | None = None) -> dict[str, Any]:
-        return self._send_request("git.commit", {
-            "message": message,
-            "cwd": cwd,
-            "author": author,
-        }, timeout=15)
-
-    def git_log(self, cwd: str = ".", max_count: int = 10, oneline: bool = True) -> dict[str, Any]:
-        return self._send_request("git.log", {
-            "cwd": cwd,
-            "max_count": max_count,
-            "oneline": oneline,
-        }, timeout=15)
-
-    def git_branch(self, cwd: str = ".", all_branches: bool = False) -> dict[str, Any]:
-        return self._send_request("git.branch", {
-            "cwd": cwd,
-            "all_branches": all_branches,
-        }, timeout=15)
-
-    def git_checkout(self, branch: str, create: bool = False, cwd: str = ".") -> dict[str, Any]:
-        return self._send_request("git.checkout", {
-            "branch": branch,
-            "create": create,
-            "cwd": cwd,
-        }, timeout=15)
+    def _wait_reply(self, event: threading.Event, method: str, timeout: float, cancel: Any) -> None:
+        """Wait for the reader thread to set ``event``; Ctrl+C (``cancel``) stops the guard with the call."""
+        deadline = time.monotonic() + timeout
+        while not event.is_set():
+            if cancel is not None and cancel.is_set():
+                self.stop(force=True)  # the running call dies with its container
+                raise InterruptedError(f"Guard request {method} interrupted")
+            left = deadline - time.monotonic()
+            if left <= 0:
+                raise TimeoutError(f"Guard request {method} timed out after {timeout}s")
+            event.wait(min(0.1, left) if cancel is not None else left)
 
     def stop(self, force: bool = False) -> None:
         """Stop the guard container (``force``: at once, for Ctrl+C; else stdin EOF and SIGTERM first)."""

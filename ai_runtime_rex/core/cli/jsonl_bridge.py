@@ -227,47 +227,45 @@ class JsonlBridge:
         try:
             for line in self.stream:
                 line = line.strip()
-                if not line:
-                    continue
-                try:
-                    item = json.loads(line)
-                except json.JSONDecodeError as exc:
-                    self._queue.put({"type": "_invalid", "message": str(exc)})
-                    continue
-                if not isinstance(item, dict):
-                    self._queue.put({"type": "_invalid", "message": "expected a JSON object"})
-                    continue
-                # A reply must reach the blocked asker, so it never goes
-                # through the queue (the main thread is inside loop.run()).
-                if item.get("type") == "permission_reply":
-                    if not self.asker.reply(item.get("id"), item.get("decision")):
-                        # Unknown, late (timed out / denied by stop) or repeated id.
-                        self.emit("error", message=f"unknown permission id: {item.get('id')}")
-                    continue
-                if item.get("type") == "bye":
-                    # Interrupt first, then deny: a question asked in between
-                    # sees the interrupt (see JsonlAsker.ask).
-                    loop = self.loop
-                    if self._busy and loop is not None and hasattr(loop, "interrupt"):
-                        loop.interrupt()
-                    self.asker.deny_all(closed=True)
-                # Stop must reach the running request immediately, not after
-                # it finishes: the main thread is blocked inside loop.run().
-                if item.get("type") == "stop":
-                    loop = self.loop
-                    if loop is not None and hasattr(loop, "interrupt"):
-                        loop.interrupt()
-                        self.asker.deny_all()
-                    else:
-                        self.asker.deny_all()
-                        self._queue.put(item)
-                    continue
-                self._queue.put(item)
+                if line:
+                    self._dispatch_line(line)
         except (OSError, ValueError) as exc:
             self._queue.put({"type": "_invalid", "message": str(exc)})
         finally:
             self.asker.deny_all(closed=True)
             self._queue.put(Eof)
+
+    def _dispatch_line(self, line: str) -> None:
+        """One input line: replies and stop act at once (the main thread may be inside loop.run()), the rest queue."""
+        try:
+            item = json.loads(line)
+        except json.JSONDecodeError as exc:
+            self._queue.put({"type": "_invalid", "message": str(exc)})
+            return
+        if not isinstance(item, dict):
+            self._queue.put({"type": "_invalid", "message": "expected a JSON object"})
+            return
+        kind = item.get("type")
+        if kind == "permission_reply":
+            # A reply must reach the blocked asker, so it never goes through the queue.
+            if not self.asker.reply(item.get("id"), item.get("decision")):
+                # Unknown, late (timed out / denied by stop) or repeated id.
+                self.emit("error", message=f"unknown permission id: {item.get('id')}")
+            return
+        loop = self.loop
+        if kind == "bye":
+            # Interrupt first, then deny: a question asked in between sees the interrupt (see JsonlAsker.ask).
+            if self._busy and loop is not None and hasattr(loop, "interrupt"):
+                loop.interrupt()
+            self.asker.deny_all(closed=True)
+        elif kind == "stop":
+            # Stop must reach the running request immediately, not after it finishes.
+            if loop is not None and hasattr(loop, "interrupt"):
+                loop.interrupt()
+                self.asker.deny_all()
+                return
+            self.asker.deny_all()
+        self._queue.put(item)
 
     # ---------- commands ----------
 
