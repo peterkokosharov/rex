@@ -187,6 +187,8 @@ class Session:
         self._notice_lock = threading.Lock()
         self._streaming = False  # a stream() is being read
         self._closing = False  # a stream() is ending: late notes of its worker are not kept for the next one
+        self._turn_active = False  # a turn runs (stream or send): set_model waits for its end
+        self._next_model: Optional[str] = None  # the model set_model asked for during the turn
         # Engine notes become 'notice' events when the loop is quiet (embedded) or the caller asks for them; a plain
         # Session keeps printing them on stderr like the CLI.
         self._forward_notices = bool(loop_kwargs.get("quiet")) or self._user_on_notice is not None
@@ -253,7 +255,21 @@ class Session:
 
     def send(self, message: str) -> str:
         """Send a user message and block until the agent finishes; returns the final assistant text."""
-        return self.loop.run(message)
+        with self._notice_lock:
+            self._turn_active = True
+        try:
+            return self.loop.run(message)
+        finally:
+            self._end_turn()
+
+    def _end_turn(self) -> None:
+        """The turn is over: apply a model switch requested during it (on the turn's thread, between turns)."""
+        with self._notice_lock:
+            name, self._next_model, self._turn_active = self._next_model, None, False
+        if name:
+            error = switch_model(self.loop, self._cfg, name)["error"]
+            if error:
+                self.loop._notify("warning", error, f"ai-rex: {error}")
 
     def stream(self, message: str) -> Iterator[AgentEvent]:
         """Send a user message and yield ``AgentEvent``s (tokens, tool start/end, permission questions and
@@ -265,7 +281,7 @@ class Session:
             while self._pending:
                 q.put(self._pending.popleft())
             self._sink = q
-            self._streaming = True
+            self._streaming = self._turn_active = True
         self._last_context = None
         done: "queue.Queue[object]" = queue.Queue()
 
@@ -277,6 +293,7 @@ class Session:
             except BaseException as exc:  # NOSONAR S5754 - worker thread: every failure becomes an "error" event so the caller never hangs
                 q.put(AgentEvent("error", text=str(exc)))
             finally:
+                self._end_turn()  # a model switch asked for during the turn; its status replaces the turn's
                 if self._last_context is not None:
                     q.put(AgentEvent("context", data=self._last_context))
                 _turn.emit = None
@@ -316,8 +333,21 @@ class Session:
 
     def set_model(self, name: str) -> dict[str, Any]:
         """Switch the model of the next request (see ``context_status.switch_model``, shared with the JSONL
-        bridge's ``model`` command). Returns ``{"model", "context", "error"}``."""
-        return switch_model(self.loop, self._cfg, name)
+        bridge's ``model`` command). Returns ``{"model", "context", "error"}``. During a turn the switch is only
+        recorded and takes effect when the turn ends; the status returned is computed for that model without
+        touching the running turn (no callback, no warning). May block once per new model (window probe)."""
+        if not name:
+            raise ValueError("empty model name")
+        with self._notice_lock:
+            deferred = self._turn_active
+            if deferred:
+                self._next_model = name
+        if not deferred:
+            return switch_model(self.loop, self._cfg, name)
+        try:
+            return {"model": name, "context": self.loop.context_status(name), "error": None}
+        except Exception as exc:
+            return {"model": name, "context": None, "error": f"context estimate failed: {exc}"}
 
     def context_usage(self) -> dict[str, Any]:
         """The loop's context status ``{"used","limit","percent","model","source"}`` (no callback)."""

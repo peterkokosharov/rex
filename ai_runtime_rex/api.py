@@ -90,7 +90,9 @@ class Agent:
     def set_model(self, name: str) -> dict[str, Any]:
         """Use model ``name`` from the next request on; returns the new context status (``context_usage()``
         shape) computed against the new model's window. An empty name raises ValueError; when the status cannot be
-        computed the model is still switched and RuntimeError says why."""
+        computed the model is still switched and RuntimeError says why. The switch takes effect between turns:
+        called during a turn it applies when that turn ends. It may block once per new model (context-window
+        probe, cached), so a UI calls it off its UI thread."""
         result = self._session.set_model(name)
         if result["error"]:
             raise RuntimeError(result["error"])

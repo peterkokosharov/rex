@@ -33,7 +33,11 @@ for chunk in agent.stream("Now in one sentence"):   # text chunks; events=True g
 - `agent.set_model(name)` uses `name` from the next request on (the same switch as the JSONL `model` command)
   and returns the context status against the new model's window; an empty name raises `ValueError`.
   `agent.context_usage()` returns that status now: `{"used", "limit", "percent", "model", "source"}`, the
-  values of the `context` event without its one-time `warning` flag.
+  values of the `context` event without its one-time `warning` flag. The switch takes effect between turns:
+  called while a turn runs (e.g. from a UI thread during `stream()`), it is applied when that turn ends and
+  returns the status computed for the coming model; the running turn keeps its model. Both calls may block once
+  per new model (the gateway's context-window probe, up to about 6 s, then cached), so a UI calls them off its
+  UI thread.
 - `agent.status()` returns a plain dict for a status line or a doctor: `model`, `base_url` (user info masked,
   no query), `tools_mode` (`local` / `guard` / `sandbox`), `shell` (`{"name", "path"}` of the local shell, or
   None), `allow_buffer` (`{"entries", "size"}`, or None when off) and `max_steps`. It never contains a key.

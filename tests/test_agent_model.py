@@ -101,3 +101,77 @@ def test_switch_model_on_a_bare_object():
     cfg = Config({"liteLLM": {"model": "a"}})
     assert switch_model(object(), cfg, "b") == {"model": "b", "context": None, "error": None}
     assert cfg.get("liteLLM.model") == "b"
+
+
+# --- E4 review S1: set_model during a turn ---------------------------------------------------------------------
+
+def _blocking_script(release, started, models):
+    def chat(body):
+        models.append(body["model"])
+        started.set()
+        assert release.wait(10)
+        return iter([{"choices": [{"index": 0, "delta": {"content": "ok"}}]},
+                     {"choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]}])
+    return chat
+
+
+def test_set_model_during_a_stream_applies_between_turns():
+    import threading
+    release, started, models = threading.Event(), threading.Event(), []
+    agent = _agent(_blocking_script(release, started, models))
+    contexts = []
+    session = agent._session
+    session._user_on_context = contexts.append
+    loop = session.loop
+    warned_before = loop._ctx_warned
+    gen = agent.stream("one", events=True)
+    first = []
+    worker = threading.Thread(target=lambda: first.extend(gen))
+    worker.start()
+    assert started.wait(10)
+    status = agent.set_model("claude-sonnet-4-0")
+    # recorded, not applied: the running turn keeps its model, nothing on the turn's state is touched
+    assert status["model"] == "claude-sonnet-4-0" and status["limit"] == 200000 and set(status) == KEYS
+    assert loop.llm.default_model == "fake" and agent.model == "fake"
+    assert contexts == [] and session._last_context is None and loop._ctx_warned == warned_before
+    release.set()
+    worker.join(10)
+    assert first[-1].kind == "context" and first[-1].data["model"] == "claude-sonnet-4-0"  # switched at the end
+    assert agent.model == "claude-sonnet-4-0" and loop.llm.default_model == "claude-sonnet-4-0"
+    agent.run("two")
+    assert models == ["fake", "claude-sonnet-4-0"]
+
+
+def test_set_model_during_send_applies_after_it():
+    import threading
+    release, started, models = threading.Event(), threading.Event(), []
+    agent = _agent(_blocking_script(release, started, models))
+    worker = threading.Thread(target=agent.run, args=("one",))
+    worker.start()
+    assert started.wait(10)
+    agent.set_model("other")
+    assert agent.model == "fake"
+    release.set()
+    worker.join(10)
+    assert agent.model == "other"
+    agent.run("two")
+    assert models == ["fake", "other"]
+
+
+def test_set_model_between_turns_is_immediate_and_last_request_wins():
+    import threading
+    release, started, models = threading.Event(), threading.Event(), []
+    agent = _agent(_blocking_script(release, started, models))
+    release.set()
+    agent.set_model("m1")
+    assert agent.model == "m1"
+    started.clear()
+    release.clear()
+    worker = threading.Thread(target=agent.run, args=("x",))
+    worker.start()
+    assert started.wait(10)
+    agent.set_model("m2")
+    agent.set_model("m3")
+    release.set()
+    worker.join(10)
+    assert models == ["m1"] and agent.model == "m3"

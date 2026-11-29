@@ -48,10 +48,11 @@ class ContextStatusMixin:
         value = probe(model)
         return value if isinstance(value, int) and not isinstance(value, bool) else None
 
-    def context_window_info(self) -> tuple[int, str]:
-        """Context window of the current model and its source (config/endpoint/table/name/default)."""
+    def context_window_info(self, model: Optional[str] = None) -> tuple[int, str]:
+        """Context window of the current model (or ``model``) and its source (config/endpoint/table/name/default).
+        The endpoint probe may block once per new model (up to a few seconds; the client caches it)."""
         return resolve_context_window_info(
-            self._model_name(), self.config, get_registry(), self._endpoint_window
+            model or self._model_name(), self.config, get_registry(), self._endpoint_window
         )
 
     def context_window(self) -> int:
@@ -91,15 +92,16 @@ class ContextStatusMixin:
             return DEFAULT_WARN_PERCENT
         return min(100, max(1, value))
 
-    def context_status(self) -> dict[str, Any]:
-        """The context status ``{"used","limit","percent","model","source"}``; no warning, no callback."""
-        window, source = self.context_window_info()
+    def context_status(self, model: Optional[str] = None) -> dict[str, Any]:
+        """The context status ``{"used","limit","percent","model","source"}`` of the current model (or of
+        ``model``, e.g. one that is not active yet); no warning, no callback."""
+        window, source = self.context_window_info(model)
         used = context_tokens(self.state.messages) + self.overhead_tokens()
         return {
             "used": used,
             "limit": window,
             "percent": used * 100 // max(1, window),
-            "model": self._model_name(),
+            "model": model or self._model_name(),
             "source": source,
         }
 
