@@ -9,14 +9,18 @@ Licensed under MIT License
 ## 0.9.0.dev0 (unreleased)
 
 - `rexlib.loop`: `run(provider, messages, tools=None, hooks=None, *, options=None) -> RunResult`, the small
-  loop core (model call, tool calls, repeat). `LoopHooks` (`before_model` may return `Stop`, `around_tool(call,
-  proceed)`, `on_usage`, `on_token`), `Limits` (turns, input tokens, cost cap, wall time, output tokens per call,
-  tool timeout, result size, calls per tool, concurrent tools), `ToolPolicy` (enabled tools, per-tool caps and
-  timeouts, a generic `decide(call, args)` returning allow/ask/deny and an `ask` callback), `RunOptions`,
-  `RunResult` (text, status, messages, usage, cost, turns, tool decisions), `RunStatus`, `ToolDecision`; streaming
-  with `RunOptions(stream=True)`. Not yet used by rex's `AgentLoop` (step S14).
-- `rexlib.testing`: `FakeProvider` (scripted answers, tool calls, exceptions, streams with mid-stream failures),
-  `reply`, `tool_call`, `chunks_of`, `usage_dict`.
+  loop core (model call, tool calls, repeat). `LoopHooks` (`before_model(turn, messages)` may return `Stop`,
+  `around_tool(call, proceed)` with `proceed` at most once and changed arguments decided again, `on_usage`,
+  `on_token`), `Limits` (turns, input tokens, cost cap with `RunOptions.cost_fn`, `run_timeout` that also cuts
+  tool timeouts, output tokens per call, tool timeout, result size, calls per tool, concurrent tools),
+  `ToolPolicy` (enabled tools, `max_calls`, `timeouts`, a generic `decide(call, args)` returning a `Decision`
+  allow/ask/deny, an `ask` callback), `RunOptions`, `RunResult` (text, status, messages as dicts, usage, cost,
+  turns, tool decisions, reason, error, estimated), `RunStatus` (incl. `stopped`, `error`), `ToolDecision`.
+  A provider failure returns the partial result with status `error`; calls without usage are estimated
+  (characters / 4); missing or repeated tool call ids are fixed; unfinished tool calls of a cut answer are
+  dropped; streaming keeps message-level vendor fields. Not yet used by rex's `AgentLoop` (step S14).
+- `rexlib.testing`: `FakeProvider` (scripted answers, tool calls, exceptions, streams with mid-stream failures;
+  tool call arguments split across deltas), `reply`, `tool_call`, `chunks_of`, `usage_dict`.
 - Review fixes (providers, tools): a key is sent over plain http only to a loopback IP literal or exactly
   `localhost` (no longer `127.evil.example` or `evil.localhost`); errors and `repr` show URLs without user info
   and with credential-like query values masked; `Retry-After` is read on 429 and 503, capped at 3600 s, and

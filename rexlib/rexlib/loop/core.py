@@ -1,0 +1,181 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
+# AI models: claude-opus-5-5
+# Licensed under MIT License
+"""``run()``: model call, tool calls, repeat; see ``rexlib.loop`` for the contract."""
+
+from __future__ import annotations
+
+import copy
+from collections.abc import Iterable, Iterator, Mapping, Sequence
+from typing import Any
+
+from ..messages import ChatCompletionChunk, ChatMessage, Usage
+from ..providers.base import ChatRequest, Provider
+from ..providers.errors import ProviderError
+from ..tools.base import Tool
+from ..tools.registry import ToolRegistry
+from .calls import ToolRunner, unique_calls
+from .options import LoopHooks, RunOptions, RunResult, RunStatus, Stop
+from .stream import estimate_usage, fold_stream, stream_error
+
+_REFUSALS = frozenset({"content_filter", "refusal"})
+_DEFAULT_OPTIONS = RunOptions()
+
+
+class _ProviderFailed(Exception):
+    """A ``ProviderError`` raised by the provider (not by a hook), carried up to ``run``."""
+
+    def __init__(self, error: ProviderError) -> None:
+        super().__init__(str(error))
+        self.error = error
+
+
+def run(provider: Provider, messages: Sequence[ChatMessage | Mapping[str, Any]],
+        tools: ToolRegistry | Iterable[Tool] | None = None, hooks: LoopHooks | None = None, *,
+        options: RunOptions | None = None) -> RunResult:
+    """Run the model with tools until it answers or a limit stops it. ``tools`` is a ``ToolRegistry`` or any
+    iterable of ``Tool`` objects; ``options`` None means ``RunOptions()``."""
+    options = options or _DEFAULT_OPTIONS
+    if options.limits.cost_cap_usd is not None and options.cost_fn is None:
+        raise ValueError("Limits.cost_cap_usd needs RunOptions.cost_fn, a callable (usage, model) -> USD")
+    state = _Run(provider, messages, _tool_table(tools), hooks or LoopHooks(), options)
+    while True:
+        stop = state.check_limits()
+        if stop is None and state.hooks.before_model is not None:
+            stop = state.hooks.before_model(state.turns, state.messages)
+        if stop is not None:
+            return state.result(stop.status, stop.reason)
+        try:
+            message, finish = state.call_model()
+        except _ProviderFailed as failed:
+            return state.result(RunStatus.ERROR, str(failed.error), failed.error)
+        if finish == "length":  # unfinished tool calls are dropped: the history stays valid
+            message.pop("tool_calls", None)
+        elif message.get("tool_calls"):
+            message["tool_calls"] = unique_calls(message["tool_calls"], state.turns)
+        state.messages.append(message)
+        if finish == "length":
+            return state.result(RunStatus.MAX_TOKENS)
+        if finish in _REFUSALS:
+            return state.result(RunStatus.REFUSED)
+        if not message.get("tool_calls"):
+            return state.result(RunStatus.COMPLETE)
+        state.messages.extend(state.runner.run_all(message["tool_calls"]))
+
+
+def _tool_table(tools: ToolRegistry | Iterable[Tool] | None) -> dict[str, Tool]:
+    if tools is None:
+        return {}
+    if isinstance(tools, ToolRegistry):
+        found = (tools.get(name) for name in tools.list_tools())
+        return {t.name: t for t in found if t is not None}
+    return {t.name: t for t in tools}
+
+
+def _as_dict(message: ChatMessage | Mapping[str, Any]) -> dict[str, Any]:
+    return message.to_dict() if isinstance(message, ChatMessage) else copy.deepcopy(dict(message))
+
+
+def _provider_chunks(stream: Iterable[ChatCompletionChunk]) -> Iterator[ChatCompletionChunk]:
+    """The provider's chunks; its failures (raised or sent as error chunks) become ``_ProviderFailed``."""
+    iterator = iter(stream)
+    while True:
+        try:
+            chunk = next(iterator)
+        except StopIteration:
+            return
+        except ProviderError as exc:
+            raise _ProviderFailed(exc) from exc
+        error = stream_error(chunk)
+        if error is not None:
+            raise _ProviderFailed(error)
+        yield chunk
+
+
+class _Run:
+    """Mutable state of one ``run`` call."""
+
+    def __init__(self, provider: Provider, messages: Sequence[ChatMessage | Mapping[str, Any]],
+                 tools: dict[str, Tool], hooks: LoopHooks, options: RunOptions) -> None:
+        self.provider, self.hooks, self.options, self.limits = provider, hooks, options, options.limits
+        self.messages: list[dict[str, Any]] = [_as_dict(m) for m in messages]
+        self.usage = Usage()
+        self.cost = 0.0
+        self.turns = 0
+        self.estimated = False
+        self.started = options.clock()
+        self.runner = ToolRunner(tools, options, hooks, self.time_left)
+
+    def time_left(self) -> float | None:
+        if self.limits.run_timeout is None:
+            return None
+        return self.limits.run_timeout - (self.options.clock() - self.started)
+
+    def check_limits(self) -> Stop | None:
+        lim, used = self.limits, self.usage
+        prompt = used.input_tokens + used.cache_read_tokens + used.cache_write_tokens
+        if lim.max_turns is not None and self.turns >= lim.max_turns:
+            return Stop(RunStatus.TURN_LIMIT, f"{self.turns} model calls")
+        if lim.max_input_tokens is not None and prompt >= lim.max_input_tokens:
+            return Stop(RunStatus.TOKEN_LIMIT, f"{prompt} input tokens")
+        if lim.cost_cap_usd is not None and self.cost >= lim.cost_cap_usd:
+            return Stop(RunStatus.COST_LIMIT, f"{self.cost:.6f} USD spent")
+        left = self.time_left()
+        if left is not None and left <= 0:
+            return Stop(RunStatus.TIME_LIMIT, f"run_timeout of {lim.run_timeout:g} s passed")
+        return None
+
+    def result(self, status: RunStatus, reason: str = "", error: ProviderError | None = None) -> RunResult:
+        last: dict[str, Any] = next((m for m in reversed(self.messages) if m.get("role") == "assistant"), {})
+        content = last.get("content")
+        return RunResult(text=content if isinstance(content, str) else "", status=status, messages=self.messages,
+                         usage=self.usage, cost_usd=self.cost, turns=self.turns,
+                         tool_decisions=tuple(self.runner.decisions), reason=reason, error=error,
+                         estimated=self.estimated)
+
+    def call_model(self) -> tuple[dict[str, Any], str | None]:
+        """One model call: the assistant message as a dict and the finish reason; usage (estimated when the
+        provider sent none) and cost counted."""
+        request = ChatRequest(messages=list(self.messages), model=self.options.model,
+                              tools=self.runner.schemas() or None, max_tokens=self.limits.max_output_tokens_per_call)
+        self.turns += 1
+        message, finish, usage, model = self._streamed(request) if self.options.stream else self._completed(request)
+        if usage is None:
+            usage, self.estimated = estimate_usage(self.messages, message), True
+        self._count(usage, model or self.options.model)
+        return message, finish
+
+    def _completed(self, request: ChatRequest) -> tuple[dict[str, Any], str | None, Usage | None, str]:
+        try:
+            completion = self.provider.complete(request)
+            if not completion.choices:
+                raise ProviderError("the answer has no choices", kind=ProviderError.BAD_RESPONSE)
+        except ProviderError as exc:
+            raise _ProviderFailed(exc) from exc
+        choice = completion.choices[0]
+        raw = choice.get("message")
+        message = {"role": "assistant", **copy.deepcopy(raw if isinstance(raw, Mapping) else {})}
+        return message, choice.get("finish_reason"), completion.token_usage, completion.model
+
+    def _streamed(self, request: ChatRequest) -> tuple[dict[str, Any], str | None, Usage | None, str]:
+        try:
+            stream = self.provider.stream(request)
+        except ProviderError as exc:
+            raise _ProviderFailed(exc) from exc
+        close = getattr(stream, "close", None)
+        try:
+            return fold_stream(_provider_chunks(stream), self.hooks.on_token)
+        finally:  # an abandoned stream releases its connection
+            if callable(close):
+                close()
+
+    def _count(self, usage: Usage, model: str | None) -> None:
+        u = self.usage
+        self.usage = Usage(u.input_tokens + usage.input_tokens, u.output_tokens + usage.output_tokens,
+                           u.cache_read_tokens + usage.cache_read_tokens,
+                           u.cache_write_tokens + usage.cache_write_tokens)
+        if self.options.cost_fn is not None:
+            self.cost += float(self.options.cost_fn(usage, model))
+        if self.hooks.on_usage is not None:
+            self.hooks.on_usage(usage)

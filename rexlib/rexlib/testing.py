@@ -11,9 +11,9 @@
 Script items, one per model call: a ``str`` (a text answer), a ``ChatCompletion`` (``reply(...)`` builds one),
 an exception (raised by the call), or a list of ``ChatCompletionChunk`` objects and exceptions (a stream given
 chunk by chunk; an exception in it is raised at that point, as a mid-stream failure). ``stream()`` turns a text
-or ``ChatCompletion`` item into chunks (text split into ``chunk_size`` pieces, tool calls as indexed deltas, a last
-chunk with the finish reason and usage); ``complete()`` folds a chunk list into one completion. Every request is
-kept in ``requests``. A call after the end of the script raises ``AssertionError``.
+or ``ChatCompletion`` item into chunks with ``chunks_of`` (text and tool call arguments split into ``chunk_size``
+pieces, a last chunk with the finish reason and usage); ``complete()`` folds a chunk list into one completion.
+Every request is kept in ``requests``. A call after the end of the script raises ``AssertionError``.
 """
 
 from __future__ import annotations
@@ -59,16 +59,25 @@ def reply(text: str | None = None, *, tool_calls: Sequence[Mapping[str, Any]] = 
 
 
 def chunks_of(completion: ChatCompletion, chunk_size: int = 4) -> list[ChatCompletionChunk]:
-    """``completion`` as a stream: text pieces, one delta per tool call (with ``index``), then a last chunk with
-    the finish reason and the usage."""
+    """``completion`` as a stream: other message fields (``reasoning_content`` ...) first, text pieces, each tool
+    call as indexed deltas with its arguments split into ``chunk_size`` pieces (id and name only in the first),
+    then a last chunk with the finish reason and the usage."""
+    size = max(chunk_size, 1)
     choice = completion.choices[0] if completion.choices else {}
     message = choice.get("message") or {}
+    model = completion.model
+    extra = {k: v for k, v in message.items() if k not in ("role", "content", "tool_calls")}
+    out = [_chunk(model, extra)] if extra else []
     text = message.get("content") or ""
-    out = [_chunk(completion.model, {"content": text[i:i + chunk_size]})
-           for i in range(0, len(text), max(chunk_size, 1))]
+    out += [_chunk(model, {"content": text[i:i + size]}) for i in range(0, len(text), size)]
     for index, call in enumerate(message.get("tool_calls") or ()):
-        out.append(_chunk(completion.model, {"tool_calls": [{**call, "index": index}]}))
-    out.append(_chunk(completion.model, {}, choice.get("finish_reason") or "stop", completion.usage))
+        fn = call.get("function") or {}
+        args = str(fn.get("arguments") or "")
+        pieces = [args[i:i + size] for i in range(0, len(args), size)] or [""]
+        first = {**call, "index": index, "function": {**fn, "arguments": pieces[0]}}
+        out.append(_chunk(model, {"tool_calls": [first]}))
+        out += [_chunk(model, {"tool_calls": [{"index": index, "function": {"arguments": p}}]}) for p in pieces[1:]]
+    out.append(_chunk(model, {}, choice.get("finish_reason") or "stop", completion.usage))
     return out
 
 
@@ -115,7 +124,7 @@ class FakeProvider:
 
 
 def _fold(chunks: list[ChatCompletionChunk]) -> ChatCompletion:
-    from .loop import fold_stream  # local: testing must not load the loop for a plain complete()
+    from .loop.stream import fold_stream  # local: testing must not load the loop for a plain complete()
 
     message, finish, _, model = fold_stream(chunks)
     usage = next((c.usage for c in reversed(chunks) if c.usage), None)

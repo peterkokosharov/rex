@@ -76,3 +76,20 @@ def test_complete_folds_a_chunk_list():
     assert done.message.content == "hi there"
     assert done.message.tool_calls[0].function == {"name": "t", "arguments": '{"q": 1}'}
     assert done.token_usage == Usage(3, 4) and done.choices[0]["finish_reason"] == "tool_calls"
+
+
+def test_chunks_of_splits_tool_call_arguments_across_deltas():
+    done = reply(tool_calls=[tool_call("t", "id1", query="abcdefgh")])
+    chunks = chunks_of(done, 5)
+    deltas = [c.delta["tool_calls"][0] for c in chunks if c.delta.get("tool_calls")]
+    assert len(deltas) > 2
+    assert deltas[0]["id"] == "id1" and deltas[0]["function"]["name"] == "t"
+    assert all(set(d) == {"index", "function"} and set(d["function"]) == {"arguments"} for d in deltas[1:])
+    assert "".join(d["function"]["arguments"] for d in deltas) == '{"query": "abcdefgh"}'
+    assert FakeProvider([chunks]).complete(REQ).message.tool_calls[0].function["arguments"] == '{"query": "abcdefgh"}'
+
+
+def test_chunks_of_sends_message_level_fields_first():
+    done = reply("hi")
+    done.choices[0]["message"]["reasoning_content"] = "think"
+    assert chunks_of(done)[0].delta == {"reasoning_content": "think"}

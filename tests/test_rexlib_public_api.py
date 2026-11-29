@@ -21,7 +21,8 @@ import inspect
 import rexlib
 
 PROMISED: tuple[str, ...] = ("AnthropicMessages", "ChatCompletion", "ChatCompletionChunk", "ChatMessage",
-                             "ChatRequest", "Limits", "LoopHooks", "OpenAIChat", "Provider", "ProviderError",
+                             "ChatRequest", "Decision", "Limits", "LoopHooks", "OpenAIChat", "Provider",
+                             "ProviderError",
                              "RunOptions", "RunResult", "RunStatus", "Stop", "Tool", "ToolCall", "ToolDecision",
                              "ToolPolicy", "ToolRegistry", "ToolResult", "ToolSchema", "Usage", "function_tool",
                              "run")
@@ -32,15 +33,16 @@ FIELDS: dict[str, tuple[str, ...]] = {
     "ChatCompletionChunk": ("id", "model", "choices", "created", "object", "error", "usage"),
     "ChatMessage": ("role", "content", "tool_calls", "tool_call_id"),
     "ChatRequest": ("messages", "model", "tools", "tool_choice", "temperature", "max_tokens", "extra"),
-    "Limits": ("max_turns", "max_input_tokens", "max_output_tokens_per_call", "cost_cap_usd", "question_timeout",
+    "Limits": ("max_turns", "max_input_tokens", "max_output_tokens_per_call", "cost_cap_usd", "run_timeout",
                "tool_timeout", "max_tool_result_chars", "max_calls_per_tool", "max_concurrent_tools"),
     "LoopHooks": ("before_model", "around_tool", "on_usage", "on_token"),
-    "RunOptions": ("model", "limits", "tool_policy", "cost", "clock", "stream"),
-    "RunResult": ("text", "status", "messages", "usage", "cost_usd", "turns", "tool_decisions", "reason"),
+    "RunOptions": ("model", "limits", "tool_policy", "cost_fn", "clock", "stream"),
+    "RunResult": ("text", "status", "messages", "usage", "cost_usd", "turns", "tool_decisions", "reason",
+                  "error", "estimated"),
     "Stop": ("status", "reason"),
     "ToolCall": ("id", "type", "function", "index"),
     "ToolDecision": ("call_id", "tool", "decision", "reason"),
-    "ToolPolicy": ("enabled", "calls", "timeout", "decide", "ask"),
+    "ToolPolicy": ("enabled", "max_calls", "timeouts", "decide", "ask"),
     "ToolResult": ("tool_name", "success", "result", "error"),
     "ToolSchema": ("name", "description", "parameters"),
     "Usage": ("input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens"),
@@ -75,7 +77,8 @@ SIGNATURES: dict[str, str] = {
             "options: 'RunOptions | None' = None) -> 'RunResult'"),
 }
 RUN_STATUSES = ("complete", "max_tokens", "turn_limit", "token_limit", "cost_limit", "time_limit", "refused",
-                "stopped")
+                "stopped", "error")
+DECISIONS = ("allow", "ask", "deny")
 METHODS: dict[str, tuple[str, ...]] = dict.fromkeys(("AnthropicMessages", "OpenAIChat", "Provider"),
                                                    ("complete", "stream"))
 ERROR_KINDS = ("auth", "bad_request", "bad_response", "network", "rate_limit", "server", "timeout", "tls")
@@ -91,6 +94,7 @@ def test_promised_signatures_snapshot():
 def test_run_status_values_snapshot():
     assert tuple(s.value for s in rexlib.RunStatus) == RUN_STATUSES
     assert rexlib.RunStatus.COMPLETE == "complete"  # a str enum: compares and serialises as its value
+    assert tuple(d.value for d in rexlib.Decision) == DECISIONS and rexlib.Decision.ALLOW == "allow"
 
 
 def test_testing_module_is_reachable_by_name():
