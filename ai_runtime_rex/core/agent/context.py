@@ -89,6 +89,41 @@ def overhead_tokens(system_prompt: str | None, tool_schemas: Optional[Sequence[A
     return total
 
 
+def _window_from_config(model: str, config: Any) -> int:
+    """``models.<name>.context_window``, then ``agent.context_window``, then ``agent.context_windows``; 0 = none."""
+    models = config.get("models")
+    if isinstance(models, dict) and model:
+        for key in (model, str(model).lower()):
+            entry = models.get(key)
+            if isinstance(entry, dict) and _positive_int(entry.get("context_window")):
+                return _positive_int(entry["context_window"])
+    explicit = _positive_int(config.get("agent.context_window"))
+    if explicit:
+        return explicit
+    windows = config.get("agent.context_windows") or {}
+    if isinstance(windows, dict):
+        for key in (model, str(model).lower()):
+            if key in windows and _positive_int(windows[key]):
+                return _positive_int(windows[key])
+    return 0
+
+
+def _window_from_endpoint(model: str, endpoint: Callable[[str], Optional[int]]) -> int:
+    try:
+        return _positive_int(endpoint(model))
+    except Exception:  # a failing probe must never break the loop
+        return 0
+
+
+def _window_from_name(model: str) -> int:
+    """A size hint in the model name (``1m``, ``200k``) of at least 8000 tokens; 0 = none."""
+    for value, unit in _SIZE_RE.findall(str(model).lower()):
+        size = int(float(value) * _UNIT[unit.lower()])
+        if size >= 8_000:
+            return size
+    return 0
+
+
 def resolve_context_window_info(
     model: str = "",
     config: Optional[Any] = None,
@@ -102,45 +137,22 @@ def resolve_context_window_info(
     and ``agent.context_windows`` overrides), the endpoint probe, the built-in
     model table, a size hint in the model name (``1m``, ``200k``), then 32k.
     """
-    if config is not None:
-        models = config.get("models")
-        if isinstance(models, dict) and model:
-            for key in (model, str(model).lower()):
-                entry = models.get(key)
-                if isinstance(entry, dict) and _positive_int(entry.get("context_window")):
-                    return _positive_int(entry["context_window"]), "config"
-        explicit = _positive_int(config.get("agent.context_window"))
-        if explicit:
-            return explicit, "config"
-        windows = config.get("agent.context_windows") or {}
-        if isinstance(windows, dict):
-            for key in (model, str(model).lower()):
-                if key in windows and _positive_int(windows[key]):
-                    return _positive_int(windows[key]), "config"
-
-    if endpoint is not None and model:
-        try:
-            probed = _positive_int(endpoint(model))
-        except Exception:  # a failing probe must never break the loop
-            probed = 0
-        if probed:
-            return probed, "endpoint"
-
+    configured = _window_from_config(model, config) if config is not None else 0
+    if configured:
+        return configured, "config"
+    probed = _window_from_endpoint(model, endpoint) if endpoint is not None and model else 0
+    if probed:
+        return probed, "endpoint"
     if registry is None:
         from ..llm.models import get_registry
 
         registry = get_registry()
-
     info = registry.get(model) if model else None
     if info is not None and info.max_input_tokens:
         return int(info.max_input_tokens), "table"
-
-    if model:
-        for value, unit in _SIZE_RE.findall(str(model).lower()):
-            size = int(float(value) * _UNIT[unit.lower()])
-            if size >= 8_000:
-                return size, "name"
-
+    named = _window_from_name(model) if model else 0
+    if named:
+        return named, "name"
     return DEFAULT_CONTEXT_WINDOW, "default"
 
 
@@ -234,6 +246,51 @@ def _shrink(message: ChatMessage) -> Optional[ChatMessage]:
     return None
 
 
+def _trim_tool_outputs(out: list[ChatMessage], recent: int) -> None:
+    """Pass 1: shorten large tool outputs, oldest first, keeping the ``recent`` last messages intact."""
+    for i, m in enumerate(out[:-recent]):
+        if m.role == "tool" and m.content and len(m.content) > TOOL_TRIM_CHARS:
+            out[i] = _copy(m, m.content[:TOOL_TRIM_CHARS] + "\n...[tool output compacted]...")
+
+
+def _drop_point(out: list[ChatMessage], target: int, recent: int, last_user: Optional[int]) -> int:
+    """Pass 2: how many leading messages to drop (at a user boundary, never the latest user turn)."""
+    keep_from = 0
+    for i, m in enumerate(out[:-1]):
+        if m.role != "user":
+            continue
+        keep_from = i
+        note_size = estimate_tokens(COMPACT_NOTE.format(n=i))
+        if context_tokens(out[i:]) + note_size <= target:
+            break
+    if keep_from <= 0:
+        keep_from = min(len(out) - 1, max(1, recent))
+    # Never split an assistant tool call from its results.
+    keep_from = _group_start(out, keep_from)
+    if last_user is not None and keep_from > last_user:
+        keep_from = last_user  # a user message is never inside a tool group
+    return keep_from
+
+
+def _shrink_largest(out: list[ChatMessage], target: int, last_user: Optional[int]) -> None:
+    """Pass 3: truncate the biggest messages (not the latest user one) until under ``target``; bounded."""
+    for _ in range(64):
+        if context_tokens(out) <= target:
+            break
+        candidates = sorted(
+            (i for i in range(len(out)) if i != last_user),
+            key=lambda i: message_tokens(out[i]),
+            reverse=True,
+        )
+        for idx in candidates:
+            shrunk = _shrink(out[idx])
+            if shrunk is not None:
+                out[idx] = shrunk
+                break
+        else:
+            break
+
+
 def compact_messages(
     messages: Sequence[ChatMessage],
     threshold: int,
@@ -259,32 +316,12 @@ def compact_messages(
     target = target if target is not None else max(1, int(threshold * COMPACT_TARGET_RATIO))
     out = [_copy(m) for m in original]
     recent = min(keep_recent, max(1, len(out) // 2))
-
-    # 1) Shorten large tool outputs, oldest first, keeping recent turns intact.
-    for i, m in enumerate(out[:-recent]):
-        if m.role == "tool" and m.content and len(m.content) > TOOL_TRIM_CHARS:
-            out[i] = _copy(m, m.content[:TOOL_TRIM_CHARS] + "\n...[tool output compacted]...")
+    _trim_tool_outputs(out, recent)
     if context_tokens(out) <= target:
         return ensure_tool_results(out), True
 
-    # 2) Drop old turns at user boundaries; never drop the latest user turn.
     last_user = max((i for i, m in enumerate(out) if m.role == "user"), default=None)
-    keep_from = 0
-    for i, m in enumerate(out[:-1]):
-        if m.role != "user":
-            continue
-        keep_from = i
-        note_size = estimate_tokens(COMPACT_NOTE.format(n=i))
-        if context_tokens(out[i:]) + note_size <= target:
-            break
-    if keep_from <= 0:
-        keep_from = min(len(out) - 1, max(1, recent))
-    # Never split an assistant tool call from its results.
-    keep_from = _group_start(out, keep_from)
-    if last_user is not None and keep_from > last_user:
-        keep_from = last_user  # a user message is never inside a tool group
-
-    dropped = keep_from
+    dropped = _drop_point(out, target, recent, last_user)
     if dropped > 0:
         out = [ChatMessage(role="user", content=COMPACT_NOTE.format(n=dropped))] + out[dropped:]
         if last_user is not None:
@@ -292,23 +329,5 @@ def compact_messages(
     if context_tokens(out) <= target:
         return ensure_tool_results(out), True
 
-    # 3) A single very large message still fits nowhere: truncate the biggest
-    #    ones until we are under target. Bounded to avoid a pathological loop.
-    #    The latest user message is left whole.
-    for _ in range(64):
-        if context_tokens(out) <= target:
-            break
-        candidates = sorted(
-            (i for i in range(len(out)) if i != last_user),
-            key=lambda i: message_tokens(out[i]),
-            reverse=True,
-        )
-        for idx in candidates:
-            shrunk = _shrink(out[idx])
-            if shrunk is not None:
-                out[idx] = shrunk
-                break
-        else:
-            break
-
+    _shrink_largest(out, target, last_user)
     return ensure_tool_results(out), True

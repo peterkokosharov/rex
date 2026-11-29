@@ -9,7 +9,7 @@
 from __future__ import annotations
 
 from pathlib import Path, PurePosixPath, PureWindowsPath
-from typing import Any
+from typing import Any, Iterator, Optional
 
 from .base import Tool, ToolSchema
 from .edit import READ_TRACKER, GuardFile, LocalFile, ReadTracker, apply_edit, sha256_bytes, sha256_text
@@ -276,95 +276,117 @@ class FileOpsTool(Tool):
         ``..`` or symlinks, are rejected. Results of list/glob/grep are filtered
         with the same check.
         """
-        import fnmatch
-        import os
+        root = self._workspace_root()
+        handler = {"read": self._local_read, "write": self._local_write, "edit": self._local_edit,
+                   "list": self._local_list, "glob": self._local_glob, "grep": self._local_grep}.get(operation)
+        if handler is None:
+            raise ValueError(f"Unknown operation: {operation}")
+        return handler(root, kwargs)
+
+    def _local_read(self, root: Path, kwargs: dict[str, Any]) -> str:
+        path = resolve_in_workspace(kwargs["path"], root)
+        size = path.stat().st_size
+        with open(path, "rb") as fh:
+            data = fh.read(READ_BYTES_CAP)
+        if size > READ_BYTES_CAP:
+            # Part of a file: not recorded as read, so an edit of it is refused.
+            self._read_note = (f"[... file is {size} bytes; only the first {READ_BYTES_CAP} bytes were read]")
+        else:
+            self._tracker.record(LocalFile(kwargs["path"], path).key, sha256_bytes(data))
+        text = data.decode("utf-8", errors="replace")
+        return text.replace("\r\n", "\n").replace("\r", "\n")
+
+    def _local_write(self, root: Path, kwargs: dict[str, Any]) -> dict[str, Any]:
+        path = resolve_in_workspace(kwargs["path"], root)
+        content = kwargs.get("content", "")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        data = content.encode("utf-8")
+        path.write_bytes(data)
+        self._tracker.record(LocalFile(kwargs["path"], path).key, sha256_bytes(data))
+        return {"ok": True, "path": kwargs["path"]}
+
+    def _local_edit(self, root: Path, kwargs: dict[str, Any]) -> Any:
+        path = resolve_in_workspace(kwargs["path"], root)
+        return apply_edit(
+            LocalFile(kwargs["path"], path),
+            kwargs["old_str"],
+            kwargs["new_str"],
+            kwargs.get("replace_all", False),
+            self._tracker,
+        )
+
+    def _local_list(self, root: Path, kwargs: dict[str, Any]) -> dict[str, Any]:
+        p = resolve_in_workspace(kwargs.get("path", "."), root)
+        recursive = kwargs.get("recursive", False)
+        if not recursive:
+            return {"files": sorted(_inside(p.iterdir(), root))}
+        items, hidden = _walk(p, root)
+        out: dict[str, Any] = {"files": sorted(_inside(items, root))}
+        if hidden:
+            out["hidden"] = hidden
+        return out
+
+    def _local_glob(self, root: Path, kwargs: dict[str, Any]) -> dict[str, Any]:
+        pattern = kwargs["pattern"]
+        _check_pattern(pattern)
+        base = resolve_in_workspace(kwargs.get("root", "."), root)
+        from ..native import glob as native_glob, _fallback
+        try:
+            found = native_glob(str(base), pattern)
+        except Exception:
+            # The native library failed: use the pure-Python glob instead
+            # of silently returning nothing.
+            found = _fallback.glob(str(base), pattern)
+        return {"matches": sorted(_inside(found, root))}
+
+    def _local_grep(self, root: Path, kwargs: dict[str, Any]) -> dict[str, Any]:
         import re
 
-        root = self._workspace_root()
+        pattern = kwargs["pattern"]
+        base = resolve_in_workspace(kwargs.get("path", "."), root)
+        rx = re.compile(pattern)
+        if base.is_file():
+            walk: Any = [(str(base.parent), [], [base.name])]
+        else:
+            walk = _pruned_walk(base, root)
+        matches: list[dict[str, Any]] = []
+        for fp, rel in _grep_candidates(walk, root, kwargs.get("include"), kwargs.get("exclude")):
+            if _grep_file(fp, rel, rx, matches):
+                break
+        return {"matches": matches}
 
-        if operation == "read":
-            path = resolve_in_workspace(kwargs["path"], root)
-            size = path.stat().st_size
-            with open(path, "rb") as fh:
-                data = fh.read(READ_BYTES_CAP)
-            if size > READ_BYTES_CAP:
-                # Part of a file: not recorded as read, so an edit of it is refused.
-                self._read_note = (f"[... file is {size} bytes; only the first {READ_BYTES_CAP} bytes were read]")
-            else:
-                self._tracker.record(LocalFile(kwargs["path"], path).key, sha256_bytes(data))
-            text = data.decode("utf-8", errors="replace")
-            return text.replace("\r\n", "\n").replace("\r", "\n")
-        if operation == "write":
-            path = resolve_in_workspace(kwargs["path"], root)
-            content = kwargs.get("content", "")
-            path.parent.mkdir(parents=True, exist_ok=True)
-            data = content.encode("utf-8")
-            path.write_bytes(data)
-            self._tracker.record(LocalFile(kwargs["path"], path).key, sha256_bytes(data))
-            return {"ok": True, "path": kwargs["path"]}
-        if operation == "edit":
-            path = resolve_in_workspace(kwargs["path"], root)
-            return apply_edit(
-                LocalFile(kwargs["path"], path),
-                kwargs["old_str"],
-                kwargs["new_str"],
-                kwargs.get("replace_all", False),
-                self._tracker,
-            )
-        if operation == "list":
-            p = resolve_in_workspace(kwargs.get("path", "."), root)
-            recursive = kwargs.get("recursive", False)
-            if not recursive:
-                return {"files": sorted(_inside(p.iterdir(), root))}
-            items, hidden = _walk(p, root)
-            out: dict[str, Any] = {"files": sorted(_inside(items, root))}
-            if hidden:
-                out["hidden"] = hidden
-            return out
-        if operation == "glob":
-            pattern = kwargs["pattern"]
-            _check_pattern(pattern)
-            base = resolve_in_workspace(kwargs.get("root", "."), root)
-            from ..native import glob as native_glob, _fallback
-            try:
-                found = native_glob(str(base), pattern)
-            except Exception:
-                # The native library failed: use the pure-Python glob instead
-                # of silently returning nothing.
-                found = _fallback.glob(str(base), pattern)
-            return {"matches": sorted(_inside(found, root))}
-        if operation == "grep":
-            pattern = kwargs["pattern"]
-            base = resolve_in_workspace(kwargs.get("path", "."), root)
-            include = kwargs.get("include")
-            exclude = kwargs.get("exclude")
-            rx = re.compile(pattern)
-            matches = []
-            if base.is_file():
-                walk = [(str(base.parent), [], [base.name])]
-            else:
-                walk = _pruned_walk(base, root)
-            for dirpath, _dirs, fnames in walk:
-                for fn in fnames:
-                    if include and not fnmatch.fnmatch(fn, include):
-                        continue
-                    if exclude and fnmatch.fnmatch(fn, exclude):
-                        continue
-                    fp = Path(dirpath) / fn
-                    rel = _relative_inside(fp, root)
-                    if rel is None:  # symlink pointing outside the workspace
-                        continue
-                    try:
-                        with open(fp, "r", encoding="utf-8", errors="replace") as f:
-                            for i, line in enumerate(f, 1):
-                                if rx.search(line):
-                                    matches.append({"path": rel, "line": i, "text": line.rstrip("\n")[:300]})
-                                    if len(matches) >= 200:
-                                        return {"matches": matches}
-                    except OSError:
-                        pass
-            return {"matches": matches}
-        raise ValueError(f"Unknown operation: {operation}")
+
+GREP_MAX_MATCHES = 200
+
+
+def _grep_candidates(walk: Any, root: Path, include: Optional[str], exclude: Optional[str]) -> Iterator[tuple[Path, str]]:
+    """(file, workspace-relative name) for each walked file the include / exclude patterns let through."""
+    import fnmatch
+
+    for dirpath, _dirs, fnames in walk:
+        for fn in fnames:
+            if include and not fnmatch.fnmatch(fn, include):
+                continue
+            if exclude and fnmatch.fnmatch(fn, exclude):
+                continue
+            fp = Path(dirpath) / fn
+            rel = _relative_inside(fp, root)
+            if rel is not None:  # None: a symlink pointing outside the workspace
+                yield fp, rel
+
+
+def _grep_file(fp: Path, rel: str, rx: Any, matches: list[dict[str, Any]]) -> bool:
+    """Append the matching lines of ``fp``; True once GREP_MAX_MATCHES are collected."""
+    try:
+        with open(fp, "r", encoding="utf-8", errors="replace") as f:
+            for i, line in enumerate(f, 1):
+                if rx.search(line):
+                    matches.append({"path": rel, "line": i, "text": line.rstrip("\n")[:300]})
+                    if len(matches) >= GREP_MAX_MATCHES:
+                        return True
+    except OSError:
+        pass
+    return False
 
 
 def _is_absolute_like(raw: str) -> bool:

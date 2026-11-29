@@ -131,71 +131,90 @@ class GitTool(Tool):
             raise ValueError(f"Unknown git operation: {operation}")
 
     def _exec_local(self, operation: str, **kwargs: Any) -> Any:
-        import subprocess
         from .fileops import resolve_in_workspace
         root = Path.cwd().resolve()
         cwd = resolve_in_workspace(kwargs.pop("cwd", ".") or ".", root)
+        args = _local_git_args(operation, kwargs)
+        return _run_local_git(operation, args, cwd)
 
-        def run(args: list[str]) -> dict[str, Any]:
-            # Called only after the arguments were checked. Never a git.exe planted in the workspace.
-            git = safe_which("git", exclude=(cwd,))
-            if git is None:
-                return {"exit_code": 127, "stdout": "", "stderr": "git not found on PATH"}
-            read_only = operation in READ_OPS
-            pairs = list(ALWAYS_CONFIG)
-            if read_only:
-                pairs += READ_CONFIG
-            env = git_env(pairs, read_only=read_only)
-            if read_only:  # the repository's own filter drivers would run on status / diff
-                env = git_env(pairs + repo_filter_overrides(git, cwd, env), read_only=True)
-            try:
-                p = subprocess.run(args, executable=git, cwd=cwd, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True,
-                                   errors="replace", timeout=GIT_TIMEOUT)
-            except subprocess.TimeoutExpired:
-                return {"exit_code": 124, "stdout": "", "stderr": f"git {operation} timed out after {GIT_TIMEOUT:g}s"}
-            return {"exit_code": p.returncode, "stdout": p.stdout, "stderr": p.stderr}
 
-        if operation == "status":
-            return run(["git", "status", "--porcelain=v1", "-b", "--ignore-submodules=all"])
-        if operation == "diff":
-            args = ["git", "diff", "--no-ext-diff", "--no-textconv", "--ignore-submodules=all"]
-            if kwargs.get("staged"):
-                args.append("--staged")
-            files = _safe_files(kwargs.get("files"))
-            if files:
-                args += ["--", *files]
-            return run(args)
-        if operation == "add":
-            files = _safe_files(kwargs.get("files"))
-            if not files:
-                raise ValueError("git add needs at least one file")
-            return run(["git", "add", "--", *files])
-        if operation == "commit":
-            args = ["git", "commit", "-m", kwargs.get("message", "")]
-            author = kwargs.get("author")
-            if author:
-                args += ["--author", author]
-            return run(args)
-        if operation == "log":
-            args = ["git", "log", f"-n{int(kwargs.get('max_count', 10))}", "--no-show-signature"]
-            if kwargs.get("oneline", True):
-                args.append("--oneline")
-            return run(args)
-        if operation == "branch":
-            args = ["git", "branch"]
-            if kwargs.get("all_branches"):
-                args.append("-a")
-            return run(args)
-        if operation == "checkout":
-            branch = _safe_branch(kwargs.get("branch", ""))
-            # `git switch` only ever changes branches. `git checkout <x>`
-            # with x = "." or a file path would discard uncommitted work.
-            args = ["git", "switch"]
-            if kwargs.get("create"):
-                args.append("-c")
-            args.append(branch)
-            return run(args)
+def _diff_args(kwargs: dict[str, Any]) -> list[str]:
+    args = ["git", "diff", "--no-ext-diff", "--no-textconv", "--ignore-submodules=all"]
+    if kwargs.get("staged"):
+        args.append("--staged")
+    files = _safe_files(kwargs.get("files"))
+    if files:
+        args += ["--", *files]
+    return args
+
+
+def _add_args(kwargs: dict[str, Any]) -> list[str]:
+    files = _safe_files(kwargs.get("files"))
+    if not files:
+        raise ValueError("git add needs at least one file")
+    return ["git", "add", "--", *files]
+
+
+def _commit_args(kwargs: dict[str, Any]) -> list[str]:
+    args = ["git", "commit", "-m", kwargs.get("message", "")]
+    author = kwargs.get("author")
+    if author:
+        args += ["--author", author]
+    return args
+
+
+def _log_args(kwargs: dict[str, Any]) -> list[str]:
+    args = ["git", "log", f"-n{int(kwargs.get('max_count', 10))}", "--no-show-signature"]
+    if kwargs.get("oneline", True):
+        args.append("--oneline")
+    return args
+
+
+def _branch_args(kwargs: dict[str, Any]) -> list[str]:
+    return ["git", "branch"] + (["-a"] if kwargs.get("all_branches") else [])
+
+
+def _switch_args(kwargs: dict[str, Any]) -> list[str]:
+    branch = _safe_branch(kwargs.get("branch", ""))
+    # `git switch` only ever changes branches. `git checkout <x>`
+    # with x = "." or a file path would discard uncommitted work.
+    return ["git", "switch"] + (["-c"] if kwargs.get("create") else []) + [branch]
+
+
+_LOCAL_ARGS = {
+    "status": lambda kwargs: ["git", "status", "--porcelain=v1", "-b", "--ignore-submodules=all"],
+    "diff": _diff_args, "add": _add_args, "commit": _commit_args, "log": _log_args, "branch": _branch_args,
+    "checkout": _switch_args,
+}
+
+
+def _local_git_args(operation: str, kwargs: dict[str, Any]) -> list[str]:
+    """The checked git command line for ``operation``; ValueError for an unknown one or bad arguments."""
+    build = _LOCAL_ARGS.get(operation)
+    if build is None:
         raise ValueError(f"Unknown git operation: {operation}")
+    return build(kwargs)
+
+
+def _run_local_git(operation: str, args: list[str], cwd: Path) -> dict[str, Any]:
+    """Run checked ``args``. Never a git.exe planted in the workspace."""
+    import subprocess
+    git = safe_which("git", exclude=(cwd,))
+    if git is None:
+        return {"exit_code": 127, "stdout": "", "stderr": "git not found on PATH"}
+    read_only = operation in READ_OPS
+    pairs = list(ALWAYS_CONFIG)
+    if read_only:
+        pairs += READ_CONFIG
+    env = git_env(pairs, read_only=read_only)
+    if read_only:  # the repository's own filter drivers would run on status / diff
+        env = git_env(pairs + repo_filter_overrides(git, cwd, env), read_only=True)
+    try:
+        p = subprocess.run(args, executable=git, cwd=cwd, env=env, stdin=subprocess.DEVNULL, capture_output=True,
+                           text=True, errors="replace", timeout=GIT_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        return {"exit_code": 124, "stdout": "", "stderr": f"git {operation} timed out after {GIT_TIMEOUT:g}s"}
+    return {"exit_code": p.returncode, "stdout": p.stdout, "stderr": p.stderr}
 
 
 GIT_TIMEOUT = 120.0

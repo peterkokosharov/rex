@@ -381,66 +381,8 @@ class ACPServer:
         try:
             if not session.send({"type": "chat", "text": run["text"]}):
                 raise RuntimeError("rex process is not accepting commands")
-            while True:
-                event = session.events.get()
-                kind = event.get("type")
-                if kind == "_eof":
-                    if not session.cancel_requested:
-                        self._emit_message(sid, run, "[rex process exited]")
-                    break
-                if kind == "token":
-                    text = event.get("text")
-                    if isinstance(text, str) and text:
-                        run["tokens"] += text
-                        self._emit_message(sid, run, text)
-                elif kind == "tool_start":
-                    name = str(event.get("name") or "tool")
-                    args = event.get("args") if isinstance(event.get("args"), dict) else {}
-                    run["tools"] += 1
-                    call_id = f"call_{run['token']}_{run['tools']}"
-                    self.update(sid, {
-                        "sessionUpdate": "tool_call",
-                        "toolCallId": call_id,
-                        "title": _tool_title(name, args),
-                        "name": name,
-                        "kind": _tool_kind(name, args),
-                        "status": "pending",
-                        "rawInput": args,
-                    })
-                    self.update(sid, {
-                        "sessionUpdate": "tool_call_update",
-                        "toolCallId": call_id,
-                        "status": "in_progress",
-                    })
-                elif kind == "tool_end":
-                    call_id = f"call_{run['token']}_{run['tools']}" if run["tools"] else None
-                    if call_id:
-                        ok = bool(event.get("ok"))
-                        detail = str(event.get("error") or "") if not ok else ""
-                        payload: dict[str, Any] = {
-                            "sessionUpdate": "tool_call_update",
-                            "toolCallId": call_id,
-                            "status": "completed" if ok else "failed",
-                        }
-                        if detail:
-                            payload["content"] = [{"type": "content", "content": {"type": "text", "text": detail}}]
-                        self.update(sid, payload)
-                elif kind == "final":
-                    text = event.get("text")
-                    if isinstance(text, str) and text and not run["streamed"]:
-                        self._emit_message(sid, run, text)
-                    break
-                elif kind == "error":
-                    message = str(event.get("message") or "rex error")
-                    self._emit_message(sid, run, f"[rex error] {message}")
-                    break
-                elif kind == "permission":
-                    # No ACP mapping yet: never leave the child waiting, never allow.
-                    self.log(f"{sid}: permission denied (not supported over ACP yet): "
-                             f"{event.get('tool')}: {event.get('summary')}")
-                    session.send({"type": "permission_reply", "id": event.get("id"), "decision": "deny"})
-                elif kind in ("ready", "reset_ok", "model_ok", "bye"):
-                    continue
+            while not self._prompt_event(session, run, session.events.get()):
+                pass
             if session.cancel_requested:
                 stop = "cancelled"
         except Exception as exc:  # noqa: BLE001 - never leave a prompt unanswered
@@ -449,6 +391,59 @@ class ACPServer:
         finally:
             session.busy = False
             self.queue.put(("done", run["id"], stop))
+
+    def _prompt_event(self, session: Session, run: dict[str, Any], event: dict[str, Any]) -> bool:
+        """Forward one event of the rex child to the client; True when the prompt turn is over."""
+        sid = run["sid"]
+        kind = event.get("type")
+        if kind == "_eof":
+            if not session.cancel_requested:
+                self._emit_message(sid, run, "[rex process exited]")
+            return True
+        if kind == "final":
+            text = event.get("text")
+            if isinstance(text, str) and text and not run["streamed"]:
+                self._emit_message(sid, run, text)
+            return True
+        if kind == "error":
+            self._emit_message(sid, run, f"[rex error] {event.get('message') or 'rex error'}")
+            return True
+        if kind == "token":
+            text = event.get("text")
+            if isinstance(text, str) and text:
+                run["tokens"] += text
+                self._emit_message(sid, run, text)
+        elif kind == "tool_start":
+            self._tool_started(sid, run, event)
+        elif kind == "tool_end":
+            self._tool_ended(sid, run, event)
+        elif kind == "permission":
+            # No ACP mapping yet: never leave the child waiting, never allow.
+            self.log(f"{sid}: permission denied (not supported over ACP yet): "
+                     f"{event.get('tool')}: {event.get('summary')}")
+            session.send({"type": "permission_reply", "id": event.get("id"), "decision": "deny"})
+        return False  # other events ("ready", "reset_ok", "model_ok", "bye", unknown) are skipped
+
+    def _tool_started(self, sid: str, run: dict[str, Any], event: dict[str, Any]) -> None:
+        name = str(event.get("name") or "tool")
+        args = event.get("args") if isinstance(event.get("args"), dict) else {}
+        run["tools"] += 1
+        call_id = f"call_{run['token']}_{run['tools']}"
+        self.update(sid, {"sessionUpdate": "tool_call", "toolCallId": call_id, "title": _tool_title(name, args),
+                          "name": name, "kind": _tool_kind(name, args), "status": "pending", "rawInput": args})
+        self.update(sid, {"sessionUpdate": "tool_call_update", "toolCallId": call_id, "status": "in_progress"})
+
+    def _tool_ended(self, sid: str, run: dict[str, Any], event: dict[str, Any]) -> None:
+        if not run["tools"]:
+            return
+        ok = bool(event.get("ok"))
+        detail = str(event.get("error") or "") if not ok else ""
+        call_id = f"call_{run['token']}_{run['tools']}"
+        payload: dict[str, Any] = {"sessionUpdate": "tool_call_update", "toolCallId": call_id,
+                                   "status": "completed" if ok else "failed"}
+        if detail:
+            payload["content"] = [{"type": "content", "content": {"type": "text", "text": detail}}]
+        self.update(sid, payload)
 
     def _emit_message(self, sid: str, run: dict[str, Any], text: str) -> None:
         if not text:

@@ -6,7 +6,7 @@ Licensed under MIT License
 
 # ai-rex cleanup plan (before the rex TUI)
 
-Date: 2026-11-29. Branch `refactor/ai-runtime-rex`. Status: **steps 1-9 done**, steps 10-15 open.
+Date: 2026-11-29. Branch `refactor/ai-runtime-rex`. Status: **steps 1-11 done**, steps 12-15 open.
 
 The owner approved a big cleanup of ai-rex before the `rex` TUI is built. This plan orders the work into small
 green steps; each step is **one future agent job** with a "done when". It comes *before* the library migration of
@@ -226,7 +226,7 @@ usage errors raise `UsageError`, printed as `ai-rex: ...` exit 2; config key con
 in the six files over cognitive complexity 25 or 60 lines; `apply_shell_choice` (8 parameters) moved unchanged,
 its tests pass all of them by keyword. Public API snapshot and layering ALLOWED unchanged.
 
-### 11. Cognitive-complexity hot spots (one sub-job per file, any order)
+### 11. Cognitive-complexity hot spots (one sub-job per file, any order) - DONE (2026-11-29)
 
 `runtime/oneshot.py:164` (63), `runtime/envconfig.py:58` (58), `core/mcp/cliconfig.py:112` (54),
 `core/tools/fileops.py:269` (56), `guard/entrypoint.py:142` (99), `core/acp/server.py:378` (49),
@@ -234,6 +234,24 @@ its tests pass all of them by keyword. Public API snapshot and layering ALLOWED 
 `core/tools/bash.py:239,423` (41, 31), `core/permissions/allow_buffer.py:435` (33), `runtime/rexconfig.py` (32, 34).
 Pure refactors behind existing tests (add missing ones first).
 **Done when:** each listed function is <= 25, suite green after every sub-job.
+**Result:** characterisation tests first (green before and after): `tests/test_step11_characterisation.py` with
+the golden file `tests/fixtures/step11_golden.json` (`resolve_endpoint` 700 seeded cases, `rexconfig.parse`, the
+Anthropic request / event adapter, `resolve_context_window_info`, `compact_messages` 150 seeded conversations,
+`resolve_shell` full input product, MCP `parse_file` / `apply`), `tests/test_oneshot_characterisation.py`,
+`tests/test_acp_prompt_worker.py`, `tests/test_guard_entrypoint_handlers.py`,
+`tests/test_fileops_grep_characterisation.py`. Every listed function is now <= 25 (measured with the
+`cognitive_complexity` package, Sonar's rule): `run_oneshot` 62 -> input / sink / `_Run` callbacks / agent run /
+answer writer; `resolve_endpoint` 72 -> a `_Sources` layer helper and one helper per value (signature unchanged);
+`parse_file` 55 / `apply` 30 -> file reader, entry builders, server collection; `FileOpsTool._exec_local` 56 -> one
+method per operation, grep helpers; guard `create_server` 99 -> a `_Tools` class (one method per JSON-RPC name, one
+git runner); `_prompt_worker` 41 -> one event handler plus tool start / end; `anthropic_request` /
+`anthropic_events` -> message conversion and an `_AnthropicStream` state class; `load_instructions` 38,
+`resolve_context_window_info` 41 -> one helper per source; `resolve_shell` 41 -> `_exact_shell` + `_ShellLookup`;
+`run_tree` 31 -> `_PipeReader`, `_start_tree`, `_wait_tree`; `allow_command` 32; `rexconfig._check` 32 -> a check
+table, `parse` 33 -> ini reader + section reader. Also split while there (code-shape): `compact_messages` (three
+passes) and `GitTool._exec_local` (argument builders + runner). `_WinJob` moved unchanged to `core/tools/winjob.py`
+(`bash._WinJob` is the same object) so `bash.py` shrinks. Messages, origins texts and their order unchanged; public
+API snapshot and layering ALLOWED unchanged; `tests/test_code_shape.py` ALLOWED 46 -> 37 entries.
 
 ### 12. Package seams: decide and move (with shims)
 

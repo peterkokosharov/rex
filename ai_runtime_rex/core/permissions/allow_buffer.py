@@ -434,13 +434,46 @@ def format_entries(buf: AllowBuffer, limit: Optional[int] = None) -> list[str]:
     return lines
 
 
+_ALLOW_USAGE = "Usage: /allow list | /allow remove <path> | /allow clear | /allow size [N]"
+
+
+def _allow_remove(buf: AllowBuffer, rest: str) -> tuple[int, list[str]]:
+    if not rest:
+        return 1, [_ALLOW_USAGE]
+    if len(rest) >= 2 and rest[0] == rest[-1] and rest[0] in "'\"":
+        rest = rest[1:-1]
+    kind = None
+    first, _, tail = rest.partition(" ")
+    if first in KINDS and tail.strip():
+        kind, rest = first, tail.strip()
+    n = buf.remove(rest, kind)
+    if not n:
+        return (1, [f"no entry for {rest} (see /allow list)"])
+    noun = "entry" if n == 1 else "entries"
+    return (0, [f"removed {n} {noun} for {rest}"])
+
+
+def _allow_size(buf: AllowBuffer, rest: str, set_size: Any) -> tuple[int, list[str]]:
+    disabled = "" if buf.enabled else " - disabled"
+    if not rest:
+        return 0, [f"allow buffer size: {buf.size} entries ({len(buf)} used)" + disabled]
+    try:
+        evicted = buf.resize(parse_size(rest))
+    except ValueError as exc:
+        return 1, [str(exc)]
+    if callable(set_size):
+        set_size(buf.size)
+    note = f", {evicted} least recently used entries evicted" if evicted else ""
+    return 0, [f"allow buffer size: {buf.size} entries (this session){note}"
+               + ("" if buf.enabled else " - disabled")]
+
+
 def allow_command(buf: Optional[AllowBuffer], text: str, set_size: Any = None) -> tuple[int, list[str]]:
     """Run ``/allow`` with its raw argument text; returns (exit code, output lines).
 
     ``list``, ``remove <path>``, ``clear``, ``size [N]``. ``set_size(n)`` is called after a size change so
     the caller can update its configuration.
     """
-    usage = "Usage: /allow list | /allow remove <path> | /allow clear | /allow size [N]"
     words = text.strip().split(None, 1)
     verb = words[0].lower() if words else "list"
     rest = words[1].strip() if len(words) > 1 else ""
@@ -449,36 +482,13 @@ def allow_command(buf: Optional[AllowBuffer], text: str, set_size: Any = None) -
     if verb == "list":
         return 0, format_entries(buf)
     if verb == "remove":
-        if not rest:
-            return 1, [usage]
-        if len(rest) >= 2 and rest[0] == rest[-1] and rest[0] in "'\"":
-            rest = rest[1:-1]
-        kind = None
-        first, _, tail = rest.partition(" ")
-        if first in KINDS and tail.strip():
-            kind, rest = first, tail.strip()
-        n = buf.remove(rest, kind)
-        if not n:
-            return (1, [f"no entry for {rest} (see /allow list)"])
-        noun = "entry" if n == 1 else "entries"
-        return (0, [f"removed {n} {noun} for {rest}"])
+        return _allow_remove(buf, rest)
     if verb == "clear":
         n = buf.clear()
         return 0, [f"allow buffer cleared ({n} entries removed)"]
     if verb == "size":
-        if not rest:
-            return 0, [f"allow buffer size: {buf.size} entries ({len(buf)} used)"
-                       + ("" if buf.enabled else " - disabled")]
-        try:
-            evicted = buf.resize(parse_size(rest))
-        except ValueError as exc:
-            return 1, [str(exc)]
-        if callable(set_size):
-            set_size(buf.size)
-        note = f", {evicted} least recently used entries evicted" if evicted else ""
-        return 0, [f"allow buffer size: {buf.size} entries (this session){note}"
-                   + ("" if buf.enabled else " - disabled")]
-    return 1, [usage]
+        return _allow_size(buf, rest, set_size)
+    return 1, [_ALLOW_USAGE]
 
 
 def print_lines(lines: Iterable[str], out: Any = None) -> None:

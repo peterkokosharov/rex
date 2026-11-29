@@ -12,12 +12,14 @@ import os
 import re
 import shutil
 import time
+from dataclasses import dataclass
 from typing import Any, Mapping
 
 from .base import Tool, ToolSchema
 from ..guard import get_guard_client
 from ..config import Config
 from ..procutil import kill_tree, popen_group_kwargs, safe_which
+from .winjob import _CREATE_SUSPENDED, _WinJob  # moved out (cleanup step 11); bash._WinJob stays
 
 _BIN_SH = "/bin/sh"
 _PS5_LABEL = "Windows PowerShell 5.1"
@@ -241,6 +243,63 @@ def _posix_shell(path: str) -> Shell:
     return Shell(shell_family(path), path, os.path.basename(path))
 
 
+def _exact_shell(choice: str, path: str, nt: bool) -> Shell:
+    """The shell ``choice`` at the recorded executable ``path``."""
+    if choice == "bash":
+        return Shell("bash", path, _GIT_BASH) if nt else _posix_shell(path)
+    if choice == "powershell":
+        label = "PowerShell 7" if os.path.basename(path).lower().startswith("pwsh") else _PS5_LABEL
+        return Shell("powershell", path, label)
+    return Shell("cmd", path, _CMD_EXE)
+
+
+@dataclass
+class _ShellLookup:
+    """The inputs of :func:`resolve_shell` (finders injectable for tests) and the lookups built on them."""
+    nt: bool
+    bash: Any
+    powershell: Any
+    cmd: Any
+    injected_bash: bool
+    environ: Mapping[str, str] | None
+    platform: str | None
+    isfile: Any
+    executable: Any
+    which: Any
+
+    def get_bash(self) -> Shell | None:
+        found = self.bash()
+        if not found:
+            return None
+        if self.nt:
+            return Shell("bash", found, _GIT_BASH)
+        return _posix_shell(found)
+
+    def get_ps(self) -> Shell | None:
+        found = self.powershell()
+        return Shell("powershell", found[0], found[1]) if found else None
+
+    def get_cmd(self) -> Shell | None:
+        path = self.cmd() if self.nt else None
+        return Shell("cmd", path, _CMD_EXE) if path else None
+
+    def auto(self) -> Shell | None:
+        # Tests that inject finders but no environment never see the real SHELL.
+        use_env = not (self.injected_bash and self.environ is None)
+        if self.nt:
+            env_bash = _windows_shell_env(self.environ, self.isfile) if use_env else None
+            if env_bash:
+                return Shell("bash", env_bash, _GIT_BASH)
+            return self.get_bash() or self.get_ps() or self.get_cmd()
+        login = login_shell(self.environ, self.isfile, self.executable) if use_env else None
+        if login:
+            return _posix_shell(login)
+        if self.injected_bash and self.which is None and self.platform is None:
+            return self.get_bash()  # tests that inject only a bash finder
+        found = posix_default(self.platform, self.which, self.isfile)
+        return _posix_shell(found) if found else None
+
+
 def resolve_shell(choice: str = "auto", nt: bool | None = None, bash: Any = None, powershell: Any = None,
                   cmd: Any = None, *, path: str | None = None, environ: Mapping[str, str] | None = None,
                   platform: str | None = None, isfile: Any = os.path.isfile, executable: Any = _executable,
@@ -250,55 +309,17 @@ def resolve_shell(choice: str = "auto", nt: bool | None = None, bash: Any = None
     ``path``: an exact executable for ``choice`` (the install-time record); used when it exists.
     """
     nt = (os.name == "nt") if nt is None else nt
-    injected_bash = bash is not None
-    bash = bash or find_bash
-    powershell = powershell or find_powershell
-    cmd = cmd or find_cmd
-
     if path and choice in ("bash", "powershell", "cmd") and isfile(path):
-        if choice == "bash":
-            return Shell("bash", path, _GIT_BASH) if nt else _posix_shell(path)
-        if choice == "powershell":
-            label = "PowerShell 7" if os.path.basename(path).lower().startswith("pwsh") else _PS5_LABEL
-            return Shell("powershell", path, label)
-        return Shell("cmd", path, _CMD_EXE)
-
-    def get_bash() -> Shell | None:
-        found = bash()
-        if not found:
-            return None
-        if nt:
-            return Shell("bash", found, _GIT_BASH)
-        return _posix_shell(found)
-
-    def get_ps() -> Shell | None:
-        found = powershell()
-        return Shell("powershell", found[0], found[1]) if found else None
-
-    def get_cmd() -> Shell | None:
-        path = cmd() if nt else None
-        return Shell("cmd", path, _CMD_EXE) if path else None
-
+        return _exact_shell(choice, path, nt)
+    lookup = _ShellLookup(nt, bash or find_bash, powershell or find_powershell, cmd or find_cmd, bash is not None,
+                          environ, platform, isfile, executable, which)
     if choice == "bash":
-        return get_bash()
+        return lookup.get_bash()
     if choice == "powershell":
-        return get_ps()
+        return lookup.get_ps()
     if choice == "cmd":
-        return get_cmd()
-    # Tests that inject finders but no environment never see the real SHELL.
-    use_env = not (injected_bash and environ is None)
-    if nt:
-        env_bash = _windows_shell_env(environ, isfile) if use_env else None
-        if env_bash:
-            return Shell("bash", env_bash, _GIT_BASH)
-        return get_bash() or get_ps() or get_cmd()
-    login = login_shell(environ, isfile, executable) if use_env else None
-    if login:
-        return _posix_shell(login)
-    if injected_bash and which is None and platform is None:
-        return get_bash()  # tests that inject only a bash finder
-    found = posix_default(platform, which, isfile)
-    return _posix_shell(found) if found else None
+        return lookup.get_cmd()
+    return lookup.auto()
 
 
 def config_shell(config: Any = None) -> Shell | None:
@@ -443,18 +464,46 @@ class BashTool(Tool):
             return {"exit_code": 1, "stdout": "", "stderr": str(e), "shell": shell.label}
 
 
-def run_tree(argv: list[str] | str, cwd: Any, env: dict[str, str], timeout: float, cancel: Any = None,
-             encoding: str | None = None) -> tuple[int, str, str, Any]:
-    """Run ``argv`` in its own process group; on timeout kill the whole tree (``sleep 9 &`` included).
+class _PipeReader:
+    """Reads a process's stdout and stderr on two daemon threads until the pipes close."""
 
-    Returns ``(exit_code, stdout, stderr, ended)``; ``ended`` is falsy, "timeout" or "interrupted" (``cancel``,
-    a threading.Event, is polled every 0.1 s: Ctrl+C ends the command's tree within a moment). The call ends when the shell ends, not when the
-    pipes close: a launched program (``cmd /c start msedge x.html``, ``xdg-open``, ``server &``) inherits
-    the output pipes and may live for hours. Its output is collected for DRAIN_SECONDS more, then the call
-    returns and that program keeps running (only a timeout of the shell itself kills the tree).
-    """
+    def __init__(self, proc: Any, encoding: str | None) -> None:
+        import threading
+        self.encoding = encoding
+        self.chunks: dict[str, list[bytes]] = {"out": [], "err": []}
+        self.lock = threading.Lock()
+        self.threads = [threading.Thread(target=self._read, args=(s, k), daemon=True)
+                        for s, k in ((proc.stdout, "out"), (proc.stderr, "err"))]
+        for t in self.threads:
+            t.start()
+
+    def _read(self, stream: Any, key: str) -> None:
+        try:
+            while True:
+                data = stream.read1(65536) if hasattr(stream, "read1") else stream.read(65536)
+                if not data:
+                    break
+                with self.lock:
+                    self.chunks[key].append(data)
+        except (OSError, ValueError):
+            pass
+
+    def collected(self) -> tuple[str, str]:
+        with self.lock:
+            return (_decode(b"".join(self.chunks["out"]), self.encoding),
+                    _decode(b"".join(self.chunks["err"]), self.encoding))
+
+    def drain(self, seconds: float) -> tuple[str, str]:
+        """Wait up to ``seconds`` for the pipes to close; then the output so far."""
+        end = time.monotonic() + seconds
+        for t in self.threads:
+            t.join(max(0.0, end - time.monotonic()))
+        return self.collected()
+
+
+def _start_tree(argv: list[str] | str, cwd: Any, env: dict[str, str]) -> tuple[Any, Any]:
+    """Start ``argv`` in its own process group (on Windows inside a kill-on-close job); (process, job or None)."""
     import subprocess
-    import threading
     kw = popen_group_kwargs()
     job = _WinJob.create() if os.name == "nt" else None
     if job is not None:
@@ -468,65 +517,51 @@ def run_tree(argv: list[str] | str, cwd: Any, env: dict[str, str], timeout: floa
         if job is not None:
             job.close()
         raise
+    return proc, job
 
-    chunks: dict[str, list[bytes]] = {"out": [], "err": []}
-    lock = threading.Lock()
 
-    def reader(stream: Any, key: str) -> None:
+def _kill(proc: Any, job: Any) -> None:
+    if job is not None:
+        job.terminate()
+    kill_tree(proc)
+
+
+def _wait_tree(proc: Any, job: Any, pipes: _PipeReader, timeout: float, cancel: Any) -> tuple[int, str, str, Any]:
+    import subprocess
+    deadline = time.monotonic() + float(timeout)
+    code = None
+    while code is None:
+        if cancel is not None and cancel.is_set():
+            _kill(proc, job)
+            return (130, *pipes.drain(2), "interrupted")
+        left = deadline - time.monotonic()
+        if left <= 0:
+            _kill(proc, job)
+            return (124, *pipes.drain(5), "timeout")
         try:
-            while True:
-                data = stream.read1(65536) if hasattr(stream, "read1") else stream.read(65536)
-                if not data:
-                    break
-                with lock:
-                    chunks[key].append(data)
-        except (OSError, ValueError):
+            code = proc.wait(timeout=min(0.1, left))
+        except subprocess.TimeoutExpired:
             pass
+    # late output; a launched GUI program may hold the pipes for good
+    return (code, *pipes.drain(DRAIN_SECONDS), False)
 
-    readers = [threading.Thread(target=reader, args=(s, k), daemon=True)
-               for s, k in ((proc.stdout, "out"), (proc.stderr, "err"))]
-    for r in readers:
-        r.start()
 
-    def collected() -> tuple[str, str]:
-        with lock:
-            return (_decode(b"".join(chunks["out"]), encoding),
-                    _decode(b"".join(chunks["err"]), encoding))
+def run_tree(argv: list[str] | str, cwd: Any, env: dict[str, str], timeout: float, cancel: Any = None,
+             encoding: str | None = None) -> tuple[int, str, str, Any]:
+    """Run ``argv`` in its own process group; on timeout kill the whole tree (``sleep 9 &`` included).
 
-    def drain(seconds: float) -> None:
-        end = time.monotonic() + seconds
-        for r in readers:
-            r.join(max(0.0, end - time.monotonic()))
-
-    def kill() -> None:
-        if job is not None:
-            job.terminate()
-        kill_tree(proc)
-
+    Returns ``(exit_code, stdout, stderr, ended)``; ``ended`` is falsy, "timeout" or "interrupted" (``cancel``,
+    a threading.Event, is polled every 0.1 s: Ctrl+C ends the command's tree within a moment). The call ends when the shell ends, not when the
+    pipes close: a launched program (``cmd /c start msedge x.html``, ``xdg-open``, ``server &``) inherits
+    the output pipes and may live for hours. Its output is collected for DRAIN_SECONDS more, then the call
+    returns and that program keeps running (only a timeout of the shell itself kills the tree).
+    """
+    proc, job = _start_tree(argv, cwd, env)
+    pipes = _PipeReader(proc, encoding)
     try:
-        deadline = time.monotonic() + float(timeout)
-        code = None
-        while code is None:
-            if cancel is not None and cancel.is_set():
-                kill()
-                drain(2)
-                out, err = collected()
-                return 130, out, err, "interrupted"
-            left = deadline - time.monotonic()
-            if left <= 0:
-                kill()
-                drain(5)
-                out, err = collected()
-                return 124, out, err, "timeout"
-            try:
-                code = proc.wait(timeout=min(0.1, left))
-            except subprocess.TimeoutExpired:
-                pass
-        drain(DRAIN_SECONDS)  # late output; a launched GUI program may hold the pipes for good
-        out, err = collected()
-        return code, out, err, False
+        return _wait_tree(proc, job, pipes, timeout, cancel)
     except BaseException:
-        kill()
+        _kill(proc, job)
         raise
     finally:
         if job is not None:
@@ -545,60 +580,6 @@ def _decode(data: bytes, encoding: str | None = None) -> str:
     except LookupError:
         text = data.decode("utf-8", errors="replace")
     return text.replace("\r\n", "\n").replace("\r", "\n")
-
-
-_CREATE_SUSPENDED = 0x00000004
-
-
-class _WinJob:
-    """A Windows job object holding one command and all its children (Git Bash detaches background
-    processes from the parent/child tree, so ``taskkill /T`` alone misses ``sleep 9 &``).
-
-    The process starts suspended, joins the job, then resumes: nothing escapes before it is in the job.
-    Closing the handle does not kill anything (no KILL_ON_JOB_CLOSE): a server the command deliberately
-    left running stays, only a timeout ends the job. Any failure falls back to ``kill_tree`` alone.
-    """
-
-    def __init__(self, k32: Any, ntdll: Any, handle: int) -> None:
-        self._k32, self._ntdll, self._handle = k32, ntdll, handle
-
-    @classmethod
-    def create(cls) -> "_WinJob | None":
-        try:
-            import ctypes
-            from ctypes import wintypes
-            k32 = ctypes.WinDLL("kernel32", use_last_error=True)
-            ntdll = ctypes.WinDLL("ntdll")
-            k32.CreateJobObjectW.restype = wintypes.HANDLE
-            k32.CreateJobObjectW.argtypes = [ctypes.c_void_p, wintypes.LPCWSTR]
-            k32.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
-            k32.AssignProcessToJobObject.restype = wintypes.BOOL
-            k32.TerminateJobObject.argtypes = [wintypes.HANDLE, wintypes.UINT]
-            k32.TerminateJobObject.restype = wintypes.BOOL
-            k32.CloseHandle.argtypes = [wintypes.HANDLE]
-            ntdll.NtResumeProcess.argtypes = [wintypes.HANDLE]
-            ntdll.NtResumeProcess.restype = ctypes.c_long
-            handle = k32.CreateJobObjectW(None, None)
-        except (OSError, AttributeError, ImportError):
-            return None
-        return cls(k32, ntdll, handle) if handle else None
-
-    def adopt(self, proc: Any) -> None:
-        ph = int(proc._handle)  # noqa: SLF001 - the Popen process handle (Windows)
-        if not self._k32.AssignProcessToJobObject(self._handle, ph):
-            self.close()
-        if self._ntdll.NtResumeProcess(ph) != 0:  # must run even when it could not join the job
-            kill_tree(proc)
-            raise OSError("could not start the command (resume failed)")
-
-    def terminate(self) -> None:
-        if self._handle:
-            self._k32.TerminateJobObject(self._handle, 124)
-
-    def close(self) -> None:
-        if self._handle:
-            self._k32.CloseHandle(self._handle)
-            self._handle = 0
 
 
 # Variables that look like credentials are never passed to agent commands.

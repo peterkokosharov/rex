@@ -151,7 +151,20 @@ def aggregate(chunks: Iterator[dict]) -> dict:
 
 
 # ---------------------------------------------------------------- Anthropic
-def anthropic_request(body: dict, default_max_tokens: Optional[int] = None) -> dict:
+def _assistant_blocks(m: dict) -> list[dict]:
+    """An OpenAI assistant message as Anthropic content blocks (text, then tool_use)."""
+    blocks: list[dict] = []
+    if _text(m.get("content")):
+        blocks.append({"type": "text", "text": _text(m.get("content"))})
+    for tc in m.get("tool_calls") or []:
+        fn = tc.get("function", {})
+        blocks.append({"type": "tool_use", "id": tc.get("id", ""), "name": fn.get("name", ""),
+                       "input": _loads(fn.get("arguments"))})
+    return blocks
+
+
+def _anthropic_messages(body: dict) -> tuple[list[str], list[dict]]:
+    """(system texts, Anthropic messages); consecutive tool results become one user message."""
     system, messages = [], []
     pending_results: list[dict] = []
 
@@ -167,21 +180,20 @@ def anthropic_request(body: dict, default_max_tokens: Optional[int] = None) -> d
         elif role == "tool":
             pending_results.append({"type": "tool_result", "tool_use_id": m.get("tool_call_id", ""),
                                     "content": _text(m.get("content"))})
-        elif role == "assistant":
-            flush()
-            blocks: list[dict] = []
-            if _text(m.get("content")):
-                blocks.append({"type": "text", "text": _text(m.get("content"))})
-            for tc in m.get("tool_calls") or []:
-                fn = tc.get("function", {})
-                blocks.append({"type": "tool_use", "id": tc.get("id", ""), "name": fn.get("name", ""),
-                               "input": _loads(fn.get("arguments"))})
-            if blocks:
-                messages.append({"role": "assistant", "content": blocks})
         else:
             flush()
-            messages.append({"role": "user", "content": _text(m.get("content"))})
+            if role != "assistant":
+                messages.append({"role": "user", "content": _text(m.get("content"))})
+            else:
+                blocks = _assistant_blocks(m)
+                if blocks:
+                    messages.append({"role": "assistant", "content": blocks})
     flush()
+    return system, messages
+
+
+def anthropic_request(body: dict, default_max_tokens: Optional[int] = None) -> dict:
+    system, messages = _anthropic_messages(body)
     req: dict[str, Any] = {"model": body["model"], "messages": messages, "stream": True,
                            "max_tokens": body.get("max_tokens") or default_max_tokens
                            or model_max_tokens(body["model"])}
@@ -198,39 +210,61 @@ def anthropic_request(body: dict, default_max_tokens: Optional[int] = None) -> d
     return req
 
 
+class _AnthropicStream:
+    """State of one Anthropic SSE stream turned into OpenAI chunks (tool indexes, usage, stop reason)."""
+
+    def __init__(self, model: str) -> None:
+        self.model = model
+        self.tool_index: dict[int, int] = {}
+        self.usage = {"prompt_tokens": 0, "completion_tokens": 0}
+        self.stop: Optional[str] = None
+
+    def chunks(self, kind: str, obj: dict) -> Iterator[dict]:
+        if kind == "message_start":
+            u = (obj.get("message") or {}).get("usage") or {}
+            self.usage["prompt_tokens"] = int(u.get("input_tokens") or 0)
+        elif kind == "content_block_start":
+            yield from self._block_start(obj)
+        elif kind == "content_block_delta":
+            yield from self._block_delta(obj)
+        elif kind == "message_delta":
+            self.stop = (obj.get("delta") or {}).get("stop_reason") or self.stop
+            self.usage["completion_tokens"] = int((obj.get("usage") or {}).get("output_tokens") or 0)
+        elif kind == "error":
+            raise ProviderError(f"anthropic: {(obj.get('error') or {}).get('message', 'stream error')}")
+
+    def _block_start(self, obj: dict) -> Iterator[dict]:
+        block = obj.get("content_block") or {}
+        if block.get("type") == "tool_use":
+            n = len(self.tool_index)
+            self.tool_index[obj["index"]] = n
+            yield _chunk({"tool_calls": [{"index": n, "id": block.get("id", ""), "type": "function",
+                                          "function": {"name": block.get("name", ""), "arguments": ""}}]},
+                         model=self.model)
+
+    def _block_delta(self, obj: dict) -> Iterator[dict]:
+        d = obj.get("delta") or {}
+        if d.get("type") == "text_delta":
+            yield _chunk({"content": d.get("text", "")}, model=self.model)
+        elif d.get("type") == "input_json_delta" and obj.get("index") in self.tool_index:
+            yield _chunk({"tool_calls": [{"index": self.tool_index[obj["index"]],
+                                          "function": {"arguments": d.get("partial_json", "")}}]}, model=self.model)
+
+    def last(self) -> dict:
+        finish = {"tool_use": "tool_calls", "max_tokens": "length"}.get(self.stop or "", "stop")
+        return _chunk({}, finish=finish, usage=self.usage, model=self.model)
+
+
 def anthropic_events(events: Iterator[tuple[str, str]], model: str = "") -> Iterator[dict]:
-    tool_index: dict[int, int] = {}
-    usage = {"prompt_tokens": 0, "completion_tokens": 0}
-    stop: Optional[str] = None
+    stream = _AnthropicStream(model)
     for event, data in events:
         if not data or data == "[DONE]":
             continue
         obj = json.loads(data)
-        kind = obj.get("type") or event
-        if kind == "message_start":
-            u = (obj.get("message") or {}).get("usage") or {}
-            usage["prompt_tokens"] = int(u.get("input_tokens") or 0)
-        elif kind == "content_block_start":
-            block = obj.get("content_block") or {}
-            if block.get("type") == "tool_use":
-                n = len(tool_index)
-                tool_index[obj["index"]] = n
-                yield _chunk({"tool_calls": [{"index": n, "id": block.get("id", ""), "type": "function",
-                                              "function": {"name": block.get("name", ""), "arguments": ""}}]}, model=model)
-        elif kind == "content_block_delta":
-            d = obj.get("delta") or {}
-            if d.get("type") == "text_delta":
-                yield _chunk({"content": d.get("text", "")}, model=model)
-            elif d.get("type") == "input_json_delta" and obj.get("index") in tool_index:
-                yield _chunk({"tool_calls": [{"index": tool_index[obj["index"]],
-                                              "function": {"arguments": d.get("partial_json", "")}}]}, model=model)
-        elif kind == "message_delta":
-            stop = (obj.get("delta") or {}).get("stop_reason") or stop
-            usage["completion_tokens"] = int((obj.get("usage") or {}).get("output_tokens") or 0)
-        elif kind == "error":
-            raise ProviderError(f"anthropic: {(obj.get('error') or {}).get('message', 'stream error')}")
-    finish = {"tool_use": "tool_calls", "max_tokens": "length"}.get(stop or "", "stop")
-    yield _chunk({}, finish=finish, usage=usage, model=model)
+        yield from stream.chunks(obj.get("type") or event, obj)
+    yield stream.last()
+
+
 
 
 def anthropic_chat(base_url: str, api_key: str, timeout: float = 600.0, default_max_tokens: Optional[int] = None):

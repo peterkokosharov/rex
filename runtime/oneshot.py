@@ -163,89 +163,113 @@ def build_prompt(text: Optional[str], attached: str) -> str:
     return text or attached
 
 
-def run_oneshot(config: Any, opts: Options, *, llm_factory: Any = None, stdin: Any = None, stdout: Any = None, stderr: Any = None) -> int:
-    stdout = sys.stdout if stdout is None else stdout
-    setup_logging(opts.verbosity, opts.log_file, opts.log_format, stderr)
+def _read_input(opts: Options, stdin: Any) -> tuple[str, Optional[str]]:
+    """(attached text, extra system prompt); OSError / UnicodeDecodeError go to the caller."""
+    if opts.input_file == "-":
+        attached = read_stream(stdin)
+    elif opts.input_file:
+        attached = Path(opts.input_file).read_text(encoding="utf-8-sig")
+    else:
+        attached = piped_stdin(stdin)  # alone it is the prompt, with -i it is attached
+    system = read_text_arg(opts.system) if opts.system else None
+    return attached, system
+
+
+def _prepare(config: Any, opts: Options, stdin: Any) -> tuple[Any, str, Optional[str], Any]:
+    """(exit code or None, prompt, system, session store); a usage problem is logged and returns its code."""
     try:
-        if opts.input_file == "-":
-            attached = read_stream(stdin)
-        elif opts.input_file:
-            attached = Path(opts.input_file).read_text(encoding="utf-8-sig")
-        else:
-            attached = piped_stdin(stdin)  # alone it is the prompt, with -i it is attached
-        system = read_text_arg(opts.system) if opts.system else None
+        attached, system = _read_input(opts, stdin)
     except OSError as exc:
         LOG.error("cannot read input: %s", exc)  # NOSONAR S8572 - user-facing one-line error; a traceback is not wanted
-        return EXIT_USAGE
+        return EXIT_USAGE, "", None, None
     except UnicodeDecodeError as exc:
         LOG.error("cannot read input: not UTF-8 text (%s)", exc.reason)  # NOSONAR S8572 - user-facing one-line error; a traceback is not wanted
-        return EXIT_USAGE
+        return EXIT_USAGE, "", None, None
     try:
         store = open_session(config, opts.session, opts.continue_last)
     except (ValueError, OSError) as exc:
         LOG.error("%s", exc)  # NOSONAR S8572 - user-facing one-line error; a traceback is not wanted
-        return EXIT_USAGE
+        return EXIT_USAGE, "", None, None
     prompt = build_prompt(opts.text, attached)
     if not prompt:
         LOG.error("nothing to do: give -i TEXT, -f FILE, or pipe text on stdin")
-        return EXIT_USAGE
+        return EXIT_USAGE, "", None, None
+    return None, prompt, system, store
 
+
+def _open_sink(opts: Options, stdout: Any) -> Any:
+    """Where the answer goes: ``stdout`` or a lazily opened ``-o`` file; None (logged) for a bad path."""
     if stdout is sys.stdout:
         try:  # the answer is data: '\n' stays '\n' on Windows too (like the -o file)
             stdout.reconfigure(newline="\n")
         except (AttributeError, ValueError, OSError):
             pass
-    sink: Any = stdout
-    if opts.output != "-":
-        # Opened on the first write: a run that fails before any answer never creates or truncates the file.
-        try:
-            target = Path(opts.output)
-            if target.is_dir() or not target.parent.is_dir():
-                raise OSError(f"{opts.output}: not a writable file path")
-        except OSError as exc:
-            LOG.error("cannot open output file: %s", exc)  # NOSONAR S8572 - user-facing one-line error; a traceback is not wanted
-            return EXIT_USAGE
-        sink = _LazyFile(opts.output, "a" if opts.append else "w")
-    live = not opts.buffered and not opts.as_json
-    written: list[str] = []
-    denied: list[str] = []
-    tools_used: list[str] = []
+    if opts.output == "-":
+        return stdout
+    # Opened on the first write: a run that fails before any answer never creates or truncates the file.
+    try:
+        target = Path(opts.output)
+        if target.is_dir() or not target.parent.is_dir():
+            raise OSError(f"{opts.output}: not a writable file path")
+    except OSError as exc:
+        LOG.error("cannot open output file: %s", exc)  # NOSONAR S8572 - user-facing one-line error; a traceback is not wanted
+        return None
+    return _LazyFile(opts.output, "a" if opts.append else "w")
 
-    def on_token(tok: str) -> None:
+
+class _Run:
+    """What one run collects through the loop callbacks: streamed text, tools used, denials."""
+
+    def __init__(self, sink: Any, live: bool, as_json: bool) -> None:
+        self.sink, self.live, self.as_json = sink, live, as_json
+        self.written: list[str] = []
+        self.denied: list[str] = []
+        self.tools_used: list[str] = []
+        self.code = EXIT_OK
+        self.response = ""
+        self.error: Optional[str] = None
+
+    def on_token(self, tok: str) -> None:
         if tok:
-            written.append(tok)
-            if live:
-                sink.write(tok)
-                sink.flush()
+            self.written.append(tok)
+            if self.live:
+                self.sink.write(tok)
+                self.sink.flush()
 
-    def on_tool_start(name: str, args: dict) -> None:
-        tools_used.append(name)
+    def on_tool_start(self, name: str, args: dict) -> None:
+        self.tools_used.append(name)
         LOG.info("tool: %s", name)
         LOG.debug("tool args: %s", {k: v for k, v in args.items() if not k.startswith("_")})
 
-    def on_tool_end(result: Any) -> None:
+    def on_tool_end(self, result: Any) -> None:
         err = getattr(result, "error", None)
         if err and str(err).startswith("Permission denied"):
-            denied.append(str(err))
+            self.denied.append(str(err))
             LOG.warning("denied: %s", err)
 
-    started = time.monotonic()
-    code = EXIT_OK
-    response = ""
-    error: Optional[str] = None
+
+def _make_loop(config: Any, opts: Options, llm_factory: Any, run: _Run) -> Any:
+    # --no-tools drops the built-in tools; MCP servers the user named explicitly stay (mcp__* only).
+    mcp_on = bool(config.get("mcp.servers"))
+    kw: dict[str, Any] = {}
+    if opts.no_tools:
+        kw["tool_names"] = ["mcp__*"] if mcp_on else []
+    llm = llm_factory() if llm_factory else None
+    if opts.temperature is not None or opts.max_tokens is not None:
+        from runtimelib.llm import LiteLLMClient
+        llm = _Tuned(llm or LiteLLMClient.from_config(config), opts.temperature, opts.max_tokens)
+    LOG.debug("model=%s endpoint=%s", config.get(_MODEL_KEY), config.get("liteLLM.base_url"))
+    loop = create_agent_loop(config, llm_client=llm, on_token=run.on_token, on_tool_start=run.on_tool_start,
+                             on_tool_end=run.on_tool_end, asker=opts.asker, **kw)
+    return loop
+
+
+def _run_agent(config: Any, opts: Options, llm_factory: Any, run: _Run, inputs: tuple) -> None:
+    """Run the loop on the prompt; sets ``run.response`` / ``run.code`` / ``run.error``."""
+    prompt, system, store = inputs
+    loop = None
     try:
-        # --no-tools drops the built-in tools; MCP servers the user named explicitly stay (mcp__* only).
-        mcp_on = bool(config.get("mcp.servers"))
-        kw: dict[str, Any] = {}
-        if opts.no_tools:
-            kw["tool_names"] = ["mcp__*"] if mcp_on else []
-        llm = llm_factory() if llm_factory else None
-        if opts.temperature is not None or opts.max_tokens is not None:
-            from runtimelib.llm import LiteLLMClient
-            llm = _Tuned(llm or LiteLLMClient.from_config(config), opts.temperature, opts.max_tokens)
-        LOG.debug("model=%s endpoint=%s", config.get(_MODEL_KEY), config.get("liteLLM.base_url"))
-        loop = create_agent_loop(config, llm_client=llm, on_token=on_token, on_tool_start=on_tool_start,
-                                 on_tool_end=on_tool_end, asker=opts.asker, **kw)
+        loop = _make_loop(config, opts, llm_factory, run)
         if system:
             loop.system_prompt += "\n\n" + system
             loop.system_prompt_no_tools += "\n\n" + system
@@ -253,42 +277,62 @@ def run_oneshot(config: Any, opts: Options, *, llm_factory: Any = None, stdin: A
         if loaded:
             loop.state.messages = list(loaded)
         try:
-            response = loop.run(prompt) or ""
+            run.response = loop.run(prompt) or ""
         finally:
             if store is not None:
                 save_session(store, loaded, loop.state.messages)
     except KeyboardInterrupt:
-        code = EXIT_INTERRUPTED
+        run.code = EXIT_INTERRUPTED
     except Exception as exc:  # noqa: BLE001
         # one line for the user, not a traceback
-        error = str(exc)
+        run.error = str(exc)
         LOG.error("%s", exc)  # NOSONAR S8572 - user-facing one-line error; a traceback is not wanted
-        code = EXIT_ERROR
+        run.code = EXIT_ERROR
     finally:
-        close = getattr(locals().get("loop"), "close_mcp", None)
+        close = getattr(loop, "close_mcp", None)
         if callable(close):
             close()  # MCP server processes end with the run
-    text = "".join(written) or response
+
+
+def _write_answer(config: Any, run: _Run, store: Any, started: float) -> None:
+    """The answer (or the JSON report) to the sink; OSError goes to the caller."""
+    sink = run.sink
+    text = "".join(run.written) or run.response
+    if run.as_json:
+        sink.write(json.dumps({"ok": run.code == EXIT_OK, "model": config.get(_MODEL_KEY), "response": text,
+                               "tools": run.tools_used, "denied": run.denied, "error": run.error,
+                               "session": store.id if store is not None else None,
+                               "seconds": round(time.monotonic() - started, 3)}, ensure_ascii=False) + "\n")
+    elif run.code != EXIT_ERROR or text:
+        if not run.live:
+            sink.write(text)
+        elif not run.written and run.response:
+            sink.write(run.response)
+        if text and not text.endswith("\n"):
+            sink.write("\n")
+    sink.flush()
+
+
+def run_oneshot(config: Any, opts: Options, *, llm_factory: Any = None, stdin: Any = None, stdout: Any = None, stderr: Any = None) -> int:
+    stdout = sys.stdout if stdout is None else stdout
+    setup_logging(opts.verbosity, opts.log_file, opts.log_format, stderr)
+    code, prompt, system, store = _prepare(config, opts, stdin)
+    if code is not None:
+        return code
+    sink = _open_sink(opts, stdout)
+    if sink is None:
+        return EXIT_USAGE
+    run = _Run(sink, live=not opts.buffered and not opts.as_json, as_json=opts.as_json)
+    started = time.monotonic()
+    _run_agent(config, opts, llm_factory, run, (prompt, system, store))
     try:
-        if opts.as_json:
-            sink.write(json.dumps({"ok": code == EXIT_OK, "model": config.get(_MODEL_KEY), "response": text,
-                                   "tools": tools_used, "denied": denied, "error": error,
-                                   "session": store.id if store is not None else None,
-                                   "seconds": round(time.monotonic() - started, 3)}, ensure_ascii=False) + "\n")
-        elif code != EXIT_ERROR or text:
-            if not live:
-                sink.write(text)
-            elif not written and response:
-                sink.write(response)
-            if text and not text.endswith("\n"):
-                sink.write("\n")
-        sink.flush()
+        _write_answer(config, run, store, started)
     except OSError as exc:
         LOG.error("cannot write output: %s", exc)  # NOSONAR S8572 - user-facing one-line error; a traceback is not wanted
-        code = EXIT_USAGE if code == EXIT_OK else code
+        run.code = EXIT_USAGE if run.code == EXIT_OK else run.code
     finally:
         if sink is not stdout:
             sink.close()
-    if code == EXIT_OK and denied:
-        code = EXIT_DENIED
-    return code
+    if run.code == EXIT_OK and run.denied:
+        return EXIT_DENIED
+    return run.code

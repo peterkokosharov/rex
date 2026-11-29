@@ -140,60 +140,77 @@ def _looks_like_key(value: str) -> bool:
     return len(value) > 40 or low.startswith(_KEY_PREFIXES)
 
 
+def _check_choice(at: str, key: str, value: str, choices: tuple[str, ...]) -> str:
+    low = value.strip().lower()
+    if low not in choices:
+        raise RexConfigError(f"{at}: {key} must be one of {', '.join(choices)}")
+    return low
+
+
+def _check_base_url(at: str, value: str) -> str:
+    if not value.startswith(("http://", "https://")):  # NOSONAR S5332 - scheme check of a user-given URL (loopback gateways use http)
+        raise RexConfigError(f"{at}: base_url must start with http:// or https://")
+    return value
+
+
+def _check_api_key_env(at: str, value: str) -> str:
+    if _looks_like_key(value) or not _ENV_NAME.match(value):
+        raise RexConfigError(f"{at}: api_key_env is the NAME of an environment variable (e.g. OPENAI_API_KEY), "
+                             f"never the key itself")
+    return value
+
+
+def _check_timeout(at: str, value: str) -> float:
+    try:
+        number = float(value)
+    except ValueError:
+        number = 0.0
+    if not number > 0:  # NOSONAR S1940 - "not >" also rejects NaN, "<=" would not
+        raise RexConfigError(f"{at}: timeout must be a number of seconds above 0")
+    return number
+
+
+def _check_count(at: str, value: str, message: str) -> int:
+    if not value.isdigit() or int(value) <= 0:
+        raise RexConfigError(f"{at}: {message}")
+    return int(value)
+
+
+def _check_buffer_size(at: str, value: str) -> int:
+    from ai_runtime_rex.core.permissions.allow_buffer import parse_size
+    try:
+        return parse_size(value)
+    except ValueError as exc:
+        raise RexConfigError(f"{at}: allow_buffer_size: {exc}") from None
+
+
+def _check_default(at: str, value: str) -> str:
+    if not _NAME.match(value):
+        raise RexConfigError(f"{at}: default must be a backend name (letters, digits, - _)")
+    return value
+
+
+_CHECKS: dict[str, Any] = {  # key -> check(at, value); keys not listed (model, shell_path) are free text
+    "provider": lambda at, v: _check_choice(at, "provider", v, PROVIDERS),
+    "base_url": _check_base_url,
+    "api_key_env": _check_api_key_env,
+    "timeout": _check_timeout,
+    "max_tokens": lambda at, v: _check_count(at, v, "max_tokens must be a whole number above 0"),
+    "context_window": lambda at, v: _check_count(
+        at, v, "context_window must be a whole number of tokens above 0 (e.g. 131072)"),
+    "shell": lambda at, v: _check_choice(at, "shell", v, SHELLS),
+    "allow_buffer_size": _check_buffer_size,
+    "default": _check_default,
+}
+
+
 def _check(path: Path, section: str, key: str, value: str, line: int) -> Any:  # NOSONAR S1172 - section kept for the uniform call shape
     """The checked (and converted) value of one entry; RexConfigError naming file and line otherwise."""
-    at = f"{path}, line {line}"
-    if key in ("provider",):
-        low = value.strip().lower()
-        if low not in PROVIDERS:
-            raise RexConfigError(f"{at}: provider must be one of {', '.join(PROVIDERS)}")
-        return low
-    if key == "base_url":
-        if not value.startswith(("http://", "https://")):  # NOSONAR S5332 - scheme check of a user-given URL (loopback gateways use http)
-            raise RexConfigError(f"{at}: base_url must start with http:// or https://")
-        return value
-    if key == "api_key_env":
-        if _looks_like_key(value) or not _ENV_NAME.match(value):
-            raise RexConfigError(f"{at}: api_key_env is the NAME of an environment variable (e.g. OPENAI_API_KEY), "
-                                 f"never the key itself")
-        return value
-    if key == "timeout":
-        try:
-            number = float(value)
-        except ValueError:
-            number = 0.0
-        if not number > 0:  # NOSONAR S1940 - "not >" also rejects NaN, "<=" would not
-            raise RexConfigError(f"{at}: timeout must be a number of seconds above 0")
-        return number
-    if key == "max_tokens":
-        if not value.isdigit() or int(value) <= 0:
-            raise RexConfigError(f"{at}: max_tokens must be a whole number above 0")
-        return int(value)
-    if key == "context_window":
-        if not value.isdigit() or int(value) <= 0:
-            raise RexConfigError(f"{at}: context_window must be a whole number of tokens above 0 (e.g. 131072)")
-        return int(value)
-    if key == "shell":
-        low = value.strip().lower()
-        if low not in SHELLS:
-            raise RexConfigError(f"{at}: shell must be one of {', '.join(SHELLS)}")
-        return low
-    if key == "allow_buffer_size":
-        from ai_runtime_rex.core.permissions.allow_buffer import parse_size
-        try:
-            return parse_size(value)
-        except ValueError as exc:
-            raise RexConfigError(f"{at}: allow_buffer_size: {exc}") from None
-    if key == "default":
-        if not _NAME.match(value):
-            raise RexConfigError(f"{at}: default must be a backend name (letters, digits, - _)")
-        return value
-    return value  # model, shell_path: free text
+    check = _CHECKS.get(key)
+    return check(f"{path}, line {line}", value) if check is not None else value
 
 
-def parse(text: str, path: Path | str) -> RexConfig:
-    path = Path(path)
-    lines = _lines(text)
+def _read_ini(text: str, path: Path) -> configparser.ConfigParser:
     parser = configparser.ConfigParser(interpolation=None, strict=True, default_section="\0no-default",
                                        inline_comment_prefixes=("#", ";"), empty_lines_in_values=False)
     try:
@@ -210,45 +227,59 @@ def parse(text: str, path: Path | str) -> RexConfig:
             from None
     except configparser.Error as exc:  # pragma: no cover - other parser errors carry no value either
         raise RexConfigError(f"{path}: {type(exc).__name__}") from None
+    return parser
 
+
+def _section_target(rc: RexConfig, name: str, at: str) -> tuple[tuple[str, ...], dict]:
+    """(allowed keys, dict the settings go to) for section ``name``; ``at`` = 'PATH, line N' of its header."""
+    if name.startswith("backend."):
+        backend = name[len("backend."):]
+        if not _NAME.match(backend):
+            raise RexConfigError(f"{at}: backend name {backend!r} may hold only letters, digits, - and _")
+        return BACKEND_KEYS, rc.backends.setdefault(backend, {})
+    if name in SECTION_KEYS:
+        return SECTION_KEYS[name], {"backend": {}, "tools": rc.tools, "permissions": rc.permissions}[name]
+    raise RexConfigError(f"{at}: unknown section [{name}] (use [backend], "
+                         f"[backend.NAME], [tools] or [permissions])")
+
+
+def _read_section(rc: RexConfig, parser: configparser.ConfigParser, section: str, lines: dict) -> None:
+    path = rc.path
+    name = section.strip()
+    sline = lines.get((name, ""), 0)
+    allowed, target = _section_target(rc, name, f"{path}, line {sline}")
+    for key, raw in parser.items(section):
+        line = lines.get((name, key), sline)
+        if key in SECRET_KEYS:
+            raise RexConfigError(f"{path}, line {line}: API keys are never stored in {FILE_NAME}; put the key "
+                                 f"in an environment variable and name it with api_key_env = NAME")
+        if key not in allowed:
+            raise RexConfigError(f"{path}, line {line}: unknown key {key!r} in [{name}] "
+                                 f"(allowed: {', '.join(allowed)})")
+        value = (raw or "").strip()
+        if value == "":
+            continue  # "key =" means not set
+        setting = Setting(_check(path, name, key, value, line), line, path)
+        if name == "backend":
+            rc.default = setting
+        else:
+            target[key] = setting
+
+
+def parse(text: str, path: Path | str) -> RexConfig:
+    path = Path(path)
+    lines = _lines(text)
+    parser = _read_ini(text, path)
     rc = RexConfig(path=path)
     for section in parser.sections():
-        name = section.strip()
-        sline = lines.get((name, ""), 0)
-        if name.startswith("backend."):
-            backend = name[len("backend."):]
-            if not _NAME.match(backend):
-                raise RexConfigError(f"{path}, line {sline}: backend name {backend!r} may hold only letters, "
-                                     f"digits, - and _")
-            allowed: tuple[str, ...] = BACKEND_KEYS
-            target = rc.backends.setdefault(backend, {})
-        elif name in SECTION_KEYS:
-            allowed = SECTION_KEYS[name]
-            target = {"backend": {}, "tools": rc.tools, "permissions": rc.permissions}[name]
-        else:
-            raise RexConfigError(f"{path}, line {sline}: unknown section [{name}] (use [backend], "
-                                 f"[backend.NAME], [tools] or [permissions])")
-        for key, raw in parser.items(section):
-            line = lines.get((name, key), sline)
-            if key in SECRET_KEYS:
-                raise RexConfigError(f"{path}, line {line}: API keys are never stored in {FILE_NAME}; put the key "
-                                     f"in an environment variable and name it with api_key_env = NAME")
-            if key not in allowed:
-                raise RexConfigError(f"{path}, line {line}: unknown key {key!r} in [{name}] "
-                                     f"(allowed: {', '.join(allowed)})")
-            value = (raw or "").strip()
-            if value == "":
-                continue  # "key =" means not set
-            setting = Setting(_check(path, name, key, value, line), line, path)
-            if name == "backend":
-                rc.default = setting
-            else:
-                target[key] = setting
+        _read_section(rc, parser, section, lines)
     if rc.default is not None and rc.default.value not in rc.backends:
         known = ", ".join(sorted(rc.backends)) or "none"
         raise RexConfigError(f"{path}, line {rc.default.line}: default = {rc.default.value} names no "
                              f"[backend.{rc.default.value}] section (backends in the file: {known})")
     return rc
+
+
 
 
 def load(path: Path | str) -> RexConfig:

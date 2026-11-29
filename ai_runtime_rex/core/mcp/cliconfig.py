@@ -111,6 +111,59 @@ def parse_inline(spec: str) -> tuple[str, dict[str, Any]]:
     return name, {"command": words}
 
 
+def _read_servers(path: str | os.PathLike[str]) -> dict[str, Any]:
+    """The ``mcpServers`` (or ``servers``) object of a JSON file; McpConfigError otherwise."""
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8-sig"))
+    except OSError as exc:
+        raise McpConfigError(f"cannot read MCP config {path}: {exc.strerror or exc}") from exc
+    except ValueError as exc:  # JSONDecodeError and bad encoding
+        raise McpConfigError(f"MCP config {path} is not valid JSON: {exc}") from exc
+    servers = data.get("mcpServers", data.get("servers")) if isinstance(data, dict) else None
+    if not isinstance(servers, dict):
+        raise McpConfigError(f'MCP config {path} has no "mcpServers" object')
+    return servers
+
+
+def _stdio_entry(where: str, raw: dict[str, Any], kind: str) -> dict[str, Any]:
+    """``where`` = 'MCP config PATH: server NAME' for the messages."""
+    if kind not in ("", "stdio"):
+        raise McpConfigError(f"{where}: unknown type {kind!r}")
+    command = raw.get("command")
+    args = raw.get("args") or []
+    if isinstance(command, str) and command:
+        words = [command]
+    elif isinstance(command, list) and command:
+        words = [str(c) for c in command]
+    else:
+        raise McpConfigError(f"{where} has no command or url")
+    if not isinstance(args, list):
+        raise McpConfigError(f"{where}: args must be a list")
+    entry: dict[str, Any] = {"command": words + [str(a) for a in args]}
+    if isinstance(raw.get("env"), dict):
+        entry["env"] = raw["env"]
+    return entry
+
+
+def _server_entry(where: str, raw: dict[str, Any]) -> dict[str, Any]:
+    """One ``mcp.servers`` entry from an expanded file entry."""
+    kind = str(raw.get("type") or raw.get("transport") or "").lower()
+    if kind in ("sse", "websocket", "ws"):
+        raise McpConfigError(f"{where}: transport {kind!r} is not supported (stdio and streamable http only)")
+    if raw.get("url") or kind in ("http", "streamable-http", "streamable_http"):
+        entry: dict[str, Any] = {"url": raw.get("url"), "type": "http"}
+        if isinstance(raw.get("headers"), dict):
+            entry["headers"] = raw["headers"]
+    else:
+        entry = _stdio_entry(where, raw, kind)
+    if raw.get("disabled") is True or raw.get("enabled") is False:
+        entry["enabled"] = False
+    for src in ("timeout", "startup_timeout", "startupTimeout"):
+        if raw.get(src) is not None:
+            entry["startup_timeout" if src.startswith("startup") else "timeout"] = raw[src]
+    return entry
+
+
 def parse_file(path: str | os.PathLike[str], environ: Mapping[str, str] | None = None,
                warn: Any = None, warned: set[str] | None = None) -> dict[str, dict[str, Any]]:
     """Read a ``{"mcpServers": {...}}`` file into ``mcp.servers`` entries.
@@ -121,17 +174,8 @@ def parse_file(path: str | os.PathLike[str], environ: Mapping[str, str] | None =
     env = os.environ if environ is None else environ
     warn = warn or _stderr_warn
     warned = set() if warned is None else warned
-    try:
-        data = json.loads(Path(path).read_text(encoding="utf-8-sig"))
-    except OSError as exc:
-        raise McpConfigError(f"cannot read MCP config {path}: {exc.strerror or exc}") from exc
-    except ValueError as exc:  # JSONDecodeError and bad encoding
-        raise McpConfigError(f"MCP config {path} is not valid JSON: {exc}") from exc
-    servers = data.get("mcpServers", data.get("servers")) if isinstance(data, dict) else None
-    if not isinstance(servers, dict):
-        raise McpConfigError(f'MCP config {path} has no "mcpServers" object')
     out: dict[str, dict[str, Any]] = {}
-    for name, raw in servers.items():
+    for name, raw in _read_servers(path).items():
         if not isinstance(raw, dict):
             raise McpConfigError(f"MCP config {path}: server {name!r} is not an object")
         if not valid_server_name(str(name)):
@@ -142,38 +186,7 @@ def parse_file(path: str | os.PathLike[str], environ: Mapping[str, str] | None =
         for var in sorted(unset - warned):
             warned.add(var)
             warn(f"ai-rex: MCP config {path}: server {name!r}: ${{{var}}} is not set; using an empty value")
-        entry: dict[str, Any] = {}
-        kind = str(raw.get("type") or raw.get("transport") or "").lower()
-        if kind in ("sse", "websocket", "ws"):
-            raise McpConfigError(f"MCP config {path}: server {name!r}: transport {kind!r} is not supported "
-                                 "(stdio and streamable http only)")
-        if raw.get("url") or kind in ("http", "streamable-http", "streamable_http"):
-            entry["url"] = raw.get("url")
-            entry["type"] = "http"
-            if isinstance(raw.get("headers"), dict):
-                entry["headers"] = raw["headers"]
-        else:
-            if kind not in ("", "stdio"):
-                raise McpConfigError(f"MCP config {path}: server {name!r}: unknown type {kind!r}")
-            command = raw.get("command")
-            args = raw.get("args") or []
-            if isinstance(command, str) and command:
-                words = [command]
-            elif isinstance(command, list) and command:
-                words = [str(c) for c in command]
-            else:
-                raise McpConfigError(f"MCP config {path}: server {name!r} has no command or url")
-            if not isinstance(args, list):
-                raise McpConfigError(f"MCP config {path}: server {name!r}: args must be a list")
-            entry["command"] = words + [str(a) for a in args]
-            if isinstance(raw.get("env"), dict):
-                entry["env"] = raw["env"]
-        if raw.get("disabled") is True or raw.get("enabled") is False:
-            entry["enabled"] = False
-        for src in ("timeout", "startup_timeout", "startupTimeout"):
-            if raw.get(src) is not None:
-                entry["startup_timeout" if src.startswith("startup") else "timeout"] = raw[src]
-        out[str(name)] = entry
+        out[str(name)] = _server_entry(f"MCP config {path}: server {name!r}", raw)
     return out
 
 
@@ -200,20 +213,9 @@ def allow_rule(pattern: str) -> str:
     return p
 
 
-def apply(config: Any, mcp_configs: Sequence[str] = (), inline: Sequence[str] = (), no_mcp: bool = False,
-          allow: Sequence[str] = (), environ: Mapping[str, str] | None = None,
-          warn: Any = None, trust_readonly: bool = False) -> list[str]:
-    """Write the effective MCP servers into ``config``; returns the server names that will be started.
-
-    Raises :class:`McpConfigError` for a bad flag. Unreadable files named by the environment only warn.
-    """
-    env = os.environ if environ is None else environ
-    current = config.get("mcp.trust_readonly", False)
-    from_config = current is True or str(current).strip().lower() in ("1", "true", "yes", "on")
-    config.set("mcp.trust_readonly", bool(trust_readonly) or from_config)
-    if no_mcp:
-        config.set(_MCP_SERVERS_KEY, {})
-        return []
+def _collect_servers(config: Any, env: Mapping[str, str], mcp_configs: Sequence[str], inline: Sequence[str],
+                     warn: Any) -> dict[str, Any]:
+    """The servers of the config, then the environment's files (warn only), ``--mcp-config``, ``--mcp``."""
     warned: set[str] = set()
     existing = config.get(_MCP_SERVERS_KEY, {})
     servers: dict[str, Any] = dict(existing) if isinstance(existing, dict) else {}
@@ -228,16 +230,40 @@ def apply(config: Any, mcp_configs: Sequence[str] = (), inline: Sequence[str] = 
     for spec in inline:
         name, raw = parse_inline(spec)
         servers[name] = raw
+    return servers
+
+
+def _default_startup_timeout(servers: dict[str, Any], env: Mapping[str, str]) -> None:
+    """``ENV_STARTUP`` seconds (if a number above 0) for every server without its own startup timeout."""
     startup = env.get(ENV_STARTUP)
-    if startup:
-        try:
-            value = float(startup)
-        except ValueError:
-            value = 0.0
-        if value > 0:
-            for raw in servers.values():
-                if isinstance(raw, dict):
-                    raw.setdefault("startup_timeout", value)
+    if not startup:
+        return
+    try:
+        value = float(startup)
+    except ValueError:
+        value = 0.0
+    if value > 0:
+        for raw in servers.values():
+            if isinstance(raw, dict):
+                raw.setdefault("startup_timeout", value)
+
+
+def apply(config: Any, mcp_configs: Sequence[str] = (), inline: Sequence[str] = (), no_mcp: bool = False,
+          allow: Sequence[str] = (), environ: Mapping[str, str] | None = None,
+          warn: Any = None, trust_readonly: bool = False) -> list[str]:
+    """Write the effective MCP servers into ``config``; returns the server names that will be started.
+
+    Raises :class:`McpConfigError` for a bad flag. Unreadable files named by the environment only warn.
+    """
+    env = os.environ if environ is None else environ
+    current = config.get("mcp.trust_readonly", False)
+    from_config = current is True or str(current).strip().lower() in ("1", "true", "yes", "on")
+    config.set("mcp.trust_readonly", bool(trust_readonly) or from_config)
+    if no_mcp:
+        config.set(_MCP_SERVERS_KEY, {})
+        return []
+    servers = _collect_servers(config, env, mcp_configs, inline, warn)
+    _default_startup_timeout(servers, env)
     if servers:
         config.set(_MCP_SERVERS_KEY, servers)
     rules = [allow_rule(a) for a in allow]

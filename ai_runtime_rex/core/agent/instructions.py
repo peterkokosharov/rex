@@ -1,5 +1,5 @@
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# LLM: claude-sonnet-5-5
+# LLM: claude-sonnet-5-5, claude-opus-5-5
 # Licensed under MIT License
 
 """Standing instructions from AGENTS.md files (user level and project level)."""
@@ -76,6 +76,57 @@ def _find(directory: Path) -> Optional[Path]:
 _WARNED_MISSING: set[str] = set()
 
 
+def _load_user(result: Instructions, user_dir: Path) -> None:
+    user_file = _find(user_dir)
+    if user_file is None:
+        return
+    try:
+        result.user = _read_capped(user_file)
+        if result.user:
+            result.paths.append(str(user_file))
+    except OSError as exc:
+        result.warnings.append(f"cannot read {user_file}: {exc}")
+
+
+def _load_extra(result: Instructions, extra_file: str) -> None:
+    extra = Path(extra_file).expanduser()
+    if not extra.is_file():
+        if str(extra) not in _WARNED_MISSING:
+            _WARNED_MISSING.add(str(extra))
+            result.warnings.append(f"instructions.file not found: {extra}")
+        return
+    try:
+        text = _read_capped(extra)
+        if text:
+            result.user = (result.user + "\n\n" + text) if result.user else text
+            result.paths.append(str(extra))
+    except OSError as exc:
+        result.warnings.append(f"cannot read {extra}: {exc}")
+
+
+def _load_project(result: Instructions, workspace: Path, trusted: bool) -> None:
+    project_file = _find(workspace)
+    if project_file is None:
+        return
+    if not trusted:
+        result.notices.append(
+            f"{project_file} not loaded: the workspace is not trusted "
+            "(set workspace.trust: true or AI_REX_WORKSPACE__TRUST=true to load it)"
+        )
+        return
+    try:
+        real = project_file.resolve()
+        root = workspace.resolve()
+        if real != root and root not in real.parents:
+            result.warnings.append(f"refusing {project_file}: resolves outside the workspace ({real})")
+        else:
+            result.project = _neutralise(_read_capped(real))
+            if result.project:
+                result.paths.append(str(project_file))
+    except OSError as exc:
+        result.warnings.append(f"cannot read {project_file}: {exc}")
+
+
 def load_instructions(
     workspace: Optional[Path] = None,
     user_dir: Optional[Path] = None,
@@ -89,50 +140,10 @@ def load_instructions(
     workspace = Path(workspace) if workspace is not None else Path.cwd()
     user_dir = Path(user_dir) if user_dir is not None else Path.home() / ".config" / "ai-rex"
     result = Instructions()
-
-    user_file = _find(user_dir)
-    if user_file is not None:
-        try:
-            result.user = _read_capped(user_file)
-            if result.user:
-                result.paths.append(str(user_file))
-        except OSError as exc:
-            result.warnings.append(f"cannot read {user_file}: {exc}")
-
+    _load_user(result, user_dir)
     if extra_file:
-        extra = Path(extra_file).expanduser()
-        if not extra.is_file():
-            if str(extra) not in _WARNED_MISSING:
-                _WARNED_MISSING.add(str(extra))
-                result.warnings.append(f"instructions.file not found: {extra}")
-        else:
-            try:
-                text = _read_capped(extra)
-                if text:
-                    result.user = (result.user + "\n\n" + text) if result.user else text
-                    result.paths.append(str(extra))
-            except OSError as exc:
-                result.warnings.append(f"cannot read {extra}: {exc}")
-
-    project_file = _find(workspace)
-    if project_file is not None and not trusted:
-        result.notices.append(
-            f"{project_file} not loaded: the workspace is not trusted "
-            "(set workspace.trust: true or AI_REX_WORKSPACE__TRUST=true to load it)"
-        )
-    elif project_file is not None:
-        try:
-            real = project_file.resolve()
-            root = workspace.resolve()
-            if real != root and root not in real.parents:
-                result.warnings.append(f"refusing {project_file}: resolves outside the workspace ({real})")
-            else:
-                result.project = _neutralise(_read_capped(real))
-                if result.project:
-                    result.paths.append(str(project_file))
-        except OSError as exc:
-            result.warnings.append(f"cannot read {project_file}: {exc}")
-
+        _load_extra(result, extra_file)
+    _load_project(result, workspace, trusted)
     for w in result.warnings:
         print(f"WARNING: {w}", file=sys.stderr)
     for n in result.notices:
