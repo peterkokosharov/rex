@@ -76,13 +76,15 @@ class LoopOptions:
     Callbacks: ``on_token``, ``on_tool_start``, ``on_tool_end``, ``on_thinking``, ``on_context``. Services:
     ``session_manager``, ``hook_engine``, ``checkpoint_manager``, ``gate``, ``asker``, ``read_tracker``.
     Identity in hook events: ``agent_id``, ``role``, ``depth`` (> 0 = sub-agent: no Ctrl+C handler, no
-    SESSION_START). Embedding: ``install_signal_handler`` (False = the host owns Ctrl+C), ``quiet`` (no stderr).
+    SESSION_START). Embedding: ``install_signal_handler`` (False = the host owns Ctrl+C), ``quiet`` (no stderr),
+    ``on_notice(severity, text)`` (the engine's notes go there instead of stderr; severity 'info' or 'warning').
     """
     on_token: Optional[Callable[[str], None]] = None
     on_tool_start: Optional[Callable[[str, dict], None]] = None
     on_tool_end: Optional[Callable[[Any], None]] = None
     on_thinking: Optional[Callable[[str], None]] = None
     on_context: Optional[Callable[[dict], None]] = None
+    on_notice: Optional[Callable[[str, str], None]] = None
     session_manager: Any = None
     hook_engine: Any = None
     checkpoint_manager: Any = None

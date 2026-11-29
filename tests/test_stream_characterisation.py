@@ -6,7 +6,7 @@
 ``AgentLoop`` callbacks) on a scripted fake LLM. No network. Pins today's behaviour, quirks included, before the
 TUI plan's engine changes (E2-E5) touch it. Changed deliberately by E2: a 'context' event follows each
 'final' / 'error'; permission questions appear as 'permission' / 'permission_done'; tool_start.args has no
-loop-internal keys."""
+loop-internal keys. Changed deliberately by E3: an interrupt during a stream gives a 'notice' event."""
 import json
 import threading
 
@@ -256,9 +256,11 @@ def test_interrupt_during_the_gate_cancels_the_tool_call():
     agent = _agent(Script(_call("bash", {"command": "echo never"})), tools=["bash"], asker=Asker())
     holder["agent"] = agent
     events = list(agent.stream("x", events=True))
-    # no tool_start, no tool_end; E2: the question and its answer, then context after final
-    assert _kinds(events) == ["permission", "permission_done", "final", "context"]
-    assert events[2].text == "[Interrupted by the user]"
+    # no tool_start, no tool_end; E2: the question and its answer, then context after final; E3: the interrupt
+    # note is a 'notice' event (was stderr text, silenced by quiet)
+    assert _kinds(events) == ["permission", "notice", "permission_done", "final", "context"]
+    assert (events[1].text, events[1].data) == ("Interrupted", {"severity": "info"})
+    assert events[3].text == "[Interrupted by the user]"
 
 
 def test_second_stream_continues_the_conversation_and_clears_the_sink():

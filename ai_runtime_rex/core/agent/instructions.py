@@ -10,7 +10,7 @@ import re
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Optional
+from typing import Callable, Optional
 
 MAX_BYTES = 16 * 1024
 TRUNCATION_MARKER = "\n[... truncated: file exceeds 16 KB ...]"
@@ -132,10 +132,12 @@ def load_instructions(
     user_dir: Optional[Path] = None,
     extra_file: Optional[str] = None,
     trusted: bool = False,
+    notify: Optional[Callable[[str, str], None]] = None,
 ) -> Instructions:
     """Load user, explicit and (only when ``trusted``) project instructions.
 
-    A present project AGENTS.md of an untrusted workspace is not read; a notice says how to trust it.
+    A present project AGENTS.md of an untrusted workspace is not read; a notice says how to trust it. Warnings and
+    notices go to ``notify(severity, text)`` when given ('warning' / 'info'), else to stderr.
     """
     workspace = Path(workspace) if workspace is not None else Path.cwd()
     user_dir = Path(user_dir) if user_dir is not None else Path.home() / ".config" / "ai-rex"
@@ -144,8 +146,10 @@ def load_instructions(
     if extra_file:
         _load_extra(result, extra_file)
     _load_project(result, workspace, trusted)
-    for w in result.warnings:
-        print(f"WARNING: {w}", file=sys.stderr)
-    for n in result.notices:
-        print(f"NOTE: {n}", file=sys.stderr)
+    for severity, label, texts in (("warning", "WARNING", result.warnings), ("info", "NOTE", result.notices)):
+        for text in texts:
+            if notify is not None:
+                notify(severity, text)
+            else:
+                print(f"{label}: {text}", file=sys.stderr)
     return result

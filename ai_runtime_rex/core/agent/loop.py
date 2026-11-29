@@ -95,8 +95,10 @@ class AgentLoop(ContextStatusMixin):
         # Per-instance state (never class attributes: two agents in one process must not share it).
         self._instructions = Instructions()
         self.instruction_paths: list = []
-        # Embedders pass quiet=True (no stderr notes) and install_signal_handler=False (host owns Ctrl+C).
+        # Embedders pass quiet=True (no stderr notes) and install_signal_handler=False (host owns Ctrl+C);
+        # with on_notice the notes go there instead of stderr (TUI plan E3).
         self._quiet = opts.quiet
+        self._on_notice = opts.on_notice
         # Own read tracker per loop, shared by edit and fileops: a read in one agent
         # must not unlock an edit in another.
         self.read_tracker = ReadTracker() if opts.read_tracker is None else opts.read_tracker
@@ -153,7 +155,7 @@ class AgentLoop(ContextStatusMixin):
         """Use ``gate`` or build one from the config; wire the asker, the store file and webfetch redirects."""
         self.gate = gate or PermissionGate.from_config(
             config, asker=asker, session=getattr(self.session_manager, "session_id", None),
-            persist=_truthy(config.get("permissions.persist", True)),
+            persist=_truthy(config.get("permissions.persist", True)), notify=self._on_notice,
         )
         store_file = config.get("permissions.store_file") if gate is None else None
         if store_file and hasattr(getattr(self.gate, "rules", None), "use_store_file"):
@@ -175,14 +177,13 @@ class AgentLoop(ContextStatusMixin):
         with (contextlib.redirect_stderr(io.StringIO()) if self._quiet else contextlib.nullcontext()):
             self._instructions = load_instructions(
                 extra_file=str(self.config.get("instructions.file", "") or ""),
-                trusted=trust_workspace(self.config),
+                trusted=trust_workspace(self.config), notify=self._on_notice,
             )
         self.instruction_paths = list(self._instructions.paths)
         self.profile = build_profile(Path.cwd(), self.config,
                                      agents_md="\n".join((self._instructions.project, self._instructions.user)))
-        if not self._quiet:
-            for w in self.profile.warnings:
-                print(f"WARNING: {w}", file=sys.stderr)
+        for w in self.profile.warnings:
+            self._notify("warning", w, f"WARNING: {w}")
         self.system_prompt = self._build_system_prompt(include_tools=True)
         self.system_prompt_no_tools = self._build_system_prompt(include_tools=False)
 
@@ -267,8 +268,8 @@ class AgentLoop(ContextStatusMixin):
         self.hook_engine.trigger(HookEvent.AGENT_ERROR,
             session_id=self.session_manager.session_id, agent_id=self.agent_id,
             role=self.role, metadata={"error": "Interrupted by user"})
-        if announce and not self._quiet:
-            print("\n[Interrupted]", file=sys.stderr)
+        if announce:
+            self._notify("info", "Interrupted", "\n[Interrupted]")
 
     def cancel(self) -> None:
         """Stop for good, quietly (thread-safe): the current request and every later one, also when the cancel
@@ -421,9 +422,16 @@ class AgentLoop(ContextStatusMixin):
         return ""
 
     def _note(self, text: str) -> None:
-        """One status line for the user on stderr (embedders pass quiet=True)."""
-        if not getattr(self, "_quiet", False):
-            print(f"ai-rex: {text}", file=sys.stderr)
+        """One status line for the user: ``on_notice`` or stderr (embedders pass quiet=True)."""
+        self._notify("info", text, f"ai-rex: {text}")
+
+    def _notify(self, severity: str, text: str, line: str) -> None:
+        """A note to ``on_notice(severity, text)`` when set, else ``line`` on stderr unless quiet."""
+        on_notice = getattr(self, "_on_notice", None)
+        if on_notice is not None:
+            on_notice(severity, text)
+        elif not getattr(self, "_quiet", False):
+            print(line, file=sys.stderr)
 
     def _compact_messages(self) -> None:
         """Auto-compact the shared context at 90% of the model's window."""
@@ -434,11 +442,8 @@ class AgentLoop(ContextStatusMixin):
         if changed:
             self.state.messages = compacted
             self._ctx_warned = False
-            if not self._quiet:
-                print(
-                    f"[Context compacted: {context_tokens(compacted)} tokens, threshold {threshold}]",
-                    file=sys.stderr,
-                )
+            text = f"Context compacted: {context_tokens(compacted)} tokens, threshold {threshold}"
+            self._notify("info", text, f"[{text}]")
 
     def _get_llm_response(self) -> ChatMessage:
         """Get response from LLM with streaming (see ``llm_turn.get_llm_response``)."""

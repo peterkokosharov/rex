@@ -9,6 +9,7 @@ ACP launcher. Wiring only; no agent logic is added. ``rex_runtime_lib`` remains 
 
 from __future__ import annotations
 
+import collections
 import dataclasses
 import queue
 import threading
@@ -78,13 +79,15 @@ def llm_from_gateway(gateway: Any, model: str, *, context_window: Optional[int] 
 
 
 _DONE = object()  # sentinel: the worker thread finished
+_PENDING_NOTICES = 100  # notices kept between streams (e.g. from the constructor); the oldest go first
 
 
 @dataclass
 class AgentEvent:
     """One streamed event. ``kind`` is 'token' | 'tool_start' | 'tool_end' | 'permission' | 'permission_done' |
-    'context' | 'final' | 'error'. ``data`` carries the payload of the newer kinds: the ``PermissionRequest``
-    fields for 'permission', ``{"id", "decision"}`` for 'permission_done', the context status for 'context'."""
+    'context' | 'notice' | 'final' | 'error'. ``data`` carries the payload of the newer kinds: the
+    ``PermissionRequest`` fields for 'permission', ``{"id", "decision"}`` for 'permission_done', the context status
+    for 'context', ``{"severity": "info" | "warning"}`` for 'notice' (``text`` = the note)."""
 
     kind: str
     text: str = ""
@@ -174,6 +177,13 @@ class Session:
         self._sink: "queue.Queue[AgentEvent] | None" = None
         self._user_on_context = loop_kwargs.pop("on_context", None)
         self._last_context: Optional[dict[str, Any]] = None
+        self._user_on_notice = loop_kwargs.pop("on_notice", None)
+        self._pending: "collections.deque[AgentEvent]" = collections.deque(maxlen=_PENDING_NOTICES)
+        # Engine notes become 'notice' events when the loop is quiet (embedded) or the caller asks for them; a plain
+        # Session keeps printing them on stderr like the CLI.
+        self._forward_notices = bool(loop_kwargs.get("quiet")) or self._user_on_notice is not None
+        if self._forward_notices:
+            loop_kwargs["on_notice"] = self._on_notice
         gate = loop_kwargs.get("gate")
         inner = loop_kwargs.pop("asker", None) or (gate.asker if gate is not None else DenyAsker())
         if isinstance(inner, _EventAsker):  # a gate already wrapped by another Session: never wrap twice
@@ -203,6 +213,17 @@ class Session:
         if self._user_on_context:
             self._user_on_context(status)
 
+    def _on_notice(self, severity: str, text: str) -> None:
+        # Outside a stream (constructor, send) the notice waits for the next stream.
+        event = AgentEvent("notice", text=text, data={"severity": severity})
+        sink = self._sink
+        if sink is not None:
+            sink.put(event)
+        else:
+            self._pending.append(event)
+        if self._user_on_notice:
+            self._user_on_notice(severity, text)
+
     def _on_token(self, text: str) -> None:
         if self._sink is not None:
             self._sink.put(AgentEvent("token", text=text))
@@ -227,9 +248,12 @@ class Session:
 
     def stream(self, message: str) -> Iterator[AgentEvent]:
         """Send a user message and yield ``AgentEvent``s (tokens, tool start/end, permission questions and
-        answers) as they happen, then a 'final' event (or 'error') followed by a 'context' event with the context
-        status. The loop runs on a worker thread; leaving the iteration early interrupts it."""
+        answers, engine notices) as they happen, then a 'final' event (or 'error') followed by a 'context' event
+        with the context status. Notices raised outside a stream (e.g. by the constructor) come first. The loop runs
+        on a worker thread; leaving the iteration early interrupts it."""
         q: "queue.Queue[AgentEvent]" = queue.Queue()
+        while self._pending:
+            q.put(self._pending.popleft())
         self._sink = q
         self._last_context = None
         done: "queue.Queue[object]" = queue.Queue()
@@ -261,8 +285,9 @@ class Session:
             self._sink = None
             if worker.is_alive() and done.empty():
                 # The caller stopped iterating (break, close, exception): stop the loop instead of waiting for
-                # the whole remaining task. It ends at the next streamed chunk or step.
-                self.loop.interrupt()
+                # the whole remaining task. It ends at the next streamed chunk or step. No 'Interrupted' notice:
+                # nobody reads this stream any more and it must not leak into the next one.
+                self.loop.interrupt(announce=not self._forward_notices)
             worker.join()
 
     def interrupt(self) -> None:

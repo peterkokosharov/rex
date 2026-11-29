@@ -45,12 +45,15 @@ Each item is an `AgentEvent(kind, text, name, args, result, data)`. The kinds ar
 | `permission` | the gate asks the `asker` (also the default deny) | `name` = tool, `text` = summary, `data` = the `PermissionRequest` fields (`id`, `tool`, `kind`, `summary`, `detail`, `args`, `rule`, `reason`, `remember`, `remember_folder`) |
 | `permission_done` | the asker answered (in-process only) | `name` = tool, `data` = `{"id", "decision"}`; a failing asker gives `deny` |
 | `context` | after each `final` / `error` | `data` = `{"used", "limit", "percent", "model", "source"}` plus `"warning": True` the first time the warning percentage is reached |
+| `notice` | an engine note that the CLI prints on stderr (allow buffer off or corrupt, AGENTS.md not loaded, response truncated, context compacted, interrupted) | `text` = the note, `data` = `{"severity": "info" \| "warning"}` |
 | `final` | the turn ended | `text` = the final answer (`[Interrupted by the user]` after a stop) |
 | `error` | the turn failed | `text` = the message |
 
 Order: `permission` and `permission_done` come before the `tool_start` / `tool_end` of that call; `context` is
 the last event of a turn, after `final` / `error`. It is missing when the context status cannot be computed, and
-of course when the caller stops iterating early. `notice` (engine notes instead of stderr) follows in a later step.
+of course when the caller stops iterating early. A `notice` raised outside a stream (by the constructor, or
+during `run()`) is held and comes first in the next stream (at most 100 are kept). `Agent` never prints these
+notes on stderr. Hooks, MCP, guard and trust messages are not notices yet (architecture step 6).
 
 A UI asker: `ask(request)` runs on the engine's worker thread, after the `permission` event is queued. The usual
 pattern is that `ask` waits on a per-request slot (a `queue.Queue` or an `Event` plus a value) keyed by

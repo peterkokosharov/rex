@@ -33,7 +33,7 @@ import os
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Mapping, Optional, Protocol
+from typing import Any, Callable, Mapping, Optional, Protocol
 
 from ..hooks.commands import CommandHookRunner
 from ..permissions.base import PermissionResult
@@ -106,12 +106,20 @@ def resolve_mode(config: Any) -> str:
     return MODE_SANDBOX if configured == MODE_SANDBOX else MODE_GUARD
 
 
-def attach_allow_buffer(rules: PermissionRules, config: Any, workspace: str) -> None:
+def attach_allow_buffer(rules: PermissionRules, config: Any, workspace: str,
+                        notify: Optional[Callable[[str, str], None]] = None) -> None:
     """Attach the workspace's allow buffer when ``permissions.allow_buffer_size`` is set (> 0).
 
     The plain REPL / one-shot set it (default 1024, ``--allow-buffer`` / ``AI_REX_ALLOW_BUFFER``); a config file
     may set it too. A bad value or an unusable state folder leaves the buffer off (noted in ``rules.errors``).
+    The warnings go to ``notify("warning", text)`` when given (embedded use), else to stderr.
     """
+    def warn(text: str) -> None:
+        if notify is not None:
+            notify("warning", text)
+        else:
+            print(f"ai-rex: {text}", file=sys.stderr)
+
     raw = config.get("permissions.allow_buffer_size") if config is not None else None
     if raw is None:
         return
@@ -121,10 +129,10 @@ def attach_allow_buffer(rules: PermissionRules, config: Any, workspace: str) -> 
         rules.buffer = get_buffer(workspace, size)
     except (ValueError, OSError) as exc:
         rules.errors.append(f"allow buffer off: {exc}")
-        print(f"ai-rex: allow buffer off: {exc}", file=sys.stderr)
+        warn(f"allow buffer off: {exc}")
         return
     for warning in rules.buffer.warnings:  # a corrupt file: said once, on stderr (never on a protocol stdout)
-        print(f"ai-rex: {warning}", file=sys.stderr)
+        warn(warning)
     rules.buffer.warnings.clear()
 
 
@@ -174,12 +182,14 @@ class PermissionGate:
         session: Optional[str] = None,
         persist: bool = True,
         id_prefix: str = "",
+        notify: Optional[Callable[[str, str], None]] = None,
     ) -> "PermissionGate":
+        """A gate from the config's ``permissions`` and ``hooks``; ``notify``: see ``attach_allow_buffer``."""
         workspace = workspace or str(Path.cwd())
         mode = resolve_mode(config)
         perms = config.get("permissions", {}) if config is not None else {}
         rules = PermissionRules(perms if isinstance(perms, dict) else {}, workspace, persist=persist)
-        attach_allow_buffer(rules, config, workspace)
+        attach_allow_buffer(rules, config, workspace, notify)
         hooks_cfg = config.get("hooks", {}) if config is not None else {}
         hooks = CommandHookRunner.from_config(
             hooks_cfg if isinstance(hooks_cfg, dict) else {}, cwd=workspace, session=session, mode=mode
