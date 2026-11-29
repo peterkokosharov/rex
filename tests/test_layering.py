@@ -17,6 +17,8 @@ import ast
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parent.parent
 PKG = ROOT / "ai_runtime_rex"
 ENGINE = PKG / "core"
@@ -30,6 +32,18 @@ RANK = {
     "acp": 3, "cli": 4,
 }
 EXTRAS = "ai_runtime_rex.extras"
+# The rex TUI (ai_runtime_rex/cli, TUI design 4.1). Only controllers/engine.py imports the engine; views, dialogs,
+# managers and kiko panels import the toolkit and cli.commands / cli.theme (views and dialogs among themselves)
+# only; nothing in cli imports the plain REPL's package ai_runtime_rex.core.cli or the private py_tvision. The
+# toolkit py_vision_free is a vendored, unmodified copy (plan T0): allowed in cli, a third-party import elsewhere.
+CLI = "ai_runtime_rex.cli"
+CLI_ENGINE_GATE = CLI + ".controllers.engine"
+CLI_ENGINE = ("ai_runtime_rex.api", "ai_runtime_rex.core", "ai_runtime_rex.runtime", "ai_runtime_rex.extras",
+              "runtime", "runtimelib", "rex_runtime_lib", "lib_runtime_rex", "rexlib", "kikolib", "orchestrator")
+CLI_VIEW_GROUPS = ("views", "dialogs", "managers")
+CLI_VIEW_MAY_IMPORT = (CLI + ".commands", CLI + ".theme", CLI + ".views", CLI + ".dialogs")
+TOOLKIT = "py_vision_free"
+PRIVATE_TOOLKIT = "py_tvision"
 
 # (rule, repo-relative file) -> (number of violations allowed, why). Delete entries as the cleanup fixes them.
 ALLOWED: dict[tuple[str, str], tuple[int, str]] = {
@@ -114,6 +128,28 @@ def _calls(path: Path):
                     yield f"{f.value.id}.{f.attr}", node.lineno
 
 
+def _under(mod: str, *prefixes: str) -> bool:
+    return any(mod == p or mod.startswith(p + ".") for p in prefixes)
+
+
+def cli_rule_hits(dotted: str, imports) -> list[tuple[str, str]]:
+    """(rule, "module:line") for the TUI rules of design 4.1, for module ``dotted`` inside ai_runtime_rex.cli."""
+    sub = dotted.split(".")[2:]
+    is_view = bool(sub) and (sub[0] in CLI_VIEW_GROUPS or (sub[0] == "kiko" and sub[-1].endswith("_panel")))
+    hits = []
+    for mod, line in imports:
+        where = f"{mod}:{line}"
+        if _under(mod, "ai_runtime_rex.core.cli"):
+            hits.append(("cli-imports-core-cli", where))
+        elif _under(mod, *CLI_ENGINE) and dotted != CLI_ENGINE_GATE:
+            hits.append(("cli-imports-engine", where))
+        if _under(mod, PRIVATE_TOOLKIT):
+            hits.append(("cli-imports-private-toolkit", where))
+        if is_view and _under(mod, CLI) and not _under(mod, *CLI_VIEW_MAY_IMPORT):
+            hits.append(("cli-view-imports-app-side", where))
+    return hits
+
+
 def scan() -> dict[tuple[str, str], list[str]]:
     found: dict[tuple[str, str], list[str]] = {}
 
@@ -124,8 +160,12 @@ def scan() -> dict[tuple[str, str], list[str]]:
     for path in [*_modules(PKG), *_modules(ROOT / "runtime"), *_modules(ROOT / "orchestrator")]:
         for mod, line in _imports(path):
             top = mod.split(".")[0]
-            if top and top not in stdlib and top not in FIRST_PARTY:
+            in_cli = _dotted(path).startswith(CLI + ".") or _dotted(path) == CLI
+            if top and top not in stdlib and top not in FIRST_PARTY and not (in_cli and top == TOOLKIT):
                 add("third-party-import", path, f"{mod}:{line}")
+    for path in _modules(PKG / "cli"):
+        for rule, where in cli_rule_hits(_dotted(path), _imports(path)):
+            add(rule, path, where)
     for path in _modules(ENGINE):
         me = _area(_dotted(path))
         for mod, line in _imports(path):
@@ -171,3 +211,31 @@ def test_scanner_finds_planted_calls(tmp_path):
     bad = tmp_path / "bad.py"
     bad.write_text("import signal, atexit\nsignal.signal(2, None)\natexit.register(print)\nprint('x')\n")
     assert {c[0] for c in _calls(bad)} == {"signal.signal", "atexit.register", "print"}
+
+
+@pytest.mark.parametrize("dotted, mod, rule", [
+    ("ai_runtime_rex.cli.views.chat", "ai_runtime_rex.api", "cli-imports-engine"),
+    ("ai_runtime_rex.cli.app", "ai_runtime_rex.core.agent", "cli-imports-engine"),
+    ("ai_runtime_rex.cli.controllers.agent", "rexlib", "cli-imports-engine"),
+    ("ai_runtime_rex.cli.controllers.engine", "ai_runtime_rex.core.cli.render", "cli-imports-core-cli"),
+    ("ai_runtime_rex.cli.app", "py_tvision.widgets", "cli-imports-private-toolkit"),
+    ("ai_runtime_rex.cli.dialogs.permission", "ai_runtime_rex.cli.controllers.asker", "cli-view-imports-app-side"),
+    ("ai_runtime_rex.cli.kiko.models_panel", "ai_runtime_rex.cli.app", "cli-view-imports-app-side"),
+])
+def test_cli_rules_catch_planted_imports(dotted, mod, rule):
+    assert [r for r, _ in cli_rule_hits(dotted, [(mod, 1)])] == [rule]
+
+
+@pytest.mark.parametrize("dotted, mod", [
+    ("ai_runtime_rex.cli.controllers.engine", "ai_runtime_rex.api"),
+    ("ai_runtime_rex.cli.views.chat", "py_vision_free.widgets"),
+    ("ai_runtime_rex.cli.views.chat", "ai_runtime_rex.cli.commands"),
+    ("ai_runtime_rex.cli.dialogs.permission", "ai_runtime_rex.cli.views.status"),
+    ("ai_runtime_rex.cli.app", "ai_runtime_rex.cli.controllers.agent"),
+])
+def test_cli_rules_allow_the_design_imports(dotted, mod):
+    assert cli_rule_hits(dotted, [(mod, 1)]) == []
+
+
+def test_cli_rules_take_no_allowances():
+    assert not any(k[0].startswith("cli-") or k[1].startswith("ai_runtime_rex/cli/") for k in ALLOWED)

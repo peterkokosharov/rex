@@ -1,8 +1,13 @@
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# LLM: claude-sonnet-5-5
+# LLM: claude-sonnet-5-5, claude-opus-5-5
 # Licensed under MIT License
 
-"""The product is called ai-rex: no installed command, launcher or package file may be named plain `rex`."""
+"""The product is called ai-rex: no installed command, launcher or package file may be named plain `rex`.
+
+Since TUI plan step T1 `rex` is the name of the terminal UI: the checkout launchers ``rex`` / ``rex.cmd`` at the
+repository root and the ``rex`` entry point run ``ai_runtime_rex.cli.main`` (never the agent CLI). Packaging still
+installs no plain `rex` until the TUI's packaging step.
+"""
 
 from __future__ import annotations
 
@@ -22,7 +27,8 @@ def test_pyproject_names_are_ai_rex():
     assert data["project"]["name"] == "ai-rex"
     scripts = data["project"]["scripts"]
     assert "ai-rex" in scripts
-    assert "rex" not in scripts
+    # TUI plan T1: `rex` is the terminal UI now (not the old agent command name); it never runs the agent CLI
+    assert scripts.get("rex") == "ai_runtime_rex.cli.main:main"
 
 
 def test_packaging_scripts_never_install_plain_rex():
@@ -49,7 +55,10 @@ def test_no_tracked_file_is_named_plain_rex():
         if "vendor" in p.parts or ".git" in p.parts or ".venv" in p.parts or "runtime.egg-info" in p.parts:
             continue
         if p.is_file() and p.name in {"rex", "rex.cmd", "rex.exe", "rex.sh"}:
-            raise AssertionError(f"file named plain rex: {p}")
+            tui_launcher = (p.parent == ROOT and p.name in {"rex", "rex.cmd"}
+                            and "ai_runtime_rex.cli.main" in p.read_text(encoding="utf-8"))
+            if not tui_launcher:
+                raise AssertionError(f"file named plain rex: {p}")
 
 
 def test_config_dir_is_ai_rex(tmp_path):
