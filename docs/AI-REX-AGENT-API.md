@@ -30,6 +30,10 @@ for chunk in agent.stream("Now in one sentence"):   # text chunks; events=True g
   `ask(request) -> "allow_once" | "allow_always" | "deny"`; anything else denies).
 - Configuration is the same environment as the `ai-rex` command (see `docs/AI-REX.md`); explicit arguments win.
 - `agent.reset()` forgets the conversation; `agent.interrupt()` stops a running call; errors raise.
+- `agent.set_model(name)` uses `name` from the next request on (the same switch as the JSONL `model` command)
+  and returns the context status against the new model's window; an empty name raises `ValueError`.
+  `agent.context_usage()` returns that status now: `{"used", "limit", "percent", "model", "source"}`, the
+  values of the `context` event without its one-time `warning` flag.
 - Tests can pass `llm_client=` (any object with `chat_completion`, e.g. `GatewayLLM(fake_chat, "m")`).
 
 ## Events (`stream(text, events=True)`)

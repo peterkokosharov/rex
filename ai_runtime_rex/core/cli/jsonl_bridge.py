@@ -57,6 +57,7 @@ import threading
 from typing import Any, Callable, IO, Optional
 
 from ..agent import create_agent_loop
+from ..agent.context_status import switch_model
 from ..agent.gate import ALLOW_ALWAYS, ALLOW_ONCE, DENY, PermissionRequest
 
 Eof = object()
@@ -301,21 +302,15 @@ class JsonlBridge:
         if not name:
             self.emit("error", message="empty model name")
             return
-        self.config.set("liteLLM.model", name)
         loop = self._ensure_loop()
-        if hasattr(loop, "llm") and hasattr(loop.llm, "default_model"):
-            loop.llm.default_model = name
-        self.emit("model_ok", model=name)
-        # The new model has its own window: recompute the status right away.
+        # The new model has its own window: switch_model recomputes the status right away (on_context keeps it).
         self._pending_context = None
-        report = getattr(loop, "report_context", None)
-        if callable(report):
-            try:
-                status = report()
-                if self._pending_context is None and isinstance(status, dict):
-                    self._pending_context = status
-            except Exception as exc:
-                self.emit("error", message=f"context estimate failed: {exc}")
+        result = switch_model(loop, self.config, name)
+        self.emit("model_ok", model=name)
+        if result["error"]:
+            self.emit("error", message=result["error"])
+        elif self._pending_context is None and result["context"] is not None:
+            self._pending_context = result["context"]
         self._flush_context()
 
     def _dispatch(self, item: dict) -> bool:

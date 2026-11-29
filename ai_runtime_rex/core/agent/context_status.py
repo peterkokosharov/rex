@@ -7,7 +7,8 @@
 """Context-window accounting of the agent loop (moved out of ``loop.py``, cleanup plan step 8).
 
 ``ContextStatusMixin`` is a base class of ``AgentLoop``; its methods use ``config``, ``llm``, ``state``,
-``system_prompt``, ``tool_schemas``, ``on_context`` and ``_ctx_warned`` of the loop.
+``system_prompt``, ``tool_schemas``, ``on_context`` and ``_ctx_warned`` of the loop. ``switch_model`` is the one
+model switch of the JSONL bridge and ``api.Agent.set_model`` (TUI plan E4).
 """
 
 from __future__ import annotations
@@ -90,23 +91,26 @@ class ContextStatusMixin:
             return DEFAULT_WARN_PERCENT
         return min(100, max(1, value))
 
-    def report_context(self) -> dict[str, Any]:
-        """Recompute the context status, evaluate the warning and call ``on_context``.
-
-        The status is ``{"used","limit","percent","model","source"}`` plus
-        ``"warning": True`` the first time the estimate reaches the warning
-        percentage; falling below it (a larger model, a compaction) re-arms it.
-        """
+    def context_status(self) -> dict[str, Any]:
+        """The context status ``{"used","limit","percent","model","source"}``; no warning, no callback."""
         window, source = self.context_window_info()
         used = context_tokens(self.state.messages) + self.overhead_tokens()
-        percent = used * 100 // max(1, window)
-        status: dict[str, Any] = {
+        return {
             "used": used,
             "limit": window,
-            "percent": percent,
+            "percent": used * 100 // max(1, window),
             "model": self._model_name(),
             "source": source,
         }
+
+    def report_context(self) -> dict[str, Any]:
+        """Recompute the context status, evaluate the warning and call ``on_context``.
+
+        The status is ``context_status()`` plus ``"warning": True`` the first time the estimate reaches the warning
+        percentage; falling below it (a larger model, a compaction) re-arms it.
+        """
+        status = self.context_status()
+        percent = status["percent"]
         if percent >= self.warn_percent():
             if not self._ctx_warned:
                 self._ctx_warned = True
@@ -115,3 +119,29 @@ class ContextStatusMixin:
             self._ctx_warned = False
         self.on_context(status)
         return status
+
+
+def switch_model(loop: Any, config: Any, name: str) -> dict[str, Any]:
+    """Make ``name`` the model of the next request: the config's ``liteLLM.model``, the client's ``default_model``
+    (when it has one), then the context recomputed against the new window (``loop.report_context()``, which also
+    calls ``on_context``). ``loop`` may be any object; what it lacks is skipped.
+
+    Returns ``{"model", "context", "error"}``: ``context`` = the status ``report_context`` returned (None when the
+    loop has none or it failed), ``error`` = "context estimate failed: ..." or None. The model is switched even
+    when the estimate fails. An empty name raises ValueError and changes nothing.
+    """
+    if not name:
+        raise ValueError("empty model name")
+    config.set("liteLLM.model", name)
+    llm = getattr(loop, "llm", None)
+    if llm is not None and hasattr(llm, "default_model"):
+        llm.default_model = name
+    result: dict[str, Any] = {"model": name, "context": None, "error": None}
+    report = getattr(loop, "report_context", None)
+    if callable(report):
+        try:
+            status = report()
+            result["context"] = status if isinstance(status, dict) else None
+        except Exception as exc:
+            result["error"] = f"context estimate failed: {exc}"
+    return result

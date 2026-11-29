@@ -87,6 +87,20 @@ class Agent:
         """Forget the conversation so far."""
         self._session.reset()
 
+    def set_model(self, name: str) -> dict[str, Any]:
+        """Use model ``name`` from the next request on; returns the new context status (``context_usage()``
+        shape) computed against the new model's window. An empty name raises ValueError; when the status cannot be
+        computed the model is still switched and RuntimeError says why."""
+        result = self._session.set_model(name)
+        if result["error"]:
+            raise RuntimeError(result["error"])
+        return result["context"] or {"model": name}
+
+    def context_usage(self) -> dict[str, Any]:
+        """Context status: ``{"used", "limit", "percent", "model", "source"}`` (the same values as the 'context'
+        event, without its one-time ``warning`` flag)."""
+        return self._session.context_usage()
+
     def interrupt(self) -> None:
         self._session.interrupt()
 

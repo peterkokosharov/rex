@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import IO, Any, Callable, Iterator, Optional
 
 from ai_runtime_rex.core.agent import create_agent_loop
+from ai_runtime_rex.core.agent.context_status import switch_model
 from ai_runtime_rex.core.agent.gate import DENY, DenyAsker, PermissionRequest, strip_internal
 from ai_runtime_rex.core.config import Config, get_config
 from ai_runtime_rex.core.llm.client import ChatCompletion, ChatCompletionChunk, ChatMessage
@@ -297,6 +298,15 @@ class Session:
     def reset(self) -> None:
         """Forget the conversation so far; the next message starts a fresh context."""
         self.loop.reset_context()
+
+    def set_model(self, name: str) -> dict[str, Any]:
+        """Switch the model of the next request (see ``context_status.switch_model``, shared with the JSONL
+        bridge's ``model`` command). Returns ``{"model", "context", "error"}``."""
+        return switch_model(self.loop, self._cfg, name)
+
+    def context_usage(self) -> dict[str, Any]:
+        """The loop's context status ``{"used","limit","percent","model","source"}`` (no callback)."""
+        return self.loop.context_status()
 
 
 def serve_acp(

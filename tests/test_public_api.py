@@ -25,7 +25,9 @@ AGENT_INIT = [
     ("model", None), ("port", None), ("base_url", None), ("api_key", None), ("provider", None), ("tools", None),
     ("asker", None), ("llm_client", None), ("config_overrides", None),
 ]
-AGENT_METHODS = ["close", "interrupt", "model", "reset", "run", "stream"]
+AGENT_METHODS = [
+    "close", "context_usage", "interrupt", "model", "reset", "run", "set_model", "stream",
+]  # TUI plan E4: context_usage and set_model are deliberate additions
 AGENT_EVENT_FIELDS = ["kind", "text", "name", "args", "result", "data"]  # TUI plan E2: deliberate addition
 
 CLI_FLAGS = {
