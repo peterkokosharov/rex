@@ -5,14 +5,30 @@
 """rexlib: stdlib-only building blocks for AI apps.
 
 ``import rexlib`` loads nothing else: public names are re-exported lazily through ``__getattr__`` from the
-sub-module listed for them in ``_EXPORTS``. ``__all__`` is the stability promise of 1.0 (core and gateway tiers);
-the 0.x parts (agent tier, app kit, bridges) are reachable only by module name and are never listed here.
+sub-module listed for them in ``_EXPORTS``; the ``TYPE_CHECKING`` block gives type checkers the same names.
+``__all__`` is the stability promise of 1.0 (core and gateway tiers); the 0.x parts (agent tier, app kit,
+bridges) are reachable only by module name and are never listed here.
 """
 
 from __future__ import annotations
 
 import importlib
 from types import MappingProxyType
+
+TYPE_CHECKING = False  # True for type checkers; not imported from typing, so `import rexlib` loads no other module
+if TYPE_CHECKING:  # static types for the lazy names below; never runs (tests/test_rexlib_typed_exports.py)
+    # "X as X" marks an explicit re-export for strict type checkers (no implicit re-export).
+    from rexlib.loop import Decision as Decision, Limits as Limits, LoopHooks as LoopHooks
+    from rexlib.loop import RunOptions as RunOptions, RunResult as RunResult, RunStatus as RunStatus, Stop as Stop
+    from rexlib.loop import ToolDecision as ToolDecision, ToolPolicy as ToolPolicy, run as run
+    from rexlib.messages import ChatCompletion as ChatCompletion, ChatCompletionChunk as ChatCompletionChunk
+    from rexlib.messages import ChatMessage as ChatMessage, ToolCall as ToolCall, Usage as Usage
+    from rexlib.providers import ChatRequest as ChatRequest, Provider as Provider, ProviderError as ProviderError
+    from rexlib.providers.anthropic import AnthropicMessages as AnthropicMessages
+    from rexlib.providers.openai import OpenAIChat as OpenAIChat
+    from rexlib.storage import SqliteStorage as SqliteStorage, Storage as Storage, open_storage as open_storage
+    from rexlib.tools import Tool as Tool, ToolRegistry as ToolRegistry, ToolResult as ToolResult
+    from rexlib.tools import ToolSchema as ToolSchema, function_tool as function_tool
 
 __version__ = "0.9.0.dev0"
 

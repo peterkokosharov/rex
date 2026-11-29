@@ -8,6 +8,9 @@ Licensed under MIT License
 
 ## 0.9.0.dev0 (unreleased)
 
+- Every name of `rexlib.__all__` now type-checks when imported from the top level (`from rexlib import run,
+  OpenAIChat, open_storage`): an `if TYPE_CHECKING:` block with explicit `X as X` re-exports; the runtime stays lazy
+  (`TYPE_CHECKING = False` locally, so `import rexlib` still loads no other module).
 - `rexlib.storage` (step DB1): `Storage` protocol (`append_audit`, `query_audit` with `kind`/`session`/`user`/
   `since`/`until`/`limit`, `record_cost`, `spent(scope, since)`, `save_session`, `load_session`,
   `delete_session -> bool`, `migrate`, `close`, and a context manager whose exit closes; plain JSON dicts, POSIX
