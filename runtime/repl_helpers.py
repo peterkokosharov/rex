@@ -9,8 +9,11 @@ permission asker, the context-size warnings, detection of pasted ai-rex command 
 
 from __future__ import annotations
 
+import os
 import sys
 from typing import Any, Optional
+
+from runtimelib.cli import ansi
 
 from runtime import repl_state
 from runtime.cli_args import _only_flags
@@ -206,6 +209,28 @@ def looks_like_launch_line(line: str) -> bool:
         return False
     # "ai-rex keeps crashing, why?" is a question; a path, an extension, flags or nothing else is a command line.
     return name != "ai-rex" or "/" in first.replace("\\", "/") or len(words) == 1 or words[1].startswith("-")
+
+
+_LOGO = "▟▛"  # the two-glyph T-rex head of the banner
+_DOT = "·"
+
+
+def startup_banner(version: str, model: Any, backend: Any, workspace: Any, ascii_only: bool = False) -> str:
+    """The 2-line REPL start banner (owner's pick: the compact form in docs/design/2026-11-28-banner-variants.md)."""
+    logo, dot = (">>", ".") if ascii_only else (_LOGO, _DOT)
+    return (f"{ansi.cyan(logo)} {ansi.bold('rex ' + version)} {dot} {model} via {backend}\n"
+            f"   {ansi.gray(str(workspace))} {dot} {ansi.cyan('/help')}")
+
+
+def needs_ascii(stream: Any) -> bool:
+    """True when ``stream`` cannot print the banner glyphs (its encoding) or the terminal is ``TERM=dumb``."""
+    if os.environ.get("TERM") == "dumb":
+        return True
+    try:
+        (_LOGO + _DOT).encode(getattr(stream, "encoding", None) or "ascii")
+    except (LookupError, UnicodeEncodeError):
+        return True
+    return False
 
 
 def _get_model_ids(config: Any) -> list[str]:

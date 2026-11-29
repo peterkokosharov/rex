@@ -18,7 +18,9 @@ from __future__ import annotations
 import json
 import os
 import sys
+from pathlib import Path
 from typing import Any, Optional
+from urllib.parse import urlsplit
 
 import runtimelib
 from runtimelib import Config, get_config
@@ -62,7 +64,9 @@ from runtime.repl_helpers import (
     completer,
     forced_text,
     looks_like_launch_line,
+    needs_ascii,
     one_shot_asker,
+    startup_banner,
 )
 from runtime.setup import (
     CONTEXT_ENV,
@@ -89,6 +93,7 @@ __all__ = [  # the names of the module before the split (tests and older callers
     "create_parser", "current_allow_buffer", "forced_text", "looks_like_launch_line", "main", "mcp_status_lines",
     "one_shot_asker", "print_allow_buffer", "print_effective_config", "register_core_commands",
     "run_allow_command", "run_interactive", "shell_banner", "step_error_message", "quiet_broken_pipe",
+    "needs_ascii", "startup_banner",  # the REPL start banner (added after the split)
 ]
 
 
@@ -185,10 +190,10 @@ def _run(args: Any, env_only: bool) -> int:
     tool_note = apply_tool_mode(config, flag=bool(args.unsafe_local_tools), env_only=env_only)
     if args.unsafe_local_tools and not (args.jsonl or args.acp):
         print("WARNING: --unsafe-local-tools enabled. Tools run on host without Docker guard.", file=sys.stderr)
-    return _dispatch(args, config, tool_note)
+    return _dispatch(args, config, tool_note, loaded.selection.backend)
 
 
-def _dispatch(args: Any, config: Config, tool_note: Optional[str]) -> int:
+def _dispatch(args: Any, config: Config, tool_note: Optional[str], backend: Optional[str] = None) -> int:
     """--acp, --jsonl, one-shot (-i / -f / piped stdin), a prompt on the command line, or the REPL."""
     if args.acp:
         from runtimelib.acp import run_acp
@@ -214,7 +219,7 @@ def _dispatch(args: Any, config: Config, tool_note: Optional[str]) -> int:
 
     if args.prompt:
         return _run_prompt(args, config, registry)
-    return run_interactive(registry, config, tool_note=tool_note)
+    return run_interactive(registry, config, tool_note=tool_note, backend=backend)
 
 
 def _run_oneshot(args: Any, config: Config) -> int:
@@ -249,8 +254,10 @@ def _run_prompt(args: Any, config: Config, registry: CommandRegistry) -> int:
     return registry.execute("chat", {"prompt": prompt})
 
 
-def run_interactive(registry: CommandRegistry, config: Config, tool_note: Optional[str] = None) -> int:
-    """Run interactive REPL with readline support."""
+def run_interactive(registry: CommandRegistry, config: Config, tool_note: Optional[str] = None,
+                    backend: Optional[str] = None) -> int:
+    """Run interactive REPL with readline support. ``backend`` (the rex.config backend name, else the endpoint
+    host) is shown in the start banner."""
     from runtimelib.cli import ansi
 
     repl_state._ASKER = TerminalAsker(on_interrupt=_interrupt_repl_loop)
@@ -262,7 +269,11 @@ def run_interactive(registry: CommandRegistry, config: Config, tool_note: Option
 
     model = config.get("liteLLM.model", "?")
     base = config.get("liteLLM.base_url", "?")
-    print(ansi.bold("ai-rex") + ansi.gray(f"  model={model}  endpoint={base}"))
+    if _isatty(sys.stdout):
+        print(startup_banner(runtimelib.__version__, model, backend or urlsplit(str(base)).netloc or base,
+                             Path.cwd(), ascii_only=needs_ascii(sys.stdout)))
+    else:  # a transcript (stdout piped): the plain header line
+        print(ansi.bold("ai-rex") + ansi.gray(f"  model={model}  endpoint={base}"))
     if tool_note:
         print(ansi.gray(tool_note))
     print(ansi.gray(shell_banner(config)))

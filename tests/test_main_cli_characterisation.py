@@ -342,7 +342,7 @@ def test_prompt_shell_line(monkeypatch, tmp_path):
 
 def test_no_prompt_on_a_terminal_starts_the_repl(monkeypatch, tmp_path):
     seen = []
-    monkeypatch.setattr(cli, "run_interactive", lambda reg, cfg, tool_note=None: seen.append((reg, tool_note)) or 9)
+    monkeypatch.setattr(cli, "run_interactive", lambda reg, cfg, tool_note=None, **kw: seen.append((reg, tool_note)) or 9)
     monkeypatch.setattr("shutil.which", lambda name: None)
     code, out, err = run_main(monkeypatch, tmp_path, stdin=_TTY(""))
     assert code == 9
