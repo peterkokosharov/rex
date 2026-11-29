@@ -55,6 +55,7 @@ document named here exists.
 | `docs/websearch/DESIGN.md` | Web search engines design | current |
 | `docs/TODO-IDE-PANELS.md` | IDE side panels task (its `IDE-VSCODE` and `IDE-ACP` pages are deliverables, not written yet) | open task |
 | `docs/TODO-WEB-UI.md` | Browser UI task, phases P1-P4 | open task |
+| `docs/TODO-ENTERPRISE.md` | Enterprise edition (storage interface, oversight, approvals, audit) to add later without touching the core | open task |
 | `docs/REVIEW-PROCEDURE.md` | How an independent review is run | current |
 
 ## Reviews and reports (records, not maintained)
