@@ -56,6 +56,26 @@ with open_storage("sqlite:///~/.rex/rex.db") as store:      # or "sqlite://:memo
 Audit events come back in append (insertion) order, never sorted by their `ts`; `limit=N` gives the newest N,
 still in append order.
 
+The gateway starts with its configuration (step G1; the router follows): model entries from presets or spelled
+out, classes with free names whose order is the fallback order, prices in USD per million tokens. Every unknown key
+is refused by name; `key_env` names the variable that holds a key and is read only by the router:
+
+```python
+from rexlib import GatewayConfig
+
+config = GatewayConfig.from_dict({
+    "models": {
+        "sonnet": {"preset": "anthropic", "model": "claude-sonnet-4-5", "price": {"in": 3.0, "out": 15.0}},
+        "local": {"preset": "ollama", "model": "llama3.1"},
+    },
+    "classes": {"large": ["sonnet", "local"], "small": {"models": ["local"], "daily_cap_usd": 1.0}},
+})                                       # or GatewayConfig.from_toml("gateway.toml")
+print(config.targets(), config.models["sonnet"].price)  # cache prices default to 10 % / 125 % of "in"
+```
+
+Presets (`rexlib.PRESETS`): `anthropic`, `openai`, `openrouter`, `gemini`, `nvidia`, `ollama`, `kiko`, `cgw`; an
+app adds its own by passing `presets={**PRESETS, "mine": Preset(...)}`.
+
 Tests live in the rex repository (`tests/test_rexlib_*.py`) and are not part of the wheel.
 
 License: MIT (see `LICENSE`).

@@ -18,6 +18,7 @@ from types import MappingProxyType
 TYPE_CHECKING = False  # True for type checkers; not imported from typing, so `import rexlib` loads no other module
 if TYPE_CHECKING:  # static types for the lazy names below; never runs (tests/test_rexlib_typed_exports.py)
     # "X as X" marks an explicit re-export for strict type checkers (no implicit re-export).
+    from rexlib.gateway import PRESETS as PRESETS, GatewayConfig as GatewayConfig
     from rexlib.loop import Decision as Decision, Limits as Limits, LoopHooks as LoopHooks
     from rexlib.loop import RunOptions as RunOptions, RunResult as RunResult, RunStatus as RunStatus, Stop as Stop
     from rexlib.loop import ToolDecision as ToolDecision, ToolPolicy as ToolPolicy, run as run
@@ -42,6 +43,7 @@ _EXPORTS: MappingProxyType[str, str] = MappingProxyType({
     **dict.fromkeys(("Decision", "Limits", "LoopHooks", "RunOptions", "RunResult", "RunStatus", "Stop", "ToolDecision",
                      "ToolPolicy", "run"), "rexlib.loop"),
     **dict.fromkeys(("SqliteStorage", "Storage", "open_storage"), "rexlib.storage"),
+    **dict.fromkeys(("GatewayConfig", "PRESETS"), "rexlib.gateway"),
 })
 
 __all__ = sorted(_EXPORTS)

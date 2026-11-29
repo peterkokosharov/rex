@@ -21,8 +21,8 @@ import inspect
 import rexlib
 
 PROMISED: tuple[str, ...] = ("AnthropicMessages", "ChatCompletion", "ChatCompletionChunk", "ChatMessage",
-                             "ChatRequest", "Decision", "Limits", "LoopHooks", "OpenAIChat", "Provider",
-                             "ProviderError",
+                             "ChatRequest", "Decision", "GatewayConfig", "Limits", "LoopHooks", "OpenAIChat",
+                             "PRESETS", "Provider", "ProviderError",
                              "RunOptions", "RunResult", "RunStatus", "SqliteStorage", "Stop", "Storage", "Tool",
                              "ToolCall", "ToolDecision", "ToolPolicy", "ToolRegistry", "ToolResult", "ToolSchema",
                              "Usage", "function_tool", "open_storage", "run")
@@ -33,6 +33,7 @@ FIELDS: dict[str, tuple[str, ...]] = {
     "ChatCompletionChunk": ("id", "model", "choices", "created", "object", "error", "usage"),
     "ChatMessage": ("role", "content", "tool_calls", "tool_call_id"),
     "ChatRequest": ("messages", "model", "tools", "tool_choice", "temperature", "max_tokens", "extra"),
+    "GatewayConfig": ("models", "classes", "timezone", "cooldown", "connect_timeout", "read_timeout"),
     "Limits": ("max_turns", "max_input_tokens", "max_output_tokens_per_call", "cost_cap_usd", "run_timeout",
                "tool_timeout", "max_tool_result_chars", "max_calls_per_tool", "max_concurrent_tools"),
     "LoopHooks": ("before_model", "around_tool", "on_usage", "on_token"),
@@ -65,8 +66,8 @@ def test_promised_dataclass_fields_snapshot():
     assert found == FIELDS, "fields of a promised dataclass changed: update FIELDS on purpose (SemVer!)"
 
 
-# Signatures of the promised callables (S4 OpenAIChat, S5 AnthropicMessages, S6 run, DB1 storage; Gateway joins in
-# G2).
+# Signatures of the promised callables (S4 OpenAIChat, S5 AnthropicMessages, S6 run, DB1 storage, G1 gateway
+# configuration; Gateway joins in G2).
 _PROVIDER_SIGNATURE = ("(base_url: 'str', api_key: 'ApiKey', model: 'str', *, timeout: 'float' = 300.0, "
                        "connect_timeout: 'float' = 10.0, http_backend: 'Any' = None, "
                        "deny: 'Iterable[str] | None' = None) -> 'None'")
@@ -78,7 +79,17 @@ SIGNATURES: dict[str, str] = {
     "SqliteStorage": "(path: 'str | os.PathLike[str]' = ':memory:', *, clock: 'Callable[[], float]' = <built-in "
                      "function time>) -> 'None'",
     "open_storage": "(url: 'str', *, backends: 'Mapping[str, StorageFactory] | None' = None) -> 'Storage'",
+    "GatewayConfig": ("(models: 'Mapping[str, ModelConfig]', classes: 'Mapping[str, ClassConfig]', "
+                      "timezone: 'str | None' = None, cooldown: 'float' = 30.0, connect_timeout: 'float' = 10.0, "
+                      "read_timeout: 'float' = 300.0) -> None"),
 }
+CONFIG_SIGNATURES: dict[str, str] = {
+    "from_dict": "(data: 'Mapping[str, Any]', *, presets: 'Mapping[str, Preset] | None' = None) -> 'GatewayConfig'",
+    "from_toml": ("(path: 'str | PathLike[str]', *, presets: 'Mapping[str, Preset] | None' = None) -> "
+                  "'GatewayConfig'"),
+    "targets": "(self) -> 'tuple[str, ...]'",
+}
+PRESET_NAMES = ("anthropic", "openai", "openrouter", "gemini", "nvidia", "ollama", "kiko", "cgw")
 RUN_STATUSES = ("complete", "max_tokens", "turn_limit", "token_limit", "cost_limit", "time_limit", "refused",
                 "stopped", "error")
 DECISIONS = ("allow", "ask", "deny")
@@ -95,6 +106,17 @@ def test_promised_signatures_snapshot():
     assert found == SIGNATURES, "signature of a promised callable changed: update SIGNATURES on purpose (SemVer!)"
     for name, methods in METHODS.items():
         assert all(callable(getattr(getattr(rexlib, name), m, None)) for m in methods), name
+
+
+def test_gateway_config_and_presets_snapshot():
+    config = rexlib.GatewayConfig
+    found = {name: str(inspect.signature(getattr(config, name))) for name in CONFIG_SIGNATURES}
+    assert found == CONFIG_SIGNATURES, "GatewayConfig methods changed: update on purpose (SemVer!)"
+    assert tuple(rexlib.PRESETS) == PRESET_NAMES, "PRESETS changed: update PRESET_NAMES on purpose (SemVer!)"
+    assert all(dataclasses.fields(p) and p.provider for p in rexlib.PRESETS.values())
+    gateway = importlib.import_module("rexlib.gateway")
+    assert {"ClassConfig", "ConfigError", "ModelConfig", "Preset", "Price", "PROVIDERS"} <= set(vars(gateway))
+    assert issubclass(gateway.ConfigError, ValueError)
 
 
 def test_run_status_values_snapshot():

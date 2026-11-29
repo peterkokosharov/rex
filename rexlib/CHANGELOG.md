@@ -8,6 +8,19 @@ Licensed under MIT License
 
 ## 0.9.0.dev0 (unreleased)
 
+- `rexlib.gateway` (step G1): `GatewayConfig(models, classes, timezone=None, cooldown=30.0, connect_timeout=10.0,
+  read_timeout=300.0)` with `from_dict(data, *, presets=None)`, `from_toml(path, *, presets=None)` (stdlib
+  `tomllib`) and `targets()`; `ModelConfig` (`provider` `anthropic` / `openai-compatible` / `fake` or a `preset`,
+  upstream `model` defaulting to the id, `base_url`, `key_env`, `context`, `max_output`, `price`), `ClassConfig`
+  (ordered model ids, either a list or `{models, daily_cap_usd}`), `Price` (USD per million tokens; `cache_read` /
+  `cache_write` default to 10 % / 125 % of `in`), `ConfigError` (a `ValueError` naming the place),
+  `resolve_timezone`. Strict: an unknown key at any level is refused by name; `key_env` must be a variable name
+  and a refused value is never shown; a key over plain http to a non-loopback host or credentials inside a URL are
+  refused; every model must be in a class, classes name only known models, a name cannot be both. Nothing reads the
+  environment yet (the router does, step G2). `PRESETS` (read-only; apps pass an extended table): `anthropic`,
+  `openai`, `openrouter`, `gemini`, `nvidia`, `ollama`, `kiko`, `cgw`, re-checked against the public provider
+  documentation. `GatewayConfig` and `PRESETS` join `rexlib.__all__`; the rules test allows the type-only
+  re-exports of `__init__.py` to name gateway modules.
 - Every name of `rexlib.__all__` now type-checks when imported from the top level (`from rexlib import run,
   OpenAIChat, open_storage`): an `if TYPE_CHECKING:` block with explicit `X as X` re-exports; the runtime stays lazy
   (`TYPE_CHECKING = False` locally, so `import rexlib` still loads no other module).

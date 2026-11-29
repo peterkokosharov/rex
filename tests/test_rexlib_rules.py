@@ -10,7 +10,9 @@ Scans ``rexlib/rexlib/**/*.py``. There is NO allow list: every rule holds from t
 - Imports: only the standard library, ``rexlib`` itself and ``kikolib``; ``kikolib`` only in the gateway and
   agent tiers. Tiers by top-level name: core = ``__init__``, ``messages``, ``tools`` (not ``tools.builtin``),
   ``wire``, ``providers``, ``loop``, ``testing``, ``storage``; gateway = ``gateway``, ``proxy``; agent = everything
-  else. The core imports no gateway or agent module; gateway and agent never import each other.
+  else. The core imports no gateway or agent module; gateway and agent never import each other. Exception: the
+  ``if TYPE_CHECKING:`` block of ``__init__.py`` may import each lazy export from the module ``_EXPORTS`` names
+  for it (type-only, never runs).
   ``from rexlib import x`` resolves ``x`` as a sub-module, or through the lazy re-exports (``_EXPORTS`` in
   ``rexlib/__init__.py``) to the module that defines it. ``importlib.import_module`` / ``__import__`` with a
   constant name is checked as an import; with a computed name it is allowed only in ``__init__.py``.
@@ -279,13 +281,30 @@ def _node_problems(node: ast.AST, f: _File) -> list[str]:
     return []
 
 
+def _type_only_reexports(rel: str, tree: ast.Module, exports: dict[str, str]) -> set[int]:
+    """Ids of the ``from rexlib.X import n as n`` statements in the top-level ``if TYPE_CHECKING:`` block of
+    ``__init__.py`` whose every name is a lazy export of exactly that module: the static mirror of ``_EXPORTS``
+    (it never runs; ``tests/test_rexlib_typed_exports.py`` keeps it equal to ``_EXPORTS``), so the core package may
+    name gateway modules there just as ``_EXPORTS`` does."""
+    if rel != "__init__.py":
+        return set()
+    found: set[int] = set()
+    for node in tree.body:
+        if isinstance(node, ast.If) and isinstance(node.test, ast.Name) and node.test.id == "TYPE_CHECKING":
+            found |= {id(stmt) for stmt in node.body if isinstance(stmt, ast.ImportFrom) and stmt.module
+                      and not stmt.level and all(exports.get(a.name) == stmt.module for a in stmt.names)}
+    return found
+
+
 def scan_source(rel: str, source: str, exports: dict[str, str] | None = None) -> list[str]:
     """Problems in one rexlib file; ``rel`` is the path below ``rexlib/rexlib/`` with ``/`` separators."""
     tree = ast.parse(source, filename=rel)
     f = _File(rel, tree, EXPORTS if exports is None else exports)
     problems = _module_level_problems(tree)
+    type_only = _type_only_reexports(rel, tree, f.exports)
     for node in ast.walk(tree):
-        problems += _node_problems(node, f)
+        if id(node) not in type_only:
+            problems += _node_problems(node, f)
     return [f"{rel}:{problem}" for problem in problems]
 
 
@@ -498,3 +517,14 @@ def test_lazy_exports_reader(tmp_path):
                     encoding="utf-8")
     assert lazy_exports(init) == {"A": "rexlib.messages", "B": "rexlib.messages", "G": "rexlib.gateway"}
     assert lazy_exports(tmp_path / "missing.py") == {} and EXPORTS["Usage"] == "rexlib.messages"
+
+
+def test_type_checking_reexports_in_init_mirror_the_lazy_exports():
+    lazy = {"GatewayConfig": "rexlib.gateway", "Agent": "rexlib.api"}
+    block = "TYPE_CHECKING = False\nif TYPE_CHECKING:\n    from rexlib.gateway import GatewayConfig as GatewayConfig\n"
+    assert scan_source("__init__.py", block, lazy) == []
+    assert scan_source("loop.py", block, lazy) == ["loop.py:core imports gateway module rexlib.gateway"]
+    other = block.replace("GatewayConfig as GatewayConfig", "Router as Router")
+    assert scan_source("__init__.py", other, lazy) == ["__init__.py:core imports gateway module rexlib.gateway"]
+    outside = "from rexlib.gateway import GatewayConfig\n"
+    assert scan_source("__init__.py", outside, lazy) == ["__init__.py:core imports gateway module rexlib.gateway"]

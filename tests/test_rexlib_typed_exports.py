@@ -55,6 +55,10 @@ from collections.abc import Callable
 from rexlib import {names}
 
 promised: list[Callable[..., object]] = [{values}]
+config = GatewayConfig.from_dict({{"models": {{"m": {{"provider": "fake"}}}}, "classes": {{"c": ["m"]}}}})
+first: str = config.classes["c"].models[0]
+targets: tuple[str, ...] = config.targets()
+preset_url: str = PRESETS["anthropic"].base_url
 with open_storage("sqlite://:memory:") as store:
     total: float = store.spent("scope", 0.0)
     gone: bool = store.delete_session("s")
@@ -67,8 +71,9 @@ status: RunStatus = RunStatus.COMPLETE
 @pytest.mark.skipif(importlib.util.find_spec("mypy") is None, reason="dev-only tool: pip install mypy")
 def test_every_promised_name_type_checks_from_the_top_level(tmp_path):
     names = ", ".join(rexlib.__all__)
+    values = ", ".join(name for name in rexlib.__all__ if callable(getattr(rexlib, name)))  # PRESETS is a table
     source = tmp_path / "use_rexlib.py"
-    source.write_text(USE.format(names=names, values=names), encoding="utf-8")
+    source.write_text(USE.format(names=names, values=values), encoding="utf-8")
     env = {**os.environ, "MYPYPATH": str(ROOT / "rexlib")}
     args = ["--strict", "--follow-imports=silent", "--no-incremental", "--config-file=", "--cache-dir",
             str(tmp_path / "cache"), str(source)]
