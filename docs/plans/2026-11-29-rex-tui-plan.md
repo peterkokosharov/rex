@@ -25,6 +25,11 @@ permission dialog, the status line, then panels.
   `post_once`, `Dialog(input_grace_ms=)`, `build_permission_box`, `testing.FakeClock`, headless terminal. Missing:
   `KeyMap`, `TableView`, `WizardDialog`, `ProgressBar`, toast, log view, completion popup, DiffView hunk marks. Not
   vendored into rex yet; no release tag.
+- **Toolkit split (owner decision 2026-11-29):** these widgets now live in the public package **py_vision_free**
+  (distribution `py-vision-free`, MIT, repository `C:\private\py-vision-free`, version 0.9.0, not yet on PyPI). The
+  private py-vision repository keeps only `py_vision_own` (file/folder/colour dialogs, money field, touch widgets,
+  validators) and imports py_vision_free. **rex takes widgets only from py_vision_free, never from `py_vision_own`
+  or the old `py_tvision`** (decision D12; design: py-vision `docs/design/2026-11-29-py-vision-free.md`).
 - Guards in rex: `tests/test_code_shape.py` (file <= 500 lines, function <= 60, <= 7 parameters; ALLOWED list may
   only shrink), `tests/test_layering.py`, `tests/test_public_api.py`, `tests/test_mypy_typed_modules.py`.
 
@@ -32,7 +37,7 @@ permission dialog, the status line, then panels.
 
 - One step = one agent job = one commit (or a short series) on `refactor/ai-runtime-rex`. Local commits only,
   trailer `AI-Models: <model id>`; never push, pull or fetch.
-- Production code: Python standard library only (plus the vendored, unmodified `kikolib` and `py_tvision`). Tests
+- Production code: Python standard library only (plus the vendored, unmodified `kikolib` and `py_vision_free`). Tests
   and dev tools may use the `.venv-test` packages.
 - Code shape: every new function <= 60 lines, file <= 500 lines, <= 7 parameters (group the rest in a dataclass);
   **no new entry** in the code-shape ALLOWED list; new `cli/` modules are mypy-strict from their first commit (not
@@ -42,7 +47,7 @@ permission dialog, the status line, then panels.
   shrink).
 - **Characterisation before refactor:** a step that changes existing engine code first commits tests that pin the
   current behaviour (green on the old code), then changes the code with those tests unchanged.
-- Behaviour tests only (no tests of getters, dataclasses or constants). UI tests run headless (py_tvision
+- Behaviour tests only (no tests of getters, dataclasses or constants). UI tests run headless (py_vision_free
   `HeadlessTerminal`) with fake models; no test needs a network, a key or a running kiko.
 - After each step run the **full** suite under a timeout:
   `.venv-test/Scripts/python.exe -m pytest -q -p no:cacheprovider < /dev/null`; totals must not drop.
@@ -62,11 +67,12 @@ permission dialog, the status line, then panels.
 | D3 | `permission_done{id, decision}` is a new in-process event; the JSONL wire format is not changed | the transcript must show the outcome (`allowed once`, `denied`) on the tool line; JSONL clients already know the decision because they send it |
 | D4 | `AgentEvent` gets one optional `data: dict` field for the new kinds; existing fields keep their meaning | additive; old consumers keep working |
 | D5 | Settings: rex reads `<install>/rex.config` through `rexconfig` / `envconfig` (same precedence as `ai-rex`) and never writes it in the MVP; rex-only values go to `<install>/rex-tui.config` (`configparser`, atomic temp + rename) | one resolver, no second truth; `rex.config` is a commented hand-edited file that `configparser` would strip |
-| D6 | The vendored `py_tvision` is put **first** on `sys.path` by `cli/main.py` | a hash-pinned copy is pointless if another installed `py_tvision` shadows it; `--doctor` prints the loaded path |
+| D6 | The vendored `py_vision_free` is put **first** on `sys.path` by `cli/main.py` | a hash-pinned copy is pointless if another installed `py_vision_free` shadows it; `--doctor` prints the loaded path |
 | D7 | Out of the MVP: `/shell` and `!cmd` (needs a run path without permission and an output entry), `/allow list` (needs the buffer contents as data), deny-with-reason (needs an engine answer type) | each needs engine work that is not on the MVP path; they come with the panels (P3, P11) |
-| D8 | No `KeyMap` class in the MVP: rex keeps its key table in `cli/keymap.py` and checks clashes with `menu.key_conflicts` | one app needs it today; it moves to py-vision when a second app does |
-| D9 | One turn worker thread per turn, all helper threads daemon; the UI thread is the only one touching views | py_tvision's model; a stuck worker cannot keep the process alive |
+| D8 | No `KeyMap` class in the MVP: rex keeps its key table in `cli/keymap.py` and checks clashes with `menu.key_conflicts` | one app needs it today; it moves to py-vision-free when a second app does |
+| D9 | One turn worker thread per turn, all helper threads daemon; the UI thread is the only one touching views | py_vision_free's model; a stuck worker cannot keep the process alive |
 | D10 | MVP workspace = process cwd (C7 still open) | two workspaces in one process wait for architecture step 9 |
+| D12 | Widgets come only from the public `py_vision_free` (MIT); `py_vision_own` and `py_tvision` are never imported, vendored or installed; the layering test forbids both names in rex | owner decision 2026-11-29: the rex TUI and the a1-llm console demo build on the public toolkit only; the private package stays private |
 | D11 | UI tests live in `tests/cli/` with shared fakes in `tests/cli/fakes.py` | keeps the 100+ engine test files apart |
 
 ## Size legend
@@ -125,19 +131,27 @@ asserts it appears nowhere in `status()`.
 
 ## Part B - minimal TUI (MVP)
 
-### T0. Vendor py_tvision - M
+### T0. Vendor py_vision_free - M
 
-`scripts/vendor_py_tvision.py SRC_CHECKOUT` copies `src/py_tvision` (not `py_tvision_ext`) at its current commit
-(refuses a dirty checkout), writes `vendor/py_tvision/VENDORED.txt` (commit, date) and `SHA256SUMS`.
-`tests/test_vendor_py_tvision.py` (pattern of `test_vendor_kikolib.py`): every file matches `SHA256SUMS`, no extra
-files. `vendor/` stays outside code shape, layering and mypy. Wheel and zip carry the folder.
+Source of the copy, in this order: (1) a **release tag** `vX.Y.Z` of py-vision-free (the PyPI release of that tag is
+the same code); (2) until the first release exists, a **local checkout** of `C:\private\py-vision-free` at a clean
+commit on `main`. Never the private py-vision repository, never `py_vision_own`, never the old `py_tvision`.
+`scripts/vendor_py_vision_free.py SRC_CHECKOUT` copies `src/py_vision_free` (the whole package, nothing else), refuses
+a dirty checkout and a tree whose `pyproject.toml` name is not `py-vision-free`, and writes
+`vendor/py_vision_free/VENDORED.txt` (source: tag or commit, date, version from `__version__`), `SHA256SUMS` and the
+upstream `LICENSE` and `NOTICE.md` next to the package (MIT terms travel with the copy).
+`tests/test_vendor_py_vision_free.py` (pattern of `test_vendor_kikolib.py`): every file matches `SHA256SUMS`, no extra
+files, `LICENSE` and `NOTICE.md` present, and no file under `vendor/` names `py_vision_own` or `py_tvision`.
+`vendor/` stays outside code shape, layering and mypy. Wheel and zip carry the folder. When the first tag is cut,
+re-vendor from it and record the tag (a one-line change in `VENDORED.txt` if the commit is the same).
 **Done when:** the integrity test is green and fails on a one-byte change; `python -I` from a built zip can import
-`py_tvision` from `vendor/`; `ai-rex --help` does not import `py_tvision` (checked in `sys.modules`).
+`py_vision_free` from `vendor/`; `ai-rex --help` does not import `py_vision_free` (checked in `sys.modules`); the
+layering test fails on a deliberate `import py_vision_own` in a `cli/` module (checked once).
 
 ### T1. `rex` skeleton - M
 
 `ai_runtime_rex/cli/{__init__,main,app,paths}.py`, launchers `rex` / `rex.cmd` next to `ai-rex`, entry point
-`rex = ai_runtime_rex.cli.main:main`. `main` puts the vendored py_tvision first (D6), refuses without a terminal
+`rex = ai_runtime_rex.cli.main:main`. `main` puts the vendored py_vision_free first (D6), refuses without a terminal
 ("rex needs a terminal; use ai-rex for pipes and scripts", exit 2), opens an empty `RexApp`: menu bar with the MVP
 shape (later items greyed), status line, Alt-X quits. `tests/test_layering.py` gains the `cli` rules of design 4.1.
 **Done when:** headless tests open and quit at 100 x 30, 80 x 25 and under the `linux` profile; `rex < /dev/null`
@@ -167,7 +181,7 @@ directly, for pure UI tests).
 thread through `post_once`, `stop()` (interrupt; pending question answered deny), one queued message while busy, a
 worker exception turned into an `error` event.
 **Done when:** `token_flood_one_frame_per_turn` (10 000 tokens, flushes <= loop turns, no text lost),
-`stop_keeps_partial_text`, `queued_message_sent_after_turn`, `worker_crash_becomes_error_entry`; py_tvision's
+`stop_keeps_partial_text`, `queued_message_sent_after_turn`, `worker_crash_becomes_error_entry`; py_vision_free's
 thread check is on and no view is touched off the UI thread.
 
 ### T5. Chat window that streams - M
@@ -248,7 +262,7 @@ exception; skipped on Windows).
 
 ### T14. `rex --doctor` and the terminal checklist - S
 
-`rex --doctor` prints rex and Python versions, terminal kind, colour depth, glyph profile, loaded `py_tvision` path,
+`rex --doctor` prints rex and Python versions, terminal kind, colour depth, glyph profile, loaded `py_vision_free` path and version,
 backend URL, kiko health, shell, and the `AI_REX_*` variables that override `rex.config` (exit 1 on an error row).
 `docs/manual-tests/rex-tui-terminals.md`: the checklist of design 8.4 for Windows Terminal (PowerShell, Git Bash),
 conhost, IntelliJ and VS Code terminals, a Linux terminal emulator, the Linux text console.
@@ -258,12 +272,12 @@ conhost, IntelliJ and VS Code terminals, a Linux terminal emulator, the Linux te
 ### T15. Packaging - M
 
 Launchers in the Windows zip (`packaging/app.toml`) and the deb (TUI package `rex-tui`, as decided in the
-architecture), `vendor/py_tvision` in wheel and zip; README "what works" and USAGE updated; start time and idle RAM
+architecture), `vendor/py_vision_free` in wheel and zip; README "what works" and USAGE updated; start time and idle RAM
 recorded in the README (lightweight-tools rule).
 **Done when:** a test builds the zip and runs `rex --doctor` from the unpacked folder (exit 0); the deb build lists
 `rex`; README numbers measured, not guessed.
 
-**MVP gate:** full rex suite and py-vision suite green; manual terminal matrix passed; the owner's own command run
+**MVP gate:** full rex suite and py-vision-free suite green; manual terminal matrix passed; the owner's own command run
 end to end on a real project; independent Opus audit of everything since the start of Part A; commit. A release tag
 only through the usual release procedure.
 
@@ -271,16 +285,16 @@ only through the usual release procedure.
 
 | Step | What | Needs | Size |
 |---|---|---|---|
-| P1 | V10 `TableView` in py-vision (its own pipeline and tests), then re-vendor | - | L (py-vision) + S |
+| P1 | V10 `TableView` in py-vision-free (its own pipeline and tests), then re-vendor | - | L (py-vision-free) + S |
 | P2 | Settings `TabDialog`: effective values of every tab (read-only for rex.config values), editable rex-tui.config tabs (General, Appearance, Kiko) | - | M |
 | P3 | Allow buffer manager (`/allow list`, remove, clear, size) | engine: buffer contents as data on `Agent` (S) | M |
-| P4 | Kiko models panel: list, ping, on/off with ping (P4a); roles, key ref (P4b) | P1, V15 toast in py-vision | M + M |
-| P5 | Doctor window and kiko logs | V13 log view in py-vision | M |
-| P6 | Export/Import wizard | V11 wizard, V12 progress bar in py-vision | L |
+| P4 | Kiko models panel: list, ping, on/off with ping (P4a); roles, key ref (P4b) | P1, V15 toast in py-vision-free | M + M |
+| P5 | Doctor window and kiko logs | V13 log view in py-vision-free | M |
+| P6 | Export/Import wizard | V11 wizard, V12 progress bar in py-vision-free | L |
 | P7 | Sessions window (list, resume, export, delete) | engine: `SessionStore` wired into `Agent` (M) | M |
 | P8 | MCP servers panel | engine: server states and tool lists as data (S) | M |
 | P9 | Profiles and skills | engine: skill filter (S-M) | M |
-| P10 | Slash completion popup | V14 in py-vision | M |
+| P10 | Slash completion popup | V14 in py-vision-free | M |
 | P11 | `/shell`, `!cmd`, deny with a reason | engine: user command run path, answer with reason (M) | M |
 | P12 | Comment-keeping editor for `rex.config` values (Settings writes) | - | M |
 
@@ -303,8 +317,8 @@ Only scope and priority; everything technical above is decided.
    (yes), or only connect to a kiko that is already running (no; Start / Stop stay greyed)?
 2. **Priority.** Build the rex TUI MVP now, after E1-E5 (yes), or first the library phases of the architecture
    (steps 3-14, needed for the Odoo copilot) and the TUI after them (no)?
-3. **py-vision release.** Cut py-vision `1.0.0-pre` before rex vendors it, so rex pins a tag (yes), or vendor by
-   commit now and tag later (no)?
+3. **py-vision release.** Answered by the toolkit split (2026-11-29): rex vendors py_vision_free from a release tag;
+   until the first tag exists, from a clean local commit of py-vision-free, re-vendored from the tag later (T0).
 4. **Terminal matrix scope for the MVP.** Windows and Linux terminals only (1), or also macOS Terminal and the
    FreeBSD consoles, which need those machines (2)?
 
@@ -314,6 +328,7 @@ Sources (read 2026-11-29): rex at commit 8f3e951: `docs/design/2026-11-28-rex-tu
 `docs/design/2026-11-28-rex-architecture.md`, `docs/TODO-WEB-UI.md`, `docs/plans/2026-11-29-cleanup-plan.md`,
 `ai_runtime_rex/api.py`, `ai_runtime_rex/runtime/{embed,rexconfig}.py`, `ai_runtime_rex/core/agent/{loop,policy,
 gate,context_status}.py`, `ai_runtime_rex/core/cli/jsonl_bridge.py`, `runtime/repl_commands.py`,
-`tests/test_code_shape.py`, `tests/test_doc_links.py`. py-vision at commit b240a02: `src/py_tvision/` (widgets
+`tests/test_code_shape.py`, `tests/test_doc_links.py`. py-vision at commit b240a02 (before the split; read again
+2026-11-29: py-vision `docs/design/2026-11-29-py-vision-free.md`, py-vision-free at commit e581a6c): `src/py_tvision/` (widgets
 package exports, `app.py`, `widgets/{transcript,markdown,menu,msgbox,prompt,busy}.py`), `docs/FULL-PORT-PLAN.md`,
 `docs/port-log.md`, `CHANGELOG.md`.
