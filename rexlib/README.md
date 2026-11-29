@@ -7,8 +7,8 @@ Licensed under MIT License
 # rexlib
 
 Stdlib-only building blocks for AI apps: chat messages, tools, model providers, a small agent loop and a model
-gateway (routing, fallback, cost caps, audit). Status: **0.9.0.dev0**: messages, tools and the OpenAI Chat
-provider are in; the other modules move in from the rex engine step by step (design: `docs/design/2026-11-29-rexlib-1.0.md` in the rex
+gateway (routing, fallback, cost caps, audit). Status: **0.9.0.dev0**: messages, tools and the OpenAI Chat and
+Anthropic Messages providers are in; the other modules move in from the rex engine step by step (design: `docs/design/2026-11-29-rexlib-1.0.md` in the rex
 repository).
 
 - Install: `pip install rexlib-py` (the import name is `rexlib`).

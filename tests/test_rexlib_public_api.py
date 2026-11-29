@@ -20,9 +20,9 @@ import inspect
 
 import rexlib
 
-PROMISED: tuple[str, ...] = ("ChatCompletion", "ChatCompletionChunk", "ChatMessage", "ChatRequest", "OpenAIChat",
-                             "Provider", "ProviderError", "Tool", "ToolCall", "ToolRegistry", "ToolResult",
-                             "ToolSchema", "Usage", "function_tool")
+PROMISED: tuple[str, ...] = ("AnthropicMessages", "ChatCompletion", "ChatCompletionChunk", "ChatMessage",
+                             "ChatRequest", "OpenAIChat", "Provider", "ProviderError", "Tool", "ToolCall",
+                             "ToolRegistry", "ToolResult", "ToolSchema", "Usage", "function_tool")
 UNSTABLE_0X: tuple[str, ...] = ()
 # Field names and order of every promised dataclass (positional construction depends on the order).
 FIELDS: dict[str, tuple[str, ...]] = {
@@ -53,13 +53,14 @@ def test_promised_dataclass_fields_snapshot():
     assert found == FIELDS, "fields of a promised dataclass changed: update FIELDS on purpose (SemVer!)"
 
 
-# Signatures of the promised callables (step S4 on: OpenAIChat; run, Gateway, Storage join in S6, G2, DB1).
-SIGNATURES: dict[str, str] = {
-    "OpenAIChat": "(base_url: 'str', api_key: 'ApiKey', model: 'str', *, timeout: 'float' = 300.0, "
-                  "connect_timeout: 'float' = 10.0, http_backend: 'Any' = None, "
-                  "deny: 'Iterable[str]' = frozenset()) -> 'None'",
-}
-METHODS: dict[str, tuple[str, ...]] = {"OpenAIChat": ("complete", "stream"), "Provider": ("complete", "stream")}
+# Signatures of the promised callables (S4 OpenAIChat, S5 AnthropicMessages; run, Gateway, Storage join in S6,
+# G2, DB1).
+_PROVIDER_SIGNATURE = ("(base_url: 'str', api_key: 'ApiKey', model: 'str', *, timeout: 'float' = 300.0, "
+                       "connect_timeout: 'float' = 10.0, http_backend: 'Any' = None, "
+                       "deny: 'Iterable[str]' = frozenset()) -> 'None'")
+SIGNATURES: dict[str, str] = {"AnthropicMessages": _PROVIDER_SIGNATURE, "OpenAIChat": _PROVIDER_SIGNATURE}
+METHODS: dict[str, tuple[str, ...]] = dict.fromkeys(("AnthropicMessages", "OpenAIChat", "Provider"),
+                                                   ("complete", "stream"))
 ERROR_KINDS = ("auth", "bad_request", "bad_response", "network", "rate_limit", "server", "timeout")
 
 

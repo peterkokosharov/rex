@@ -22,6 +22,7 @@ _EXPORTS: MappingProxyType[str, str] = MappingProxyType({
     **dict.fromkeys(("Tool", "ToolRegistry", "ToolResult", "ToolSchema", "function_tool"), "rexlib.tools"),
     **dict.fromkeys(("ChatRequest", "Provider", "ProviderError"), "rexlib.providers"),
     "OpenAIChat": "rexlib.providers.openai",
+    "AnthropicMessages": "rexlib.providers.anthropic",
 })
 
 __all__ = sorted(_EXPORTS)

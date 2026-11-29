@@ -15,6 +15,10 @@ shape to and from:
 There is no native Gemini adapter: Gemini is used through its OpenAI-compatible endpoint (``provider = gemini`` in
 ``envconfig`` selects it).
 
+The Anthropic wire itself (request mapping, stream folding, non-streamed response parsing) lives in
+``rexlib.wire.anthropic_messages`` since rexlib step S5; this module keeps the app's urllib transport (redirects
+refused, response size capped), ``aggregate`` and ``make_llm``. Errors are ``rexlib.ProviderError``.
+
 Keys travel only in request headers and are never put into URLs, errors or logs.
 """
 
@@ -28,22 +32,13 @@ import urllib.request
 from collections.abc import Iterator
 from typing import Any, Callable, Optional
 
-ANTHROPIC_VERSION = "2023-06-01"
-DEFAULT_MAX_TOKENS = 8192  # output limit for models not listed below
-# Claude Sonnet / Opus write whole files through tool arguments; 8192 cut them off ("Invalid tool arguments").
-LARGE_OUTPUT_MODELS = ("sonnet", "opus")
-LARGE_MAX_TOKENS = 32000
+from rexlib.providers.errors import ProviderError, kind_for_status
+from rexlib.wire import anthropic_messages as wire
+from rexlib.wire.anthropic_messages import (  # noqa: F401 - names this module served before the move
+    ANTHROPIC_VERSION, DEFAULT_MAX_TOKENS, LARGE_MAX_TOKENS, LARGE_OUTPUT_MODELS, model_max_tokens,
+)
+
 MAX_RESPONSE_BYTES = 64 * 1024 * 1024  # one streamed model reply; more is a broken or hostile endpoint
-
-
-class ProviderError(RuntimeError):
-    pass
-
-
-def model_max_tokens(model: str) -> int:
-    """Output token limit to ask for when the caller set none."""
-    name = (model or "").lower()
-    return LARGE_MAX_TOKENS if any(m in name for m in LARGE_OUTPUT_MODELS) else DEFAULT_MAX_TOKENS
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -52,7 +47,8 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
     def redirect_request(self, req: Any, fp: Any, code: int, msg: str, headers: Any, newurl: str) -> Any:  # noqa: ANN001
         raise ProviderError(f"HTTP {code} redirect from {urllib.parse.urlparse(req.full_url).netloc} refused "
-                            f"(keys are never sent on); use the final URL as base URL")
+                            f"(keys are never sent on); use the final URL as base URL", kind=ProviderError.BAD_RESPONSE,
+                            status=code)
 
 
 _OPENER = urllib.request.build_opener(_NoRedirect)
@@ -69,9 +65,12 @@ def _open(url: str, headers: dict[str, str], body: dict, timeout: float) -> Any:
             detail = exc.read(600).decode("utf-8", "replace").strip()
         except Exception:  # noqa: BLE001
             detail = ""
-        raise ProviderError(f"HTTP {exc.code} from {urllib.parse.urlparse(url).netloc}: {detail}") from None
+        raise ProviderError(f"HTTP {exc.code} from {urllib.parse.urlparse(url).netloc}: {detail}",
+                            kind=kind_for_status(exc.code), status=exc.code, detail=detail[:300]) from None
     except OSError as exc:
-        raise ProviderError(f"cannot reach {urllib.parse.urlparse(url).netloc}: {getattr(exc, 'reason', exc)}") from None
+        reason = getattr(exc, "reason", exc)
+        kind = ProviderError.TIMEOUT if isinstance(reason, TimeoutError) else ProviderError.NETWORK
+        raise ProviderError(f"cannot reach {urllib.parse.urlparse(url).netloc}: {reason}", kind=kind) from None
 
 
 def _sse(resp: Any) -> Iterator[tuple[str, str]]:
@@ -82,7 +81,8 @@ def _sse(resp: Any) -> Iterator[tuple[str, str]]:
     for raw in resp:
         total += len(raw)
         if total > MAX_RESPONSE_BYTES:
-            raise ProviderError(f"model response too large (over {MAX_RESPONSE_BYTES} bytes)")
+            raise ProviderError(f"model response too large (over {MAX_RESPONSE_BYTES} bytes)",
+                                kind=ProviderError.BAD_RESPONSE)
         line = raw.decode("utf-8", "replace").rstrip("\r\n")
         if not line:
             if data:
@@ -94,39 +94,6 @@ def _sse(resp: Any) -> Iterator[tuple[str, str]]:
             data.append(line[5:].lstrip())
     if data:
         yield event, "\n".join(data)
-
-
-def _chunk(delta: dict, finish: Optional[str] = None, usage: Optional[dict] = None, model: str = "") -> dict:
-    out: dict[str, Any] = {"model": model, "choices": [{"index": 0, "delta": delta, "finish_reason": finish}]}
-    if usage:
-        out["usage"] = usage
-    return out
-
-
-def _tool_calls_of(body: dict) -> list[dict]:
-    """OpenAI function tool schemas as plain (name, description, parameters) dicts."""
-    out = []
-    for t in body.get("tools") or []:
-        fn = t.get("function", t)
-        out.append({"name": fn["name"], "description": fn.get("description", ""),
-                    "parameters": fn.get("parameters") or {"type": "object", "properties": {}}})
-    return out
-
-
-def _loads(text: Any) -> dict:
-    if isinstance(text, dict):
-        return text
-    try:
-        value = json.loads(text or "{}")
-        return value if isinstance(value, dict) else {"value": value}
-    except json.JSONDecodeError:
-        return {}
-
-
-def _text(content: Any) -> str:
-    if isinstance(content, list):
-        return "".join(p.get("text", "") for p in content if isinstance(p, dict))
-    return "" if content is None else str(content)
 
 
 def aggregate(chunks: Iterator[dict]) -> dict:
@@ -154,121 +121,13 @@ def aggregate(chunks: Iterator[dict]) -> dict:
     return {"choices": [{"message": msg, "finish_reason": finish}], "usage": usage}
 
 
-# ---------------------------------------------------------------- Anthropic
-def _assistant_blocks(m: dict) -> list[dict]:
-    """An OpenAI assistant message as Anthropic content blocks (text, then tool_use)."""
-    blocks: list[dict] = []
-    if _text(m.get("content")):
-        blocks.append({"type": "text", "text": _text(m.get("content"))})
-    for tc in m.get("tool_calls") or []:
-        fn = tc.get("function", {})
-        blocks.append({"type": "tool_use", "id": tc.get("id", ""), "name": fn.get("name", ""),
-                       "input": _loads(fn.get("arguments"))})
-    return blocks
-
-
-def _anthropic_messages(body: dict) -> tuple[list[str], list[dict]]:
-    """(system texts, Anthropic messages); consecutive tool results become one user message."""
-    system, messages = [], []
-    pending_results: list[dict] = []
-
-    def flush() -> None:
-        if pending_results:
-            messages.append({"role": "user", "content": list(pending_results)})
-            pending_results.clear()
-
-    for m in body.get("messages", []):
-        role = m.get("role")
-        if role == "system":
-            system.append(_text(m.get("content")))
-        elif role == "tool":
-            pending_results.append({"type": "tool_result", "tool_use_id": m.get("tool_call_id", ""),
-                                    "content": _text(m.get("content"))})
-        else:
-            flush()
-            if role != "assistant":
-                messages.append({"role": "user", "content": _text(m.get("content"))})
-            else:
-                blocks = _assistant_blocks(m)
-                if blocks:
-                    messages.append({"role": "assistant", "content": blocks})
-    flush()
-    return system, messages
-
-
-def anthropic_request(body: dict, default_max_tokens: Optional[int] = None) -> dict:
-    system, messages = _anthropic_messages(body)
-    req: dict[str, Any] = {"model": body["model"], "messages": messages, "stream": True,
-                           "max_tokens": body.get("max_tokens") or default_max_tokens
-                           or model_max_tokens(body["model"])}
-    if system:
-        req["system"] = "\n\n".join(s for s in system if s)
-    if body.get("temperature") is not None:
-        req["temperature"] = body["temperature"]
-    tools = _tool_calls_of(body)
-    if tools:
-        req["tools"] = [{"name": t["name"], "description": t["description"], "input_schema": t["parameters"]}
-                        for t in tools]
-        if body.get("tool_choice") == "none":
-            req["tool_choice"] = {"type": "none"}
-    return req
-
-
-class _AnthropicStream:
-    """State of one Anthropic SSE stream turned into OpenAI chunks (tool indexes, usage, stop reason)."""
-
-    def __init__(self, model: str) -> None:
-        self.model = model
-        self.tool_index: dict[int, int] = {}
-        self.usage = {"prompt_tokens": 0, "completion_tokens": 0}
-        self.stop: Optional[str] = None
-
-    def chunks(self, kind: str, obj: dict) -> Iterator[dict]:
-        if kind == "message_start":
-            u = (obj.get("message") or {}).get("usage") or {}
-            self.usage["prompt_tokens"] = int(u.get("input_tokens") or 0)
-        elif kind == "content_block_start":
-            yield from self._block_start(obj)
-        elif kind == "content_block_delta":
-            yield from self._block_delta(obj)
-        elif kind == "message_delta":
-            self.stop = (obj.get("delta") or {}).get("stop_reason") or self.stop
-            self.usage["completion_tokens"] = int((obj.get("usage") or {}).get("output_tokens") or 0)
-        elif kind == "error":
-            raise ProviderError(f"anthropic: {(obj.get('error') or {}).get('message', 'stream error')}")
-
-    def _block_start(self, obj: dict) -> Iterator[dict]:
-        block = obj.get("content_block") or {}
-        if block.get("type") == "tool_use":
-            n = len(self.tool_index)
-            self.tool_index[obj["index"]] = n
-            yield _chunk({"tool_calls": [{"index": n, "id": block.get("id", ""), "type": "function",
-                                          "function": {"name": block.get("name", ""), "arguments": ""}}]},
-                         model=self.model)
-
-    def _block_delta(self, obj: dict) -> Iterator[dict]:
-        d = obj.get("delta") or {}
-        if d.get("type") == "text_delta":
-            yield _chunk({"content": d.get("text", "")}, model=self.model)
-        elif d.get("type") == "input_json_delta" and obj.get("index") in self.tool_index:
-            yield _chunk({"tool_calls": [{"index": self.tool_index[obj["index"]],
-                                          "function": {"arguments": d.get("partial_json", "")}}]}, model=self.model)
-
-    def last(self) -> dict:
-        finish = {"tool_use": "tool_calls", "max_tokens": "length"}.get(self.stop or "", "stop")
-        return _chunk({}, finish=finish, usage=self.usage, model=self.model)
+# ---------------------------------------------------------------- Anthropic (wire in rexlib)
+anthropic_request = wire.build_request
+_AnthropicStream = wire.AnthropicStream
 
 
 def anthropic_events(events: Iterator[tuple[str, str]], model: str = "") -> Iterator[dict]:
-    stream = _AnthropicStream(model)
-    for event, data in events:
-        if not data or data == "[DONE]":
-            continue
-        obj = json.loads(data)
-        yield from stream.chunks(obj.get("type") or event, obj)
-    yield stream.last()
-
-
+    return wire.events_to_chunks(events, model)
 
 
 def anthropic_chat(base_url: str, api_key: str, timeout: float = 600.0,

@@ -76,6 +76,18 @@ src = "rexlib/rexlib/wire/openai_chat.py"
 dest = "rexlib/wire/openai_chat.py"
 
 [[payload.file]]
+src = "rexlib/rexlib/providers/anthropic.py"
+dest = "rexlib/providers/anthropic.py"
+
+[[payload.file]]
+src = "rexlib/rexlib/providers/transport.py"
+dest = "rexlib/providers/transport.py"
+
+[[payload.file]]
+src = "rexlib/rexlib/wire/anthropic_messages.py"
+dest = "rexlib/wire/anthropic_messages.py"
+
+[[payload.file]]
 src = "packaging/ai-rex.cmd.in"
 dest = "ai-rex.cmd"
 

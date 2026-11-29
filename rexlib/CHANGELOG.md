@@ -8,6 +8,10 @@ Licensed under MIT License
 
 ## 0.9.0.dev0 (unreleased)
 
+- `AnthropicMessages` (same constructor and methods as `OpenAIChat`) and `rexlib.wire.anthropic_messages`: the
+  Messages API mapping moved from rex (request, stream folding unchanged), plus a non-streamed response parser,
+  usage with cache tokens, error kinds from Anthropic error types, `tool_choice` mapping (auto, required, a named
+  function) and thinking blocks kept on non-streamed answers and sent back. `request.extra` passes minus `deny`.
 - `rexlib.providers`: `OpenAIChat(base_url, api_key, model, *, timeout, connect_timeout, http_backend, deny)` for
   any OpenAI Chat Completions endpoint (key value or resolver function, sent only over https or to loopback; stdlib
   HTTP backend by default, any `request()` backend such as `kikolib.http.client()` accepted); `ChatRequest`, the
