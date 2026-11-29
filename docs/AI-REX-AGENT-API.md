@@ -40,7 +40,11 @@ for chunk in agent.stream("Now in one sentence"):   # text chunks; events=True g
   UI thread.
 - `agent.status()` returns a plain dict for a status line or a doctor: `model`, `base_url` (user info masked,
   no query), `tools_mode` (`local` / `guard` / `sandbox`), `shell` (`{"name", "path"}` of the local shell, or
-  None), `allow_buffer` (`{"entries", "size"}`, or None when off) and `max_steps`. It never contains a key.
+  None), `allow_buffer` (`{"entries", "size"}`, or None when off) and `max_steps`. It never contains a key
+  (`base_url`: query dropped, everything before the last `@` masked, `<invalid url>` when unparsable).
+- `agent.list_models()` returns the model ids the backend offers (`GET <api base>/models`), for a model picker;
+  `[]` when the client cannot list (the Anthropic adapter). It blocks on the network (call it off the UI thread)
+  and raises `RuntimeError` on an HTTP failure.
 - Tests can pass `llm_client=` (any object with `chat_completion`, e.g. `GatewayLLM(fake_chat, "m")`).
 
 ## Events (`stream(text, events=True)`)
@@ -53,11 +57,11 @@ Each item is an `AgentEvent(kind, text, name, args, result, data)`. The kinds ar
 | `token` | a chunk of answer text | `text` |
 | `tool_start` | a tool call starts (after the permission check) | `name`, `args` (the model's arguments; loop-internal keys removed) |
 | `tool_end` | a tool call ended (also for a denied or unknown tool) | `name`, `result` (`ToolResult`: `success`, `result`, `error`) |
-| `permission` | the gate asks the `asker` (also the default deny) | `name` = tool, `text` = summary, `data` = the `PermissionRequest` fields (`id`, `tool`, `kind`, `summary`, `detail`, `args`, `rule`, `reason`, `remember`, `remember_folder`) |
+| `permission` | the gate asks the `asker` (also the default deny) | `name` = tool, `text` = summary, `data` = the `PermissionRequest` fields (`id`, `tool`, `kind`, `summary`, `detail`, `args`, `rule`, `reason`, `remember`, `remember_folder`, `detail_format`); `detail` is cut at 20 000 characters with a `... (truncated)` line, `detail_format` is `diff` (a unified diff, e.g. the edit preview) or `text` |
 | `permission_done` | the asker answered (in-process only) | `name` = tool, `data` = `{"id", "decision"}`; a failing asker gives `deny` |
 | `context` | after each `final` / `error` | `data` = `{"used", "limit", "percent", "model", "source"}` plus `"warning": True` the first time the warning percentage is reached |
 | `notice` | an engine note that the CLI prints on stderr (allow buffer off or corrupt, AGENTS.md not loaded, response truncated, context compacted, interrupted) | `text` = the note, `data` = `{"severity": "info" \| "warning"}` |
-| `final` | the turn ended | `text` = the final answer (`[Interrupted by the user]` after a stop) |
+| `final` | the turn ended | `text` = the final answer (`[Interrupted by the user]` after a stop), `data` = the turn's tokens `{"input_tokens", "output_tokens", "estimated"}` (`estimated` = counted locally because the backend sent no usage) |
 | `error` | the turn failed | `text` = the message |
 
 Order: `permission` and `permission_done` come before the `tool_start` / `tool_end` of that call; `context` is

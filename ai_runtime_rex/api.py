@@ -98,6 +98,11 @@ class Agent:
             raise RuntimeError(result["error"])
         return result["context"] or {"model": name}
 
+    def list_models(self) -> list[str]:
+        """Model ids the backend offers (for a model picker); [] when the client cannot list. Blocks on the
+        network (call it off a UI thread); an HTTP failure raises RuntimeError."""
+        return self._session.list_models()
+
     def status(self) -> dict[str, Any]:
         """``{"model", "base_url", "tools_mode", "shell", "allow_buffer", "max_steps"}`` for a status line or a
         doctor; never contains a key (see ``Session.status``)."""

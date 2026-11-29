@@ -57,7 +57,9 @@ MAX_DETAIL_CHARS = 20000
 
 @dataclass
 class PermissionRequest:
-    """What an asker is shown. ``args`` has the internal keys removed."""
+    """What an asker is shown. ``args`` has the internal keys removed. ``detail`` is cut at MAX_DETAIL_CHARS
+    (20 000) characters with a "... (truncated)" line; ``detail_format`` says how to show it: "diff" (a unified
+    diff, e.g. the edit tool's preview) or "text"."""
 
     id: str
     tool: str
@@ -71,6 +73,12 @@ class PermissionRequest:
     # "always for the folder" ("" = no folder choice).
     remember: str = ""
     remember_folder: str = ""
+    detail_format: str = "text"
+
+
+def detail_format(detail: str) -> str:
+    """'diff' when ``detail`` is a unified diff (file headers and a hunk), else 'text'."""
+    return "diff" if detail.startswith("--- ") and "\n+++ " in detail and "\n@@" in detail else "text"
 
 
 class Asker(Protocol):
@@ -240,6 +248,7 @@ class PermissionGate:
             reason=verdict.reason if verdict.source != "default" else "",
             remember=remember,
             remember_folder=folder,
+            detail_format=detail_format(detail),
         )
         try:
             answer = self.asker.ask(request)

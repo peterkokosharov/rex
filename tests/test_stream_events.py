@@ -14,7 +14,7 @@ from ai_runtime_rex.runtime.embed import AgentEvent, Session
 from tests.test_stream_characterisation import Script, _agent, _call, _kinds, _session, _text
 
 PERMISSION_FIELDS = {"id", "tool", "kind", "summary", "detail", "args", "rule", "reason", "remember",
-                     "remember_folder"}
+                     "remember_folder", "detail_format"}  # Gate A: detail_format is a deliberate addition
 
 
 @pytest.fixture(autouse=True)

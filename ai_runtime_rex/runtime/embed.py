@@ -92,7 +92,8 @@ class AgentEvent:
     """One streamed event. ``kind`` is 'token' | 'tool_start' | 'tool_end' | 'permission' | 'permission_done' |
     'context' | 'notice' | 'final' | 'error'. ``data`` carries the payload of the newer kinds: the
     ``PermissionRequest`` fields for 'permission', ``{"id", "decision"}`` for 'permission_done', the context status
-    for 'context', ``{"severity": "info" | "warning"}`` for 'notice' (``text`` = the note)."""
+    for 'context', ``{"severity": "info" | "warning"}`` for 'notice' (``text`` = the note), the turn's token counts
+    ``{"input_tokens", "output_tokens", "estimated"}`` for 'final'."""
 
     kind: str
     text: str = ""
@@ -266,6 +267,13 @@ class Session:
         finally:
             self._end_turn()
 
+    def _turn_usage(self) -> dict[str, Any]:
+        """Token counts of the turn that just ended: ``{"input_tokens", "output_tokens", "estimated"}``."""
+        state = self.loop.state
+        return {"input_tokens": int(getattr(state, "turn_tokens_in", 0) or 0),
+                "output_tokens": int(getattr(state, "turn_tokens_out", 0) or 0),
+                "estimated": bool(getattr(state, "turn_estimated", False))}
+
     def _end_turn(self) -> None:
         """The turn is over: apply a model switch requested during it (on the turn's thread, between turns).
         Never raises: a failed switch, or a notice callback that fails while reporting it, must not hang the stream
@@ -303,7 +311,7 @@ class Session:
             _turn.emit = self._emit
             try:
                 final = self.loop.run(message)
-                q.put(AgentEvent("final", text=final or ""))
+                q.put(AgentEvent("final", text=final or "", data=self._turn_usage()))
             except BaseException as exc:  # NOSONAR S5754 - worker thread: every failure becomes an "error" event so the caller never hangs
                 q.put(AgentEvent("error", text=str(exc)))
             finally:
@@ -369,6 +377,15 @@ class Session:
     def context_usage(self) -> dict[str, Any]:
         """The loop's context status ``{"used","limit","percent","model","source"}`` (no callback)."""
         return self.loop.context_status()
+
+    def list_models(self) -> list[str]:
+        """The model ids the backend offers (``GET <api base>/models`` of the OpenAI-compatible client); [] when
+        the client cannot list (e.g. the Anthropic adapter). Blocks on the network; an HTTP failure raises."""
+        lister = getattr(self.loop.llm, "list_models", None)
+        if not callable(lister):
+            return []
+        return [str(m.get("id")) if isinstance(m, dict) else str(m) for m in lister()
+                if not isinstance(m, dict) or m.get("id")]
 
     def status(self) -> dict[str, Any]:
         """A plain dict for a status line or a doctor (TUI plan E5); never a key: ``model``, ``base_url`` (user

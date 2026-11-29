@@ -26,8 +26,8 @@ AGENT_INIT = [
     ("asker", None), ("llm_client", None), ("config_overrides", None),
 ]
 AGENT_METHODS = [
-    "close", "context_usage", "interrupt", "model", "reset", "run", "set_model", "status", "stream",
-]  # TUI plan E4 (context_usage, set_model) and E5 (status): deliberate additions
+    "close", "context_usage", "interrupt", "list_models", "model", "reset", "run", "set_model", "status", "stream",
+]  # TUI plan E4 (context_usage, set_model), E5 (status), Gate A (list_models): deliberate additions
 AGENT_EVENT_FIELDS = ["kind", "text", "name", "args", "result", "data"]  # TUI plan E2: deliberate addition
 
 CLI_FLAGS = {
