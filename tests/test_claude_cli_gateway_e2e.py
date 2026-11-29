@@ -158,7 +158,7 @@ def test_bad_then_good_through_fake(fake, gateway):
 
 
 def test_timeout_during_retry_kills_and_504(fake, gateway, monkeypatch):
-    monkeypatch.setattr(gw, "MIN_RETRY_SECONDS", 0.5)
+    monkeypatch.setattr(gw.turn, "MIN_RETRY_SECONDS", 0.5)  # owner module since step 15
     fake.script("{oops", {"result": FINAL, "sleep": 30})
     _srv, base = gateway({"--safe-mode"}, timeout=3.0)
     with pytest.raises(urllib.error.HTTPError) as ei:

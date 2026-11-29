@@ -32,13 +32,6 @@ ALLOWED: dict[str, int] = {
     "ai_runtime_rex/core/native/_fallback.py::grep": 26,
     "ai_runtime_rex/core/skills/__init__.py::discover_skills": 28,
     "runtime/commands.py::register_runtime_commands": 28,
-    "scripts/claude_cli_gateway.py::GatewayHandler.do_POST": 37,
-    "scripts/claude_cli_gateway.py::_native_run": 39,
-    "scripts/claude_cli_gateway.py::check_args": 31,
-    "scripts/claude_cli_gateway.py::render_tool_prompt": 43,
-    "scripts/claude_cli_gateway.py::run_tool_turn": 27,
-    "scripts/claude_cli_gateway.py::tool_spec": 32,
-    "scripts/claude_cli_gateway.py::validate_envelope": 31,
     "scripts/install_ai_rex.py::find_legacy": 40,
     "scripts/install_ai_rex.py::main": 35,
 }

@@ -8,6 +8,23 @@ Licensed under MIT License
 
 Moved from the README on 2026-11-29 (cleanup step 1). The gateway itself is `scripts/claude_cli_gateway.py`.
 
+## Layout and deploy contract
+
+Since cleanup step 15 (2026-11-29) `scripts/claude_cli_gateway.py` is only the entry point (arguments, token,
+startup checks, `main`); the code is the package `scripts/cgw/` next to it: `errors`, `request` (models, tools,
+`tool_choice`), `schema` (argument checks), `envelope` (the JSON envelope), `native` (Claude's XML call markup),
+`prompt` (stdin prompt), `reply` (`interpret_reply`, salvage), `turn` (`run_tool_turn`: retry and nudge),
+`responses` (OpenAI bodies, SSE), `process` (`claude` command line, flag probe, runner) and `server` (HTTP,
+Host/token checks, slots). Only `native` and `process` are Claude specific.
+
+- Start command unchanged: `<python> -I scripts/claude_cli_gateway.py --port P --token-file F` (same flags). The
+  script puts its own folder on `sys.path` (isolated mode does not), then imports `cgw`.
+- A deployment copies **the script and the `scripts/cgw/` folder** (the `*.py` files, no `__pycache__`), plus
+  `procutil.py`, which the gateway looks for at `ai_runtime_rex/core/procutil.py` or `runtimelib/procutil.py`
+  beside `scripts/`. kiko's portable installer copied only the script so far; it must also copy `scripts/cgw/*.py`
+  to `gateway/scripts/cgw/`, else the gateway stops at start with `ModuleNotFoundError: No module named 'cgw'`.
+- `tests/test_cgw_deploy.py` runs the script with `python -I` from the repo and from that copied layout.
+
 `scripts/claude_cli_gateway.py` is a small stdlib-only OpenAI-compatible gateway that answers
 `/v1/models` and `/v1/chat/completions` by running the locally logged-in `claude` CLI
 (`claude -p --model <m> --output-format json --tools ""`, prompt on stdin). No API key is needed.

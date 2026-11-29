@@ -6,7 +6,7 @@ Licensed under MIT License
 
 # ai-rex cleanup plan (before the rex TUI)
 
-Date: 2026-11-29. Branch `refactor/ai-runtime-rex`. Status: **steps 1-14 done**, step 15 open.
+Date: 2026-11-29. Branch `refactor/ai-runtime-rex`. Status: **steps 1-15 done**.
 
 The owner approved a big cleanup of ai-rex before the `rex` TUI is built. This plan orders the work into small
 green steps; each step is **one future agent job** with a "done when". It comes *before* the library migration of
@@ -366,12 +366,43 @@ imports `taskspawn` from its real home, `providers.py` uses `urllib.parse.urlpar
 replaces a lambda default argument. `tests/test_mypy_typed_modules.py` (skips without mypy; install with pip in
 `.venv-test`) fails if mypy fails, if a listed module is already clean, or if a module outside the list has errors.
 
-### 15. LATER: split `scripts/claude_cli_gateway.py` (1672 lines) - coordinate with the kiko agent first
+### 15. Split `scripts/claude_cli_gateway.py` (1672 lines) - DONE (2026-11-29)
 
 Only after the agent working on it for kiko has finished. Split into request parsing, prompt building, tool
 envelope parsing / validation, process runner and HTTP server modules; fix its Sonar items (S6019 at 692, 891;
 S5869 / S8786 at 206-211; S108 at 1650; S1192; complexity 25-51 in eight functions).
 **Done when:** the gateway tests are unchanged and green, no function over 25.
+**Result:** the script (1672 -> 239 lines) keeps the module docstring, `resolve_token`, argument parsing,
+startup checks and `main` (split into `_parser`, `_checked_args`, `_unsafe_cli`, `_listen_error`, `_settings_note`)
+and re-exports the package names; the code is the new package `scripts/cgw/` (11 modules, 12-277 lines: `errors`,
+`request`, `schema`, `envelope`, `native`, `prompt`, `reply`, `turn`, `responses`, `process`, `server`; only
+`native` and `process` are Claude specific, the rest is the generic core a future opencode adapter could share).
+Characterisation first (commit 1/2, green on the old file): `tests/test_cgw_golden.py` replays the inputs the
+existing gateway tests make (recorded into `tests/fixtures/cgw_corpus.json`: 118 replies, 26 prompts, 63 tool
+specs, 18 command lines) plus reply variants, spec variants, seeded `check_args` / `validate_envelope` samples,
+18 `run_tool_turn` scenarios with a fake clock and response bodies, against `tests/fixtures/cgw_golden.json`;
+`tests/test_cgw_deploy.py` runs the script with `python -I` from the repo and from kiko's portable layout. AST
+compare: 97 top-level definitions moved unchanged, 22 changed on purpose (the splits and the regex fixes below).
+Functions split: `tool_spec` (`_parse_tool`, `_parse_choice`), `check_args` (`_check_object`, `_check_items`),
+`validate_envelope` (`_validate_call`), `_native_run` (`_tag_at`, `_native_invoke`), `parse_native_inline`
+(`_inline_candidate`, `_without_spans`), `render_tool_prompt` (`_render_messages`, `_assistant_turn`, `_rules`,
+`_tool_lines`), `salvage_envelope` (`_trailing_envelope_text`), `run_tool_turn` + `_nudge_once` (class `_Turn`),
+`run_claude` (`_cli_result`), `do_POST` (`_read_json_body`, `_complete`, `_send_stream`). Parameters: `build_command`
+(`json_schema`, `dont_ask`, `no_slash`), `make_server` (`token`, `flags`, `max_concurrent`, `json_schema`) and
+`run_tool_turn` (`run_kw`, `stats`, `clock`) take those as keyword options (unknown keyword -> TypeError); every
+existing call works. Sonar: S6019 (lazy quantifier before an empty-matching alternative, fenced blocks) -> tempered
+pattern; S8786 `_TAG_RE` (`\s*/?\s*`) and `FENCE_RE` (lazy group next to optional whitespace; the body is only used
+stripped) rewritten; S5869 `[A-Za-z]` under IGNORECASE -> `[a-z]`; all four checked equal to the old patterns by a
+fuzz run (1.4M strings, every code point for the header class); S108 empty `pass` branch in `main` gone; S1192
+`invalid_request_error` / `tool_protocol_error` as constants. Largest values now: cognitive complexity 24
+(`flatten_messages`, unchanged), 43 lines, 7 parameters. Gateway tests: 6 lines changed, assertions unchanged -
+the patch targets moved to the owning module (`gw.process.kill_tree`, `gw.prompt.MAX_PROMPT_CHARS`,
+`gw.turn.MIN_RETRY_SECONDS`); those three names are not re-exported, so a stale patch fails loudly. ALLOWED:
+code shape 8 gateway entries deleted (33 -> 25), cognitive complexity 7 deleted (15 -> 8). No env scrub existed for
+the claude child (the child inherits the environment), so none was moved; nothing was added.
+**Deploy contract change (kiko):** same path and flags, but the installer must now also copy `scripts/cgw/*.py` to
+`gateway/scripts/cgw/` (`docs/CLAUDE-CLI-GATEWAY.md`); an install of only the script stops at start with
+`ModuleNotFoundError: No module named 'cgw'`. kiko-src was not edited.
 
 ## After the cleanup
 

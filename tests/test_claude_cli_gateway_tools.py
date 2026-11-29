@@ -196,7 +196,7 @@ def test_choice_rules_in_prompt():
 
 
 def test_prompt_cap_is_413(monkeypatch):
-    monkeypatch.setattr(gw, "MAX_PROMPT_CHARS", 2000)
+    monkeypatch.setattr(gw.prompt, "MAX_PROMPT_CHARS", 2000)  # owner module since step 15
     with pytest.raises(gw.GatewayError) as ei:
         gw.render_tool_prompt([{"role": "user", "content": "x" * 3000}], spec())
     assert ei.value.status == 413
@@ -549,7 +549,7 @@ def test_handler_bad_tools_is_400_without_cli_call(make_srv):
 
 
 def test_handler_prompt_too_large_is_413(make_srv, monkeypatch):
-    monkeypatch.setattr(gw, "MAX_PROMPT_CHARS", 3000)
+    monkeypatch.setattr(gw.prompt, "MAX_PROMPT_CHARS", 3000)  # owner module since step 15
     runner = Script()
     srv = make_srv(runner)
     code, _ = post_error(srv, {**REQ, "messages": [{"role": "user", "content": "x" * 5000}]})

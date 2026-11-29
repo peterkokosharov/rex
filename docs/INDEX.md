@@ -28,7 +28,7 @@ document named here exists.
 | `docs/AI-REX.md` | The `ai-rex` command: modes, flags, environment, exit codes, files, MCP, providers | current |
 | `docs/USAGE.md` | Install details, REPL, one-shot, guard, diagrams, skills, `AGENTS.md`, config file, permission rules | current (moved from README) |
 | `docs/PROTOCOLS.md` | JSON-lines bridge (`--jsonl`) and ACP (`ai-rex acp`) | current (moved from README) |
-| `docs/CLAUDE-CLI-GATEWAY.md` | `scripts/claude_cli_gateway.py`: the `claude` CLI as an OpenAI-compatible endpoint | current (moved from README) |
+| `docs/CLAUDE-CLI-GATEWAY.md` | `scripts/claude_cli_gateway.py` + `scripts/cgw/`: the `claude` CLI as an OpenAI-compatible endpoint; layout and deploy contract | current (moved from README) |
 | `docs/CONNECTING-MODELS.md` | kiko, LiteLLM, direct providers, `rex.config` | current |
 | `docs/AI-REX-AGENT-API.md` | In-process `ai_runtime_rex.api.Agent` for embedding | current |
 | `docs/AGENT-PROFILES.md` | Layered agent instructions (profiles): tree, selection, own layers, task skills | current |
