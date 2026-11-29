@@ -84,5 +84,20 @@ def test_doctor_without_config_says_no():
     assert "backend         no   no base_url known" in text
 
 
+def test_doctor_never_prints_userinfo_of_base_url(monkeypatch):
+    import urllib.request
+
+    class Opener:
+        def open(self, url, timeout):
+            raise OSError("refused")
+    monkeypatch.setattr(urllib.request, "build_opener", lambda *a: Opener())
+    rows = {"config": "file  C:\\x\\rex.config", "base_url": "http://bob:s3cret@10.0.0.5:8080/v1?k=1  [file]"}
+    text = "\n".join(launch.doctor_lines(_m(), rows, ""))
+    assert "s3cret" not in text and "bob" not in text
+    assert "http://10.0.0.5:8080/health" in text
+    assert launch.display_url("https://u:p@[::1]:9/v1") == "https://[::1]:9/v1"
+    assert "p@" not in launch.probe("ftp://u:p@host/x")[1]
+
+
 def test_probe_rejects_non_http():
     assert launch.probe("ftp://x")[0] is False

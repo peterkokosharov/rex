@@ -13,7 +13,7 @@ dev = ["pytest", "ruff", "mypy"]
 
 [project.scripts]
 ai-rex = "runtime.__main__:main"
-rex = "ai_runtime_rex.cli.main:main"
+rex = "ai_runtime_rex.cli.launch:main"
 
 [build-system]
 requires = ["setuptools>=61.0"]

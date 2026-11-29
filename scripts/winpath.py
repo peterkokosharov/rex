@@ -24,7 +24,7 @@ REG_SZ, REG_EXPAND_SZ = 1, 2
 
 
 class UserEnvironment:
-    """The real layer: HKCU\\Environment\\Path. Tests pass a fake with the same three methods."""
+    """The real layer: HKCU\\Environment\\Path. Tests pass a fake with the same four methods."""
 
     def read(self) -> tuple[str, int]:
         import winreg
@@ -39,6 +39,15 @@ class UserEnvironment:
         import winreg
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment", 0, winreg.KEY_SET_VALUE) as key:
             winreg.SetValueEx(key, "Path", 0, kind, value)
+
+    def delete(self) -> None:
+        """Remove the Path value (nothing left in it); a value that is already gone is fine."""
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment", 0, winreg.KEY_SET_VALUE) as key:
+            try:
+                winreg.DeleteValue(key, "Path")
+            except FileNotFoundError:
+                pass
 
     def announce(self) -> None:
         """WM_SETTINGCHANGE "Environment" to all top windows, so Explorer starts new programs with the new PATH."""
@@ -67,8 +76,13 @@ def add(dest: Path, env: Any) -> bool:
     value, kind = env.read()
     if contains(value, folder):
         return False
-    env.write(";".join([*entries(value), folder]), kind if kind in (REG_SZ, REG_EXPAND_SZ) else REG_EXPAND_SZ)
-    (dest / RECORD).write_text(folder + "\n", encoding="utf-8")
+    record = dest / RECORD
+    record.write_text(folder + "\n", encoding="utf-8")  # first: a written entry is never left without its record
+    try:
+        env.write(";".join([*entries(value), folder]), kind if kind in (REG_SZ, REG_EXPAND_SZ) else REG_EXPAND_SZ)
+    except BaseException:
+        record.unlink(missing_ok=True)
+        raise
     env.announce()
     return True
 
@@ -81,10 +95,14 @@ def remove(dest: Path, env: Any) -> Optional[str]:
     folder = record.read_text(encoding="utf-8").strip()
     value, kind = env.read()
     kept = [e for e in entries(value) if _norm(e) != _norm(folder)]
-    record.unlink()
     if len(kept) == len(entries(value)):
+        record.unlink()
         return None
-    env.write(";".join(kept), kind)
+    if kept:
+        env.write(";".join(kept), kind)
+    else:
+        env.delete()
+    record.unlink()  # after the registry change: a failed write keeps the record, so uninstall can try again
     env.announce()
     return folder
 
@@ -123,6 +141,15 @@ def setup(dest: Path, mode: str, env: Any = None, out: Any = None, ask: Callable
     print(f"PATH:      added {folder} to your user PATH (HKCU\\Environment). Open a new terminal; restart IntelliJ "
           "or VS Code so their terminals see it. Uninstall takes it off again.", file=out)
     return True
+
+
+def setup_or_report(dest: Path, mode: str) -> bool:
+    """setup() for the installer: the files are installed already, so a registry or ctypes failure is one line."""
+    try:
+        return setup(dest, mode)
+    except (OSError, AttributeError, ImportError) as exc:
+        print(f"PATH: not changed ({exc})")
+        return False
 
 
 def main(argv: list[str]) -> int:

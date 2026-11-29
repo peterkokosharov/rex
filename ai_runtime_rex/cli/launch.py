@@ -117,6 +117,21 @@ def show_config(timeout: float = 60.0) -> tuple[dict[str, str], str]:
     return rows, ("" if r.returncode == 0 else (r.stderr.strip() or f"exit code {r.returncode}"))
 
 
+def display_url(url: str) -> str:
+    """URL for printing: scheme://host:port/path only (no user:password@, no query or fragment)."""
+    from urllib.parse import urlsplit
+    try:
+        u = urlsplit(url)
+        host = u.hostname or ""
+        port = u.port
+    except ValueError:
+        return url.rpartition("@")[2] if "@" in url else url
+    if not u.scheme or not host:
+        return url.rpartition("@")[2] if "@" in url else url
+    host = f"[{host}]" if ":" in host else host
+    return f"{u.scheme}://{host}{f':{port}' if port is not None else ''}{u.path}"
+
+
 def probe(base_url: str, timeout: float = 3.0) -> tuple[bool, str]:
     """(reachable, detail) for ``<base_url without /v1>/health``. Any HTTP answer counts: a server is there."""
     import urllib.error
@@ -124,9 +139,9 @@ def probe(base_url: str, timeout: float = 3.0) -> tuple[bool, str]:
     from urllib.parse import urlsplit
     u = urlsplit(base_url)
     if u.scheme not in ("http", "https") or not u.netloc:
-        return False, f"{base_url!r} is not an http(s) URL"
+        return False, f"{display_url(base_url)!r} is not an http(s) URL"
     path = u.path.rstrip("/").removesuffix("/v1")
-    url = f"{u.scheme}://{u.netloc}{path}/health"
+    url = display_url(f"{u.scheme}://{u.netloc}{path}/health")  # /health needs no credentials; never print them
     local = (u.hostname or "") in ("localhost", "::1") or (u.hostname or "").startswith("127.")
     opener = urllib.request.build_opener(*([urllib.request.ProxyHandler({})] if local else []))
     try:

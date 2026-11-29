@@ -496,7 +496,7 @@ def _main_install(args: argparse.Namespace) -> None:
         install_wrapper(args.dest, args.bin_dir, name="rex")
     _print_run_hints(args, launcher, wrapper)
     if sys.platform == "win32":
-        winpath.setup(args.dest.resolve(), args.path)
+        winpath.setup_or_report(args.dest.resolve(), args.path)
     note = legacy_config_note()
     if note:
         print(note)

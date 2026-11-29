@@ -135,12 +135,20 @@ class FakeEnv:
 
     def __init__(self, value="C:\\Windows;%USERPROFILE%\\bin", kind=winpath.REG_EXPAND_SZ):
         self.value, self.kind, self.writes, self.announced = value, kind, 0, 0
+        self.fail, self.deleted = False, 0
 
     def read(self):
-        return self.value, self.kind
+        return ("", winpath.REG_EXPAND_SZ) if self.value is None else (self.value, self.kind)
 
     def write(self, value, kind):
+        if self.fail:
+            raise OSError(5, "Access is denied")
         self.value, self.kind, self.writes = value, kind, self.writes + 1
+
+    def delete(self):
+        if self.fail:
+            raise OSError(5, "Access is denied")
+        self.value, self.kind, self.deleted = None, None, self.deleted + 1
 
     def announce(self):
         self.announced += 1
@@ -196,6 +204,74 @@ def test_install_with_path_then_uninstall_cleans_up(tmp_path, monkeypatch, capsy
     assert ir.main() == 0
     assert env.value == "C:\\Windows;%USERPROFILE%\\bin" and not dest.exists()
     assert "from the user PATH" in capsys.readouterr().out
+
+
+def test_reg_sz_is_kept_through_add_and_remove(tmp_path):
+    env = FakeEnv("C:\\Windows;D:\\tools", kind=winpath.REG_SZ)
+    assert winpath.add(tmp_path, env) is True and env.kind == winpath.REG_SZ
+    assert winpath.remove(tmp_path, env) == str(tmp_path.resolve())
+    assert env.value == "C:\\Windows;D:\\tools" and env.kind == winpath.REG_SZ
+
+
+@pytest.mark.parametrize("value", ["C:\\Windows;", "C:\\Windows;;", ";C:\\Windows;;D:\\x;"])
+def test_empty_entries_from_trailing_semicolons_are_dropped_sanely(tmp_path, value):
+    env = FakeEnv(value)
+    winpath.add(tmp_path, env)
+    folder = str(tmp_path.resolve())
+    assert env.value.endswith(";" + folder) and ";;" not in env.value and not env.value.startswith(";")
+    assert winpath.remove(tmp_path, env) == folder
+    assert env.value == ";".join(e for e in value.split(";") if e) and env.deleted == 0
+
+
+def test_re_cased_entry_with_trailing_slash_is_still_removed(tmp_path):
+    env = FakeEnv("C:\\Windows")
+    winpath.add(tmp_path, env)
+    folder = str(tmp_path.resolve())
+    env.value = env.value.replace(folder, folder.upper() + "\\")  # the user edited the entry meanwhile
+    assert winpath.remove(tmp_path, env) == folder
+    assert env.value == "C:\\Windows" and not (tmp_path / winpath.RECORD).exists()
+
+
+def test_last_entry_removed_deletes_the_value(tmp_path):
+    env = FakeEnv("")
+    winpath.add(tmp_path, env)
+    assert env.value == str(tmp_path.resolve())
+    assert winpath.remove(tmp_path, env) == str(tmp_path.resolve())
+    assert env.deleted == 1 and env.value is None and env.writes == 1  # deleted, not written as ""
+
+
+def test_failed_registry_write_leaves_no_record(tmp_path):
+    env = FakeEnv()
+    env.fail = True
+    with pytest.raises(OSError):
+        winpath.add(tmp_path, env)
+    assert not (tmp_path / winpath.RECORD).exists() and env.announced == 0
+
+
+def test_failed_registry_write_on_remove_keeps_the_record(tmp_path):
+    env = FakeEnv()
+    winpath.add(tmp_path, env)
+    env.fail = True
+    with pytest.raises(OSError):
+        winpath.remove(tmp_path, env)
+    assert (tmp_path / winpath.RECORD).is_file() and str(tmp_path.resolve()) in env.value
+    env.fail = False
+    assert winpath.remove(tmp_path, env) == str(tmp_path.resolve())
+
+
+def test_install_survives_a_failing_registry_write(tmp_path, monkeypatch, capsys):
+    if not WIN:
+        pytest.skip("the PATH step runs on Windows only")
+    env = FakeEnv()
+    env.fail = True
+    monkeypatch.setattr(winpath, "UserEnvironment", lambda: env)
+    dest = tmp_path / "apps" / "ai-rex"
+    monkeypatch.setattr(sys, "argv", [str(SCRIPT), str(dest), "--path", "--shell", "cmd"])
+    assert ir.main() == 0
+    out = capsys.readouterr().out
+    assert "PATH: not changed (" in out and "Access is denied" in out and "Traceback" not in out
+    assert (dest / "rex.cmd").is_file() and not (dest / winpath.RECORD).exists()
+    assert env.value == "C:\\Windows;%USERPROFILE%\\bin"
 
 
 def test_uninstall_cmd_takes_the_path_entry_off_first():

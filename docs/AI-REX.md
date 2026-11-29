@@ -78,6 +78,8 @@ Linux/macOS and the optional user PATH entry on Windows: `uninstall.cmd` / `unin
 | Wrappers (Linux/macOS) | `~/.local/bin/ai-rex`, `~/.local/bin/rex` (removed by `uninstall.sh`) | - |
 | User PATH entry (Windows, `--path`) | HKCU `Environment` `Path` (removed by `uninstall.cmd`) | - |
 
+Upgrade: installing again into the same folder keeps `state/` (remembered permissions, history, sessions), `rex.config` and `ai-rex.json`; installing into a NEW folder starts without them (copy `state/` and those files over by hand if you want them).
+
 The Windows zip (`install.cmd`, or run unzipped from `payload\rex\`) is a portable install too since cleanup
 step 5: it ships `rex\.ai-rex-install`, so `<install>` is the `rex\` folder (`%USERPROFILE%\apps\ai-rex\rex\`):
 `rex\rex.config` is read and state goes to `rex\state\`. Before, the zip used `~/.config/ai-rex` and the workspace

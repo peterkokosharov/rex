@@ -27,8 +27,18 @@ def test_pyproject_names_are_ai_rex():
     assert data["project"]["name"] == "ai-rex"
     scripts = data["project"]["scripts"]
     assert "ai-rex" in scripts
-    # TUI plan T1: `rex` is the terminal UI now (not the old agent command name); it never runs the agent CLI
-    assert scripts.get("rex") == "ai_runtime_rex.cli.main:main"
+    # `rex` is the launcher (help / doctor / rt / cli), as the installed rex.cmd and rex scripts: pip-installed
+    # `rex doctor` and `rex rt` behave the same; `rex cli` is the terminal UI. It never runs the old agent CLI.
+    assert scripts.get("rex") == "ai_runtime_rex.cli.launch:main"
+    assert scripts["ai-rex"] == "runtime.__main__:main"
+
+
+def test_pip_rex_entry_point_target_resolves(capsys):
+    import importlib
+    module, _, func = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))[
+        "project"]["scripts"]["rex"].partition(":")
+    main = getattr(importlib.import_module(module), func)
+    assert main(["--version"]) == 0 and capsys.readouterr().out.startswith("rex ")
 
 
 def test_packaging_scripts_never_install_plain_rex():

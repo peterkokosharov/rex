@@ -54,7 +54,8 @@ ai-rex                                # interactive REPL
 - If `~/.local/bin` is not on your PATH the installer prints the exact line to add to your shell profile.
 - Another folder: `./install.sh /opt/ai-rex` and `./uninstall.sh /opt/ai-rex`. Everything ai-rex writes stays in
   that folder (`state/` holds history, sessions and the allow buffer); see "Files ai-rex touches" in
-  [AI-REX.md](AI-REX.md).
+  [AI-REX.md](AI-REX.md). Upgrade in place (same folder) to keep `state/` (remembered permissions) and `ai-rex.json`;
+  a new folder does not carry them over.
 
 ## Run CLI (REPL)
 
