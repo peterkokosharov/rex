@@ -26,6 +26,7 @@ document named here exists.
 | `TESTING.md` | Test prerequisites, one-command runner, suites | current |
 | `AGENTS.md` | Rules for agents working on rex | current |
 | `docs/AI-REX.md` | The `ai-rex` command: modes, flags, environment, exit codes, files, MCP, providers | current |
+| `docs/REX-USER-GUIDE.md` | Plain-language user guide: install, the `rex` command, prompt commands, tools and permissions, pipes, config, troubleshooting | current |
 | `docs/USAGE.md` | Install details, REPL, one-shot, guard, diagrams, skills, `AGENTS.md`, config file, permission rules | current (moved from README) |
 | `docs/PROTOCOLS.md` | JSON-lines bridge (`--jsonl`) and ACP (`ai-rex acp`) | current (moved from README) |
 | `docs/CLAUDE-CLI-GATEWAY.md` | `scripts/claude_cli_gateway.py` + `scripts/cgw/`: the `claude` CLI as an OpenAI-compatible endpoint; layout and deploy contract | current (moved from README) |
