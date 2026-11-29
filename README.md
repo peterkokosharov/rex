@@ -42,20 +42,51 @@ or subscribe to; kiko is a separate program and is not bundled. Step by step:
 [docs/CONNECTING-MODELS.md](docs/CONNECTING-MODELS.md). **Windows needs Git Bash** (Git for Windows): with local
 tools every command runs through `bash -c`, never `cmd.exe`.
 
+### Install and run
+
+Install once, then type `rex` from any folder (a project open in the IntelliJ or VS Code terminal, a plain
+terminal):
+
+```
+python scripts\install_ai_rex.py %USERPROFILE%\apps\ai-rex --path     # Windows (cmd; PowerShell: $env:USERPROFILE)
+./install.sh                                                     # Linux, macOS, FreeBSD
+```
+
+```
+rex rt -i "hello"       # the engine: exactly "ai-rex -i hello" (same output, exit code, pipes)
+rex cli                 # the terminal UI (needs a terminal and py-vision-free)
+rex doctor              # which modes work on this machine and why
+rex                     # short help (also: rex help, rex --version)
+```
+
+`rex ui` and `rex web` are not built yet (one line, exit code 2). `ai-rex` keeps working as before; `rex rt` is the
+same program. The install folder holds `ai-rex` and `rex` (`.cmd` on Windows) with the same Python and `lib/`.
+
+PATH: on Windows `--path` adds the install folder to your user PATH (HKCU `Environment`, only if missing; no
+`setx`), `--no-path` never touches it, and without either the installer asks once (no question and no change when
+it runs without a terminal). Uninstall takes off only the entry it added. On Linux/macOS `install.sh` writes the
+wrappers `~/.local/bin/ai-rex` and `~/.local/bin/rex`. **IDE terminals** (IntelliJ, VS Code) inherit PATH from the
+IDE: restart the IDE once after the install, then `rex` works in every project's terminal.
+
+`rex doctor` checks: terminal present (else no `rex cli`; use `rex rt` in pipes and scripts), display present (else
+no `rex ui`: use `rex cli` or `rex web`), py-vision-free found, `rex.config` found, backend reachable (kiko listens
+on 127.0.0.1:4000).
+
 Linux, macOS, FreeBSD (POSIX `sh`, no pip, no venv):
 
 ```sh
-./install.sh                          # into ~/.local/share/ai-rex, wrapper ~/.local/bin/ai-rex
+./install.sh                          # into ~/.local/share/ai-rex, wrappers ~/.local/bin/ai-rex and rex
 ai-rex --show-config                  # settings in effect and where each one comes from
-./uninstall.sh                        # removes the folder and the wrapper
+./uninstall.sh                        # removes the folder and the wrappers
 ```
 
 The installer first lists traces of older installs and removes them after one y/N question (`--yes`, `--keep-old`);
 Docker images are listed, never removed. Settings live in `<install>/rex.config`, made from `rex.config.example`
 only when missing. Another folder: `./install.sh /opt/ai-rex`.
 
-Windows (portable, one folder, no PATH change, no registry): `python scripts\install_ai_rex.py <folder>`; delete the
-folder (or run its `uninstall.cmd`) to uninstall. From a checkout without installing: `ai-rex.cmd` (Windows) or
+Windows (portable, one folder; the only thing outside it is the optional user PATH entry):
+`python scripts\install_ai_rex.py <folder> [--path | --no-path]`; run the folder's `uninstall.cmd` to uninstall (it
+also takes the PATH entry off; deleting the folder by hand leaves the entry). From a checkout without installing: `ai-rex.cmd` (Windows) or
 `./ai-rex` (Linux/macOS). Details: [docs/AI-REX.md](docs/AI-REX.md) "Install and run".
 
 Every install carries `kikolib` (the one library ai-rex needs besides the standard library) itself: the
@@ -66,9 +97,8 @@ as a normal dependency. From a checkout without installing, ai-rex uses a pip-in
 (`python -m pip install "kikolib>=0.3.1,<0.4"`, user site or a venv) or else imports the cached pinned wheel from
 `build/kikolib-wheel/` (fetch it once: `python scripts/kikolib_wheel.py path`); with neither it says so.
 
-`rex rt <args>` runs exactly `ai-rex <args>` (same output, exit code, pipes); `rex` alone opens the terminal UI.
-In an IDE terminal (IntelliJ, VS Code) inside the checkout: `.\rex rt` (cmd/PowerShell) or `./rex rt` (Git Bash).
-With the checkout folder on PATH it is just `rex rt -i "hello"` from any project folder.
+From a checkout without installing, `rex` / `rex.cmd` at the repository root take the same words as the installed
+`rex` (`rex rt`, `rex cli`, `rex doctor`, `rex help`): `.\rex rt` (cmd/PowerShell) or `./rex rt` (Git Bash).
 
 Docker guard image (the secure default for tool execution):
 

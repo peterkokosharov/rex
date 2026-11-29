@@ -46,24 +46,26 @@ From a checkout (no install): `C:\private\rex\ai-rex.cmd` (Windows) or `/path/to
 pinned wheel in `build/kikolib-wheel/` (fetch it once: `python scripts/kikolib_wheel.py path`). The installs below carry
 kikolib themselves (the pinned PyPI wheel, downloaded once into `build/kikolib-wheel/`; offline afterwards).
 
-Portable install into ONE folder (no PATH change, no registry, no shortcut):
+Portable install into ONE folder (no shortcut; the user PATH entry only with `--path` or a yes to the question):
 
 ```
-python scripts\install_ai_rex.py C:\Users\<you>\apps\ai-rex
+python scripts\install_ai_rex.py C:\Users\<you>\apps\ai-rex --path
 ```
 
-It prints the full launcher path, e.g. `C:\Users\<you>\apps\ai-rex\ai-rex.cmd`. Uninstall: delete that folder, or run
-`uninstall.cmd` in it (`python scripts\install_ai_rex.py --uninstall <folder>` also works). `uninstall.cmd` in the
+It writes `ai-rex.cmd` and `rex.cmd` (`rex rt` = ai-rex, `rex cli`, `rex doctor`, `rex help`) and prints the full
+launcher path, e.g. `C:\Users\<you>\apps\ai-rex\ai-rex.cmd`. `--path` adds the folder to the user PATH (HKCU
+`Environment`, only if missing), `--no-path` never; restart IntelliJ or VS Code once so their terminals see it.
+Uninstall: run `uninstall.cmd` in the folder (it also removes the PATH entry it added) (`python scripts\install_ai_rex.py --uninstall <folder>` also works). `uninstall.cmd` in the
 repository root also lists traces of older installs (for example `%USERPROFILE%\.config\ai-rex`) and removes them
 after one y/N question. With pip: `pip install .` gives an `ai-rex` console script.
 
 Linux, macOS, FreeBSD: `./install.sh` (POSIX sh, no pip or venv) installs into `~/.local/share/ai-rex` and writes
-the wrapper `~/.local/bin/ai-rex`; `./uninstall.sh` removes both. Details: README, "Install".
+the wrappers `~/.local/bin/ai-rex` and `~/.local/bin/rex`; `./uninstall.sh` removes them and the folder. Details: README, "Install".
 
 ### Files ai-rex touches
 
-A portable install keeps everything it writes in its folder; uninstall = delete the folder (plus the one wrapper on
-Linux/macOS).
+A portable install keeps everything it writes in its folder; uninstall = delete the folder (plus the wrappers on
+Linux/macOS and the optional user PATH entry on Windows: `uninstall.cmd` / `uninstall.sh` remove them).
 
 | What | Portable install | From a checkout or the .deb |
 |---|---|---|
@@ -73,7 +75,8 @@ Linux/macOS).
 | Sessions (`--session`, `--continue`) | `<install>/state/sessions/` | `~/.config/ai-rex/sessions/` |
 | Allow buffer ("allow always" answers) | `<install>/state/allow-buffer/` | `<workspace>/.ai-rex/allow-buffer/` |
 | Saved permission rules | `<install>/state/permissions/` | `~/.config/ai-rex/permissions/` |
-| Wrapper (Linux/macOS) | `~/.local/bin/ai-rex` (removed by `uninstall.sh`) | - |
+| Wrappers (Linux/macOS) | `~/.local/bin/ai-rex`, `~/.local/bin/rex` (removed by `uninstall.sh`) | - |
+| User PATH entry (Windows, `--path`) | HKCU `Environment` `Path` (removed by `uninstall.cmd`) | - |
 
 The Windows zip (`install.cmd`, or run unzipped from `payload\rex\`) is a portable install too since cleanup
 step 5: it ships `rex\.ai-rex-install`, so `<install>` is the `rex\` folder (`%USERPROFILE%\apps\ai-rex\rex\`):
