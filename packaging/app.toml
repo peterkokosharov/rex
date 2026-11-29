@@ -31,6 +31,14 @@ src = "rexlib/rexlib/messages.py"
 dest = "rexlib/messages.py"
 
 [[payload.file]]
+src = "rexlib/rexlib/loop.py"
+dest = "rexlib/loop.py"
+
+[[payload.file]]
+src = "rexlib/rexlib/testing.py"
+dest = "rexlib/testing.py"
+
+[[payload.file]]
 src = "rexlib/rexlib/providers/__init__.py"
 dest = "rexlib/providers/__init__.py"
 

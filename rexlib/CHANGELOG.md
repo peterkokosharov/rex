@@ -8,6 +8,15 @@ Licensed under MIT License
 
 ## 0.9.0.dev0 (unreleased)
 
+- `rexlib.loop`: `run(provider, messages, tools=None, hooks=None, *, options=None) -> RunResult`, the small
+  loop core (model call, tool calls, repeat). `LoopHooks` (`before_model` may return `Stop`, `around_tool(call,
+  proceed)`, `on_usage`, `on_token`), `Limits` (turns, input tokens, cost cap, wall time, output tokens per call,
+  tool timeout, result size, calls per tool, concurrent tools), `ToolPolicy` (enabled tools, per-tool caps and
+  timeouts, a generic `decide(call, args)` returning allow/ask/deny and an `ask` callback), `RunOptions`,
+  `RunResult` (text, status, messages, usage, cost, turns, tool decisions), `RunStatus`, `ToolDecision`; streaming
+  with `RunOptions(stream=True)`. Not yet used by rex's `AgentLoop` (step S14).
+- `rexlib.testing`: `FakeProvider` (scripted answers, tool calls, exceptions, streams with mid-stream failures),
+  `reply`, `tool_call`, `chunks_of`, `usage_dict`.
 - Review fixes (providers, tools): a key is sent over plain http only to a loopback IP literal or exactly
   `localhost` (no longer `127.evil.example` or `evil.localhost`); errors and `repr` show URLs without user info
   and with credential-like query values masked; `Retry-After` is read on 429 and 503, capped at 3600 s, and

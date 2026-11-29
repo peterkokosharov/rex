@@ -24,6 +24,23 @@ chat = OpenAIChat("https://api.openai.com/v1", "sk-...", "gpt-4o-mini")
 print(chat.complete(ChatRequest([ChatMessage.user("Say hi")])).message.content)
 ```
 
+The loop with a tool, limits and a policy, tested without network:
+
+```python
+from rexlib import ChatMessage, Limits, RunOptions, ToolPolicy, function_tool, run
+from rexlib.testing import FakeProvider, reply, tool_call
+
+@function_tool
+def add(a: int, b: int) -> int:
+    """Add two numbers."""
+    return a + b
+
+fake = FakeProvider([reply(tool_calls=[tool_call("add", a=1, b=2)]), "3"])
+options = RunOptions(limits=Limits(max_turns=5), tool_policy=ToolPolicy(decide=lambda call, args: "allow"))
+result = run(fake, [ChatMessage.user("1+2?")], [add], options=options)
+print(result.status.value, result.text)  # complete 3
+```
+
 Tests live in the rex repository (`tests/test_rexlib_*.py`) and are not part of the wheel.
 
 License: MIT (see `LICENSE`).

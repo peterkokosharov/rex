@@ -21,8 +21,10 @@ import inspect
 import rexlib
 
 PROMISED: tuple[str, ...] = ("AnthropicMessages", "ChatCompletion", "ChatCompletionChunk", "ChatMessage",
-                             "ChatRequest", "OpenAIChat", "Provider", "ProviderError", "Tool", "ToolCall",
-                             "ToolRegistry", "ToolResult", "ToolSchema", "Usage", "function_tool")
+                             "ChatRequest", "Limits", "LoopHooks", "OpenAIChat", "Provider", "ProviderError",
+                             "RunOptions", "RunResult", "RunStatus", "Stop", "Tool", "ToolCall", "ToolDecision",
+                             "ToolPolicy", "ToolRegistry", "ToolResult", "ToolSchema", "Usage", "function_tool",
+                             "run")
 UNSTABLE_0X: tuple[str, ...] = ()
 # Field names and order of every promised dataclass (positional construction depends on the order).
 FIELDS: dict[str, tuple[str, ...]] = {
@@ -30,7 +32,15 @@ FIELDS: dict[str, tuple[str, ...]] = {
     "ChatCompletionChunk": ("id", "model", "choices", "created", "object", "error", "usage"),
     "ChatMessage": ("role", "content", "tool_calls", "tool_call_id"),
     "ChatRequest": ("messages", "model", "tools", "tool_choice", "temperature", "max_tokens", "extra"),
+    "Limits": ("max_turns", "max_input_tokens", "max_output_tokens_per_call", "cost_cap_usd", "question_timeout",
+               "tool_timeout", "max_tool_result_chars", "max_calls_per_tool", "max_concurrent_tools"),
+    "LoopHooks": ("before_model", "around_tool", "on_usage", "on_token"),
+    "RunOptions": ("model", "limits", "tool_policy", "cost", "clock", "stream"),
+    "RunResult": ("text", "status", "messages", "usage", "cost_usd", "turns", "tool_decisions", "reason"),
+    "Stop": ("status", "reason"),
     "ToolCall": ("id", "type", "function", "index"),
+    "ToolDecision": ("call_id", "tool", "decision", "reason"),
+    "ToolPolicy": ("enabled", "calls", "timeout", "decide", "ask"),
     "ToolResult": ("tool_name", "success", "result", "error"),
     "ToolSchema": ("name", "description", "parameters"),
     "Usage": ("input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens"),
@@ -53,12 +63,19 @@ def test_promised_dataclass_fields_snapshot():
     assert found == FIELDS, "fields of a promised dataclass changed: update FIELDS on purpose (SemVer!)"
 
 
-# Signatures of the promised callables (S4 OpenAIChat, S5 AnthropicMessages; run, Gateway, Storage join in S6,
-# G2, DB1).
+# Signatures of the promised callables (S4 OpenAIChat, S5 AnthropicMessages, S6 run; Gateway, Storage join in G2,
+# DB1).
 _PROVIDER_SIGNATURE = ("(base_url: 'str', api_key: 'ApiKey', model: 'str', *, timeout: 'float' = 300.0, "
                        "connect_timeout: 'float' = 10.0, http_backend: 'Any' = None, "
                        "deny: 'Iterable[str] | None' = None) -> 'None'")
-SIGNATURES: dict[str, str] = {"AnthropicMessages": _PROVIDER_SIGNATURE, "OpenAIChat": _PROVIDER_SIGNATURE}
+SIGNATURES: dict[str, str] = {
+    "AnthropicMessages": _PROVIDER_SIGNATURE, "OpenAIChat": _PROVIDER_SIGNATURE,
+    "run": ("(provider: 'Provider', messages: 'Sequence[ChatMessage | Mapping[str, Any]]', "
+            "tools: 'ToolRegistry | Iterable[Tool] | None' = None, hooks: 'LoopHooks | None' = None, *, "
+            "options: 'RunOptions | None' = None) -> 'RunResult'"),
+}
+RUN_STATUSES = ("complete", "max_tokens", "turn_limit", "token_limit", "cost_limit", "time_limit", "refused",
+                "stopped")
 METHODS: dict[str, tuple[str, ...]] = dict.fromkeys(("AnthropicMessages", "OpenAIChat", "Provider"),
                                                    ("complete", "stream"))
 ERROR_KINDS = ("auth", "bad_request", "bad_response", "network", "rate_limit", "server", "timeout", "tls")
@@ -69,6 +86,17 @@ def test_promised_signatures_snapshot():
     assert found == SIGNATURES, "signature of a promised callable changed: update SIGNATURES on purpose (SemVer!)"
     for name, methods in METHODS.items():
         assert all(callable(getattr(getattr(rexlib, name), m, None)) for m in methods), name
+
+
+def test_run_status_values_snapshot():
+    assert tuple(s.value for s in rexlib.RunStatus) == RUN_STATUSES
+    assert rexlib.RunStatus.COMPLETE == "complete"  # a str enum: compares and serialises as its value
+
+
+def test_testing_module_is_reachable_by_name():
+    testing = importlib.import_module("rexlib.testing")
+    assert {"FakeProvider", "reply", "tool_call", "chunks_of"} <= set(vars(testing))
+    assert "FakeProvider" not in rexlib.__all__
 
 
 def test_provider_error_kinds_snapshot():

@@ -1,0 +1,123 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
+# AI models: claude-opus-5-5
+# Licensed under MIT License
+"""Test doubles: ``FakeProvider`` answers from a script, no network.
+
+    fake = FakeProvider([reply(tool_calls=[tool_call("add", a=1, b=2)]), "3"])
+    result = rexlib.run(fake, [ChatMessage.user("1+2?")], [add_tool])
+    assert fake.requests[1].messages[-1]["content"] == "3"
+
+Script items, one per model call: a ``str`` (a text answer), a ``ChatCompletion`` (``reply(...)`` builds one),
+an exception (raised by the call), or a list of ``ChatCompletionChunk`` objects and exceptions (a stream given
+chunk by chunk; an exception in it is raised at that point, as a mid-stream failure). ``stream()`` turns a text
+or ``ChatCompletion`` item into chunks (text split into ``chunk_size`` pieces, tool calls as indexed deltas, a last
+chunk with the finish reason and usage); ``complete()`` folds a chunk list into one completion. Every request is
+kept in ``requests``. A call after the end of the script raises ``AssertionError``.
+"""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Iterator, Mapping, Sequence
+from typing import Any, Union
+
+from .messages import ChatCompletion, ChatCompletionChunk, Usage
+from .providers.base import ChatRequest
+
+ScriptItem = Union[str, ChatCompletion, BaseException, Sequence[Union[ChatCompletionChunk, BaseException]]]
+
+
+def usage_dict(usage: Usage | Mapping[str, Any] | None) -> dict[str, Any] | None:
+    """A ``Usage`` as an OpenAI usage dict (``Usage.from_dict`` gives it back); a dict is copied."""
+    if usage is None or isinstance(usage, Mapping):
+        return None if usage is None else dict(usage)
+    prompt = usage.input_tokens + usage.cache_read_tokens + usage.cache_write_tokens
+    out: dict[str, Any] = {"prompt_tokens": prompt, "completion_tokens": usage.output_tokens}
+    if usage.cache_read_tokens or usage.cache_write_tokens:
+        out["prompt_tokens_details"] = {"cached_tokens": usage.cache_read_tokens}
+        out["cache_creation_input_tokens"] = usage.cache_write_tokens
+    return out
+
+
+def tool_call(name: str, call_id: str | None = None, /, **arguments: Any) -> dict[str, Any]:
+    """A tool call in the OpenAI shape; ``call_id`` defaults to ``call_<name>``."""
+    return {"id": call_id or f"call_{name}", "type": "function",
+            "function": {"name": name, "arguments": json.dumps(arguments)}}
+
+
+def reply(text: str | None = None, *, tool_calls: Sequence[Mapping[str, Any]] = (),
+          usage: Usage | Mapping[str, Any] | None = None, finish_reason: str | None = None,
+          model: str = "fake-model") -> ChatCompletion:
+    """A scripted completion. ``finish_reason`` defaults to "tool_calls" with tool calls, else "stop"."""
+    message: dict[str, Any] = {"role": "assistant", "content": text}
+    if tool_calls:
+        message["tool_calls"] = [dict(tc) for tc in tool_calls]
+    finish = finish_reason or ("tool_calls" if tool_calls else "stop")
+    return ChatCompletion(id="fake", model=model, created=0, usage=usage_dict(usage),
+                          choices=[{"index": 0, "message": message, "finish_reason": finish}])
+
+
+def chunks_of(completion: ChatCompletion, chunk_size: int = 4) -> list[ChatCompletionChunk]:
+    """``completion`` as a stream: text pieces, one delta per tool call (with ``index``), then a last chunk with
+    the finish reason and the usage."""
+    choice = completion.choices[0] if completion.choices else {}
+    message = choice.get("message") or {}
+    text = message.get("content") or ""
+    out = [_chunk(completion.model, {"content": text[i:i + chunk_size]})
+           for i in range(0, len(text), max(chunk_size, 1))]
+    for index, call in enumerate(message.get("tool_calls") or ()):
+        out.append(_chunk(completion.model, {"tool_calls": [{**call, "index": index}]}))
+    out.append(_chunk(completion.model, {}, choice.get("finish_reason") or "stop", completion.usage))
+    return out
+
+
+def _chunk(model: str, delta: dict[str, Any], finish: str | None = None,
+           usage: dict[str, Any] | None = None) -> ChatCompletionChunk:
+    return ChatCompletionChunk(id="fake", model=model, usage=usage,
+                               choices=[{"index": 0, "delta": delta, "finish_reason": finish}])
+
+
+class FakeProvider:
+    """A ``Provider`` that plays a script (see the module docstring)."""
+
+    def __init__(self, script: Sequence[ScriptItem], *, chunk_size: int = 4) -> None:
+        self.script: list[ScriptItem] = list(script)
+        self.requests: list[ChatRequest] = []
+        self.chunk_size = chunk_size
+
+    def _next(self, request: ChatRequest) -> ScriptItem:
+        self.requests.append(request)
+        if not self.script:
+            raise AssertionError(f"FakeProvider: script exhausted after {len(self.requests) - 1} calls")
+        item = self.script.pop(0)
+        if isinstance(item, BaseException):
+            raise item
+        return reply(item) if isinstance(item, str) else item
+
+    def complete(self, request: ChatRequest) -> ChatCompletion:
+        item = self._next(request)
+        if isinstance(item, ChatCompletion):
+            return item
+        return _fold(list(self._play(item)))
+
+    def stream(self, request: ChatRequest) -> Iterator[ChatCompletionChunk]:
+        item = self._next(request)  # taken (and recorded) at call time, like a request sent
+        chunks = chunks_of(item, self.chunk_size) if isinstance(item, ChatCompletion) else item
+        return self._play(chunks)
+
+    @staticmethod
+    def _play(chunks: Any) -> Iterator[ChatCompletionChunk]:
+        for chunk in chunks:
+            if isinstance(chunk, BaseException):
+                raise chunk
+            yield chunk
+
+
+def _fold(chunks: list[ChatCompletionChunk]) -> ChatCompletion:
+    from .loop import fold_stream  # local: testing must not load the loop for a plain complete()
+
+    message, finish, _, model = fold_stream(chunks)
+    usage = next((c.usage for c in reversed(chunks) if c.usage), None)
+    return ChatCompletion(id="fake", model=model or "fake-model", created=0, usage=usage,
+                          choices=[{"index": 0, "message": message, "finish_reason": finish or "stop"}])
