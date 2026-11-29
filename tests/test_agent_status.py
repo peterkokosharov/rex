@@ -82,3 +82,22 @@ def test_no_key_anywhere_in_status(monkeypatch, install):
     status = agent.status()
     assert SENTINEL not in json.dumps(status) and SENTINEL not in repr(status)
     assert status["base_url"].startswith("http://") and status["base_url"].endswith("@gw.test:4000/v1")
+
+
+@pytest.mark.parametrize("url, shown", [
+    (f"u:{SENTINEL}@h:4000", "***@h:4000"),
+    (f"//u:{SENTINEL}@h/x", "//***@h/x"),
+    ("https://[bad", "<invalid url>"),
+    (f"https://gw.test/v1?key={SENTINEL}#{SENTINEL}", "https://gw.test/v1"),
+    (f"http://a@b:{SENTINEL}@gw.test/v1", "http://***@gw.test/v1"),
+])
+def test_base_url_without_scheme_or_unparsable_never_leaks(url, shown):
+    from ai_runtime_rex.runtime.embed import _public_url
+    assert _public_url(url) == shown
+
+
+def test_no_key_in_status_for_a_schemeless_base_url(monkeypatch, install):
+    agent = _agent(**{"tools.shell": "bash", "tools.shell_path": str(install)})
+    agent._session._cfg.set("liteLLM.base_url", f"u:{SENTINEL}@h:4000")
+    status = agent.status()
+    assert SENTINEL not in json.dumps(status) and status["base_url"] == "***@h:4000"

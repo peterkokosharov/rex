@@ -12,6 +12,7 @@ from __future__ import annotations
 import collections
 import dataclasses
 import queue
+import re
 import threading
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
@@ -21,7 +22,7 @@ from typing import IO, Any, Callable, Iterator, Optional
 from ai_runtime_rex.core.agent import create_agent_loop
 from ai_runtime_rex.core.agent.context_status import switch_model
 from ai_runtime_rex.core.agent.gate import resolve_mode
-from ai_runtime_rex.core.config.config import mask_url_credentials
+from ai_runtime_rex.core.config.config import MASK
 from ai_runtime_rex.core.tools.bash import config_shell
 from ai_runtime_rex.core.agent.gate import DENY, DenyAsker, PermissionRequest, strip_internal
 from ai_runtime_rex.core.config import Config, get_config
@@ -389,12 +390,21 @@ class Session:
 
 
 def _public_url(url: Any) -> Optional[str]:
-    """``url`` without what may carry a secret: user info masked, query and fragment dropped (None when unset)."""
+    """``url`` without what may carry a secret (None when unset): query and fragment dropped, everything before
+    the last '@' of the rest masked (scheme kept), with or without a scheme; "<invalid url>" when unparsable."""
     if not url:
         return None
-    from urllib.parse import urlsplit, urlunsplit
-    parts = urlsplit(mask_url_credentials(str(url)))
-    return urlunsplit((parts.scheme, parts.netloc, parts.path, "", ""))
+    from urllib.parse import urlsplit
+    text = str(url).split("#", 1)[0].split("?", 1)[0]
+    try:
+        urlsplit(text)
+    except ValueError:
+        return "<invalid url>"
+    at = text.rfind("@")
+    if at < 0:
+        return text
+    scheme = re.match(r"(?:[A-Za-z][A-Za-z0-9+.-]*:)?//", text)
+    return (scheme.group(0) if scheme else "") + MASK + text[at:]
 
 
 def serve_acp(
