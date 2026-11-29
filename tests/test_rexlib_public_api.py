@@ -18,7 +18,8 @@ import importlib
 
 import rexlib
 
-PROMISED: tuple[str, ...] = ("ChatCompletion", "ChatCompletionChunk", "ChatMessage", "ToolCall", "Usage")
+PROMISED: tuple[str, ...] = ("ChatCompletion", "ChatCompletionChunk", "ChatMessage", "Tool", "ToolCall", "ToolRegistry",
+                             "ToolResult", "ToolSchema", "Usage", "function_tool")
 UNSTABLE_0X: tuple[str, ...] = ()
 
 

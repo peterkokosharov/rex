@@ -19,6 +19,7 @@ __version__ = "0.9.0.dev0"
 # public name -> sub-module that defines it
 _EXPORTS: MappingProxyType[str, str] = MappingProxyType({
     **dict.fromkeys(("ChatCompletion", "ChatCompletionChunk", "ChatMessage", "ToolCall", "Usage"), "rexlib.messages"),
+    **dict.fromkeys(("Tool", "ToolRegistry", "ToolResult", "ToolSchema", "function_tool"), "rexlib.tools"),
 })
 
 __all__ = sorted(_EXPORTS)

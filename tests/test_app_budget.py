@@ -83,13 +83,14 @@ ENGINE = {
     *_files("ai_runtime_rex/core/security", "__init__", "sanitizer"),
     *_files("ai_runtime_rex/core/session", "__init__"),
     *_files("ai_runtime_rex/core/skills", "__init__"),
-    *_files("ai_runtime_rex/core/tools", "__init__", "base", "bash", "diagram", "edit", "executor", "fileops",
-             "git", "mcp_tool", "registry", "skills", "webfetch", "websearch", "winjob"),
+    *_files("ai_runtime_rex/core/tools", "__init__", "bash", "diagram", "edit", "fileops", "git", "mcp_tool",
+             "skills", "webfetch", "websearch", "winjob"),
     *_files("ai_runtime_rex/core/tools/engines", "__init__", "base", "bing", "brave", "duckduckgo", "merger"),
 }
 
 # Compatibility shims (added by the rexlib moves, removed in arch step 21).
-SHIMS: set[str] = {"ai_runtime_rex/core/llm/messages.py"}  # S2
+SHIMS: set[str] = {"ai_runtime_rex/core/llm/messages.py",  # S2
+                   *_files("ai_runtime_rex/core/tools", "base", "executor", "registry")}  # S3
 
 
 def code_lines(text: str) -> int:
