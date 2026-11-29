@@ -1,12 +1,23 @@
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# LLM: claude-sonnet-5-5
+# LLM: claude-sonnet-5-5, claude-opus-5-5
 # Licensed under MIT License
 
-"""Isolate tests from the developer's own AGENTS.md files, config and environment."""
+"""Isolate tests from the developer's own AGENTS.md files, config and environment.
+
+Also puts the rexlib project folder on ``sys.path`` so ``import rexlib`` finds ``rexlib/rexlib`` (the regular
+package wins over the ``rexlib/`` folder seen as a namespace from the repository root) until the ai-rex
+packaging carries rexlib (step S17).
+"""
 
 import os
+import sys
+from pathlib import Path
 
 import pytest
+
+_REXLIB_PROJECT = str(Path(__file__).resolve().parent.parent / "rexlib")
+if _REXLIB_PROJECT not in sys.path:
+    sys.path.insert(0, _REXLIB_PROJECT)
 
 
 @pytest.fixture(autouse=True)

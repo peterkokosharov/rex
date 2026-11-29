@@ -1,0 +1,21 @@
+<!--
+Author: Peter Kokosharov <peter.kokosharov@gmail.com>
+AI models: claude-opus-5-5
+Licensed under MIT License
+-->
+
+# rexlib
+
+Stdlib-only building blocks for AI apps: chat messages, tools, model providers, a small agent loop and a model
+gateway (routing, fallback, cost caps, audit). Status: **0.9.0.dev0 skeleton**, nothing is exported yet; the
+modules move in from the rex engine step by step (design: `docs/design/2026-11-29-rexlib-1.0.md` in the rex
+repository).
+
+- Python >= 3.12, standard library only; the gateway and agent tiers also need `kikolib` 0.2.x (not bundled).
+- `import rexlib` loads no sub-module; public names are re-exported lazily.
+- Stability: from 1.0 the names in `rexlib.__all__` (core and gateway) follow SemVer; the agent tier, app kit and
+  bridges stay 0.x and are reachable only by module name.
+
+Tests live in the rex repository (`tests/test_rexlib_*.py`) and are not part of the wheel.
+
+License: MIT (see `LICENSE`).

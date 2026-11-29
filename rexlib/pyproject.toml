@@ -1,0 +1,24 @@
+# rexlib: the standard library for AI apps (design: docs/design/2026-11-29-rexlib-1.0.md in the rex repository).
+# Own version and tags (rexlib-vX.Y.Z); single version source: rexlib/__init__.py (read below).
+[project]
+name = "rexlib"
+dynamic = ["version"]
+description = "Stdlib-only building blocks for AI apps: messages, tools, providers, loop, model gateway"
+readme = "README.md"
+license = {text = "MIT"}
+authors = [{name = "Peter Kokosharov", email = "peter.kokosharov@gmail.com"}]
+requires-python = ">=3.12"
+# kikolib is required by the gateway and agent tiers and is NOT copied into this wheel (design R5); the core tier
+# imports only the standard library.
+dependencies = ["kikolib>=0.2,<0.3"]
+
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.dynamic]
+version = {attr = "rexlib.__version__"}
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["rexlib", "rexlib.*"]

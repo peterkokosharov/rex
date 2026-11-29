@@ -9,11 +9,11 @@ Scans ``rexlib/rexlib/**/*.py``. There is NO allow list: every rule holds from t
 
 - Imports: only the standard library, ``rexlib`` itself and ``kikolib``; ``kikolib`` only in the gateway and
   agent tiers. Tiers by top-level name: core = ``__init__``, ``messages``, ``tools`` (not ``tools.builtin``),
-  ``wire``, ``providers``, ``loop``, ``testing``; gateway = ``gateway``, ``proxy``; agent = everything else. The
-  core imports no gateway or agent module; gateway and agent never import each other.
+  ``wire``, ``providers``, ``loop``, ``testing``, ``storage``; gateway = ``gateway``, ``proxy``; agent = everything
+  else. The core imports no gateway or agent module; gateway and agent never import each other.
 - Forbidden anywhere: ``print``, ``signal.signal``, ``atexit``, ``sys.path`` edits, ``global``, module-level
   mutable containers (``__all__`` excepted). ``os.environ`` / ``os.getenv`` only under ``settings/``;
-  ``Path.cwd()`` / ``os.getcwd()`` only in ``api.py``.
+  ``Path.cwd()`` / ``os.getcwd()`` only in ``api.py``; ``sqlite3`` only under ``storage/`` (R11).
 """
 
 from __future__ import annotations
@@ -24,9 +24,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 PACKAGE = ROOT / "rexlib" / "rexlib"
-CORE = {"__init__", "messages", "tools", "wire", "providers", "loop", "testing"}
+CORE = {"__init__", "messages", "tools", "wire", "providers", "loop", "testing", "storage"}
 GATEWAY = {"gateway", "proxy"}
 ENV_READERS = ("settings/",)
+SQLITE_USERS = ("storage/",)
 CWD_READERS = ("api.py",)
 MUTABLE_CALLS = {"list", "dict", "set", "bytearray", "defaultdict", "OrderedDict", "deque", "Counter"}
 SYS_PATH_EDITS = {"insert", "append", "extend", "remove", "pop", "clear"}
@@ -136,6 +137,8 @@ def scan_source(rel: str, source: str) -> list[str]:
             problems += [p for name in names for p in _import_problems(name, own)]
             if any(n.split(".")[0] == "atexit" for n in names):
                 problems.append("atexit import")
+            if any(n.split(".")[0] == "sqlite3" for n in names) and not rel.startswith(SQLITE_USERS):
+                problems.append("sqlite3 import outside storage/")
             if isinstance(node, ast.ImportFrom) and node.module == "os" and not rel.startswith(ENV_READERS):
                 problems += [f"os.{a.name} import outside settings/" for a in node.names
                              if a.name in ("environ", "getenv")]
@@ -231,6 +234,13 @@ def test_forbidden_calls_and_statements():
 def test_env_and_cwd_allowed_in_their_modules():
     assert scan_source("settings/resolver.py", "import os\nfrom os import getenv\nos.environ.get('K')\n") == []
     assert scan_source("api.py", "from pathlib import Path\ndef f(ws=None):\n    return ws or Path.cwd()\n") == []
+
+
+def test_sqlite_only_in_storage():
+    assert scan_source("storage/sqlite.py", "import sqlite3\n") == []
+    assert tier(["storage", "sqlite"]) == "core"
+    assert scan_source("gateway/costs.py", "import sqlite3\n") == ["gateway/costs.py:sqlite3 import outside storage/"]
+    assert scan_source("loop.py", "from sqlite3 import connect\n") == ["loop.py:sqlite3 import outside storage/"]
 
 
 def test_module_level_mutable_containers():
