@@ -130,7 +130,7 @@ class InputValidator:
     @classmethod
     def validate_json(cls, data: Any, max_depth: int = 10, max_keys: int = 1000) -> Any:
         """Validate JSON structure for CONTEXT zone."""
-        def _check(obj, depth=0):
+        def _check(obj: Any, depth: int = 0) -> None:
             if depth > max_depth:
                 raise ValueError("JSON depth exceeded")
             if isinstance(obj, dict):

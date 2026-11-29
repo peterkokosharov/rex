@@ -30,7 +30,7 @@ class ChatMessage:
     tool_call_id: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
-        d = {"role": self.role}
+        d: dict[str, Any] = {"role": self.role}
         if self.content is not None:
             d["content"] = self.content
         if self.tool_calls:

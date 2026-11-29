@@ -69,7 +69,7 @@ def register_runtime_commands(registry: CommandRegistry, config: Config) -> None
         if not tool_registry.list_tools():
             from ai_runtime_rex.core.tools.fileops import create_fileops_tool
             from ai_runtime_rex.core.tools.bash import create_bash_tool
-            from ai_runtime_rex.core.tools.taskspawn import create_taskspawn_tool
+            from ai_runtime_rex.extras.orchestrator.taskspawn import create_taskspawn_tool
             from ai_runtime_rex.core.tools.websearch import create_websearch_tool
             from ai_runtime_rex.core.tools.git import create_git_tool
 

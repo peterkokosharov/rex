@@ -9,7 +9,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Callable, Optional
+from typing import Any, Callable, Optional, cast
 
 
 @dataclass
@@ -42,7 +42,7 @@ class Field:
                     import json
                     value = json.loads(value)
                 else:
-                    value = self.type(value)
+                    value = cast(Any, self.type)(value)
             except (ValueError, TypeError) as e:
                 raise ValueError(f"Field {path}: cannot coerce {value!r} to {self.type}: {e}")
 

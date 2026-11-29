@@ -15,8 +15,8 @@ from typing import Any
 
 
 def _clip(text: Any, limit: int = 200) -> str:
-    text = str(text)
-    return text if len(text) <= limit else text[:limit] + "..."
+    s = str(text)
+    return s if len(s) <= limit else s[:limit] + "..."
 
 
 def default_describe(name: str, args: dict[str, Any]) -> tuple[str, str]:

@@ -12,6 +12,8 @@ This is the real home of the engine (moved here from the top-level ``runtimelib`
 
 from __future__ import annotations
 
+from typing import Any
+
 # kikolib is a pinned, unmodified copy in <repo>/vendor/kikolib (see vendor/kikolib/README.md). Make it
 # importable as the top-level package `kikolib`. Appended, so an installed system kikolib wins.
 import sys as _sys
@@ -173,7 +175,7 @@ __all__ = [
     "clear_context",
 ]
 
-def __getattr__(name: str):
+def __getattr__(name: str) -> Any:
     """Deprecated re-exports: REX, AgentRole, ... (``ai_runtime_rex.extras.rex``, cleanup step 12) and the
     ``task`` tool (``ai_runtime_rex.extras.orchestrator.taskspawn``, step 13). They are not in ``__all__``, so
     ``import *`` loads no extras."""

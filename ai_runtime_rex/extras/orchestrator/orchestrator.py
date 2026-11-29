@@ -16,7 +16,7 @@ This is the main entry point for orchestrators. It manages:
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Callable, Optional, AsyncGenerator, TYPE_CHECKING
+from typing import Any, Callable, Optional, AsyncGenerator, TYPE_CHECKING, cast
 from pathlib import Path
 import asyncio
 import uuid
@@ -68,7 +68,7 @@ class SubagentHandle:
     async def wait(self) -> "AgentResult":
         """Wait for subagent to complete and return result."""
         await self._completed.wait()
-        return self._result
+        return cast("AgentResult", self._result)
 
     async def cancel(self) -> None:
         """Cancel the subagent."""
@@ -179,7 +179,7 @@ class Orchestrator:
         # Runtime components (injected or created lazily)
         self._runtime_loop = None
         self._sandbox_manager = None
-        self._git_repo = None
+        self._git_repo: Optional[Path] = None
 
     async def initialize(self) -> None:
         """Initialize the orchestrator (create session dir, verify git repo)."""
@@ -329,7 +329,7 @@ class Orchestrator:
         handle._completed.set()
         self._write_history(record)
 
-    def _subagent_loop(self, handle: SubagentHandle):
+    def _subagent_loop(self, handle: SubagentHandle) -> Any:
         """Create the AgentLoop of one subagent: a fresh context under its role's ``AgentPolicy`` (step budget,
         tool allowlist, tool_choice), hook callbacks into ``subscribe_hooks``, and its identity (id, role, depth).
         A sub-agent gets no ``task`` tool (DESIGN-orchestration D4: depth 1)."""
@@ -535,7 +535,7 @@ class Orchestrator:
 
     def get_policy(self, role: str) -> "RolePolicy":
         """Get role policy by name."""
-        return self.policies.get(role.upper(), self.policies.get("CODER"))
+        return cast("RolePolicy", self.policies.get(role.upper(), self.policies.get("CODER")))
 
     def get_all_policies(self) -> dict[str, "RolePolicy"]:
         return self.policies.copy()
@@ -565,5 +565,5 @@ class Orchestrator:
         await self.initialize()
         return self
 
-    async def __aexit__(self, exc_type, exc_val, exc_tb) -> None:
+    async def __aexit__(self, exc_type: Any, exc_val: Any, exc_tb: Any) -> None:
         await self.cleanup()

@@ -674,7 +674,7 @@ def _expand_variants(part: str, assigns: dict[str, str]) -> list[str]:
     text = re.sub(r"\$\{IFS\}|\$IFS\b", " ", part)
     for name, value in assigns.items():
         text = re.sub(r"\$\{" + re.escape(name) + r"\}|\$" + re.escape(name) + r"\b",
-                      lambda _m, v=value: v, text)
+                      lambda _m: value, text)  # called at once, so the loop variable is the right one
     text = re.sub(r"\{([^{}\s]*,[^{}\s]*)\}", lambda m: m.group(1).replace(",", " "), text)
     text = re.sub(r"[\w.:-]+\s*\(\s*\)", " ", text)
     text = re.sub(r"(?<!\$)[(){}]", " ", text)

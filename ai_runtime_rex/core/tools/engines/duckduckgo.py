@@ -56,7 +56,7 @@ class DuckDuckGoEngine(SearchEngine):
         container div, not the 'result-title-a'/'result-snippet'/'result-url'
         attributes that share the 'result' prefix.
         """
-        results = []
+        results: list[dict[str, Any]] = []
         blocks = html_content.split('data-testid="result">')[1:]
         for block in blocks:
             if len(results) >= max_results:

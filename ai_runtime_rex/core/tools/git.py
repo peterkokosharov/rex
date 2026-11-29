@@ -92,9 +92,9 @@ class GitTool(Tool):
         )
         super().__init__("git", "Git operations via guard", schema)
         self._config = config
-        self._guard = None
+        self._guard: Any = None
 
-    def _get_guard(self):
+    def _get_guard(self) -> Any:
         if self._guard is None:
             self._guard = get_guard_client(self._config)
         return self._guard

@@ -394,7 +394,7 @@ class BashTool(Tool):
         )
         super().__init__("bash", describe(self.shell, None if local else GUARD_NOTE), schema)
         self._config = config
-        self._guard = None
+        self._guard: Any = None
 
     def shell_note(self) -> str:
         """One line for the system prompt: the local shell, or the Docker guard container."""
@@ -403,7 +403,7 @@ class BashTool(Tool):
             return shell.note() if shell is not None else ""
         return GUARD_NOTE
 
-    def _get_guard(self):
+    def _get_guard(self) -> Any:
         if self._guard is None:
             self._guard = get_guard_client(self._config)
         return self._guard

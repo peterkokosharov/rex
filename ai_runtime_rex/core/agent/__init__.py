@@ -8,7 +8,7 @@
 
 from __future__ import annotations
 
-from .loop import AgentLoop, AgentState, create_agent_loop
+from .loop import AgentLoop, create_agent_loop
 from .policy import AgentPolicy, LoopOptions
 from .state import AgentState, CheckpointManager
 from .callbacks import StreamingCallbacks, TokenCallback, ToolCallback, ThinkingCallback

@@ -14,7 +14,7 @@ import threading
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
-from typing import IO, Any, Callable, Optional
+from typing import IO, Any, Callable, Iterator, Optional
 
 from ai_runtime_rex.core.agent import create_agent_loop
 from ai_runtime_rex.core.config import Config, get_config
@@ -62,7 +62,7 @@ class GatewayLLM:
             body["max_tokens"] = max_tokens
         out = self._chat(body)
         if stream:
-            return (ChatCompletionChunk.from_dict(d) for d in out)  # type: ignore[union-attr]
+            return (ChatCompletionChunk.from_dict(d) for d in out)  # type: ignore[union-attr, arg-type]
         return ChatCompletion.from_dict(out)  # type: ignore[arg-type]
 
     def context_window(self, model: Optional[str] = None) -> Optional[int]:
@@ -166,7 +166,7 @@ class Session:
         """Send a user message and block until the agent finishes; returns the final assistant text."""
         return self.loop.run(message)
 
-    def stream(self, message: str):
+    def stream(self, message: str) -> Iterator[AgentEvent]:
         """Send a user message and yield ``AgentEvent``s (tokens, tool start/end) as they happen, ending with a
         'final' event (or 'error'). The loop runs on a worker thread; leaving the iteration early interrupts it."""
         q: "queue.Queue[AgentEvent]" = queue.Queue()

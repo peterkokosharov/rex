@@ -34,13 +34,13 @@ class PermissionCheckingExecutor(ToolExecutor):
         """Extract operation string from tool arguments."""
         if tool_name == "bash":
             # For bash, operation is the command
-            return args.get("command", "")
+            return str(args.get("command", ""))
         elif tool_name == "fileops":
             # For fileops, operation is the operation type
-            return args.get("operation", "")
+            return str(args.get("operation", ""))
         elif tool_name == "git":
             # For git, operation is the git operation
-            return args.get("operation", "")
+            return str(args.get("operation", ""))
         elif tool_name == "websearch":
             return "search"
         elif tool_name == "task":

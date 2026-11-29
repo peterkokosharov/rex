@@ -287,7 +287,8 @@ def apply_recorded_shell(config: Any, install: Optional[Path], err: Any = None,
     tools = read_settings(install).get("tools")
     if not isinstance(tools, dict) or tools.get("shell") not in ("bash", "powershell", "cmd"):
         return None
-    kind, path = tools["shell"], str(tools.get("shell_path") or "")
+    kind: str = tools["shell"]
+    path = str(tools.get("shell_path") or "")
     if path and isfile(path):
         config.set("tools.shell", kind)
         config.set("tools.shell_path", path)

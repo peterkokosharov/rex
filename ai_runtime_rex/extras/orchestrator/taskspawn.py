@@ -13,7 +13,7 @@ yet, so it says so plainly instead of claiming a spawn. Old paths ``ai_runtime_r
 
 from __future__ import annotations
 
-from typing import Any, TYPE_CHECKING
+from typing import Any, Optional, TYPE_CHECKING
 from dataclasses import asdict, dataclass
 
 if TYPE_CHECKING:
@@ -53,7 +53,7 @@ class TaskSpawnTool(Tool):
     """The ``task`` tool. Bound to an ``Orchestrator``, it takes role defaults from that orchestrator's policies;
     unbound, from the built-in role policies. Either way it runs no sub-agent yet (see ``execute``)."""
 
-    def __init__(self, orchestrator: "Orchestrator" = None, config: Config = None):
+    def __init__(self, orchestrator: Optional["Orchestrator"] = None, config: Optional[Config] = None):
         schema = ToolSchema(
             name="task",
             description="Spawn a subagent to handle a delegated task",
@@ -127,6 +127,7 @@ class TaskSpawnTool(Tool):
                           result={"status": "not_implemented", "implemented": False, **asdict(req)})
 
 
-def create_taskspawn_tool(orchestrator: "Orchestrator" = None, config: Config = None) -> "TaskSpawnTool":
+def create_taskspawn_tool(orchestrator: Optional["Orchestrator"] = None,
+                          config: Optional[Config] = None) -> "TaskSpawnTool":
     """Factory function to create TaskSpawnTool with optional orchestrator."""
     return TaskSpawnTool(orchestrator=orchestrator, config=config)

@@ -98,7 +98,7 @@ class ToolExecutor:
         timeout: Optional[float] = None,
     ) -> concurrent.futures.Future:
         """Execute tool asynchronously with callback."""
-        def _run():
+        def _run() -> None:
             result = self.execute(tool, args, timeout=timeout)
             callback(result)
 

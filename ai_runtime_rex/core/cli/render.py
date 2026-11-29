@@ -117,7 +117,7 @@ def terminal_safe(text: Any) -> str:
 
 
 class Renderer:
-    def __init__(self, stream=None, verbose: bool = False):
+    def __init__(self, stream: Any = None, verbose: bool = False):
         self.stream = stream or sys.stdout
         self.verbose = verbose
         self.saw_tokens = False

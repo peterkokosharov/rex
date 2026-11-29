@@ -1,7 +1,7 @@
 #!/bin/bash
 # Build the Windows x64 zip for ai-rex with pkgkit: dist/ai-rex-<ver>-win-x64.zip
 # Optional: x86_64-w64-mingw32-g++ (MINGW_CXX) cross-builds rex_native.dll into the payload; without it the pure
-# Python fallback is used. Usage: ./packaging/build-win-zip.sh   (PYTHON=... to choose the interpreter, 3.11+)
+# Python fallback is used. Usage: ./packaging/build-win-zip.sh   (PYTHON=... to choose the interpreter, 3.12+)
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"

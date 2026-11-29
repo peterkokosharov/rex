@@ -203,8 +203,9 @@ def ensure_tool_results(messages: Sequence[ChatMessage]) -> list[ChatMessage]:
         i += 1
         if m.role != "assistant" or not m.tool_calls:
             continue
-        wanted = [tc.id if hasattr(tc, "id") else tc.get("id") for tc in m.tool_calls]
-        seen: set[str] = set()
+        tool_calls: list[Any] = list(m.tool_calls)
+        wanted: list[Any] = [tc.id if hasattr(tc, "id") else tc.get("id") for tc in tool_calls]
+        seen: set[Any] = set()
         while i < len(items) and items[i].role == "tool":
             r = items[i]
             if r.tool_call_id in wanted and r.tool_call_id not in seen:

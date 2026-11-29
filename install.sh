@@ -18,7 +18,7 @@
 set -eu
 
 MIN_MAJOR=3
-MIN_MINOR=11
+MIN_MINOR=12
 
 here="$(cd "$(dirname "$0")" && pwd)"
 dest=""

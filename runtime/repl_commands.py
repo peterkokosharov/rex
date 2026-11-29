@@ -47,7 +47,7 @@ def step_error_message(exc: BaseException, config: Any) -> str:
 def current_allow_buffer(config: Config) -> Any:
     """The allow buffer of the running REPL loop, else the workspace's buffer from the config (or None)."""
     loop = repl_state._REPL_LOOP
-    rules = getattr(getattr(loop, "gate", None), "rules", None)
+    rules: Any = getattr(getattr(loop, "gate", None), "rules", None)
     if getattr(rules, "buffer", None) is not None:
         return rules.buffer
     raw = config.get("permissions.allow_buffer_size")
@@ -348,11 +348,11 @@ class _ChatView:
         self.no_stream = bool(config.get("cli.no_stream", False))
         self.events: list[dict[str, Any]] = []
         self.tokens: list[str] = []
-        self.renderer = None if self.as_json else Renderer(verbose=bool(config.get("cli.verbose", False)))
+        self.renderer: Any = None if self.as_json else Renderer(verbose=bool(config.get("cli.verbose", False)))
         if self.as_json:
             self.on_token: Callable[[str], Any] = self._collect_token
         else:
-            self.on_token = self.tokens.append if self.no_stream else self.renderer.on_token
+            self.on_token = self.tokens.append if self.no_stream else getattr(self.renderer, "on_token")
 
     def _collect_token(self, tok: str) -> None:
         if tok:

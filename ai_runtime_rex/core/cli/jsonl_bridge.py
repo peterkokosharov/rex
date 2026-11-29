@@ -104,7 +104,8 @@ class JsonlAsker:
             )
             if not slot[0].wait(self.timeout):
                 return DENY
-            return slot[1]
+            answer: str = slot[1]
+            return answer
         finally:
             with self._lock:
                 self._pending.pop(request.id, None)

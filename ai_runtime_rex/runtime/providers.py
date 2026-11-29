@@ -23,9 +23,10 @@ from __future__ import annotations
 import json
 import os
 import urllib.error
+import urllib.parse
 import urllib.request
 from collections.abc import Iterator
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 
 ANTHROPIC_VERSION = "2023-06-01"
 DEFAULT_MAX_TOKENS = 8192  # output limit for models not listed below
@@ -49,15 +50,15 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
     """Refuse every redirect: urllib would resend the key headers (x-api-key, Authorization) to
     whatever host the Location names. An API endpoint that redirects is misconfigured; say so instead."""
 
-    def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: ANN001
-        raise ProviderError(f"HTTP {code} redirect from {urllib.request.urlparse(req.full_url).netloc} refused "
+    def redirect_request(self, req: Any, fp: Any, code: int, msg: str, headers: Any, newurl: str) -> Any:  # noqa: ANN001
+        raise ProviderError(f"HTTP {code} redirect from {urllib.parse.urlparse(req.full_url).netloc} refused "
                             f"(keys are never sent on); use the final URL as base URL")
 
 
 _OPENER = urllib.request.build_opener(_NoRedirect)
 
 
-def _open(url: str, headers: dict[str, str], body: dict, timeout: float):
+def _open(url: str, headers: dict[str, str], body: dict, timeout: float) -> Any:
     data = json.dumps(body).encode("utf-8")
     req = urllib.request.Request(url, data=data, method="POST",
                                  headers={"Content-Type": "application/json", "Accept": "text/event-stream", **headers})
@@ -68,14 +69,15 @@ def _open(url: str, headers: dict[str, str], body: dict, timeout: float):
             detail = exc.read(600).decode("utf-8", "replace").strip()
         except Exception:  # noqa: BLE001
             detail = ""
-        raise ProviderError(f"HTTP {exc.code} from {urllib.request.urlparse(url).netloc}: {detail}") from None
+        raise ProviderError(f"HTTP {exc.code} from {urllib.parse.urlparse(url).netloc}: {detail}") from None
     except OSError as exc:
-        raise ProviderError(f"cannot reach {urllib.request.urlparse(url).netloc}: {getattr(exc, 'reason', exc)}") from None
+        raise ProviderError(f"cannot reach {urllib.parse.urlparse(url).netloc}: {getattr(exc, 'reason', exc)}") from None
 
 
 def _sse(resp: Any) -> Iterator[tuple[str, str]]:
     """Yield (event, data) from a Server-Sent-Events body (at most ``MAX_RESPONSE_BYTES``)."""
-    event, data = "", []
+    event = ""
+    data: list[str] = []
     total = 0
     for raw in resp:
         total += len(raw)
@@ -129,7 +131,9 @@ def _text(content: Any) -> str:
 
 def aggregate(chunks: Iterator[dict]) -> dict:
     """Fold chunk dicts into one non-streaming ``chat.completion`` dict."""
-    content, calls, finish, usage = [], {}, "stop", None
+    content: list[str] = []
+    calls: dict[Any, Any] = {}
+    finish, usage = "stop", None
     for ch in chunks:
         usage = ch.get("usage") or usage
         for choice in ch.get("choices", []):
@@ -267,10 +271,11 @@ def anthropic_events(events: Iterator[tuple[str, str]], model: str = "") -> Iter
 
 
 
-def anthropic_chat(base_url: str, api_key: str, timeout: float = 600.0, default_max_tokens: Optional[int] = None):
+def anthropic_chat(base_url: str, api_key: str, timeout: float = 600.0,
+                   default_max_tokens: Optional[int] = None) -> Callable[[dict], Any]:
     url = base_url.rstrip("/").removesuffix("/v1") + "/v1/messages"
 
-    def chat(body: dict):
+    def chat(body: dict) -> Any:
         resp = _open(url, {"x-api-key": api_key, "anthropic-version": ANTHROPIC_VERSION},
                      anthropic_request(body, default_max_tokens), timeout)
         stream = anthropic_events(_sse(resp), body.get("model", ""))

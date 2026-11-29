@@ -42,7 +42,7 @@ from typing import Any, Callable, Mapping, Optional
 
 ROOT = Path(__file__).resolve().parents[1]
 MARKER = ".ai-rex-install"
-MIN_PYTHON = (3, 11)  # = requires-python in pyproject.toml and MIN_MINOR in install.sh (a test keeps them equal)
+MIN_PYTHON = (3, 12)  # the one Python floor; tests/test_python_floor.py keeps every file equal to it
 WRAPPER_TAG = "# ai-rex wrapper for "
 WRAPPER_RECORD = ".ai-rex-wrapper"
 GUARD_IMAGE = "ai-rex-guard:latest"

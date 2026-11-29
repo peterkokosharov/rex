@@ -47,7 +47,7 @@ REX_CONFIG = {
     "BACKEND_KEYS": ("provider", "base_url", "model", "api_key_env", "timeout", "max_tokens", "context_window"),
     "SECTION_KEYS": {"backend": ("default",), "tools": ("shell", "shell_path"),
                      "permissions": ("allow_buffer_size",),
-                     "agent": ("max_steps", "tool_choice")},  # step 13: deliberate addition
+                     "agent": ("max_steps", "tool_choice", "offer_tools")},  # step 13 + review fix: deliberate additions
 }
 
 

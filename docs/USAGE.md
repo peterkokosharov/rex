@@ -12,7 +12,7 @@ start `python3 -m runtime` from a checkout work the same with the installed `ai-
 
 ## Install details (prerequisites, Linux / macOS installer)
 
-- Python 3.11+ (the Windows zip installer accepts 3.11; CI tests 3.12 and 3.14; stdlib-only runtime; no pip/venv required for basic CLI)
+- Python 3.12+ (the Windows zip installer and install.sh refuse older versions; CI tests 3.12 and 3.14; stdlib-only runtime; no pip/venv required for basic CLI)
 - **Windows: Git Bash is required** (install Git for Windows from https://git-scm.com/download/win). With
   `--local-tools` rex runs every bash command with Git Bash (`bash -c`), never with cmd.exe; if Git Bash is not
   found the bash tool answers "rex needs Git Bash on Windows: install Git for Windows from
@@ -28,7 +28,7 @@ curl http://127.0.0.1:5000/v1/models
 
 ### Linux / macOS (install.sh)
 
-Needs only `python3` 3.11 or newer (no pip, no venv) and POSIX `sh`; also works on FreeBSD.
+Needs only `python3` 3.12 or newer (no pip, no venv) and POSIX `sh`; also works on FreeBSD.
 
 ```sh
 ./install.sh                          # into ~/.local/share/ai-rex, wrapper ~/.local/bin/ai-rex

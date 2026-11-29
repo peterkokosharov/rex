@@ -5,7 +5,7 @@ dynamic = ["version"]
 description = "Small stdlib-only agent runtime for OpenAI-compatible endpoints"
 readme = "README.md"
 license = {text = "MIT"}
-requires-python = ">=3.11"
+requires-python = ">=3.12"
 dependencies = []
 
 [project.optional-dependencies]
@@ -46,7 +46,39 @@ line-length = 100
 target-version = "py312"
 
 [tool.mypy]
+# Cleanup step 14: strict function typing (disallow_untyped_defs) is the default; the modules listed in the
+# override below are NOT done yet (their errors are ignored). Delete a module from the list when it is clean;
+# tests/test_mypy_typed_modules.py runs mypy and fails if a listed module is already clean or a new module is not.
 python_version = "3.12"
+mypy_path = "vendor"
+explicit_package_bases = true
+files = ["ai_runtime_rex", "runtime"]
+follow_imports = "silent"
 warn_return_any = true
 warn_unused_configs = true
-disallow_untyped_defs = false
+disallow_untyped_defs = true
+
+[[tool.mypy.overrides]]
+module = [
+    "ai_runtime_rex.core.acp.server",
+    "ai_runtime_rex.core.cli.readline",
+    "ai_runtime_rex.core.cli.tty",
+    "ai_runtime_rex.core.config.config",
+    "ai_runtime_rex.core.config.sources",
+    "ai_runtime_rex.core.guard",
+    "ai_runtime_rex.core.guard.sandbox",
+    "ai_runtime_rex.core.llm.client",
+    "ai_runtime_rex.core.mcp",
+    "ai_runtime_rex.core.native",
+    "ai_runtime_rex.core.native._fallback",
+    "ai_runtime_rex.core.procutil",
+    "ai_runtime_rex.core.tools.diagram",
+    "ai_runtime_rex.core.tools.engines.merger",
+    "ai_runtime_rex.core.tools.mcp_tool",
+    "ai_runtime_rex.core.tools.webfetch",
+    "ai_runtime_rex.core.tools.websearch",
+    "ai_runtime_rex.extras.rex",
+    "runtime.__main__",
+    "runtime.repl_helpers",
+]
+ignore_errors = true

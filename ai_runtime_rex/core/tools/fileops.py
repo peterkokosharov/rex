@@ -193,10 +193,10 @@ class FileOpsTool(Tool):
         )
         super().__init__("fileops", "File operations via guard", schema)
         self._config = config
-        self._guard = None
+        self._guard: Any = None
         self._tracker = READ_TRACKER if tracker is None else tracker
 
-    def _get_guard(self):
+    def _get_guard(self) -> Any:
         if self._guard is None:
             self._guard = get_guard_client(self._config)
         return self._guard
@@ -413,7 +413,7 @@ def resolve_in_workspace(raw: Any, root: Path) -> Path:
     return resolved
 
 
-def _pruned_walk(top: Path, root: Path, hidden: list[int] | None = None):
+def _pruned_walk(top: Path, root: Path, hidden: list[int] | None = None) -> Iterator[tuple[str, list[str], list[str]]]:
     """``os.walk`` that never descends into a skipped folder below ``top`` (counted in ``hidden[0]``)."""
     import os
     asked = _norm(_relative_inside(top, root) or "")

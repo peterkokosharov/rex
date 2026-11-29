@@ -17,6 +17,7 @@ import importlib.abc
 import importlib.util
 import sys
 import warnings
+from typing import Any
 
 # Old module path -> new module path. A prefix entry also maps every sub-module below it.
 MOVED_MODULES: dict[str, str] = {
@@ -55,16 +56,16 @@ class _AliasLoader(importlib.abc.Loader):
 
     def __init__(self, old: str, target: str, warn: bool) -> None:
         self._old, self._target, self._warn = old, target, warn
-        self._real_spec = None
+        self._real_spec: Any = None
 
-    def create_module(self, spec):
+    def create_module(self, spec: Any) -> Any:
         if self._warn:
             deprecated(self._old, self._target)
         module = importlib.import_module(self._target)
         self._real_spec = module.__spec__
         return module
 
-    def exec_module(self, module) -> None:
+    def exec_module(self, module: Any) -> None:
         # importlib has just stamped the alias spec on the real module; put its own spec back so
         # `__package__ == __spec__.parent` holds (the alias lives only as a key in sys.modules).
         if self._real_spec is not None:
@@ -82,7 +83,7 @@ class AliasFinder(importlib.abc.MetaPathFinder):
         self.table = dict(table)
         self.warn_all = warn_all
 
-    def find_spec(self, name, path=None, target=None):
+    def find_spec(self, name: str, path: Any = None, target: Any = None) -> Any:
         for old, new in self.table.items():
             if name == old or name.startswith(old + "."):
                 return importlib.util.spec_from_loader(
@@ -96,7 +97,7 @@ def install(table: dict[str, str], warn_all: bool = True) -> None:
         sys.meta_path.insert(0, AliasFinder(table, warn_all))
 
 
-def moved_name(package: str, name: str):
+def moved_name(package: str, name: str) -> Any:
     """Module ``__getattr__`` helper: resolve a name that ``package`` re-exported before the move.
 
     Warns once per name (the value is then cached on the package); raises AttributeError for unknown names.

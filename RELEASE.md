@@ -6,6 +6,10 @@ Licensed under MIT License
 
 # Unreleased (refactor/ai-runtime-rex)
 
+**Python 3.12 or newer is now required** (cleanup step 14; it was 3.11 in `pyproject.toml`, the installers and the
+zip, but 3.12 for ruff, mypy, the deb package, the Docker image and CI). `install.sh` and the Windows zip installer
+refuse an older Python with a message; CI no longer runs 3.11.
+
 **Layka / Sisi users (Windows zip): state moved.** History, sessions, the allow buffer and saved permission rules now
 live in `rex\state\`. The old state (`%USERPROFILE%\.config\ai-rex`, `<workspace>\.ai-rex`) is **not migrated**:
 history, sessions and the allow buffer start fresh. Copy files by hand if you need the old ones.

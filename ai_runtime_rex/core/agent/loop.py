@@ -109,9 +109,11 @@ class AgentLoop(ContextStatusMixin):
         self.on_thinking = opts.on_thinking or (lambda t: None)
         self.on_context = opts.on_context or (lambda c: None)
         self._ctx_warned = False
+        self._held_text = ""  # llm_turn: the part of a streamed reply the stream guard held back
+        self._last_finish: Optional[str] = None  # llm_turn: finish_reason of the last streamed chunk
 
         self.tools: dict[str, Tool] = {}
-        self._mcp_manager = None
+        self._mcp_manager: Any = None
         if tools:
             for tool in tools:
                 self.tools[tool.name] = tool
@@ -378,7 +380,8 @@ class AgentLoop(ContextStatusMixin):
                 role=self.role, metadata={"output": response.content})
             # Markup is never shown. Only a reply that is nothing but a leaked call (nudges used up) stays as it
             # is, so a failed turn is not silent.
-            return strip_call_markup(response.content) or (response.content if leaked else "")
+            content = response.content or ""
+            return strip_call_markup(content) or (content if leaked else "")
         # No text and no tool call.
         if self.state.step == 1:
             # Nothing ran in this turn: an empty answer is a failure, not a result.
@@ -432,7 +435,7 @@ class AgentLoop(ContextStatusMixin):
         """Get response from LLM with streaming (see ``llm_turn.get_llm_response``)."""
         return get_llm_response(self)
 
-    def _record_usage(self, usage, messages, full_content, tool_calls) -> None:
+    def _record_usage(self, usage: Any, messages: Any, full_content: Any, tool_calls: Any) -> None:
         """Add one request's token counts to the turn and session totals (see ``llm_turn.record_usage``)."""
         record_usage(self.state, usage, messages, full_content, tool_calls)
 
@@ -445,12 +448,13 @@ class AgentLoop(ContextStatusMixin):
         """
         execute_tool_calls(self, tool_calls)
 
-    def _get_agent_state(self) -> "AgentState":
+    def _get_agent_state(self) -> AgentState:
         """Get current agent state for checkpointing."""
-        return self.state
+        state: AgentState = self.state
+        return state
 
 
-def create_agent_loop(config: Optional[Config] = None, **kwargs) -> AgentLoop:
+def create_agent_loop(config: Optional[Config] = None, **kwargs: Any) -> AgentLoop:
     """Factory function to create agent loop."""
     if config is None:
         from ..config import get_config

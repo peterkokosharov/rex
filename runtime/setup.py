@@ -280,8 +280,8 @@ def print_effective_config(config: Config, selection: Any, origins: dict, legacy
 
     print("ai-rex settings (precedence: flag > env > rex.config > default)", file=out)
     _print_source(selection, legacy, env_file, row, out)
-    for key in ("provider", "base_url", "model"):
-        row(key, lite.get(key, "-"), file_src or origins.get(key, "default"))
+    for name in ("provider", "base_url", "model"):
+        row(name, lite.get(name, "-"), file_src or origins.get(name, "default"))
     key = lite.get("api_key")
     if file_src:
         row("api key", "set" if key and key != "none" else "missing", file_src)

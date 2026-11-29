@@ -11,6 +11,8 @@ The ``task`` tool (TaskSpawnTool) is orchestration, not engine: it lives in
 ``create_taskspawn_tool`` from this package are deprecated aliases of that one implementation.
 """
 
+from typing import Any
+
 from .base import Tool, ToolSchema, ToolResult
 from .registry import ToolRegistry
 from .executor import ToolExecutor
@@ -43,7 +45,7 @@ __all__ = [
 ]
 
 
-def __getattr__(name: str):
+def __getattr__(name: str) -> Any:
     """Deprecated re-exports: the ``task`` tool moved to ``ai_runtime_rex.extras.orchestrator`` (step 13)."""
     from ai_runtime_rex import _shim
 

@@ -11,7 +11,7 @@
 
 | Requirement | Detail |
 |-------------|--------|
-| **Runtime** | Python 3.11+ stdlib + `kikolib` (vendored in `vendor/kikolib/`) |
+| **Runtime** | Python 3.12+ stdlib + `kikolib` (vendored in `vendor/kikolib/`) |
 | **Platform** | Linux, Windows (no Docker, no WSL required) |
 | **Dependencies** | Zero pip packages at runtime |
 | **Integration** | `runtimelib.tools.WebSearchTool` → `Tool` interface |

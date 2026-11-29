@@ -87,12 +87,14 @@ class _LazyFile:
     """Text sink that opens its file on the first write (UTF-8, no newline translation)."""
 
     def __init__(self, path: str, mode: str) -> None:
-        self._path, self._mode, self._fh = path, mode, None
+        self._path, self._mode = path, mode
+        self._fh: Any = None
 
     def write(self, text: str) -> int:
         if self._fh is None:
             self._fh = open(self._path, self._mode, encoding="utf-8", newline="")
-        return self._fh.write(text)
+        written: int = self._fh.write(text)
+        return written
 
     def flush(self) -> None:
         if self._fh is not None:
@@ -140,7 +142,8 @@ def read_text_arg(value: str) -> str:
 def read_stream(stdin: Any = None) -> str:
     stdin = sys.stdin if stdin is None else stdin
     try:
-        return stdin.read()
+        text: str = stdin.read()
+        return text
     except (OSError, ValueError):
         return ""
 
@@ -201,7 +204,7 @@ def _open_sink(opts: Options, stdout: Any) -> Any:
     """Where the answer goes: ``stdout`` or a lazily opened ``-o`` file; None (logged) for a bad path."""
     if stdout is sys.stdout:
         try:  # the answer is data: '\n' stays '\n' on Windows too (like the -o file)
-            stdout.reconfigure(newline="\n")
+            getattr(stdout, "reconfigure")(newline="\n")
         except (AttributeError, ValueError, OSError):
             pass
     if opts.output == "-":
@@ -313,12 +316,13 @@ def _write_answer(config: Any, run: _Run, store: Any, started: float) -> None:
     sink.flush()
 
 
-def run_oneshot(config: Any, opts: Options, *, llm_factory: Any = None, stdin: Any = None, stdout: Any = None, stderr: Any = None) -> int:
+def run_oneshot(config: Any, opts: Options, *, llm_factory: Any = None, stdin: Any = None, stdout: Any = None,
+                stderr: Any = None) -> int:
     stdout = sys.stdout if stdout is None else stdout
     setup_logging(opts.verbosity, opts.log_file, opts.log_format, stderr)
     code, prompt, system, store = _prepare(config, opts, stdin)
     if code is not None:
-        return code
+        return int(code)
     sink = _open_sink(opts, stdout)
     if sink is None:
         return EXIT_USAGE

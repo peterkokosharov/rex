@@ -6,7 +6,7 @@ Licensed under MIT License
 
 # ai-rex cleanup plan (before the rex TUI)
 
-Date: 2026-11-29. Branch `refactor/ai-runtime-rex`. Status: **steps 1-13 done**, steps 14-15 open.
+Date: 2026-11-29. Branch `refactor/ai-runtime-rex`. Status: **steps 1-14 done**, step 15 open.
 
 The owner approved a big cleanup of ai-rex before the `rex` TUI is built. This plan orders the work into small
 green steps; each step is **one future agent job** with a "done when". It comes *before* the library migration of
@@ -334,12 +334,37 @@ and committed before the change), `tests/test_step13_orchestration_layer.py`. Co
 deleted (`AgentLoop.__init__` params and lines, `TaskSpawnTool.execute`), orchestrator file 583 -> 569; layering
 rule `engine-imports-extras` stays at zero.
 
-### 14. Packaging and type checking
+### 14. Packaging and type checking - DONE (2026-11-29)
 
 Python floor decision for packaging (`pyproject.toml` and the zip say 3.11, ruff/mypy target 3.12; arch section 6
 proposes 3.12 everywhere): settle it once and make all four places agree. mypy: enable `disallow_untyped_defs` per
 module, starting with the modules split in steps 8-10 and `api.py`; record the list in `pyproject.toml`.
 **Done when:** `mypy` passes on the opted-in modules, a test checks the version floor agrees across files.
+**Result:** *Python floor: 3.12 everywhere.* Reasons: the owner's platform rule is 3.12 or newer; ruff, mypy, the deb
+package (`python3 (>= 3.12)`), the Docker image and the arch design already said 3.12, only `pyproject.toml`,
+`install.sh`, `install_ai_rex.py`, `packaging/app.toml` and CI (3.11 in the matrix) said 3.11, and nothing in the
+tree needs 3.11 (so the lower floor bought nothing but an untested promise). Changed: `requires-python >=3.12`,
+`MIN_MINOR=12`, `MIN_PYTHON = (3, 12)`, `app.toml min_python = "3.12"`, CI matrix 3.12 + 3.14, README / USAGE /
+websearch design text, RELEASE note. `tests/test_python_floor.py` checks pyproject (requires-python, ruff, mypy),
+install.sh, app.toml, CI matrix (lowest entry), Dockerfile, deb Depends and the prose in README / USAGE / TESTING
+against `install_ai_rex.MIN_PYTHON`. (`vendor/` pkgkit says "3.11+" for its own build; vendored, left alone.)
+
+*mypy:* the default is now strict (`disallow_untyped_defs = true`, `warn_return_any`, `explicit_package_bases`,
+`mypy_path = vendor`, `files = ["ai_runtime_rex", "runtime"]`, `follow_imports = silent`). **84 of 104 modules are
+done and pass** (all of steps 8-13, `api.py`, `runtime/setup.py`, `cli_args`, `repl_commands`, `oneshot`, `commands`,
+`permissions/*`, `agent/*`, `tools/{base,bash,edit,executor,fileops,git,registry,...}`, `extras/orchestrator/*`,
+`runtime/{embed,providers,envconfig,shellsetup,rexconfig}`, ...). The other 20 are the one `[[tool.mypy.overrides]]`
+list in `pyproject.toml` (`ignore_errors = true`): that list IS the to-do list. They fail on more than missing
+annotations: Windows / POSIX only attributes (`procutil` killpg, `tools/diagram` O_DIRECTORY, `cli/tty`,
+`repl_helpers` readline), the wrong completer type of `cli/readline` (also breaks `runtime/__main__`), Optional
+handling and `Any` returns in `guard/` (2 modules, 41 errors), `mcp/` (11), `native/` (15), `config/{config,sources}`,
+`llm/client`, `acp/server`, the web tools and `engines/merger`, `extras/rex.py`. Work them off one module at a time
+(delete the name from the list when `mypy` is clean for it). Real fixes were annotations only, plus these tiny
+no-behaviour changes: `AgentLoop` declares `_held_text` / `_last_finish` / `_mcp_manager` in `__init__` (the
+`getattr` defaults were the same values), `agent/__init__` no longer imports `AgentState` twice, `runtime/commands.py`
+imports `taskspawn` from its real home, `providers.py` uses `urllib.parse.urlparse`, `bash_parse._literal`
+replaces a lambda default argument. `tests/test_mypy_typed_modules.py` (skips without mypy; install with pip in
+`.venv-test`) fails if mypy fails, if a listed module is already clean, or if a module outside the list has errors.
 
 ### 15. LATER: split `scripts/claude_cli_gateway.py` (1672 lines) - coordinate with the kiko agent first
 

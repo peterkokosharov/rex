@@ -15,7 +15,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any, Iterable, cast
 
 from ..trust import trust_workspace
 
@@ -163,7 +163,7 @@ def discover_skills(
         try:
             if not root.is_dir():
                 continue
-            container = root.resolve()
+            search_root = root.resolve()
             children = sorted(p for p in root.iterdir() if p.is_dir() and (p / SKILL_FILE).is_file())
         except OSError:
             continue
@@ -172,10 +172,10 @@ def discover_skills(
             if skill is None:
                 continue
             if project:
-                if not skill.real_root.is_relative_to(container):
-                    _warn(f"skill {child} skipped: resolves outside {container}", warnings)
+                if not cast(Path, skill.real_root).is_relative_to(search_root):
+                    _warn(f"skill {child} skipped: resolves outside {search_root}", warnings)
                     continue
-                skill.project, skill.trusted, skill.container = True, trusted_ws, container
+                skill.project, skill.trusted, skill.container = True, trusted_ws, search_root
             if skill.name in found:
                 _warn(f"skill {skill.name!r} at {child} ignored: already defined at {found[skill.name].path}", warnings)
                 continue

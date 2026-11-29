@@ -51,7 +51,7 @@ class ToolCallback:
     on_start: Callable[[str, dict], None]
     on_end: Callable[[ToolResult], None]
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         if self.on_start is None:
             self.on_start = lambda n, a: None
         if self.on_end is None:

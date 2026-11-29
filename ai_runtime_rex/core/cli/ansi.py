@@ -11,11 +11,12 @@ streamed text.
 from __future__ import annotations
 
 import os
+from typing import Any
 import shutil
 import sys
 
 
-def supports_color(stream=None) -> bool:
+def supports_color(stream: Any = None) -> bool:
     s = stream or sys.stdout
     if os.environ.get("NO_COLOR"):
         return False

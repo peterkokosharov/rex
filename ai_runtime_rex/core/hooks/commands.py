@@ -303,5 +303,5 @@ class CommandHookRunner:
             return PreHookResult()
         if decision not in DECISIONS:
             return self._on_error(hook, f"unknown decision {decision!r}")
-        reason = obj.get("reason")
-        return PreHookResult(decision, _clip(reason, MAX_REASON_CHARS) if isinstance(reason, str) else "")
+        given = obj.get("reason")
+        return PreHookResult(decision, _clip(given, MAX_REASON_CHARS) if isinstance(given, str) else "")

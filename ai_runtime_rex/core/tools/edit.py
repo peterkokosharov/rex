@@ -266,7 +266,7 @@ class EditTool(Tool):
         super().__init__("edit", "Precise file edit with diff", schema)
         self._config = config
         self._tracker = READ_TRACKER if tracker is None else tracker
-        self._guard = None
+        self._guard: Any = None
 
     def _file(self, path: str) -> Any:
         if self._config and self._config.get("cli.unsafe_local_tools"):

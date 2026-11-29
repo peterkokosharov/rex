@@ -52,7 +52,7 @@ class BingEngine(SearchEngine):
         with bounded patterns, so there is no super-linear backtracking (S8786)
         and no empty-match ambiguity (S6019).
         """
-        results = []
+        results: list[dict[str, Any]] = []
         # First chunk is page preamble before the first result; drop it.
         blocks = html_content.split('<li class="b_algo"')[1:]
         for block in blocks:

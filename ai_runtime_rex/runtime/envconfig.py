@@ -247,7 +247,7 @@ def env_config(model: Optional[str] = None, port: Optional[int] = None, base_url
         src["max_tokens"] = "env AI_REX_MAX_TOKENS"
     elif "max_tokens" in fv:
         lite["max_tokens"], src["max_tokens"] = fv["max_tokens"]
-    agent = data.get("agent") if isinstance(data.get("agent"), dict) else {}
+    agent: Any = data.get("agent") if isinstance(data.get("agent"), dict) else {}
     if agent.get("context_window"):
         src["context_window"] = "env AI_REX_AGENT__CONTEXT_WINDOW"
     elif "context_window" in fv:

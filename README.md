@@ -37,7 +37,7 @@ architecture in [docs/design/2026-11-28-rex-architecture.md](docs/design/2026-11
 
 ## Install
 
-Needs Python 3.11 or newer (3.12+ recommended; nothing to pip-install) and an OpenAI-compatible endpoint that you run
+Needs Python 3.12 or newer (nothing to pip-install) and an OpenAI-compatible endpoint that you run
 or subscribe to; kiko is a separate program and is not bundled. Step by step:
 [docs/CONNECTING-MODELS.md](docs/CONNECTING-MODELS.md). **Windows needs Git Bash** (Git for Windows): with local
 tools every command runs through `bash -c`, never `cmd.exe`.

@@ -35,7 +35,7 @@ def build_system_prompt(loop: "AgentLoop", include_tools: bool = True) -> str:
 
         skills_block = ""
         if "load_skill" in loop.tools:
-            index = skill_index(list(loop.tools["load_skill"]._skills))
+            index = skill_index(list(getattr(loop.tools["load_skill"], "_skills")))
             skills_block = (
                 "\nSkills available (name: description). When a task matches a skill's description, "
                 "call load_skill(name) first and follow its instructions; read_skill_file(name, relpath) "
