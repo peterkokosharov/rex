@@ -149,7 +149,7 @@ class Orchestrator:
     ):
         self.config = config or {}
         self.project_root = Path(project_root).resolve()
-        self.session_id = session_id or f"session-{datetime.now().strftime('%Y%m%d-%H%M%S')}"
+        self.session_id = session_id if session_id is not None else f"session-{datetime.now().strftime('%Y%m%d-%H%M%S')}"
         self.policy_file = policy_file
         if policy_file:  # role policies
             from .policy import load_policy_file
@@ -157,7 +157,6 @@ class Orchestrator:
         else:
             from .policy import DEFAULT_POLICIES
             self.policies = DEFAULT_POLICIES
-        self.session_id = f"session-{datetime.now().strftime('%Y%m%d-%H%M%S')}"
         self.worktrees: dict[str, str] = {}  # agent_id -> path
         self.subagents: dict[str, SubagentHandle] = {}
         self.hooks: list[Callable] = []

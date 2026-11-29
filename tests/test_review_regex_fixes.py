@@ -288,3 +288,9 @@ def test_early_cancel_of_the_agent_loop_is_not_lost(capsys):
     loop.run("second task")  # sticky: a cancelled loop stays stopped
     assert loop.state.interrupted
     assert "[Interrupted]" not in capsys.readouterr().err
+
+
+def test_orchestrator_keeps_the_callers_session_id(tmp_path):
+    from ai_runtime_rex.extras.orchestrator.orchestrator import Orchestrator
+    assert Orchestrator(project_root=tmp_path, session_id="my-session").session_id == "my-session"
+    assert re.fullmatch(r"session-\d{8}-\d{6}", Orchestrator(project_root=tmp_path).session_id)
