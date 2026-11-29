@@ -361,13 +361,13 @@ from .websearch import WebSearchTool, create_websearch_tool
 __all__ = [..., "WebSearchTool", "create_websearch_tool"]
 ```
 
-**Usage in Layka:**
+**Usage in the C++ TUI:**
 ```
 User: "Search for Python asyncio best practices"
-→ Layka calls websearch tool
+→ the C++ TUI calls websearch tool
 → Orchestrator runs WebSearchTool
-→ Returns SearchResult[] to Layka
-→ Layka displays results
+→ Returns SearchResult[] to the C++ TUI
+→ the C++ TUI displays results
 ```
 
 ---
@@ -392,7 +392,7 @@ User: "Search for Python asyncio best practices"
 | M2: Bing + DDG engines + merger | Week 2 |
 | M3: WebSearchTool integration | Week 2 |
 | M4: Tests + error handling | Week 3 |
-| M4: Layka integration | Week 3 |
+| M4: the C++ TUI integration | Week 3 |
 
 ---
 

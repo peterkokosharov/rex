@@ -81,7 +81,7 @@ def _add_output_flags(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--log-file", default=None, metavar="PATH", help="Write log lines to PATH instead of stderr")
     parser.add_argument("--log-format", choices=("text", "json"), default="text", help="Log line format")
     parser.add_argument("--json", action="store_true", help="Emit JSON output")
-    parser.add_argument("--jsonl", "--ui-jsonl", action="store_true", dest="jsonl", help="JSON-lines stdio bridge for external UIs (e.g. Layka)")
+    parser.add_argument("--jsonl", "--ui-jsonl", action="store_true", dest="jsonl", help="JSON-lines stdio bridge for external UIs (e.g. a C++ TUI)")
     parser.add_argument("--acp", action="store_true", help="Agent Client Protocol server for editors (JetBrains AI Assistant, VS Code ACP clients)")
     parser.add_argument("--no-stream", action="store_true", help="Print the answer only when complete")
     parser.add_argument("-v", "--verbose", action="count", default=0, help="More logging (-v tools, -vv debug)")

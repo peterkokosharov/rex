@@ -10,7 +10,7 @@ Licensed under MIT License
 zip, but 3.12 for ruff, mypy, the deb package, the Docker image and CI). `install.sh` and the Windows zip installer
 refuse an older Python with a message; CI no longer runs 3.11.
 
-**Layka / Sisi users (Windows zip): state moved.** History, sessions, the allow buffer and saved permission rules now
+**The C++ TUI / the Qt GUI users (Windows zip): state moved.** History, sessions, the allow buffer and saved permission rules now
 live in `rex\state\`. The old state (`%USERPROFILE%\.config\ai-rex`, `<workspace>\.ai-rex`) is **not migrated**:
 history, sessions and the allow buffer start fresh. Copy files by hand if you need the old ones.
 
@@ -37,7 +37,7 @@ Behaviour changes (cleanup step 5, 2026-11-29):
 - Windows zip: `rex\` now holds `.ai-rex-install`, so the zip (installed or unzipped) is a portable install:
   `rex\rex.config` is read and state (history, sessions, allow buffer, saved permission rules) is kept in
   `rex\state\` instead of `%USERPROFILE%\.config\ai-rex` and `<workspace>\.ai-rex`. Older state is not moved.
-  Layka and Sisi still find the `rex` folder and `rex\ai-rex.cmd`; their env settings
+  The C++ TUI and the Qt GUI still find the `rex` folder and `rex\ai-rex.cmd`; their env settings
   (`AI_REX_LITELLM__BASE_URL`, `AI_REX_LITELLM__API_KEY`) still win over `rex.config`, and the `--jsonl` / `--acp`
   modes read `rex.config` only with `--config`; what changes for them is where state is written (`rex\state\`).
 

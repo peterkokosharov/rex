@@ -33,13 +33,13 @@ document named here exists.
 | `docs/AI-REX-AGENT-API.md` | In-process `ai_runtime_rex.api.Agent` for embedding | current |
 | `docs/AGENT-PROFILES.md` | Layered agent instructions (profiles): tree, selection, own layers, task skills | current |
 | `docs/AGENTS-TEMPLATE.md` | AGENTS.md template a project can drop in | current |
-| `docs/CODE-STANDARDS.md` | Code style shared by py-vision and rex | current |
+| `docs/CODE-STANDARDS.md` | Code style shared by the TUI toolkit and rex | current |
 | `docs/guard-docker.md` | Run the guard in Docker on Linux: build, docker group, uid, network | current |
 | `docs/MINT.md` | Linux Mint test runbook for an agent | current |
 | `docs/RENAME-AI-REX.md` | rex -> ai-rex rename: old/new names, migration, upgrade | current |
 | `docs/RENAME-MAP.md` | Old path -> new path of the `ai_runtime_rex` refactor | partly superseded by the architecture doc |
 | `docs/design/2026-11-28-rex-architecture.md` | Target architecture: `lib_runtime_rex` + thin apps, 21-step migration | current (design) |
-| `docs/design/2026-11-28-rex-tui.md` | The `rex` TUI (py_tvision) | current (design) |
+| `docs/design/2026-11-28-rex-tui.md` | The `rex` TUI (toolkit) | current (design) |
 | `docs/design/2026-11-28-rex-positioning.md` | Independent positioning review of the library idea | opinion |
 | `docs/design/2026-11-28-banner-variants.md` | Start-up banner proposals | proposal |
 | `docs/design/2026-11-29-rexlib-1.0.md` | rexlib 1.0: the AI-app library split out of rex, app budgets, step plan | current (design) |
@@ -62,7 +62,7 @@ document named here exists.
 
 | Path | What |
 |------|------|
-| `docs/flint-review.md` | Flint review 2026-11-28. Its "missing docs" list mostly names files of the kiko and py-vision repositories, which the rex docs cite as plain text; only the IDE task deliverables are really missing |
+| `docs/flint-review.md` | Flint review 2026-11-28. Its "missing docs" list mostly names files of the kiko and the toolkit repositories, which the rex docs cite as plain text; only the IDE task deliverables are really missing |
 | `docs/nemotron-ultra-review.md` | Nemotron Ultra review 2026-11-28 (runtime vs orchestration split) |
 | `docs/mint-baem-free-review.md` | Review 2026-11-28 on Mint |
 | `docs/mint-test-report.md` | Mint test run 2026-11-28, all 8 tests pass |

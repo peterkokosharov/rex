@@ -153,7 +153,7 @@ Compact (< 60 columns), Unicode then ASCII:
 ```
 
 Style: double-line framed window, title in the top border, close gadget, 2-col TV shadow, hotkey hint line (12 lines incl. shadow and hint, width 70).
-Use: inside py-vision (`rex` TUI) as a real window/startup dialog; without the shadow row and hint it is 10 lines.
+Use: inside the toolkit (`rex` TUI) as a real window/startup dialog; without the shadow row and hint it is 10 lines.
 
 Colours: frame = bright white on blue, title = bold white, text = light grey on blue, shadow = dark grey, hint line = black on grey with hotkeys in red (theme roles frame/title/text/shadow/status).
 

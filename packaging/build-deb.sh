@@ -59,7 +59,7 @@ Depends: python3 (>= 3.12)
 Replaces: rex (<< 0.4~)
 Breaks: rex (<< 0.4~)
 Description: AI agent runtime with a JSON-lines bridge
- ai-rex is the Python runtime driven by Layka and other front-ends over stdin/stdout.
+ ai-rex is the Python runtime driven by the C++ TUI and other front-ends over stdin/stdout.
  This package installs the 'ai-rex' command, the runtime/runtimelib/ai_runtime_rex modules, the pinned kikolib 0.2.x and the
  optional native helper as /usr/lib/python3/dist-packages/ai_runtime_rex/core/native/librex_native.so.
 EOF

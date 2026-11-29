@@ -1,11 +1,11 @@
-# Code standards — py-vision and rex
+# Code standards — the TUI toolkit and rex
 
 One style, as if one person wrote it. The test: the owner must be able to read
 the whole code base end to end (like reading Linux 0.01 in a week) and answer
 for every line. Every agent — Claude, Nemotron, Gemini, DeepSeek — gets this
 document in its brief. Reviewers reject code in another style even when it runs.
 
-The reference is what **py-vision already does**. Where **rex** differs, the
+The reference is what **the TUI toolkit already does**. Where **rex** differs, the
 last section says which way wins and how rex converges over time.
 
 ---
@@ -31,7 +31,7 @@ last section says which way wins and how rex converges over time.
 
 ## 2. Layout of a module
 
-Header first (personal repos, MIT, never the A1 header):
+Header first (personal repos, MIT, never a company header):
 
 ```python
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
@@ -146,7 +146,7 @@ if isinstance(value, (float, bool)):
 - **One step per commit.** A commit is a coherent, green change; never mix a
   refactor with a feature.
 - **Message:** a short imperative subject, then a body of plain prose saying
-  what changed and why. No A1, no company trailer.
+  what changed and why. No company name, no company trailer.
 - **Trailer:** end with the models that wrote it, so a model that breaks things
   can be dropped later:
 
@@ -161,7 +161,7 @@ AI-Models: claude-opus-4-8, claude-sonnet-5-5
 
 ## 7. Reviewer checklist (pass/fail)
 
-1. Header present, three lines, MIT, `AI models:` with this run's model id — no A1.
+1. Header present, three lines, MIT, `AI models:` with this run's model id — no company header.
 2. `from __future__ import annotations`; imports stdlib-then-local, no third-party in production.
 3. Module docstring explains WHAT and HOW in plain words.
 4. Names follow section 3; modules lowercase-no-underscore, tests `test_<behaviour>`.
@@ -175,7 +175,7 @@ AI-Models: claude-opus-4-8, claude-sonnet-5-5
 12. Comments American in code, British in tests; comments say why, not what.
 13. New tests run through real routing, map to done-when names, no skip/xfail.
 14. At least the key new tests were shown to fail when the code is broken.
-15. One step per commit, plain message, `AI-Models:` trailer, no A1.
+15. One step per commit, plain message, `AI-Models:` trailer, no company name.
 
 ---
 
@@ -191,15 +191,15 @@ one file per touch, never a mass rewrite):
   line and the blank lines. Keep model ids truthful and lowercase; a file that
   legacy models (e.g. `nvidia nemotron ultra`) touched keeps that id until the
   file is substantially rewritten under Claude only, then it is updated.
-  **py-vision wins.**
+  **The toolkit wins.**
 - **Typing.** rex imports `Optional`, `Callable`, `Any` and writes
   `Optional[Config]`. **Target:** `Config | None` and bare `list`/`dict`
-  generics, as py-vision does. **py-vision wins.**
+  generics, as the toolkit does. **The toolkit wins.**
 - **Docstrings.** rex dataclasses carry terse one-liners ("Agent role
   configuration."). **Target:** keep one-liners for a plain data holder, but any
   module or non-trivial class gets the teaching docstring of section 2.
-  **py-vision wins.**
-- **Async.** rex is legitimately `asyncio`-based (orchestration, ACP); py-vision
+  **The toolkit wins.**
+- **Async.** rex is legitimately `asyncio`-based (orchestration, ACP); the toolkit
   is synchronous. This is a domain difference, not a style gap — **keep async in
   rex**, but hold to the same naming, typing, docstring and test rules.
 - **Tests.** Same rule as section 5: drive rex through its real session/agent
@@ -210,4 +210,4 @@ standard in the same commit. Do not open files only to reformat them.
 
 ---
 *MIT. Peter Kokosharov <peter.kokosharov@gmail.com>. This document is the single
-source of style for py-vision and rex; copies in both repos are kept identical.*
+source of style for the TUI toolkit and rex; copies in both repos are kept identical.*

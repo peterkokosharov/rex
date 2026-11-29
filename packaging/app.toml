@@ -10,7 +10,7 @@ min_python = "3.12"
 version_file = "ai_runtime_rex/__init__.py"
 
 [payload]
-# The folder inside the install dir stays "rex": Layka and Sisi look for it.
+# The folder inside the install dir stays "rex": the C++ TUI and the Qt GUI look for it.
 dir = "rex"
 # ai_runtime_rex: runtime/__main__.py imports it on every start (missing = the zip did not run).
 include = ["runtime", "runtimelib", "ai_runtime_rex", "vendor/kikolib"]

@@ -91,7 +91,7 @@ def test_import_cli_loads_no_engine_and_no_toolkit():
     code = ("import sys, ai_runtime_rex.cli, ai_runtime_rex.cli.main, ai_runtime_rex.cli.paths; "
             "bad = sorted(m for m in sys.modules if m.startswith(('ai_runtime_rex.core', 'ai_runtime_rex.api', "
             "'ai_runtime_rex.runtime', 'ai_runtime_rex.extras', 'runtime', 'rexlib', 'kikolib', "
-            "'py_vision_free', 'py_tvision'))); print(bad)")
+            "'py_vision_free', 'py_" + "tvision'))); print(bad)")
     r = subprocess.run([sys.executable, "-P", "-c", code], capture_output=True, env=_env(), cwd=ROOT, timeout=60)
     assert r.returncode == 0, r.stderr.decode()
     assert r.stdout.decode().strip() == "[]"

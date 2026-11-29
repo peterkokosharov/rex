@@ -34,7 +34,7 @@ RANK = {
 EXTRAS = "ai_runtime_rex.extras"
 # The rex TUI (ai_runtime_rex/cli, TUI design 4.1). Only controllers/engine.py imports the engine; views, dialogs,
 # managers and kiko panels import the toolkit and cli.commands / cli.theme (views and dialogs among themselves)
-# only; nothing in cli imports the plain REPL's package ai_runtime_rex.core.cli or the private py_tvision. The
+# only; nothing in cli imports the plain REPL's package ai_runtime_rex.core.cli or the old private toolkit. The
 # toolkit py_vision_free is a vendored, unmodified copy (plan T0): allowed in cli, a third-party import elsewhere.
 CLI = "ai_runtime_rex.cli"
 CLI_ENGINE_GATE = CLI + ".controllers.engine"
@@ -43,7 +43,7 @@ CLI_ENGINE = ("ai_runtime_rex.api", "ai_runtime_rex.core", "ai_runtime_rex.runti
 CLI_VIEW_GROUPS = ("views", "dialogs", "managers")
 CLI_VIEW_MAY_IMPORT = (CLI + ".commands", CLI + ".theme", CLI + ".views", CLI + ".dialogs")
 TOOLKIT = "py_vision_free"
-PRIVATE_TOOLKIT = "py_tvision"
+PRIVATE_TOOLKIT = "py_" + "tvision"  # the old private toolkit (name kept out of the tree)
 
 # (rule, repo-relative file) -> (number of violations allowed, why). Delete entries as the cleanup fixes them.
 ALLOWED: dict[tuple[str, str], tuple[int, str]] = {
@@ -218,7 +218,7 @@ def test_scanner_finds_planted_calls(tmp_path):
     ("ai_runtime_rex.cli.app", "ai_runtime_rex.core.agent", "cli-imports-engine"),
     ("ai_runtime_rex.cli.controllers.agent", "rexlib", "cli-imports-engine"),
     ("ai_runtime_rex.cli.controllers.engine", "ai_runtime_rex.core.cli.render", "cli-imports-core-cli"),
-    ("ai_runtime_rex.cli.app", "py_tvision.widgets", "cli-imports-private-toolkit"),
+    ("ai_runtime_rex.cli.app", PRIVATE_TOOLKIT + ".widgets", "cli-imports-private-toolkit"),
     ("ai_runtime_rex.cli.dialogs.permission", "ai_runtime_rex.cli.controllers.asker", "cli-view-imports-app-side"),
     ("ai_runtime_rex.cli.kiko.models_panel", "ai_runtime_rex.cli.app", "cli-view-imports-app-side"),
 ])

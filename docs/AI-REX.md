@@ -187,7 +187,7 @@ The buffer is not a sandbox: an approved command can still write anywhere. For u
 |---|---|
 | stdin is a terminal, no `-i` / `-f` | interactive REPL |
 | `-i`, `-f`, or stdin is a pipe/file | one-shot: plain answer on stdout, exit |
-| `--jsonl`, `--acp` | protocol bridges for Layka / Sisi / Lassie / editors (still read the config file) |
+| `--jsonl`, `--acp` | protocol bridges for the C++ TUI / the Qt GUI / the web front-end / editors (still read the config file) |
 
 ## Flags
 

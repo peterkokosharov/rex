@@ -158,15 +158,15 @@ def test_tool_call_streamed_as_one_complete_chunk(fake, base):
 # ---------------------------------------------------------------- tool result continues the conversation
 
 def test_tool_result_continues(fake, base):
-    fake.script(REC_READ, '{"content":"The project is called py-vision."}')
+    fake.script(REC_READ, '{"content":"The project is called py-vision-free."}')
     url = base()
     first = post(url, {"model": "sonnet", "messages": [USER], "tools": TOOLS})["choices"][0]["message"]
     call = first["tool_calls"][0]
     messages = [USER, first, {"role": "tool", "tool_call_id": call["id"],
-                              "content": "# py-vision\nA Python port of Turbo Vision."}]
+                              "content": "# py-vision-free\nA Python port of Turbo Vision."}]
     second = post(url, {"model": "sonnet", "messages": messages, "tools": TOOLS})["choices"][0]
     assert second["finish_reason"] == "stop"
-    assert second["message"] == {"role": "assistant", "content": "The project is called py-vision."}
+    assert second["message"] == {"role": "assistant", "content": "The project is called py-vision-free."}
     stdin = fake.calls()[1]["stdin"]
     assert f'<tool_result id="{call["id"]}" name="fileops" untrusted="true">' in stdin
     assert "A Python port of Turbo Vision." in stdin

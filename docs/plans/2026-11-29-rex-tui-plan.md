@@ -20,16 +20,16 @@ permission dialog, the status line, then panels.
   `final`, `error`, `interrupt`, `reset`, `close`, an `asker` and an `llm_client` argument; no signal handler, quiet
   loop, no history file. Missing for the TUI: `context`, `permission`, `notice` events, a model switch, context
   usage and status as data. `lib_runtime_rex` does not exist yet.
-- Toolkit: py-vision `main` (commit b240a02) has every MVP widget (V1-V8 of the design): `TranscriptView`,
+- Toolkit: the toolkit repository `main` (commit b240a02) has every MVP widget (V1-V8 of the design): `TranscriptView`,
   `MarkdownStream`, `StatusLine.set_segment`, `BusyIndicator`, `PromptMemo`, `Program.ask_from_thread`,
   `post_once`, `Dialog(input_grace_ms=)`, `build_permission_box`, `testing.FakeClock`, headless terminal. Missing:
   `KeyMap`, `TableView`, `WizardDialog`, `ProgressBar`, toast, log view, completion popup, DiffView hunk marks. Not
   vendored into rex yet; no release tag.
 - **Toolkit split (owner decision 2026-11-29):** these widgets now live in the public package **py_vision_free**
   (distribution `py-vision-free`, MIT, repository `C:\private\py-vision-free`, version 0.9.0, not yet on PyPI). The
-  private py-vision repository keeps only `py_vision_own` (file/folder/colour dialogs, money field, touch widgets,
-  validators) and imports py_vision_free. **rex takes widgets only from py_vision_free, never from `py_vision_own`
-  or the old `py_tvision`** (decision D12; design: py-vision `docs/design/2026-11-29-py-vision-free.md`).
+  private toolkit repository keeps only a private extension package (file/folder/colour dialogs, money field, touch widgets,
+  validators) and imports py_vision_free. **rex takes widgets only from py_vision_free, never from the private extension package
+  or the old private toolkit** (decision D12; design: the toolkit split design).
 - Guards in rex: `tests/test_code_shape.py` (file <= 500 lines, function <= 60, <= 7 parameters; ALLOWED list may
   only shrink), `tests/test_layering.py`, `tests/test_public_api.py`, `tests/test_mypy_typed_modules.py`.
 
@@ -63,7 +63,7 @@ permission dialog, the status line, then panels.
 | # | Decision | Reason |
 |---|---|---|
 | D1 | rex is built on today's `ai_runtime_rex.api.Agent`, not after `lib_runtime_rex` (now named `rexlib`) exists | all MVP needs are small additions to `api.Agent` (E2-E5); `controllers/engine.py` is the only file that changes later (rexlib step S11, where the agent tier is still 0.x) |
-| D2 | The engine's event names are canonical: `token`, `tool_start`, `tool_end`, `permission`, `permission_done`, `context`, `notice`, `final`, `error` | they are the JSONL wire format Layka, Sisi and Lassie already parse; `TODO-WEB-UI.md`'s generic names map 1:1 (`tool_call` = `tool_start`, `tool_result` = `tool_end`, `permission_request` = `permission`, `end` = `final` / `error`) |
+| D2 | The engine's event names are canonical: `token`, `tool_start`, `tool_end`, `permission`, `permission_done`, `context`, `notice`, `final`, `error` | they are the JSONL wire format the C++ TUI, the Qt GUI and the web front-end already parse; `TODO-WEB-UI.md`'s generic names map 1:1 (`tool_call` = `tool_start`, `tool_result` = `tool_end`, `permission_request` = `permission`, `end` = `final` / `error`) |
 | D3 | `permission_done{id, decision}` is a new in-process event; the JSONL wire format is not changed | the transcript must show the outcome (`allowed once`, `denied`) on the tool line; JSONL clients already know the decision because they send it |
 | D4 | `AgentEvent` gets one optional `data: dict` field for the new kinds; existing fields keep their meaning | additive; old consumers keep working |
 | D5 | Settings: rex reads `<install>/rex.config` through `rexconfig` / `envconfig` (same precedence as `ai-rex`) and never writes it in the MVP; rex-only values go to `<install>/rex-tui.config` (`configparser`, atomic temp + rename) | one resolver, no second truth; `rex.config` is a commented hand-edited file that `configparser` would strip |
@@ -72,7 +72,7 @@ permission dialog, the status line, then panels.
 | D8 | No `KeyMap` class in the MVP: rex keeps its key table in `cli/keymap.py` and checks clashes with `menu.key_conflicts` | one app needs it today; it moves to py-vision-free when a second app does |
 | D9 | One turn worker thread per turn, all helper threads daemon; the UI thread is the only one touching views | py_vision_free's model; a stuck worker cannot keep the process alive |
 | D10 | MVP workspace = process cwd (C7 still open) | two workspaces in one process wait for architecture step 9 |
-| D12 | Widgets come only from the public `py_vision_free` (MIT); `py_vision_own` and `py_tvision` are never imported, vendored or installed; the layering test forbids both names in rex | owner decision 2026-11-29: the rex TUI and the a1-llm console demo build on the public toolkit only; the private package stays private |
+| D12 | Widgets come only from the public `py_vision_free` (MIT); the private extension package and the old private toolkit are never imported, vendored or installed; the layering test forbids both names in rex | owner decision 2026-11-29: the rex TUI and a console demo build on the public toolkit only; the private package stays private |
 | D11 | UI tests live in `tests/cli/` with shared fakes in `tests/cli/fakes.py` | keeps the 100+ engine test files apart |
 
 ## Size legend
@@ -135,18 +135,18 @@ asserts it appears nowhere in `status()`.
 
 Source of the copy, in this order: (1) a **release tag** `vX.Y.Z` of py-vision-free (the PyPI release of that tag is
 the same code); (2) until the first release exists, a **local checkout** of `C:\private\py-vision-free` at a clean
-commit on `main`. Never the private py-vision repository, never `py_vision_own`, never the old `py_tvision`.
+commit on `main`. Never the private toolkit repository, never the private extension package, never the old private toolkit.
 `scripts/vendor_py_vision_free.py SRC_CHECKOUT` copies `src/py_vision_free` (the whole package, nothing else), refuses
 a dirty checkout and a tree whose `pyproject.toml` name is not `py-vision-free`, and writes
 `vendor/py_vision_free/VENDORED.txt` (source: tag or commit, date, version from `__version__`), `SHA256SUMS` and the
 upstream `LICENSE` and `NOTICE.md` next to the package (MIT terms travel with the copy).
 `tests/test_vendor_py_vision_free.py` (pattern of `test_vendor_kikolib.py`): every file matches `SHA256SUMS`, no extra
-files, `LICENSE` and `NOTICE.md` present, and no file under `vendor/` names `py_vision_own` or `py_tvision`.
+files, `LICENSE` and `NOTICE.md` present, and no file under `vendor/` names the private extension package or the old private toolkit.
 `vendor/` stays outside code shape, layering and mypy. Wheel and zip carry the folder. When the first tag is cut,
 re-vendor from it and record the tag (a one-line change in `VENDORED.txt` if the commit is the same).
 **Done when:** the integrity test is green and fails on a one-byte change; `python -I` from a built zip can import
 `py_vision_free` from `vendor/`; `ai-rex --help` does not import `py_vision_free` (checked in `sys.modules`); the
-layering test fails on a deliberate `import py_vision_own` in a `cli/` module (checked once).
+layering test fails on a deliberate import of the private extension package in a `cli/` module (checked once).
 
 ### T1. `rex` skeleton - M
 
@@ -316,8 +316,8 @@ Only scope and priority; everything technical above is decided.
 1. **kiko Start / Stop from rex.** May rex start and stop the kiko program as a child process, as the tray does
    (yes), or only connect to a kiko that is already running (no; Start / Stop stay greyed)?
 2. **Priority.** Build the rex TUI MVP now, after E1-E5 (yes), or first the library phases of the architecture
-   (steps 3-14, needed for the Odoo copilot) and the TUI after them (no)?
-3. **py-vision release.** Answered by the toolkit split (2026-11-29): rex vendors py_vision_free from a release tag;
+   (steps 3-14, needed for the ERP copilot) and the TUI after them (no)?
+3. **Toolkit release.** Answered by the toolkit split (2026-11-29): rex vendors py_vision_free from a release tag;
    until the first tag exists, from a clean local commit of py-vision-free, re-vendored from the tag later (T0).
 4. **Terminal matrix scope for the MVP.** Windows and Linux terminals only (1), or also macOS Terminal and the
    FreeBSD consoles, which need those machines (2)?
@@ -328,7 +328,7 @@ Sources (read 2026-11-29): rex at commit 8f3e951: `docs/design/2026-11-28-rex-tu
 `docs/design/2026-11-28-rex-architecture.md`, `docs/TODO-WEB-UI.md`, `docs/plans/2026-11-29-cleanup-plan.md`,
 `ai_runtime_rex/api.py`, `ai_runtime_rex/runtime/{embed,rexconfig}.py`, `ai_runtime_rex/core/agent/{loop,policy,
 gate,context_status}.py`, `ai_runtime_rex/core/cli/jsonl_bridge.py`, `runtime/repl_commands.py`,
-`tests/test_code_shape.py`, `tests/test_doc_links.py`. py-vision at commit b240a02 (before the split; read again
-2026-11-29: py-vision `docs/design/2026-11-29-py-vision-free.md`, py-vision-free at commit e581a6c): `src/py_tvision/` (widgets
+`tests/test_code_shape.py`, `tests/test_doc_links.py`. The toolkit at commit b240a02 (before the split; read again
+2026-11-29: the toolkit split design, py-vision-free at commit e581a6c): the toolkit sources (widgets
 package exports, `app.py`, `widgets/{transcript,markdown,menu,msgbox,prompt,busy}.py`), `docs/FULL-PORT-PLAN.md`,
 `docs/port-log.md`, `CHANGELOG.md`.

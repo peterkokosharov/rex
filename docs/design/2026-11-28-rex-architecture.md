@@ -20,10 +20,10 @@ document is adjusted to them.
 
 | Name | What it is |
 |---|---|
-| `ai-rex` | the **CORE / engine command**: fast, thin shell client for unix pipes (`cmd1 \| ai-rex -i "..." \| grep xx`, also `ai-rex -i "how are you" -m nemotron-ultra --port 4000`), server/proxy mode (`--port`, `--jsonl`, `--acp`), embedded as a process in Layka, IntelliJ and VS Code. Configuration from **environment variables only**; it never writes or edits configuration files. Python: thin app `ai_runtime_rex.core` over `lib_runtime_rex` |
-| `rex` | the **CLI app**: py_tvision TUI to work with the whole rex system in a terminal (IDE terminals too): panels and dialogs for all settings, including control of an external kiko (what the kiko tray does today; the tray becomes optional), status line with context % and a kiko health indicator (green = ok, orange = degraded, red = down). Models via kiko or LiteLLM. Python: `ai_runtime_rex.cli` (formerly Strelka) |
-| `rex-desktop` | the **GUI** (`ai_runtime_rex.ui`); reserved, empty for now. Sisi stays a separate C++/Qt repo |
-| `rex-web` | the **web server** (Lassie, `ai_runtime_rex.web`) |
+| `ai-rex` | the **CORE / engine command**: fast, thin shell client for unix pipes (`cmd1 \| ai-rex -i "..." \| grep xx`, also `ai-rex -i "how are you" -m nemotron-ultra --port 4000`), server/proxy mode (`--port`, `--jsonl`, `--acp`), embedded as a process in the C++ TUI, IntelliJ and VS Code. Configuration from **environment variables only**; it never writes or edits configuration files. Python: thin app `ai_runtime_rex.core` over `lib_runtime_rex` |
+| `rex` | the **CLI app**: the TUI to work with the whole rex system in a terminal (IDE terminals too): panels and dialogs for all settings, including control of an external kiko (what the kiko tray does today; the tray becomes optional), status line with context % and a kiko health indicator (green = ok, orange = degraded, red = down). Models via kiko or LiteLLM. Python: `ai_runtime_rex.cli` |
+| `rex-desktop` | the **GUI** (`ai_runtime_rex.ui`); reserved, empty for now. The Qt GUI stays a separate C++/Qt repo |
+| `rex-web` | the **web server** (the web front-end, `ai_runtime_rex.web`) |
 
 Rationale: the product face (what a person types and uses) gets the short brand name, like `claude` or `gemini`; the
 engine gets a stable, script-safe name that pipelines and embedding hosts can depend on; the four names read as one
@@ -38,21 +38,21 @@ settings to the `ai-rex` processes it starts as environment variables.
 
 | Question | Decision |
 |---|---|
-| Strelka home | becomes the `rex` CLI inside the rex repo (`ai_runtime_rex.cli`); py_tvision copied in unchanged |
-| Lassie home | web server `rex-web` inside the rex repo (`ai_runtime_rex.web`) |
-| Sisi / `ui` package | Sisi stays a separate C++/Qt repo; `ai_runtime_rex.ui` (`rex-desktop`) stays empty for now |
+| TUI app home | becomes the `rex` CLI inside the rex repo (`ai_runtime_rex.cli`); toolkit copied in unchanged |
+| Web front-end home | web server `rex-web` inside the rex repo (`ai_runtime_rex.web`) |
+| the Qt GUI / `ui` package | the Qt GUI stays a separate C++/Qt repo; `ai_runtime_rex.ui` (`rex-desktop`) stays empty for now |
 | Orchestrator and `REX` facade | go to `ai_runtime_rex.extras` |
-| Layka | stays private and separate (process boundary, section 5) |
+| the C++ TUI | stays private and separate (process boundary, section 5) |
 | Debian name clash | Debian's Perl `rex` package also installs `/usr/bin/rex`. Our Debian package for the TUI is named e.g. `rex-tui`; the command conflict is handled at packaging time (alternatives or diversion). The portable one-folder install is unaffected |
-| First real embedding | decided, see "Embedding order" below (the independent review in `docs/design/2026-11-28-rex-positioning.md` had recommended the Odoo copilot first; the owner chose another order) |
+| First real embedding | decided, see "Embedding order" below (the independent review in `docs/design/2026-11-28-rex-positioning.md` had recommended the ERP copilot first; the owner chose another order) |
 
-**Embedding order (owner, 2026-11-28).** 1) Layka runs `ai-rex` as a shell/child process (stdio JSONL bridge);
-2) the IntelliJ plug-in, also through the `ai-rex` process (used for testing); 3) the Odoo copilot uses
+**Embedding order (owner, 2026-11-28).** 1) the C++ TUI runs `ai-rex` as a shell/child process (stdio JSONL bridge);
+2) the IntelliJ plug-in, also through the `ai-rex` process (used for testing); 3) the ERP copilot uses
 `lib_runtime_rex` directly, in-process, as a library: "it makes no sense to call a shell process from a Python
 script". So the stdio bridges (JSONL, ACP) come first in the migration, the HTTP bridge later, and the in-process
-public API (`Agent` etc., section 3) must be solid by the Odoo step.
+public API (`Agent` etc., section 3) must be solid by the ERP step.
 
-Consequence: the engine commands of sections 3-8 keep the name `ai-rex` as written; the TUI (formerly "Strelka") is
+Consequence: the engine commands of sections 3-8 keep the name `ai-rex` as written; the TUI is
 `rex`. The Windows zip and the Debian packages ship both commands.
 
 ---
@@ -60,7 +60,7 @@ Consequence: the engine commands of sections 3-8 keep the name `ai-rex` as writt
 Target in one picture:
 
 ```
-                 embedding apps (Odoo copilot, surveillance, IDE plug-ins, your library ...)
+                 embedding apps (ERP copilot, surveillance, IDE plug-ins, your library ...)
                                      |  import (in-process)
    +-----------------------------------------------------------------------------------+
    |  lib_runtime_rex  (the LIBRARY; stdlib + vendored kikolib only; imports no UI)     |
@@ -69,11 +69,11 @@ Target in one picture:
    +-----------------------------------------------------------------------------------+
         ^ import            ^ import            ^ import              ^ import
    ai_runtime_rex.core  ai_runtime_rex.cli  ai_runtime_rex.web   ai_runtime_rex.ui
-   (thin: ai-rex        (py_tvision TUI)    (Lassie: HTTP +       (GUI slot; Sisi
+   (thin: ai-rex        (the TUI)           (web: HTTP +          (GUI slot; Qt GUI
     one-shot, REPL,                          plain JS)             stays C++, see 5)
     --jsonl/--acp/--port)
         ^  process boundary: bridge B (JSONL / ACP over stdio, HTTP+SSE/WebSocket)
-   Layka (C++, private repo), Sisi (C++/Qt), IntelliJ, VS Code, Zed, any ACP client
+   a C++ TUI (private repo), a Qt GUI (C++/Qt), IntelliJ, VS Code, Zed, any ACP client
 ```
 
 ---
@@ -132,7 +132,7 @@ Target module names are sub-packages of `lib_runtime_rex` unless the column says
 | `core/logging/__init__.py` | `logging/` (rename `log/` to avoid shadowing stdlib in IDEs) | |
 | `core/native/*` | `native/` | optional C++ helper via ctypes, Python fallback |
 | `core/procutil.py` | `util/procutil.py` | |
-| `core/cli/jsonl_bridge.py` | **B** `bridge/jsonl.py` | the JSONL wire protocol of Layka, Sisi, Lassie |
+| `core/cli/jsonl_bridge.py` | **B** `bridge/jsonl.py` | the JSONL wire protocol of the C++ TUI, the Qt GUI, the web front-end |
 | `core/acp/server.py` | **B** `bridge/acp.py` | ACP over stdio for editors |
 | (new) | **B** `bridge/http.py` | HTTP + SSE + WebSocket, on `kikolib.server` / `websocket` / `sse` |
 | `core/cli/ansi.py`, `render.py`, `readline.py`, `parser.py`, `registry.py`, `shell.py` | `app: ai_runtime_rex.core` (plain REPL) | UI code, must leave the library |
@@ -148,10 +148,10 @@ These are what make the code a program rather than a library. Each one has a mig
 | # | Where | Problem | Why it matters for embedding |
 |---|---|---|---|
 | C1 | `core/__init__.py:42` | the engine package eagerly imports `cli` (readline, registry, shell, jsonl_bridge) | the library imports UI; verified: `import ai_runtime_rex.core` loads 6 `core.cli.*` modules, ~0.42 s total import |
-| C2 | `core/__init__.py:22`, `:36` | import side effects: appends `vendor/` to `sys.path`, pins the kikolib HTTP backend process-wide | an embedding app (Odoo) gets its `sys.path` and kikolib factory changed by `import` |
+| C2 | `core/__init__.py:22`, `:36` | import side effects: appends `vendor/` to `sys.path`, pins the kikolib HTTP backend process-wide | an embedding app (an ERP application) gets its `sys.path` and kikolib factory changed by `import` |
 | C3 | `core/agent/loop.py:172` | `AgentLoop.__init__` installs a SIGINT handler (depth 0, main thread) | a host app's own Ctrl+C / signal handling is replaced by constructing an agent |
 | C4 | `core/agent/loop.py:231` | `atexit.register(self.close_mcp)` | lifetime belongs to the host; needs `close()` / context manager instead |
-| C5 | `core/agent/loop.py:306`, `:510`; `core/agent/instructions.py:137-139`; `core/hooks/__init__.py:109`; `core/tools/mcp_tool.py:108`, `:115`; `core/guard/__init__.py:84`; `core/trust.py:35` | `print(..., file=sys.stderr)` in library code; `loop.py:306` prints a hard-coded Bulgarian "[Прекъснато]" | a daemon / Odoo worker gets stray stderr text; must be `logging` + a `notice` event |
+| C5 | `core/agent/loop.py:306`, `:510`; `core/agent/instructions.py:137-139`; `core/hooks/__init__.py:109`; `core/tools/mcp_tool.py:108`, `:115`; `core/guard/__init__.py:84`; `core/trust.py:35` | `print(..., file=sys.stderr)` in library code; `loop.py:306` prints a hard-coded Bulgarian "[Прекъснато]" | a daemon / ERP worker gets stray stderr text; must be `logging` + a `notice` event |
 | C6 | `core/agent/loop.py:205-214`, `:218`, `:226` | the loop hard-wires the coding tool set, skill discovery and MCP start-up | an embedder must be able to say "only my tools"; today `tools=[]` falls into `_init_default_tools` (the `if tools:` test at `loop.py:134` treats an empty list as "defaults") |
 | C7 | `Path.cwd()` in `core/agent/loop.py:218,226`, `core/agent/gate.py:145`, `core/agent/instructions.py:89`, `core/tools/fileops.py:130`, `edit.py:271`, `bash.py:114`, `git.py:120`, `diagram.py:85`, `skills.py:31`, `core/guard/__init__.py:37,63`, `core/session/__init__.py:244,314`, `core/rex.py:89` | the workspace is the process cwd | one process cannot host two sessions in two workspaces; this is why ACP spawns one child process per session |
 | C8 | `get_config()` global in `core/agent/loop.py:743`, `core/llm/client.py:406`, `core/session/__init__.py:147,326`, `core/guard/__init__.py:372`, `core/acp/server.py:587`, `runtime/embed.py:104` | hidden global config read from `~/.config/ai-rex` | an embedder that passes nothing still gets the user's personal config file and `.env` |
@@ -168,7 +168,7 @@ These are what make the code a program rather than a library. Each one has a mig
 | C19 | `orchestrator/taskspawn.py:26-29` (repo root), `:40-43` | fallback `from ..runtimelib...` (relative import beyond the top package) | dead path; orchestrator not packaged |
 | C20 | `core/security/sanitizer.py` | not used by anything in the runtime | keep as an optional helper for embedders or drop; do not pretend it protects the loop |
 | C21 | versions: `pyproject.toml` 0.3.0, `ai_runtime_rex/__init__.py` 0.1.0, `rex_runtime_lib` 0.1.0, `runtimelib` 0.3.0 | four version strings | one source of truth needed before two wheels |
-| C22 | front-ends `lassie/lassie/rexproc.py:82`, `sisi/src/rexbridge.cpp:42`, `layka/src/main.cpp:995` | all spawn `python -P -m runtime ... --jsonl` with `PYTHONPATH=<rex checkout>` | the module name `runtime` is a public contract today; keep a `runtime` shim until all three move to `ai-rex --jsonl` |
+| C22 | front-ends `web-ui/web_ui/rexproc.py:82`, `qt-gui/src/rexbridge.cpp:42`, `cpp-tui/src/main.cpp:995` | all spawn `python -P -m runtime ... --jsonl` with `PYTHONPATH=<rex checkout>` | the module name `runtime` is a public contract today; keep a `runtime` shim until all three move to `ai-rex --jsonl` |
 
 What is already good and stays: the `Asker` protocol (`core/agent/gate.py:65`) is exactly the permission callback
 an embedder needs; `GatewayLLM` (`runtime/embed.py:27`) is a clean model seam; `context.py` is pure functions;
@@ -224,8 +224,8 @@ rex/                                  (repo root, public, MIT)
   vendor/kikolib/                     unmodified, pinned 0.2.x (copied into the lib wheel)
   ai_runtime_rex/                     apps (wheel ai-rex, depends on lib-runtime-rex == same version)
     core/   main.py oneshot.py repl.py serve.py commands.py render.py         (thin)
-    cli/    the py_tvision TUI (Strelka)                                      (thicker)
-    web/    Lassie                                                             (web)
+    cli/    the TUI                                                           (thicker)
+    web/    the web front-end                                                 (web)
     ui/     slot for a Python GUI; empty until decided (see 5)
     extras/ orchestrator, REX facade (deprecated)
   runtime/  runtimelib/  rex_runtime_lib/   back-compat shims (removed in the last step)
@@ -239,7 +239,7 @@ a checkout without installing either wheel (as today).
 ### 2.3 Dependency rules (enforced by a test, not by goodwill)
 
 1. `lib_runtime_rex` imports only the stdlib, `kikolib`, and itself. **Never** `ai_runtime_rex`, `runtime`,
-   `py_tvision`, `readline`, `tkinter`, or anything third-party.
+   the TUI toolkit, `readline`, `tkinter`, or anything third-party.
 2. Inside the library, layers import downward only:
    `util, log, native` -> `config, security` -> `llm, context` -> `hooks, sessions, sandbox` -> `tools, mcp,
    skills, permissions` -> `agent` -> `api` -> `bridge`. (`bridge` sits on `api` so every transport drives the same
@@ -251,7 +251,7 @@ a checkout without installing either wheel (as today).
 4. Apps may import `lib_runtime_rex` (public API first; internal modules allowed for `core` only, which is the
    reference app). Apps never import each other, except `cli` and `web` may import `core.commands` (the shared
    slash-command table).
-5. Out-of-process clients (Layka, Sisi, IDEs) depend on nothing but the bridge protocol document and the `ai-rex`
+5. Out-of-process clients (the C++ TUI, the Qt GUI, IDEs) depend on nothing but the bridge protocol document and the `ai-rex`
    command.
 
 Enforcement: `tests/test_layering.py` parses every `.py` with `ast` and checks rules 1-3 (forbidden imports,
@@ -304,12 +304,12 @@ Rules behind the API: the library reads no files and no environment unless an ar
 (all notices are `Event("notice")` and `logging`); it never touches signals; one `Agent` = one workspace, so two
 agents in two workspaces can live in one process once C7 is fixed.
 
-### 3.1 Embedding example: an Odoo copilot (not a chat app, no files, no shell)
+### 3.1 Embedding example: an ERP copilot (not a chat app, no files, no shell)
 
 ```python
 from lib_runtime_rex import Agent, ContextPolicy, function_tool, openai_endpoint, ALLOW_ONCE, DENY
 
-def make_copilot(env):                          # env: the Odoo environment of the current user
+def make_copilot(env):                          # env: the ERP environment of the current user
     def overdue_customers(name: str) -> list:
         """Customers whose name contains `name` and who have overdue invoices."""
         partners = env["res.partner"].search([("name", "ilike", name)], limit=10)
@@ -351,8 +351,8 @@ reason}`, `context{used, limit, percent, model, source, warning?}`, `notice{seve
 
 ### 4.2 Transport 1: JSONL over stdio (`ai-rex --jsonl`)
 
-For Layka, Sisi, Lassie (today) and any process-embedding host. Unchanged wire format; one process = one
-conversation; the process cwd is the workspace. Stays the simplest contract and the one Layka depends on.
+For the C++ TUI, the Qt GUI, the web front-end (today) and any process-embedding host. Unchanged wire format; one process = one
+conversation; the process cwd is the workspace. Stays the simplest contract and the one the C++ TUI depends on.
 
 ### 4.3 Transport 2: ACP, JSON-RPC 2.0 over stdio (`ai-rex --acp`)
 
@@ -378,7 +378,7 @@ global config writes). Until then ACP keeps child processes, but builds the chil
 
 ### 4.4 Transport 3: HTTP + SSE + WebSocket (`ai-rex --port 4000`)
 
-For Lassie, remote front-ends, and hosts that prefer HTTP. Built on what kikolib already ships (checked in
+For the web front-end, remote front-ends, and hosts that prefer HTTP. Built on what kikolib already ships (checked in
 `vendor/kikolib`: `server.py` threaded HTTP/1.1 router with streaming, `websocket.py` RFC 6455 server, `sse.py`
 encoder) - nothing new to write at the HTTP level, and no third-party server.
 
@@ -391,7 +391,7 @@ encoder) - nothing new to write at the HTTP level, and no third-party server.
   its tools behind a chat-completions endpoint), so kiko can route a model name to rex the same way it routes to
   `scripts/claude_cli_gateway.py` on port 4000 today. Tool events are not exposed there; only the final text (or a
   token stream).
-- Security: bind 127.0.0.1 by default; a random token (header or `?t=` as Lassie does today) is required; a
+- Security: bind 127.0.0.1 by default; a random token (header or `?t=` as the web front-end does today) is required; a
   non-loopback bind requires an explicit `--host` and a token file; WebSocket `Origin` checked (kikolib supports an
   origin list).
 
@@ -409,22 +409,22 @@ added as an alias and `-m` as a short form of `--model`. `--port` with `-i` is m
 
 | Front-end | Today (checked) | Goes to | Why |
 |---|---|---|---|
-| **rex/core** (command `ai-rex`) | `runtime/__main__.py` readline REPL + one-shot + `--jsonl` + `--acp` | `ai_runtime_rex.core` | the thin headless app and pipe client; the plain line REPL stays here (no py_tvision needed, works over SSH and in a dumb terminal); env-only configuration |
-| **Strelka -> `rex` CLI** (rex/cli) | `~/py-vision (the py-vision repo)`: `src/py_tvision` toolkit (~17k lines in the repo), `src/strelka` = only `config.py`; agent front-end not started | `ai_runtime_rex.cli`, command `rex`; `py_tvision` copied in unchanged (decided 2026-11-28), pinned | the TUI for the whole rex system: settings panels, full kiko control, status line with context % and kiko health (green/orange/red). kiko is external (not bundled); one install folder. In-process by default (`api.Agent` on a worker thread), `--connect` to a running `rex --port` as an option |
-| **Lassie** (rex/web) | `~/lassie`: stdlib Python (1 414 lines) + plain HTML/JS/CSS; spawns one `python -m runtime --jsonl` per page, SSE to the browser | `ai_runtime_rex.web` | same stack as rex (stdlib + plain JS), MIT, same author. Its server becomes a thin layer over `bridge/http.py`; keep one process per page until C7 is fixed, then in-process sessions |
-| **Sisi** (Qt GUI) | `~/sisi`: C++/Qt 6, CMake, spawns `python -m runtime --model M --jsonl --local-tools` (`src/rexbridge.cpp:42`) | **stays its own repo**, client of bridge B (JSONL, later WebSocket) | C++ with its own build, packaging and Qt licence questions; a Python Qt GUI would need PySide (not stdlib, breaks the owner's rule). `ai_runtime_rex.ui` stays an empty slot unless the owner wants a stdlib `tkinter` GUI |
-| **Layka** (C++ TUI) | `~/layka`: C++ Turbo Vision, spawns `python -P -m runtime --model M --jsonl` (`src/main.cpp:995`) | **stays a separate private repo** | see below |
+| **rex/core** (command `ai-rex`) | `runtime/__main__.py` readline REPL + one-shot + `--jsonl` + `--acp` | `ai_runtime_rex.core` | the thin headless app and pipe client; the plain line REPL stays here (no toolkit needed, works over SSH and in a dumb terminal); env-only configuration |
+| **TUI app -> `rex` CLI** (rex/cli) | the toolkit repository: the toolkit package (~17k lines in the repo), the app package = only `config.py`; agent front-end not started | `ai_runtime_rex.cli`, command `rex`; the TUI toolkit copied in unchanged (decided 2026-11-28), pinned | the TUI for the whole rex system: settings panels, full kiko control, status line with context % and kiko health (green/orange/red). kiko is external (not bundled); one install folder. In-process by default (`api.Agent` on a worker thread), `--connect` to a running `rex --port` as an option |
+| **the web front-end** (rex/web) | `~/web-ui`: stdlib Python (1 414 lines) + plain HTML/JS/CSS; spawns one `python -m runtime --jsonl` per page, SSE to the browser | `ai_runtime_rex.web` | same stack as rex (stdlib + plain JS), MIT, same author. Its server becomes a thin layer over `bridge/http.py`; keep one process per page until C7 is fixed, then in-process sessions |
+| **the Qt GUI** (Qt GUI) | `~/qt-gui`: C++/Qt 6, CMake, spawns `python -m runtime --model M --jsonl --local-tools` (`src/rexbridge.cpp:42`) | **stays its own repo**, client of bridge B (JSONL, later WebSocket) | C++ with its own build, packaging and Qt licence questions; a Python Qt GUI would need PySide (not stdlib, breaks the owner's rule). `ai_runtime_rex.ui` stays an empty slot unless the owner wants a stdlib `tkinter` GUI |
+| **the C++ TUI** (C++ TUI) | `~/cpp-tui`: C++ Turbo Vision, spawns `python -P -m runtime --model M --jsonl` (`src/main.cpp:995`) | **stays a separate private repo** | see below |
 | **IntelliJ / VS Code / Zed** | ACP via `ai-rex --acp` | no code in rex beyond `bridge/acp.py` (plus, later, an optional thin VS Code extension that only launches `ai-rex --acp`) | editors already speak ACP |
 | **kiko** | `~/kiko-src`: gateway, `kiko_runtime_lib.Gateway.chat`; kikolib vendored in rex | unchanged | rex uses kiko as a model backend (`gateway_llm`), kiko may use rex as a model (4.4 facade) |
 
-**Why Layka stays out (process boundary).** Layka embeds rex only as a child process speaking JSONL over stdio.
-Nothing is linked or imported across that line: rex needs no Layka file, Layka needs only the `ai-rex` command and
-the protocol document (today `python -m runtime`, later the `ai-rex` command). So the public MIT repo never contains, references or builds Layka, and Layka can change,
+**Why the C++ TUI stays out (process boundary).** The C++ TUI embeds rex only as a child process speaking JSONL over stdio.
+Nothing is linked or imported across that line: rex needs no the C++ TUI file, the C++ TUI needs only the `ai-rex` command and
+the protocol document (today `python -m runtime`, later the `ai-rex` command). So the public MIT repo never contains, references or builds the C++ TUI, and the C++ TUI can change,
 stay private or carry another licence without touching rex. The protocol `protocol` number in `ready` is the
-only contract; rex keeps old message types working within a protocol major. Two notes from the read: Layka's
+only contract; rex keeps old message types working within a protocol major. Two notes from the read: the C++ TUI's
 `LICENSE` file says MIT although the repo is meant to be private (harmless while unpublished; owner to decide), and
-`layka/py_port/src/py_tvision/` holds only `__pycache__` (stale bytecode of an old copy, no sources) - it should be
-deleted so py_tvision has one source, as with kikolib.
+`cpp-tui/py_port/src/<toolkit>/` holds only `__pycache__` (stale bytecode of an old copy, no sources) - it should be
+deleted so toolkit has one source, as with kikolib.
 
 ---
 
@@ -432,11 +432,11 @@ deleted so py_tvision has one source, as with kikolib.
 
 - **Wheel 1: `lib-runtime-rex`** built from `lib/pyproject.toml`: `lib_runtime_rex` + the vendored `kikolib`
   (copied unchanged at build time, as today), no dependencies, no entry points, package data = built-in skills and
-  the guard container entrypoint. This is what Odoo / an IDE plug-in host / a surveillance service installs.
-- **Wheel 2: `ai-rex`** built from the root `pyproject.toml`: `ai_runtime_rex` apps + vendored `py_tvision` (for
+  the guard container entrypoint. This is what an ERP application / an IDE plug-in host / a surveillance service installs.
+- **Wheel 2: `ai-rex`** built from the root `pyproject.toml`: `ai_runtime_rex` apps + vendored the TUI toolkit (for
   `cli`), depends on `lib-runtime-rex==<same version>`. Entry points, all thin (owner decision 2026-11-28):
   `ai-rex = ai_runtime_rex.core.main:main` (one-shot, pipes, REPL, `--jsonl`, `--acp`, `--port`; env-only config),
-  `rex = ai_runtime_rex.cli.main:main` (the py_tvision TUI), `rex-web = ai_runtime_rex.web.main:main` (Lassie web
+  `rex = ai_runtime_rex.cli.main:main` (the TUI), `rex-web = ai_runtime_rex.web.main:main` (the web front-end web
   server), `rex-desktop` reserved for the GUI (`ai_runtime_rex.ui`, empty for now).
   The back-compat shims (`runtime`, `runtimelib`, `rex_runtime_lib`) ship in this wheel until removed.
 - **kiko is NOT bundled** (decision 2026-11-28). The TUI distribution installs into ONE folder (code, settings, sessions,
@@ -451,7 +451,7 @@ deleted so py_tvision has one source, as with kikolib.
   become imports of it. SemVer: `0.x` until the public API (section 3) has one real external embedder; then `1.0`.
   Public = `lib_runtime_rex.__all__` only; a snapshot test of `__all__` and of `Agent`'s signature makes any change
   visible in review. The bridge protocol has its own integer `protocol` version (JSONL / WebSocket) next to ACP's
-  `PROTOCOL_VERSION = 1`; a protocol major change needs a release note for Layka / Sisi / Lassie.
+  `PROTOCOL_VERSION = 1`; a protocol major change needs a release note for the C++ TUI / the Qt GUI / the web front-end.
 - Python floor: the root `pyproject.toml` says `>=3.11` while ruff/mypy and the front-ends target 3.12; set
   `>=3.12` everywhere (owner's platform rule) in the packaging step.
 
@@ -470,7 +470,7 @@ same commit).
 1. Add `tests/test_layering.py` (section 2.3) with today's violations allow-listed, and `tests/test_public_api.py`
    (snapshot of the names in `ai_runtime_rex.runtime.__all__` and the `Session` signature). Green by construction.
 2. Add a smoke test that `python -P -m runtime --jsonl` answers `ready` and `bye` with a fake LLM (protects the
-   contract of Layka, Sisi, Lassie through every later move, C22). `tests/test_jsonl_bridge.py` and
+   contract of the C++ TUI, the Qt GUI, the web front-end through every later move, C22). `tests/test_jsonl_bridge.py` and
    `tests/test_acp_child_isolation.py` already start `-m runtime`; extend them rather than add a new file.
 
 **Phase 1 - clean-ups inside today's tree (no moves)**
@@ -525,12 +525,12 @@ same commit).
     TUI in step 19). The new `rex` entry point appears only with the TUI (step 19).
 16. Library defaults flip: no SIGINT handler and no atexit in `AgentLoop` (apps already install them since step 7);
     the layering allow-list should now be empty for rules 1 and 3.
-17. (LATER: after the Odoo embedding, see the embedding order above) `bridge/http.py` + `bridge/openai_facade.py` on kikolib `server`/`websocket`/`sse`; `ai-rex --port`. New tests
+17. (LATER: after the ERP embedding, see the embedding order above) `bridge/http.py` + `bridge/openai_facade.py` on kikolib `server`/`websocket`/`sse`; `ai-rex --port`. New tests
     with an in-process server and a fake LLM.
 18. ACP: `session/request_permission` mapping; then `session/load` via `SessionStore`; then in-process sessions
     (needs steps 9-10 and 16). Each a separate commit with its own tests.
-19. `ai_runtime_rex.cli` (the `rex` TUI, formerly Strelka) and `ai_runtime_rex.web` (Lassie) brought in, each
-    from its own repo with history if wanted, each on the public API only (decided 2026-11-28). `py_tvision` is
+19. `ai_runtime_rex.cli` (the `rex` TUI) and `ai_runtime_rex.web` (the web front-end) brought in, each
+    from its own repo with history if wanted, each on the public API only (decided 2026-11-28). the TUI toolkit is
     copied in unchanged. The TUI gets the settings panels and dialogs, control of an external kiko (replacing the tray as
     the main control; the tray becomes optional), the status line (context %, kiko health green/orange/red), and
     the one-folder install (kiko is not bundled); it starts `ai-rex` processes with settings passed as
@@ -541,17 +541,17 @@ same commit).
 20. Two `pyproject.toml` files, single version source, Python `>=3.12`, deb/zip scripts updated (one install
     folder for `rex`, kiko not bundled; Debian package for the TUI e.g. `rex-tui`, decided here); a test builds
     both wheels and imports `lib_runtime_rex` from wheel 1 alone (proves the library has no app dependency).
-21. After Layka, Sisi and Lassie start `ai-rex --jsonl` instead of `-m runtime` (one-line change in each repo,
+21. After the C++ TUI, the Qt GUI and the web front-end start `ai-rex --jsonl` instead of `-m runtime` (one-line change in each repo,
     owner's timing): remove `runtimelib/`, `rex_runtime_lib/`, the `ai_runtime_rex.core.<engine>` aliases and,
     last, `runtime/`. This is the only step that can break an outside caller, so it goes into a minor release
     with a note.
 
 **Owner's embedding order (2026-11-28) applied to the steps.** Priority order: (a) steps 1-2, 13 and 15 first
-(JSONL bridge hardened and the `ai-rex` command stable: Layka, step 21 later); (b) step 18 first half next
+(JSONL bridge hardened and the `ai-rex` command stable: the C++ TUI, step 21 later); (b) step 18 first half next
 (ACP `session/request_permission`, then `session/load`) for the IntelliJ plug-in through the `ai-rex` process;
 (c) steps 3-11 and 14 (clean, no-side-effect, workspace-explicit in-process `Agent`) must be finished and covered
-by the public API snapshot test before the Odoo copilot starts, since Odoo imports the library with no process in
-between; (d) step 17 (HTTP + WebSocket bridge, `ai-rex --port`) is moved later, after the Odoo step, and is no
+by the public API snapshot test before the ERP copilot starts, since the ERP copilot imports the library with no process in
+between; (d) step 17 (HTTP + WebSocket bridge, `ai-rex --port`) is moved later, after the ERP step, and is no
 longer a precondition for anything. Step 18's in-process sessions part still waits for steps 9, 10, 16.
 
 Order matters only where stated: 3-11 are independent of each other and can be done in any order; 12 needs 4;
@@ -569,7 +569,7 @@ Order matters only where stated: 3-11 are independent of each other and can be d
 | Tests monkeypatch module attributes by path (`"runtimelib.native.glob"`, `"runtimelib.agent.loop.atexit.unregister"`, 47 test files import `runtimelib`) | same-object aliases make old-path patches hit the real module; moves never rename attributes |
 | Front-ends hard-code `-m runtime` and `PYTHONPATH=<rex checkout>` (C22) | `runtime` shim kept until step 21; smoke test from step 2 |
 | ACP `parents[3]` path guessing breaks on the move (C16) | step 13 resolves the child command in one function before files move further |
-| In-process multi-session (ACP, Lassie, `--port`) before C7 is fully fixed would run tools in the wrong directory | keep child processes until steps 9, 10, 16 are done and a test runs two agents in two temp workspaces in one process |
+| In-process multi-session (ACP, the web front-end, `--port`) before C7 is fully fixed would run tools in the wrong directory | keep child processes until steps 9, 10, 16 are done and a test runs two agents in two temp workspaces in one process |
 | Guard client is shared per process on purpose (`process-globals.md`); several in-process sessions share one container and its 30 s timeout | documented limit; per-session guard is a later decision, not part of this refactor |
 | Scope creep: the refactor turns into a rewrite | every step is a move or a seam; no behaviour change outside steps 16-18; owner rule "if it works leave it" |
 
@@ -578,25 +578,25 @@ Order matters only where stated: 3-11 are independent of each other and can be d
 **Status 2026-11-28: questions 1-5 and 7 are decided (see "Owner decisions 2026-11-28" at the top); only question 6
 remains open.** The original wording is kept below for the record.
 
-1. **Strelka home. DECIDED: moves into rex as the `rex` CLI, py_tvision copied in unchanged.** Move the Strelka app from `~/py-vision (the py-vision repo)` into rex as `ai_runtime_rex.cli` (py_tvision
-   stays in py-vision and is vendored), or keep Strelka in py-vision as an outside client? Recommendation: move.
-2. **Lassie home. DECIDED: web inside rex.** Move Lassie into rex as `ai_runtime_rex.web`, or keep it a separate repo using the HTTP bridge?
+1. **TUI app home. DECIDED: moves into rex as the `rex` CLI, toolkit copied in unchanged.** Move the TUI app from the toolkit repository into rex as `ai_runtime_rex.cli` (toolkit
+   stays in the toolkit repository and is vendored), or keep the TUI app there as an outside client? Recommendation: move.
+2. **Web front-end home. DECIDED: web inside rex.** Move the web front-end into rex as `ai_runtime_rex.web`, or keep it a separate repo using the HTTP bridge?
    Recommendation: move (same stack, same licence).
-3. **`ai_runtime_rex.ui`. DECIDED: empty for now; Sisi stays a separate C++/Qt repo.** Leave empty (Sisi stays C++/Qt in its own repo), or build a small stdlib `tkinter` GUI
+3. **`ai_runtime_rex.ui`. DECIDED: empty for now; the Qt GUI stays a separate C++/Qt repo.** Leave empty (the Qt GUI stays C++/Qt in its own repo), or build a small stdlib `tkinter` GUI
    there? Recommendation: leave empty.
 4. **Orchestrator and the `REX` facade. DECIDED: go to extras.** Keep as `ai_runtime_rex.extras`, or drop? (Pending since `RENAME-MAP.md`.)
 5. **Command name. DECIDED: `ai-rex` is the engine command, `rex` the TUI app (`rex-desktop` GUI, `rex-web`
    web server); Debian package for the TUI e.g. `rex-tui` (Debian's Perl `rex` also installs `/usr/bin/rex`).**
    Original question: the command is `ai-rex` (Debian/Homebrew clash with Perl Rex). Is `ai-rex -i ... -m ... --port 4000` fine, or should the Windows
    zip also ship a `rex.cmd` alias?
-6. **Priority / first embedding. DECIDED (owner, 2026-11-28): order of embedding = 1) Layka runs `ai-rex` as a
+6. **Priority / first embedding. DECIDED (owner, 2026-11-28): order of embedding = 1) the C++ TUI runs `ai-rex` as a
    child process (stdio JSONL bridge); 2) the IntelliJ plug-in, also through the `ai-rex` process (used for
-   testing); 3) the Odoo copilot uses `lib_runtime_rex` DIRECTLY in-process as a library (no shell process from
+   testing); 3) the ERP copilot uses `lib_runtime_rex` DIRECTLY in-process as a library (no shell process from
    Python).** Consequence for the plan: the stdio bridges (JSONL, ACP) come first, the HTTP bridge later, and the
-   in-process public API (`Agent` etc.) must be solid by the Odoo step. The independent review
-   (`docs/design/2026-11-28-rex-positioning.md`) recommended the Odoo copilot as first; the owner chose this order.
-   Original question: is an Odoo copilot or an IDE plug-in the first real embedder?
-7. **Layka licence file** (Layka itself stays private and separate - decided) says MIT while the repo is private: keep as is (unpublished), or change?
+   in-process public API (`Agent` etc.) must be solid by the ERP step. The independent review
+   (`docs/design/2026-11-28-rex-positioning.md`) recommended the ERP copilot as first; the owner chose this order.
+   Original question: is an ERP copilot or an IDE plug-in the first real embedder?
+7. **C++ TUI licence file** (the C++ TUI itself stays private and separate - decided) says MIT while the repo is private: keep as is (unpublished), or change?
 
 ---
 
@@ -627,9 +627,9 @@ Sources: rex working tree `C:\private\rex`, branch `refactor/ai-runtime-rex`, co
 `docs/RENAME-MAP.md`, `docs/RENAME-AI-REX.md`, `docs/architecture/process-globals.md` (2026-11-24),
 `docs/DESIGN-orchestration.md` (status lines, revision 3 of 2026-11-25), `test-results.txt` (2026-11-25, commit
 7990882); `vendor/kikolib` 0.2.x (`server.py`, `websocket.py`, `sse.py`, `tokens.py`, `keystore.py`); front-end
-repos read-only on 2026-11-28: `~/lassie` (README, `lassie/rexproc.py`),
-`~/sisi` (README, `src/rexbridge.cpp`), `~/layka` (README, `src/main.cpp`,
-`py_port/`, `LICENSE`), `~/py-vision (the py-vision repo)` (README, `pyproject.toml`, `src/`, last commit `96f432b`),
+repos read-only on 2026-11-28: `~/web-ui` (README, `web-ui/rexproc.py`),
+`~/qt-gui` (README, `src/rexbridge.cpp`), `~/cpp-tui` (README, `src/main.cpp`,
+`py_port/`, `LICENSE`), the toolkit repository (README, `pyproject.toml`, `src/`, last commit `96f432b`),
 `~/kiko-src` (`gateway/`, `embedded/README.md`). ACP details: from memory, not re-checked. Owner decisions
 (commands `ai-rex` / `rex`, one-folder install; "bundled kiko" withdrawn later the same day, answers to open questions, Debian `rex` package
 clash): owner, 2026-11-28; Debian package name clash noted from the owner's statement, not re-checked against the

@@ -6050,7 +6050,7 @@
   },
   {
    "result": {
-    "text": "{\"content\":\"The project is called py-vision.\"}"
+    "text": "{\"content\":\"The project is called py-vision-free.\"}"
    },
    "spec": {
     "choice": "auto",
@@ -8130,7 +8130,7 @@
      ]
     },
     {
-     "content": "# py-vision\nA Python port of Turbo Vision.",
+     "content": "# py-vision-free\nA Python port of Turbo Vision.",
      "role": "tool",
      "tool_call_id": "call_968a09adefab48cc93b85cc9"
     }
@@ -10488,7 +10488,7 @@
       ]
      },
      {
-      "content": "# py-vision\nA Python port of Turbo Vision.",
+      "content": "# py-vision-free\nA Python port of Turbo Vision.",
       "role": "tool",
       "tool_call_id": "call_968a09adefab48cc93b85cc9"
      }

@@ -26,7 +26,7 @@ container by default.
   (allow / ask / deny, roles, allow buffer), environment scrubbing for local tools, a git-push block (a guard rail,
   not a boundary).
 - **Instructions:** layered profiles, skills, `AGENTS.md` (project files only in a trusted workspace).
-- **Protocols for other programs:** JSON-lines bridge (`--jsonl`, used by Layka, Sisi, Lassie) and ACP for editors
+- **Protocols for other programs:** JSON-lines bridge (`--jsonl`, used by the C++ TUI, the Qt GUI, the web front-end) and ACP for editors
   (`ai-rex acp`). See [docs/PROTOCOLS.md](docs/PROTOCOLS.md).
 - **In-process API:** `ai_runtime_rex.api.Agent` (run / stream / reset / close) for embedding in Python programs.
 

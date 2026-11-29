@@ -15,7 +15,7 @@ instruction is the concatenation of the active layers, root first, leaf last. Ta
                           |
               +-----------+------------+
               |                        |
-        programming/               writing/ , odoo/ ...   (your own branches)
+        programming/               writing/ , erp/ ...   (your own branches)
    explore, build, test,
    review format, git
               |

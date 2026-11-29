@@ -32,7 +32,7 @@ where stated (the overlap is marked "= arch step N").
 
 | Claim | Fact (2026-11-29) |
 |---|---|
-| ~10 docs referenced by the README do not exist (Flint) | False for the README. The names (`INSTALL.md`, `MODELS.md`, `API-CONTRACT.md`, `CLAUDE-CHAIN-WINDOWS.md`, `FULL-PORT-PLAN.md`, `PY_TVISION_DESIGN.md`, the kiko design note) are files of the **kiko** and **py-vision** repositories, cited as plain text naming that repository. `IDE-VSCODE.md` / `IDE-ACP.md` are deliverables of an open task. `mint-test-report.md` exists. A link test now guards this (step 1). |
+| ~10 docs referenced by the README do not exist (Flint) | False for the README. The names (`INSTALL.md`, `MODELS.md`, `API-CONTRACT.md`, `CLAUDE-CHAIN-WINDOWS.md`, `FULL-PORT-PLAN.md`, the toolkit design doc, the kiko design note) are files of the **kiko** and **the toolkit** repositories, cited as plain text naming that repository. `IDE-VSCODE.md` / `IDE-ACP.md` are deliverables of an open task. `mint-test-report.md` exists. A link test now guards this (step 1). |
 | `__pycache__` tracked in git (Mint) | False: `git ls-files` lists none; `.gitignore` covers it. |
 | `ai-rex` wrapper not executable (Mint) | Fixed earlier: mode 100755 in the index. |
 | `packaging/vendor` duplicates `vendor/kikolib` (Flint, Mint) | False: `packaging/vendor/pkgkit` is a different library (the zip builder), pinned and hash-checked. Both stay. |
@@ -258,7 +258,7 @@ API snapshot and layering ALLOWED unchanged; `tests/test_code_shape.py` ALLOWED 
 | Folder | Decision |
 |---|---|
 | `ai_runtime_rex/` | stays: the one namespace (engine now, apps later) |
-| `runtime/` | stays as the command module (`-m runtime` is a public contract of Layka, Sisi, Lassie, C22) until arch step 21 |
+| `runtime/` | stays as the command module (`-m runtime` is a public contract of the C++ TUI, the Qt GUI, the web front-end, C22) until arch step 21 |
 | `runtimelib/`, `rex_runtime_lib/` | shims; emit a `DeprecationWarning` once on import (not in our own code paths); removed at arch step 21 |
 | `orchestrator/` | moves to `ai_runtime_rex/extras/orchestrator/` (owner decision 2026-11-28); `orchestrator` stays a shim; packaged |
 | `core/rex.py`, `core/permissions/policy.py` + `executor.py` | move to `ai_runtime_rex/extras/` (legacy `REX` facade and old permission system, C14); shims left |
@@ -409,7 +409,7 @@ the claude child (the child inherits the environment), so none was moved; nothin
 Continue with the architecture migration (arch section 7): Phase 1 steps 3-11 (step 3 C9/C10 duplicates, 4 lazy
 `core/__init__`, 5-7 side effects, 8 tool wiring, 9 workspace parameter, 10 explicit config, 11 one permission
 system), then Phase 2 (`lib_runtime_rex`), Phase 3 (apps, `rex` TUI), Phase 4 (two wheels, shim removal), in the
-owner's embedding order (Layka -> IntelliJ -> Odoo).
+owner's embedding order (the C++ TUI -> IntelliJ -> ERP copilot).
 
 ---
 

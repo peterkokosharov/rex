@@ -11,10 +11,10 @@ The library `lib_runtime_rex` sits at the centre. Everything else is a host or a
 | Part | Role |
 |---|---|
 | `lib_runtime_rex` | The library at the centre of the design. |
-| `rex/core` | Thin headless process. One-shot use: `rex -i "..." -m <model> --port 4000`. Also acts as a proxy. Embedded as a process in Layka, IntelliJ and VS Code. |
-| `rex/cli` | py-vision TUI, in the style of Claude CLI and Gemini CLI. |
-| `rex/ui` | GUI (Sisi). |
-| `rex/web` | Web server (Lassie). |
+| `rex/core` | Thin headless process. One-shot use: `rex -i "..." -m <model> --port 4000`. Also acts as a proxy. Embedded as a process in the C++ TUI, IntelliJ and VS Code. |
+| `rex/cli` | TUI, in the style of Claude CLI and Gemini CLI. |
+| `rex/ui` | GUI (the Qt GUI). |
+| `rex/web` | Web server (the web front-end). |
 | separate modules | context, MCP, bridge. |
 
 ## 1. Potential
@@ -33,7 +33,7 @@ The library `lib_runtime_rex` sits at the centre. Everything else is a host or a
 
 | Property | Why it matters |
 |---|---|
-| Pure stdlib, zero dependencies | Matters in Odoo virtualenvs, air-gapped and regulated sites, security appliances, Python embedded in C++ apps, IDE-bundled interpreters, and corporate desktops with pip blocked. Nobody owns this niche. |
+| Pure stdlib, zero dependencies | Matters in ERP application virtualenvs, air-gapped and regulated sites, security appliances, Python embedded in C++ apps, IDE-bundled interpreters, and corporate desktops with pip blocked. Nobody owns this niche. |
 | Embeddable in-process | "The host owns the loop, rex is a component." |
 | Security model as a first-class feature | allow / ask / deny gate, sandbox, audit log. |
 | Readable and auditable | Under about 10k lines, reviewable in a day. |
@@ -111,14 +111,14 @@ Guiding rule: if you cannot explain a new object in one line, it does not go in.
 | **Provider drift.** | Support only OpenAI-compatible, Anthropic and Gemini. Use recorded-fixture contract tests. Other providers become community adapters. |
 | **Stdlib pain.** Sync code and threads; no exact token counts. | Estimate token counts and correct them from provider usage. Never promise exact counts. |
 | **Scope creep** across 4 hosts and 5 apps. Most likely cause of death. | Library plus exactly one real embedding until v1. No host without a user. |
-| **Adoption:** "why not Pydantic AI or LangGraph?" | Market the niche: 0 dependencies, works inside Odoo, core is X lines, every action audited. Ship one impressive demo. |
+| **Adoption:** "why not Pydantic AI or LangGraph?" | Market the niche: 0 dependencies, works inside an ERP application, core is X lines, every action audited. Ship one impressive demo. |
 | **Untrue security claims.** | Deny by default. Treat tool output as untrusted. Keep the gate outside the model's reach. Write a threat model document early. Get external review before using the word "secure". |
 
 ## 5. Milestones
 
-**M1 - Odoo copilot, read-only.**
+**M1 - ERP copilot, read-only.**
 
-- The addon imports the library in-process; no pip in the Odoo environment.
+- The addon imports the library in-process; no pip in the ERP environment.
 - ORM search and read tools. Every write is denied.
 - Real questions, for example "unpaid invoices over 30 days for customer X".
 - Trace log and cost limits.
@@ -128,7 +128,7 @@ Guiding rule: if you cannot explain a new object in one line, it does not go in.
 
 - The agent proposes a draft invoice or a stock update.
 - Policy is "ask"; the session is saved.
-- The user approves later in the Odoo UI; the session resumes.
+- The user approves later in the ERP UI; the session resumes.
 - Audit log view; structured proposals.
 
 **M3 - a second, very different host via the bridge.**
@@ -140,7 +140,7 @@ Guiding rule: if you cannot explain a new object in one line, it does not go in.
 ## Bottom line
 
 Worth building if it stays small, auditable, zero-dependency and embeddable, with a real security story, and if it
-is proven inside Odoo first.
+is proven inside an ERP application first.
 
 ---
 

@@ -7,7 +7,7 @@ result, commit and push. One pull request per phase, in order.
 
 ## Goal
 
-1. `rex-web` (codename Lassie in the architecture docs): a browser UI on top of rex, served from the one install
+1. `rex-web` (the web front-end in the architecture docs): a browser UI on top of rex, served from the one install
    folder. Plan and wire contract: `docs/design/2026-11-28-rex-architecture.md` (the `ai_runtime_rex.web` package,
    transport 3 "HTTP + SSE + WebSocket", and `lib_runtime_rex`). Read it first and follow it; if this file and the
    design disagree, the design wins and this file gets fixed.
@@ -66,14 +66,14 @@ Done when:
 - [ ] an origin not on the list is refused;
 - [ ] no secret is visible in the host page source.
 
-## Reuse in Zmey IDE
+## Reuse in an IDE
 
-The owner's longer plan is our own IDE, "Zmey" (py-vision TUI + Qt; language packs Python then Java; DAP/LSP;
+The owner's longer plan is our own IDE (a TUI + Qt; language packs Python then Java; DAP/LSP;
 terminal panel; ai-rex embedded in-process through `lib_runtime_rex`, seeing the open file, selection and failing
-test, with edits shown as a diff to accept). No Zmey doc exists in this repo yet, so this section is the pointer.
+test, with edits shown as a diff to accept). No IDE doc exists in this repo yet, so this section is the pointer.
 
 So build these parts as reusable pieces behind **one engine API**, not as web-only code, and let the rex TUI,
-rex-web / widget and Zmey share them:
+rex-web / widget and the IDE share them:
 
 - chat transcript with collapsible tool calls;
 - deny-first permission dialog;
@@ -82,7 +82,7 @@ rex-web / widget and Zmey share them:
 - sessions (list, reopen);
 - diff view for proposed edits.
 
-The TUI side already exists in py-vision (`TranscriptView`, `ask_from_thread`, `build_permission_box`) **(to verify:
+The TUI side already exists in the toolkit (`TranscriptView`, `ask_from_thread`, `build_permission_box`) **(to verify:
 current names and paths)**; reuse its behaviour, do not fork the rules. Keep the web parts UI-agnostic at the API
 level: the same event stream everywhere (`token`, `tool_call`, `tool_result`, `permission_request`, `end`), and the
 decision flowing back through the same `Asker` path. Web code only renders events and sends decisions.

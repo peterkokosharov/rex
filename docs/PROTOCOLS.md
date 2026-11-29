@@ -6,13 +6,13 @@ Licensed under MIT License
 
 # Protocols: JSON-lines bridge and ACP
 
-How front-ends (Layka, Sisi, Lassie) and editors drive ai-rex as a child process. Moved from the README on
+How front-ends (the C++ TUI, the Qt GUI, the web front-end) and editors drive ai-rex as a child process. Moved from the README on
 2026-11-29 (cleanup step 1). The JSONL wire protocol is also documented in the docstring of
 `ai_runtime_rex/core/cli/jsonl_bridge.py`; the ACP server is `ai_runtime_rex/core/acp/server.py`.
 
 ## JSON-lines bridge for external UIs (`--jsonl`)
 
-An external front-end (for example the C++ Turbo Vision UI `Layka`) can spawn rex as a background process and drive it
+An external front-end (for example a C++ Turbo Vision TUI) can spawn rex as a background process and drive it
 over stdin/stdout. One `AgentLoop` lives for the whole session, so conversation context survives between `chat` messages.
 stdout is **only** JSON lines — no banners, no warnings. Diagnostics go to stderr.
 

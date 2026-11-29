@@ -26,7 +26,7 @@ This is the refactored version of rex — a significant restructure from the ori
 
 ### Positives
 - `ai_runtime_rex/` is a real package — importable, has `__init__.py`, version, exports.
-- `api.py` is excellent — clean `Agent` facade for in-process use (Odoo, scripts). `run()`, `stream()`, `reset()`, `close()` with context manager. Right abstraction for Odoo integration.
+- `api.py` is excellent — clean `Agent` facade for in-process use (an ERP application, scripts). `run()`, `stream()`, `reset()`, `close()` with context manager. Right abstraction for ERP integration.
 - `core/` subpackage is well-organized with clear submodules.
 - `runtime/` subpackage separates runtime concerns from the engine.
 - Back-compat shim (`runtimelib/`) is a pragmatic migration strategy.
@@ -73,7 +73,7 @@ This is the refactored version of rex — a significant restructure from the ori
 ## Architecture
 
 ### Strengths
-- `Agent` facade (`api.py`) — clean in-process API. Right abstraction for Odoo integration.
+- `Agent` facade (`api.py`) — clean in-process API. Right abstraction for ERP integration.
 - `rex.config` (INI) — much more user-friendly than YAML. Has backends, tools, permissions.
 - Terminal safety — `tty.py`, termios restore, broken pipe handling. Real problem solved well.
 - Permission allow buffer — persistent "allow always" for long runs.
@@ -158,7 +158,7 @@ This is the refactored version of rex — a significant restructure from the ori
 
 ## Key Improvements Over Original (runtimelib version)
 
-1. `api.py` — clean `Agent` facade for in-process use. Biggest improvement. Odoo integration is now first-class.
+1. `api.py` — clean `Agent` facade for in-process use. Biggest improvement. ERP integration is now first-class.
 2. `rex.config` (INI) — much more user-friendly than YAML.
 3. Terminal safety — `tty.py`, termios restore, broken pipe handling. Real problem solved well.
 4. Allow buffer — persistent permission decisions. Good UX.

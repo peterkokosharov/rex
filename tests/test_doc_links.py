@@ -7,7 +7,7 @@
 Checked: every relative Markdown link ``[text](path)`` in the root documents and the current docs folders
 (``docs/``, ``docs/design``, ``docs/plans``, ``docs/architecture``), and every back-quoted repository path ending in
 ``.md`` in ``README.md`` and ``docs/INDEX.md``. Fenced code blocks and inline code are not links. ``docs/history``
-and the review reports are records and are not checked. Paths of other repositories (kiko, py-vision) must be
+and the review reports are records and are not checked. Paths of other repositories (kiko, the TUI toolkit) must be
 written as plain text naming that repository, never as links.
 """
 

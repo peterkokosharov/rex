@@ -4,7 +4,7 @@
 # Licensed under MIT License
 """Embedding API: ``from ai_runtime_rex.api import Agent``.
 
-A thin facade over ``runtime.embed.Session`` for in-process use (Odoo, archeo, scripts). It never installs a
+A thin facade over ``runtime.embed.Session`` for in-process use (an ERP application, scripts). It never installs a
 Ctrl+C handler, registers no atexit hook, writes nothing to stdout/stderr and keeps no history file::
 
     agent = Agent(model="sonnet", port=4000)

@@ -45,7 +45,7 @@ def test_packaging_scripts_never_install_plain_rex():
             for m in plain.finditer(line):
                 # allow only prose-free structural hits; any hit in a path/package context is a failure
                 if name == "build-win-zip.sh" and "$STAGE/rex" in line:
-                    continue  # the zip's inner folder stays `rex`: Layka and Sisi look for that name
+                    continue  # the zip's inner folder stays `rex`: external front-ends look for that name
                 if re.search(r"(usr/bin/|doc/|Package: |dist/|\$STAGE/|\.cmd|\.deb|\.zip)", line):
                     raise AssertionError(f"{name}: plain `rex` in: {line.strip()}")
 

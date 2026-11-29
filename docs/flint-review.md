@@ -57,7 +57,7 @@ Result: **1530 passed, 52 skipped, 4 deselected, 259 subtests passed, 1041 warni
 - Strengths: README comprehensive, MINT.md runbook, docs/INDEX.md.
 - Concerns: 10 referenced docs files do not exist (`docs/INSTALL.md`, `docs/MODELS.md`, `docs/API-CONTRACT.md`,
   `docs/CLAUDE-CHAIN-WINDOWS.md`, `docs/FULL-PORT-PLAN.md`, `docs/IDE-ACP.md`, `docs/IDE-VSCODE.md`,
-  `docs/PY_TVISION_DESIGN.md`, `docs/design/2026-11-28-kiko-models-keys-ping-exchange.md`, `docs/mint-test-report.md`);
+  the toolkit design doc, `docs/design/2026-11-28-kiko-models-keys-ping-exchange.md`, `docs/mint-test-report.md`);
   stale claims in review docs (test counts, chmod, branch refs).
 
 ## Docs vs code
