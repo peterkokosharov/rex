@@ -3,7 +3,7 @@
 # Author: Peter Kokosharov <peter.kokosharov@gmail.com>
 # AI models: claude-opus-5-5
 #
-# Install ai-rex on Linux, macOS or FreeBSD into ONE folder, plus the wrapper ~/.local/bin/ai-rex.
+# Install ai-rex on Linux, macOS or FreeBSD into ONE folder, plus the wrappers ~/.local/bin/ai-rex and rex.
 # POSIX sh only (no bash needed). No pip, no venv: Python 3 standard library only.
 #
 #   ./install.sh [DEST]     install or update (default DEST: ~/.local/share/ai-rex)

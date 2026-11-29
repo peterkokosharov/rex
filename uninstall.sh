@@ -3,7 +3,7 @@
 # Author: Peter Kokosharov <peter.kokosharov@gmail.com>
 # AI models: claude-opus-5-5
 #
-# Remove ai-rex from Linux, macOS or FreeBSD: the install folder, its wrapper in ~/.local/bin, and (after one y/N
+# Remove ai-rex from Linux, macOS or FreeBSD: the install folder, its wrappers in ~/.local/bin, and (after one y/N
 # question, default N) the traces older installs left in the home folder. POSIX sh only.
 #
 #   ./uninstall.sh [DEST]          DEST default: ~/.local/share/ai-rex
