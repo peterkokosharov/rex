@@ -268,31 +268,22 @@ class Orchestrator:
         self.subagents[agent_id] = handle
         return handle
 
-    async def _run_subagent(self, handle: SubagentHandle) -> None:  # NOSONAR scheduled with asyncio.create_task
-        """Run a subagent to completion using the AgentLoop."""
+    async def _run_subagent(self, handle: SubagentHandle) -> None:
+        """Run a subagent to completion using the AgentLoop.
+
+        The synchronous ``AgentLoop.run`` runs in a worker thread (``asyncio.to_thread``) so the event loop and
+        the other sub-agents keep going; each loop owns its state, and hook callbacks fire from that thread."""
         try:
             loop = self._subagent_loop(handle)
             # A fresh context: the task is the first and only message (run() adds it).
-            result_text = loop.run(handle.context.task)
+            result_text = await asyncio.to_thread(loop.run, handle.context.task)
 
-            result = AgentResult(
-                success=True,
-                output=result_text,
-                tokens_used=loop.state.turn_tokens_in,  # Approximate
-            )
-            self._finish_subagent(handle, result, {
-                "type": "agent_complete",
-                "agent_id": handle.agent_id,
-                "success": True,
-                "output": result.output,
-            })
-
+            result = AgentResult(success=True, output=result_text, tokens_used=loop.state.turn_tokens_in)  # approx.
+            self._finish_subagent(handle, result, {"type": "agent_complete", "agent_id": handle.agent_id,
+                                                   "success": True, "output": result.output})
         except Exception as e:
             self._finish_subagent(handle, AgentResult(success=False, output="", error=str(e)), {
-                "type": "agent_error",
-                "agent_id": handle.agent_id,
-                "error": str(e),
-            })
+                "type": "agent_error", "agent_id": handle.agent_id, "error": str(e)})
 
     def _finish_subagent(self, handle: SubagentHandle, result: AgentResult, record: dict) -> None:
         """Store the result on the handle, wake its waiters and write the history record."""
@@ -390,8 +381,13 @@ class Orchestrator:
             branch=f"{agent_id}-branch",
         )
 
-    async def remove_worktree(self, agent_id: str, keep_changes: bool = False) -> bool:  # NOSONAR public signature kept
-        """Remove a worktree."""
+    async def remove_worktree(self, agent_id: str, keep_changes: bool = False) -> bool:
+        """Remove a worktree (forced: uncommitted changes are lost).
+
+        ``keep_changes=True`` is not supported and raises :class:`NotImplementedError` instead of silently
+        discarding the changes; commit them first (``commit_and_merge``)."""
+        if keep_changes:
+            raise NotImplementedError("remove_worktree(keep_changes=True) is not supported; commit first")
         path = self.worktrees.get(agent_id)
         if not path:
             return False

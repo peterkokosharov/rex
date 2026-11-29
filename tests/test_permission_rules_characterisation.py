@@ -377,9 +377,10 @@ _XARGS_ARG_OPTS _SHELL_ARG_OPTS _basename _words _env_split _strip_wrappers _DYN
 dynamic_command_word MAX_BODIES MAX_SUBST_DEPTH MAX_COMMAND_CHARS MAX_PARTS PREFIX_SCAN_CHARS _substitutions
 _substitution_bodies too_complex _shell_c_arg _dash_c_value _inner_commands _herestring _reads_stdin_code
 _expand_variants deny_subjects _SAFE_CHARS allow_blocker _deny_parts _DRIVE _norm _is_abs normalize_path _fileops_op
-classify _host _subjects Rule _split_op _path_match _RULE_RE parse_rule mode_default RuleVerdict buffer_target
+classify _host _subjects Rule _split_op _path_match parse_rule mode_default RuleVerdict buffer_target
 store_path load_store save_store PermissionRules os posixpath re Path Any PermissionResult""".split()
 # (The stdlib modules hashlib and json, used only by the store, are no longer attributes of rules: not API.)
+# (_RULE_RE is gone: parse_rule parses with plain string code now, the regex backtracked; private, not API.)
 
 
 def test_every_old_name_still_importable_from_rules():

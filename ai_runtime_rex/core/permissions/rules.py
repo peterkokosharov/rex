@@ -297,9 +297,6 @@ def _path_match(glob: str, path: str) -> bool:
     return _glob_match(g, path, path=True)
 
 
-_RULE_RE = re.compile(r"^\s*([^()\s][^()]*?)\s*(?:\((.*)\))?\s*$", re.DOTALL)  # NOSONAR one short rule
-
-
 def parse_rule(text: str, decision: PermissionResult | str) -> Rule:
     """Parse ``Tool(spec)`` / ``Tool`` into a :class:`Rule`."""
     if isinstance(decision, str):
@@ -308,10 +305,11 @@ def parse_rule(text: str, decision: PermissionResult | str) -> Rule:
         decision = _DECISIONS[decision]
     if not isinstance(text, str) or not text.strip():
         raise RuleParseError("empty rule")
-    m = _RULE_RE.match(text)
-    if not m:
+    s = text.strip()  # plain parsing, linear: tool = text before the first paren, spec = "(" ... final ")"
+    cut = next((i for i, c in enumerate(s) if c in "()"), len(s))
+    if cut < len(s) and (cut == 0 or s[cut] != "(" or not s.endswith(")")):
         raise RuleParseError(f"bad rule {text!r}")
-    tool, spec = m.group(1).strip(), m.group(2)
+    tool, spec = s[:cut].strip(), (s[cut + 1:-1] if cut < len(s) else None)
     if spec is not None:
         spec = spec.strip()
         if spec == "":

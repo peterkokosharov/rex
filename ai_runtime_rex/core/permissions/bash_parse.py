@@ -675,7 +675,7 @@ def _expand_variants(part: str, assigns: dict[str, str]) -> list[str]:
     for name, value in assigns.items():
         text = re.sub(r"\$\{" + re.escape(name) + r"\}|\$" + re.escape(name) + r"\b",
                       value.replace("\\", r"\\"), text)  # literal: only "\" is special in a repl
-    text = re.sub(r"\{([^{}\s]*,[^{}\s]*)\}", lambda m: m.group(1).replace(",", " "), text)  # NOSONAR one word
+    text = re.sub(r"\{([^{},\s]*+,[^{}\s]*+)\}", lambda m: m.group(1).replace(",", " "), text)  # possessive: linear
     text = re.sub(r"(?<![\w.:-])[\w.:-]+\s*\(\s*\)", " ", text)  # NOSONAR starts at a word start
     text = re.sub(r"(?<!\$)[(){}]", " ", text)
     return [text] if text != part else []
