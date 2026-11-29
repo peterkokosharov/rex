@@ -114,14 +114,6 @@ __all__ = [
     "GuardClient",
     "get_guard_client",
 
-    # REX
-    "REX",
-    "AgentRole",
-    "AgentContext",
-    "AgentResult",
-    "SubagentHandle",
-    "Subscription",
-
     # Tools
     "Tool",
     "ToolSchema",
@@ -183,7 +175,8 @@ __all__ = [
 
 def __getattr__(name: str):
     """Deprecated re-exports: REX, AgentRole, ... (``ai_runtime_rex.extras.rex``, cleanup step 12) and the
-    ``task`` tool (``ai_runtime_rex.extras.orchestrator.taskspawn``, step 13)."""
+    ``task`` tool (``ai_runtime_rex.extras.orchestrator.taskspawn``, step 13). They are not in ``__all__``, so
+    ``import *`` loads no extras."""
     from ai_runtime_rex import _shim
 
     return _shim.moved_name(__name__, name)

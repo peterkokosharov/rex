@@ -19,7 +19,8 @@ Sections and keys (other names are an error that names the file and the line)::
                          context_window (tokens, for the model of that backend)
     [tools]              shell, shell_path       (the shell for the bash tool and ! commands)
     [permissions]        allow_buffer_size
-    [agent]              max_steps, tool_choice  (step budget per request; tool_choice auto | required | none)
+    [agent]              max_steps, tool_choice, offer_tools  (step budget per request; tool_choice auto |
+                         required | none; offer_tools true | false, false = plain chat without tools)
 
 API keys are never stored in the file: ``api_key_env`` holds the NAME of the environment variable that holds the
 key. Keys named ``api_key``, ``key``, ``token``, ``secret`` or ``password`` are refused, and no error message ever
@@ -46,7 +47,7 @@ SHELLS = ("auto", "bash", "powershell", "cmd")
 BACKEND_KEYS = ("provider", "base_url", "model", "api_key_env", "timeout", "max_tokens",
                 "context_window")
 SECTION_KEYS = {"backend": ("default",), "tools": ("shell", "shell_path"), "permissions": ("allow_buffer_size",),
-                "agent": ("max_steps", "tool_choice")}
+                "agent": ("max_steps", "tool_choice", "offer_tools")}
 TOOL_CHOICES = ("auto", "required", "none")  # = ai_runtime_rex.core.agent.policy.TOOL_CHOICES (test pins it)
 SECRET_KEYS = ("api_key", "apikey", "key", "token", "secret", "password", "api_token", "access_token")
 _NAME = re.compile(r"^[A-Za-z0-9_-]+$")
@@ -180,6 +181,13 @@ def _check_count(at: str, value: str, message: str) -> int:
     return int(value)
 
 
+def _check_bool(at: str, key: str, value: str) -> bool:
+    low = value.strip().lower()
+    if low not in _BOOL_WORDS:
+        raise RexConfigError(f"{at}: {key} must be true or false")
+    return _BOOL_WORDS[low]
+
+
 def _check_buffer_size(at: str, value: str) -> int:
     from ai_runtime_rex.core.permissions.allow_buffer import parse_size
     try:
@@ -194,6 +202,8 @@ def _check_default(at: str, value: str) -> str:
     return value
 
 
+_BOOL_WORDS = {"1": True, "true": True, "yes": True, "on": True, "0": False, "false": False, "no": False,
+               "off": False}
 _CHECKS: dict[str, Any] = {  # key -> check(at, value); keys not listed (model, shell_path) are free text
     "provider": lambda at, v: _check_choice(at, "provider", v, PROVIDERS),
     "base_url": _check_base_url,
@@ -206,6 +216,7 @@ _CHECKS: dict[str, Any] = {  # key -> check(at, value); keys not listed (model, 
     "allow_buffer_size": _check_buffer_size,
     "max_steps": lambda at, v: _check_count(at, v, "max_steps must be a whole number above 0"),
     "tool_choice": lambda at, v: _check_choice(at, "tool_choice", v, TOOL_CHOICES),
+    "offer_tools": lambda at, v: _check_bool(at, "offer_tools", v),
     "default": _check_default,
 }
 

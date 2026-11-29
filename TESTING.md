@@ -33,6 +33,10 @@ python -m venv .venv-test
 
 `.venv-test` is git-ignored.
 
+Optional dev tools (their tests skip cleanly when missing): `pip install cognitive_complexity` enables
+`tests/test_cognitive_complexity.py` (cognitive complexity of production functions, limit 25, with a ratchet list);
+`pip install mypy` enables `tests/test_mypy_typed_modules.py` (strict typing of the opted-in modules).
+
 ## 3. Run everything (one command)
 
 Linux / macOS:

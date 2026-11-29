@@ -118,3 +118,6 @@ allow_buffer_size = 1024
 # Tool choice while tools are offered: auto (the model decides, default) | required | none.
 # Env AI_REX_AGENT__TOOL_CHOICE wins over this line.
 # tool_choice = auto
+# Offer the tools to the model (default true). false = a plain chat turn: no tool schemas, the tool-less
+# system prompt. Env AI_REX_AGENT__OFFER_TOOLS wins over this line.
+# offer_tools = true

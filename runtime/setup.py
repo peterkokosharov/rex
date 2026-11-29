@@ -219,16 +219,21 @@ def apply_permission_store(config: Config, environ: Any = None) -> None:
 
 
 def apply_agent_policy(config: Config, selection: Any) -> None:
-    """Step budget and tool choice of the agent (its ``AgentPolicy``): config ``agent.max_steps`` /
-    ``agent.tool_choice`` (env ``AI_REX_AGENT__MAX_STEPS`` / ``AI_REX_AGENT__TOOL_CHOICE`` or a YAML config) >
-    rex.config ``[agent]`` (``selection``, a ``rexconfig.Selection``) > built-in default (60 steps, auto)."""
+    """Step budget, tool choice and tool offering of the agent (its ``AgentPolicy``): config ``agent.max_steps`` /
+    ``agent.tool_choice`` / ``agent.offer_tools`` (env ``AI_REX_AGENT__MAX_STEPS`` / ``..__TOOL_CHOICE`` /
+    ``..__OFFER_TOOLS`` or a YAML config) > rex.config ``[agent]`` (``selection``, a ``rexconfig.Selection``) >
+    built-in default (60 steps, auto, tools offered). A bad value raises :class:`UsageError`."""
     lookup = getattr(selection, "agent", None)
-    if not callable(lookup):
-        return
-    for key in ("max_steps", "tool_choice"):
-        setting = lookup(key)
-        if setting is not None and config.get(f"agent.{key}") is None:
-            config.set(f"agent.{key}", setting.value)
+    if callable(lookup):
+        for key in ("max_steps", "tool_choice", "offer_tools"):
+            setting = lookup(key)
+            if setting is not None and config.get(f"agent.{key}") is None:
+                config.set(f"agent.{key}", setting.value)
+    from ai_runtime_rex.core.agent.policy import AgentPolicy
+    try:
+        AgentPolicy.from_config(config)
+    except ValueError as exc:  # a bad env value or YAML entry; rex.config values were checked at parse time
+        raise UsageError(f"agent setting: {exc}") from None
 
 
 def apply_allow_buffer(config: Config, flag: Any = None, env_only: bool = True, environ: Any = None,

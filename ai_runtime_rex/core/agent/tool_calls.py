@@ -82,7 +82,8 @@ def _run_one(loop: "AgentLoop", tc: ToolCall, tool_name: str) -> tuple[dict[str,
         # A stop while the gate waited (slow hook, open question) cancels the call even if the gate said yes.
         if loop._interrupt_event.is_set():
             return args, None
-        # Add role and agent context (kept out of rules and hook payloads)
+        # Add role and agent context to the call arguments; they are therefore also in the PRE_TOOL hook payload
+        # (tool_args) but not in the gate decision, which ran above on the model's own arguments
         args["_role"] = loop.role
         args["_agent_id"] = loop.agent_id
         loop.hook_engine.trigger(HookEvent.PRE_TOOL,

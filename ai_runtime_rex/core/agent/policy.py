@@ -57,8 +57,13 @@ class AgentPolicy:
         """Read ``agent.max_steps`` (60), ``agent.offer_tools`` (true) and ``agent.tool_choice`` (auto)."""
         choice = config.get("agent.tool_choice", None)
         offer = config.get("agent.offer_tools", None)
+        steps = config.get("agent.max_steps", DEFAULT_MAX_STEPS)
+        try:
+            steps = int(steps)
+        except (TypeError, ValueError):
+            raise ValueError(f"max_steps must be a whole number, got {steps!r}") from None
         return cls(
-            max_steps=int(config.get("agent.max_steps", DEFAULT_MAX_STEPS)),
+            max_steps=steps,
             offer_tools=True if offer is None else truthy(offer),
             tool_choice=str(choice).strip().lower() if choice else "auto",
         )
