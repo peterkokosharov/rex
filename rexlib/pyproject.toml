@@ -11,7 +11,7 @@ authors = [{name = "Peter Kokosharov", email = "peter.kokosharov@gmail.com"}]
 requires-python = ">=3.12"
 # kikolib is required by the gateway and agent tiers and is NOT copied into this wheel (design R5); the core tier
 # imports only the standard library.
-dependencies = ["kikolib>=0.2,<0.3"]
+dependencies = ["kikolib>=0.3.1,<0.4"]
 
 [build-system]
 requires = ["setuptools>=61.0"]

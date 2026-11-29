@@ -8,6 +8,7 @@ global in rexlib, and ``function_tool`` builds schemas from typed signatures."""
 
 from __future__ import annotations
 
+import typing
 from typing import Literal
 
 import pytest
@@ -51,8 +52,9 @@ def test_schema_from_signature():
     assert weather.to_openai() == {"type": "function", "function": {
         "name": "weather", "description": "Forecast for a city.",
         "parameters": {"type": "object", "required": ["city"], "properties": {
-            "city": {"type": "string"}, "days": {"type": "integer"}, "unit": {"enum": ["c", "f"]},
-            "detail": {"type": "boolean"}}}}}
+            "city": {"type": "string"}, "days": {"type": "integer", "default": 1},
+            "unit": {"type": "string", "enum": ["c", "f"], "default": "c"},
+            "detail": {"type": ["boolean", "null"], "default": None}}}}}
 
 
 def test_execute_and_call():
@@ -67,8 +69,9 @@ def test_options_and_containers():
 
     assert total.name == "sum_up" and total.description == "Add numbers."
     props = total.schema.parameters["properties"]
-    assert props == {"values": {"type": "array", "items": {"type": "number"}}, "weights": {"type": "object"},
-                     "tags": {"type": "array", "items": {"type": "string"}}}
+    assert props == {"values": {"type": "array", "items": {"type": "number"}},
+                     "weights": {"type": ["object", "null"], "default": None},
+                     "tags": {"type": "array", "items": {"type": "string"}, "default": []}}
     assert total.schema.parameters["required"] == ["values"]
     assert total.execute(values=[1.0, 2.5]) == 3.5
 
@@ -93,9 +96,42 @@ def test_bare_list_and_no_docstring():
     ("def f(**kw: int): pass", "cannot be tool parameters"),
     ("def f(x: int | str): pass", "unions other than"),
     ("def f(x: bytes): pass", "unsupported annotation"),
+    ("def f(x: tuple[int, str]): pass", "fixed-length tuple"),
+    ("def f(x: tuple[int]): pass", "fixed-length tuple"),
+    ("def f(x: int, /): pass", "positional-only"),
+    ("def f(x: typing.Literal[b'a']): pass", "unsupported Literal value"),
 ])
 def test_refused_signatures(source, message):
-    space: dict = {}
+    space: dict = {"typing": typing}
     exec(source, space)
     with pytest.raises(TypeError, match=message):
         function_tool(space["f"])
+
+
+def test_nullable_literal_enum_types_and_defaults():
+    @function_tool
+    def pick(mode: Literal["a", "b"] | None = None, level: Literal[1, 2] = 1, mixed: Literal["x", 3] = "x",
+             nums: list[int | None] | None = None) -> None:
+        pass
+
+    props = pick.schema.parameters["properties"]
+    assert props["mode"] == {"type": ["string", "null"], "enum": ["a", "b", None], "default": None}
+    assert props["level"] == {"type": "integer", "enum": [1, 2], "default": 1}
+    assert props["mixed"] == {"type": ["string", "integer"], "enum": ["x", 3], "default": "x"}
+    assert props["nums"] == {"type": ["array", "null"], "items": {"type": ["integer", "null"]}, "default": None}
+
+
+@pytest.mark.parametrize("name", ["", "a" * 65, "has space", "dot.name", "ümlaut", "semi;colon"])
+def test_tool_name_is_validated(name):
+    with pytest.raises(TypeError, match="must match"):
+        function_tool(name=name)(lambda x: x)
+
+
+def test_valid_tool_names_and_unserialisable_default_left_out():
+    @function_tool(name="a-B_9" + "x" * 59)
+    def f(path: str = "p", limit: float = float("nan")) -> None:
+        pass
+
+    assert len(f.name) == 64
+    assert f.schema.parameters["properties"] == {"path": {"type": "string", "default": "p"},
+                                                 "limit": {"type": "number"}}

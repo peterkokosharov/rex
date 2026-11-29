@@ -32,6 +32,9 @@ if (_ROOT / "rexlib" / "rexlib" / "__init__.py").is_file() and str(_ROOT / "rexl
 
 
 def _check_kikolib() -> None:
+    # The engine stays on kikolib 0.2.x (vendor/kikolib 0.2.1): it reads YAML with kikolib.yaml_lite, which
+    # kikolib 0.3.0 removed. rexlib-py itself requires kikolib>=0.3.1,<0.4 for its gateway and agent tiers; its
+    # core tier (all the engine imports from rexlib) needs no kikolib. Same rule in guard/entrypoint.py.
     import kikolib as _k
     _v = str(getattr(_k, "__version__", "unknown"))
     if _v.split(".")[:2] != ["0", "2"]:

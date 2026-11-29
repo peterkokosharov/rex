@@ -23,6 +23,7 @@ except ImportError:
 
 import kikolib as _kikolib  # noqa: E402
 
+# kikolib 0.2.x only, like ai_runtime_rex.core._check_kikolib (the engine needs yaml_lite, removed in 0.3.0).
 _kv = str(getattr(_kikolib, "__version__", "unknown"))
 if _kv.split(".")[:2] != ["0", "2"]:
     raise ImportError(f"rex needs kikolib 0.2.x; found {_kv} at {getattr(_kikolib, '__file__', '?')}")

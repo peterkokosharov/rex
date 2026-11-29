@@ -8,6 +8,16 @@ Licensed under MIT License
 
 ## 0.9.0.dev0 (unreleased)
 
+- Review fixes (providers, tools): a key is sent over plain http only to a loopback IP literal or exactly
+  `localhost` (no longer `127.evil.example` or `evil.localhost`); errors and `repr` show URLs without user info
+  and with credential-like query values masked; `Retry-After` is read on 429 and 503, capped at 3600 s, and
+  nan/inf are ignored; new error kind `tls` (certificate verification failed, not retried); stream error events
+  map string codes (`rate_limit_exceeded`, `invalid_api_key` ...) to kinds; a key resolver is called once per
+  request; streamed lines are capped at 1 MiB; `deny=None` (new default) picks `DENY_LISTS["openai"]` for
+  api.openai.com, which also strips `extra_content` inside `tool_calls`; `ChatRequest.extra` refuses
+  credential-like keys. `function_tool`: `null` allowed for `T | None`, `"default"` and the enum `"type"` emitted,
+  fixed-length tuples, positional-only parameters and invalid tool names refused.
+- Dependency: `kikolib>=0.3.1,<0.4` (the gateway and agent tiers; the core tier still imports only the stdlib).
 - `AnthropicMessages` (same constructor and methods as `OpenAIChat`) and `rexlib.wire.anthropic_messages`: the
   Messages API mapping moved from rex (request, stream folding unchanged), plus a non-streamed response parser,
   usage with cache tokens, error kinds from Anthropic error types, `tool_choice` mapping (auto, required, a named
