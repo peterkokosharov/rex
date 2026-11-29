@@ -297,7 +297,7 @@ def _path_match(glob: str, path: str) -> bool:
     return _glob_match(g, path, path=True)
 
 
-_RULE_RE = re.compile(r"^\s*([^()\s][^()]*?)\s*(?:\((.*)\))?\s*$", re.DOTALL)
+_RULE_RE = re.compile(r"^\s*([^()\s][^()]*?)\s*(?:\((.*)\))?\s*$", re.DOTALL)  # NOSONAR one short rule
 
 
 def parse_rule(text: str, decision: PermissionResult | str) -> Rule:

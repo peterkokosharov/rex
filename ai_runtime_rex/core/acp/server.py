@@ -382,7 +382,7 @@ class ACPServer:
             if not session.send({"type": "chat", "text": run["text"]}):
                 raise RuntimeError("rex process is not accepting commands")
             while not self._prompt_event(session, run, session.events.get()):
-                pass
+                continue  # _prompt_event handles one event; True ends the turn
             if session.cancel_requested:
                 stop = "cancelled"
         except Exception as exc:  # noqa: BLE001 - never leave a prompt unanswered

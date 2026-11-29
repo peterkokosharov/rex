@@ -39,7 +39,7 @@ ALLOWED: dict[tuple[str, str], int] = {
     ("function-params", "ai_runtime_rex/core/mcp/cliconfig.py::apply"): 8,
     ("file-lines", "ai_runtime_rex/core/permissions/bash_parse.py"): 805,
     ("file-lines", "ai_runtime_rex/core/permissions/rules.py"): 599,
-    ("file-lines", "ai_runtime_rex/core/tools/bash.py"): 646,
+    ("file-lines", "ai_runtime_rex/core/tools/bash.py"): 641,
     ("function-params", "ai_runtime_rex/core/tools/bash.py::resolve_shell"): 11,
     ("function-lines", "ai_runtime_rex/core/tools/engines/merger.py::merge_results"): 65,
     ("function-lines", "ai_runtime_rex/core/tools/fileops.py::FileOpsTool.__init__"): 70,

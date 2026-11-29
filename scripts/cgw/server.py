@@ -243,7 +243,7 @@ class GatewayServer(ThreadingHTTPServer):
         exclusive = getattr(socket, "SO_EXCLUSIVEADDRUSE", None)
         if os.name == "nt" and exclusive is not None:
             self.socket.setsockopt(socket.SOL_SOCKET, exclusive, 1)
-        super().server_bind()
+        super().server_bind()  # NOSONAR local gateway: plain HTTP on a loopback port by design
 
 
 def make_server(port: int = DEFAULT_PORT, default_model: str = DEFAULT_MODEL, claude_bin: Any = None,

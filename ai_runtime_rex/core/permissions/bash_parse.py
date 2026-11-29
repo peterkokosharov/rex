@@ -317,7 +317,7 @@ _INTERPRETERS = _SHELLS | {
     "busybox", "python", "python2", "python3", "pypy", "pypy3", "perl", "ruby", "node", "nodejs", "deno", "bun",
     "php", "lua", "tclsh", "wish", "Rscript", "pwsh", "powershell", "osascript", "cmd", "cmd.exe",
 }
-_ASSIGN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
+_ASSIGN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")  # NOSONAR ASCII on purpose: Python's \w also matches non-ASCII
 # Shell reserved words and grouping tokens (only meaningful as the first word).
 _RESERVED = {"{", "}", "(", ")", "!", "if", "then", "elif", "else", "fi", "while", "until", "do",
              "done", "case", "esac", "function", "time", "coproc", "select", "[[", "]]"}
@@ -674,9 +674,9 @@ def _expand_variants(part: str, assigns: dict[str, str]) -> list[str]:
     text = re.sub(r"\$\{IFS\}|\$IFS\b", " ", part)
     for name, value in assigns.items():
         text = re.sub(r"\$\{" + re.escape(name) + r"\}|\$" + re.escape(name) + r"\b",
-                      lambda _m: value, text)  # called at once, so the loop variable is the right one
-    text = re.sub(r"\{([^{}\s]*,[^{}\s]*)\}", lambda m: m.group(1).replace(",", " "), text)
-    text = re.sub(r"[\w.:-]+\s*\(\s*\)", " ", text)
+                      value.replace("\\", r"\\"), text)  # literal: only "\" is special in a repl
+    text = re.sub(r"\{([^{}\s]*,[^{}\s]*)\}", lambda m: m.group(1).replace(",", " "), text)  # NOSONAR one word
+    text = re.sub(r"(?<![\w.:-])[\w.:-]+\s*\(\s*\)", " ", text)  # starts only at a word start
     text = re.sub(r"(?<!\$)[(){}]", " ", text)
     return [text] if text != part else []
 

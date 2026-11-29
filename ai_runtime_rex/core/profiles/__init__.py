@@ -38,7 +38,7 @@ LAYER_FILE = "LAYER.md"
 MAX_BYTES = 16 * 1024
 BUILTIN_DIR = Path(__file__).resolve().parent / "agents"
 INSTALL_MARKER = ".ai-rex-install"
-_PROFILE_LINE = re.compile(r"^[ \t>]*(?:<!--)?[ \t]*ai-rex-profile[ \t]*:([^\n]*)$",
+_PROFILE_LINE = re.compile(r"^[ \t>]*(?:<!--)?[ \t]*ai-rex-profile[ \t]*:([^\n]*)$",  # NOSONAR <= 16 KiB
                            re.IGNORECASE | re.MULTILINE)
 
 

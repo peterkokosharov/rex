@@ -121,8 +121,12 @@ def shell_banner(config: Config) -> str:
         return f"shell: {choice} - not found"
     family = {"sh": "POSIX sh", "bash": "bash", "zsh": "zsh", "ksh": "Korn shell", "fish": "fish, not POSIX",
               "csh": "C shell, not POSIX", "powershell": "PowerShell", "cmd": "cmd"}.get(shell.kind, shell.kind)
-    source = " [recorded at install]" if config.get("tools.shell_path") else (
-        "" if choice == "auto" else f"  [--shell {choice}]")
+    if config.get("tools.shell_path"):
+        source = " [recorded at install]"
+    elif choice == "auto":
+        source = ""
+    else:
+        source = f"  [--shell {choice}]"
     return f"shell: {shell.label} ({shell.path}; {family} syntax)" + source
 
 

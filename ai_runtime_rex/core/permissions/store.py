@@ -48,10 +48,10 @@ def load_store(path: Path) -> list[str]:
         if head:  # a top-level key starts a section; only "allow:" items count
             section = head.group(1)
             continue
-        m = re.match(r"^\s+-\s+(.*?)\s*$", line) or re.match(r"^-\s+(.*?)\s*$", line)
+        m = re.match(r"^\s*-\s+(.*)", line)
         if not m or section != "allow":
             continue
-        item = m.group(1)
+        item = m.group(1).rstrip()
         if item.startswith('"'):
             try:
                 item = json.loads(item)

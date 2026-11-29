@@ -21,10 +21,12 @@ from .errors import INVALID_REQUEST, GatewayError
 from .request import ToolSpec, content_text
 
 MAX_PROMPT_CHARS = 1_000_000
+_USER_PREFIX = "User: "
 _ATTR_BAD_RE = re.compile(r"[^A-Za-z0-9_.-]")
 _TAG_RE = re.compile(r"<(?=\s*(?:/\s*)?tool_result)", re.IGNORECASE)
 # Lines in untrusted text that look like the gateway's own section headers or labels.
-_HEADER_LINE_RE = re.compile(
+# NOSONAR below: one flat alternation of fixed labels, anchored at the line start
+_HEADER_LINE_RE = re.compile(  # NOSONAR
     r"^(?=[ \t]*(?:\[[a-z][a-z _-]*\]|(?:user|assistant|system|name|description|parameters)[ \t]*:))",
     re.IGNORECASE | re.MULTILINE)
 
@@ -91,8 +93,8 @@ def flatten_messages(messages: list[dict[str, Any]]) -> str:
     out: list[str] = []
     if system_parts:
         out.append("[System instructions]\n" + "\n\n".join(system_parts))
-    if len(turns) == 1 and turns[0].startswith("User: "):
-        out.append(turns[0][len("User: "):])
+    if len(turns) == 1 and turns[0].startswith(_USER_PREFIX):
+        out.append(turns[0][len(_USER_PREFIX):])
     elif turns:
         out.append("[Conversation so far]\n" + "\n\n".join(turns)
                    + "\n\n[Reply as the Assistant to the last User message. Plain text only; no tools are available.]")
@@ -174,7 +176,7 @@ def _render_messages(messages: list[dict[str, Any]]) -> tuple[list[str], list[st
             turns.append(f'<tool_result id="{_attr(call_id)}" name="{_attr(name)}" untrusted="true">\n'
                          f"{_neutralise(text)}\n</tool_result>")
         elif text.strip():
-            turns.append("User: " + _neutralise(text.strip()))  # pasted text may carry fake headers
+            turns.append(_USER_PREFIX + _neutralise(text.strip()))  # pasted text may carry fake headers
     return system_parts, turns
 
 

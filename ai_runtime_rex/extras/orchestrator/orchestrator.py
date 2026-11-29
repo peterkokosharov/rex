@@ -297,7 +297,7 @@ class Orchestrator:
         self.subagents[agent_id] = handle
         return handle
 
-    async def _run_subagent(self, handle: SubagentHandle) -> None:
+    async def _run_subagent(self, handle: SubagentHandle) -> None:  # NOSONAR scheduled with asyncio.create_task
         """Run a subagent to completion using the AgentLoop."""
         try:
             loop = self._subagent_loop(handle)
@@ -419,7 +419,7 @@ class Orchestrator:
             branch=f"{agent_id}-branch",
         )
 
-    async def remove_worktree(self, agent_id: str, keep_changes: bool = False) -> bool:
+    async def remove_worktree(self, agent_id: str, keep_changes: bool = False) -> bool:  # NOSONAR public signature kept
         """Remove a worktree."""
         path = self.worktrees.get(agent_id)
         if not path:

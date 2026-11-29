@@ -25,6 +25,7 @@ _BIN_SH = "/bin/sh"
 _PS5_LABEL = "Windows PowerShell 5.1"
 _CMD_EXE = "cmd.exe"
 _GIT_BASH = "Git Bash"
+_KEY_UNSAFE_LOCAL = "cli.unsafe_local_tools"
 
 NO_BASH_WINDOWS = ("ai-rex needs Git Bash on Windows: install Git for Windows from "
                    "https://git-scm.com/download/win")
@@ -355,7 +356,7 @@ class BashTool(Tool):
     """Bash command execution tool."""
 
     def __init__(self, config: Config | None = None) -> None:
-        local = bool(config and config.get("cli.unsafe_local_tools"))
+        local = bool(config and config.get(_KEY_UNSAFE_LOCAL))
         self.shell_choice = shell_choice(config)
         self.shell: Shell | None = config_shell(config) if local else None
         self.cancel_event: Any = None  # set by the agent loop: Ctrl+C ends the running command
@@ -365,14 +366,8 @@ class BashTool(Tool):
             parameters={
                 "type": "object",
                 "properties": {
-                    "command": {
-                        "type": "string",
-                        "description": "Shell command to execute",
-                    },
-                    "description": {
-                        "type": "string",
-                        "description": "Description of what the command does",
-                    },
+                    "command": {"type": "string", "description": "Shell command to execute"},
+                    "description": {"type": "string", "description": "Description of what the command does"},
                     "timeout": {
                         "type": "integer",
                         "description": "Timeout in seconds",
@@ -398,7 +393,7 @@ class BashTool(Tool):
 
     def shell_note(self) -> str:
         """One line for the system prompt: the local shell, or the Docker guard container."""
-        if self._config and self._config.get("cli.unsafe_local_tools"):
+        if self._config and self._config.get(_KEY_UNSAFE_LOCAL):
             shell = self.shell or config_shell(self._config)
             return shell.note() if shell is not None else ""
         return GUARD_NOTE
@@ -409,7 +404,7 @@ class BashTool(Tool):
         return self._guard
 
     def execute(self, **kwargs: Any) -> Any:
-        if self._config and self._config.get("cli.unsafe_local_tools"):
+        if self._config and self._config.get(_KEY_UNSAFE_LOCAL):
             return self._exec_local(**kwargs)
         guard = self._get_guard()
         try:

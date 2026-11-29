@@ -19,11 +19,14 @@ import sys
 import warnings
 from typing import Any
 
+_PERMISSIONS = "ai_runtime_rex.core.permissions"
+_EXECUTOR = "ai_runtime_rex.extras.permissions.executor"
+
 # Old module path -> new module path. A prefix entry also maps every sub-module below it.
 MOVED_MODULES: dict[str, str] = {
     "ai_runtime_rex.core.rex": "ai_runtime_rex.extras.rex",
     "ai_runtime_rex.core.permissions.policy": "ai_runtime_rex.extras.permissions.policy",
-    "ai_runtime_rex.core.permissions.executor": "ai_runtime_rex.extras.permissions.executor",
+    "ai_runtime_rex.core.permissions.executor": _EXECUTOR,
     "ai_runtime_rex.core.tools.taskspawn": "ai_runtime_rex.extras.orchestrator.taskspawn",  # step 13
 }
 
@@ -31,9 +34,9 @@ MOVED_MODULES: dict[str, str] = {
 MOVED_NAMES: dict[tuple[str, str], str] = {
     **{("ai_runtime_rex.core", n): "ai_runtime_rex.extras.rex"
        for n in ("REX", "AgentRole", "AgentContext", "AgentResult", "SubagentHandle", "Subscription")},
-    ("ai_runtime_rex.core.permissions", "DefaultPermissionPolicy"): "ai_runtime_rex.extras.permissions.policy",
-    ("ai_runtime_rex.core.permissions", "PermissionCheckingExecutor"): "ai_runtime_rex.extras.permissions.executor",
-    ("ai_runtime_rex.core.permissions", "create_permission_executor"): "ai_runtime_rex.extras.permissions.executor",
+    (_PERMISSIONS, "DefaultPermissionPolicy"): "ai_runtime_rex.extras.permissions.policy",
+    (_PERMISSIONS, "PermissionCheckingExecutor"): _EXECUTOR,
+    (_PERMISSIONS, "create_permission_executor"): _EXECUTOR,
     # step 13: the task tool is orchestration (one implementation, in the orchestrator)
     **{(pkg, n): "ai_runtime_rex.extras.orchestrator.taskspawn"
        for pkg in ("ai_runtime_rex.core", "ai_runtime_rex.core.tools")

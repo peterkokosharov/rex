@@ -35,7 +35,7 @@ COMPACT_NOTE = "[Context compacted: {n} earlier messages were omitted to fit the
 CANCELLED_RESULT = '{"success": false, "result": null, "error": "cancelled: the tool call was not run"}'
 COMPACTED_ARGS = '{"_compacted": true}'
 
-_SIZE_RE = re.compile(r"(?<![\d.])(\d++(?:\.\d++)?+)\s*+([km])(?![\w])", re.IGNORECASE)  # possessive: linear
+_SIZE_RE = re.compile(r"(?<![\d.])(\d++(?:\.\d++)?+)\s*+([km])(?![\w])", re.IGNORECASE)  # NOSONAR possessive: linear
 _UNIT = {"k": 1_000, "m": 1_000_000}
 
 

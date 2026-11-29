@@ -26,6 +26,9 @@ from ai_runtime_rex.core import Config
 KEY_MODEL = "liteLLM.model"
 KEY_BASE_URL = "liteLLM.base_url"
 KEY_TIMEOUT = "liteLLM.timeout"
+KEY_SHELL = "tools.shell"
+KEY_SHELL_PATH = "tools.shell_path"
+KEY_PERSIST = "permissions.persist"
 KEY_LOCAL_TOOLS = "cli.unsafe_local_tools"
 KEY_SHELL_TIMEOUT = "cli.shell_timeout"
 KEY_ALLOW_BUFFER = "permissions.allow_buffer_size"
@@ -149,20 +152,20 @@ def apply_shell_choice(config: Config, flag: Optional[str] = None, seams: Option
                                               seams.err)
     env = os.environ if environ is None else environ
     if flag:
-        config.set("tools.shell", flag)
+        config.set(KEY_SHELL, flag)
         return "flag --shell"
     if env.get("AI_REX_SHELL"):
-        config.set("tools.shell", env["AI_REX_SHELL"])
+        config.set(KEY_SHELL, env["AI_REX_SHELL"])
         return "env AI_REX_SHELL"
-    if config.get("tools.shell"):
+    if config.get(KEY_SHELL):
         return "env AI_REX_TOOLS__SHELL / config file"
     shell = rex.tool("shell") if rex is not None else None
     if shell is not None:
-        config.set("tools.shell", shell.value)
+        config.set(KEY_SHELL, shell.value)
         path = rex.tool("shell_path")
         if path is not None and shell.value != "auto":
             if (isfile or os.path.isfile)(str(path.value)):
-                config.set("tools.shell_path", str(path.value))
+                config.set(KEY_SHELL_PATH, str(path.value))
             else:
                 print(f"ai-rex: shell_path {path.value} ({path.where}) not found; using the {shell.value} found "
                       f"automatically (fix rex.config or run install.cmd)", file=err or sys.stderr)
@@ -213,9 +216,9 @@ def apply_permission_store(config: Config, environ: Any = None) -> None:
     path = env.get("AI_REX_PERMISSIONS_FILE")
     if path:
         config.set("permissions.store_file", path)
-        config.set("permissions.persist", True)
-    elif config.get("permissions.persist") is None:
-        config.set("permissions.persist", False)
+        config.set(KEY_PERSIST, True)
+    elif config.get(KEY_PERSIST) is None:
+        config.set(KEY_PERSIST, False)
 
 
 def apply_agent_policy(config: Config, selection: Any) -> None:
@@ -292,9 +295,9 @@ def print_effective_config(config: Config, selection: Any, origins: dict, legacy
     row("timeout", lite.get("timeout", 600.0), file_src or origins.get("timeout", "default"))
     row("max_tokens", lite.get("max_tokens", "per model"), file_src or origins.get("max_tokens", "default"))
     _print_context_window(config, lite, origins, file_src, row)
-    row("shell", config.get("tools.shell") or "auto", origins.get("shell", "default"))
-    if config.get("tools.shell_path"):
-        row("shell_path", config.get("tools.shell_path"), origins.get("shell", "default"))
+    row("shell", config.get(KEY_SHELL) or "auto", origins.get("shell", "default"))
+    if config.get(KEY_SHELL_PATH):
+        row("shell_path", config.get(KEY_SHELL_PATH), origins.get("shell", "default"))
     size = config.get(KEY_ALLOW_BUFFER)
     row("allow_buffer_size", "off" if size in (None, 0) else size, origins.get("allow_buffer_size", "default"))
 
