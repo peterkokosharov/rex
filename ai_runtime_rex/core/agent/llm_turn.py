@@ -70,19 +70,23 @@ def show_held_leak(loop: "AgentLoop", response: ChatMessage) -> None:
 def get_llm_response(loop: "AgentLoop") -> ChatMessage:
     """Stream one reply, show its text through the stream guard, append it to the history and return it.
 
-    Tools are always exposed, like Claude Code: the old keyword heuristic left them off for plain questions and the
+    Tool offering follows ``loop.policy`` (``AgentPolicy``). By default tools are always offered with
+    ``tool_choice="auto"``, like Claude Code: the old keyword heuristic left them off for plain questions and the
     model then wrote fake textual "tool calls" instead of real ones.
     """
     # Auto-compact at 90% of the current model's context window.
     loop._compact_messages()
     loop.state.messages = ensure_tool_results(loop.state.messages)
 
-    messages = [ChatMessage(role="system", content=loop.system_prompt)]
+    policy = loop.policy
+    offered = loop.tool_schemas if policy.offer_tools and loop.tool_schemas else None
+    system = loop.system_prompt if policy.offer_tools else loop.system_prompt_no_tools
+    messages = [ChatMessage(role="system", content=system)]
     messages.extend(loop.state.messages)
     stream = loop.llm.chat_completion(
         messages=messages,
-        tools=loop.tool_schemas if loop.tool_schemas else None,
-        tool_choice="auto" if loop.tool_schemas else "none",
+        tools=offered,
+        tool_choice=policy.tool_choice if offered else "none",
         stream=True,
     )
 

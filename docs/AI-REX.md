@@ -262,6 +262,7 @@ printed), `130` interrupted.
 | `AI_REX_PERMISSIONS__DEFAULTS__READ=ask` | reads ask too (default: reads are allowed); the allow buffer then remembers read approvals |
 | `AI_REX_PERMISSIONS_FILE` | file that keeps "allow always" answers across runs (default: this session only) |
 | `AI_REX_<SECTION>__<KEY>` | any engine setting, e.g. `AI_REX_AGENT__MAX_STEPS=30`, `AI_REX_SESSION__DIR=D:\sessions` |
+| `AI_REX_AGENT__MAX_STEPS`, `AI_REX_AGENT__TOOL_CHOICE` | the agent's step budget per request (default 60) and its tool choice (`auto` default, `required`, `none`); also rex.config `[agent] max_steps` / `tool_choice`, which these variables override |
 
 Keys are read only from the environment and are never printed or logged. Local kiko needs no key.
 

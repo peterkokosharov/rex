@@ -18,7 +18,7 @@ from typing import Any, Callable, Optional
 
 from ..config import Config
 from ..llm import LiteLLMClient, ChatMessage, ChatCompletionChunk, ToolCall
-from ..tools import FileOpsTool, BashTool, TaskSpawnTool, GitTool, DiagramTool, WebSearchTool
+from ..tools import FileOpsTool, BashTool, GitTool, DiagramTool, WebSearchTool
 from ..tools.edit import EditTool, ReadTracker
 from ..tools.mcp_tool import load_mcp_tools
 from ..permissions.rules import ALLOW, parse_rule
@@ -34,6 +34,7 @@ from ..session import SessionManager, create_session_manager
 from ..hooks import HookEngine, HookEvent, get_hook_engine
 from ..agent.state import CheckpointManager
 from .gate import Asker, PermissionGate
+from .policy import AgentPolicy, LoopOptions, resolve_policy, truthy as _truthy
 from .context import compact_messages, context_tokens, ensure_tool_results
 from .context_status import ContextStatusMixin
 from .prompt import build_system_prompt, shell_line
@@ -46,10 +47,6 @@ from .markup import MarkupFilter, StreamGuard, leaked_tool_call, strip_call_mark
 from .tool_calls import (  # noqa: F401
     _complete_arguments, _parse_tool_arguments, execute_tool_calls, format_tool_result, result_header,
 )
-
-
-def _truthy(value: Any) -> bool:
-    return value is True or str(value).strip().lower() in ("1", "true", "yes", "on")
 
 
 @dataclass
@@ -84,85 +81,70 @@ class AgentLoop(ContextStatusMixin):
         config: Config,
         llm_client: Optional[LiteLLMClient] = None,
         tools: Optional[list[Tool]] = None,
-        on_token: Optional[Callable[[str], None]] = None,
-        on_tool_start: Optional[Callable[[str, dict], None]] = None,
-        on_tool_end: Optional[Callable[[ToolResult], None]] = None,
-        on_thinking: Optional[Callable[[str], None]] = None,
-        on_context: Optional[Callable[[dict], None]] = None,
-        session_manager: Optional[SessionManager] = None,
-        hook_engine: Optional[HookEngine] = None,
-        checkpoint_manager: Optional[CheckpointManager] = None,
-        gate: Optional[PermissionGate] = None,
-        asker: Optional[Asker] = None,
-        agent_id: str = "default",
-        role: str = "CODER",
-        depth: int = 0,
-        tool_names: Optional[list[str]] = None,
-        read_tracker: Optional[ReadTracker] = None,
-        install_signal_handler: bool = True,
-        quiet: bool = False,
+        *,
+        policy: Optional[AgentPolicy] = None,
+        options: Optional[LoopOptions] = None,
+        **flat: Any,
     ) -> None:
+        """``policy``: step budget and tool offering (default ``AgentPolicy.from_config(config)``: 60 steps, tools
+        always offered). ``options``: callbacks, services and identity (``LoopOptions``). The flat keywords of the
+        ``LoopOptions`` fields (``on_token=``, ``asker=``, ``role=`` ...) override ``options``; ``tool_names=``
+        sets the policy's tool allowlist. ``tools`` (Tool objects) replaces the default tool set."""
         self.config = config
+        self.policy, opts = resolve_policy(config, policy, options, flat)
         # Per-instance state (never class attributes: two agents in one process must not share it).
         self._instructions = Instructions()
         self.instruction_paths: list = []
         # Embedders pass quiet=True (no stderr notes) and install_signal_handler=False (host owns Ctrl+C).
-        self._quiet = quiet
+        self._quiet = opts.quiet
         # Own read tracker per loop, shared by edit and fileops: a read in one agent
         # must not unlock an edit in another.
-        self.read_tracker = ReadTracker() if read_tracker is None else read_tracker
+        self.read_tracker = ReadTracker() if opts.read_tracker is None else opts.read_tracker
         self.llm = llm_client or LiteLLMClient.from_config(config)
         self.state = AgentState()
-        # LLM: nvidia nemotron ultra - respect configured step budget; the
-        # hard-coded 20 was too low for repository-wide explanations.
-        self.state.max_steps = int(config.get("agent.max_steps", 60))
-        self.on_token = on_token or (lambda t: None)
-        self.on_tool_start = on_tool_start or (lambda n, a: None)
-        self.on_tool_end = on_tool_end or (lambda r: None)
-        self.on_thinking = on_thinking or (lambda t: None)
-        self.on_context = on_context or (lambda c: None)
+        self.state.max_steps = self.policy.max_steps  # the step budget comes from the policy
+        self.on_token = opts.on_token or (lambda t: None)
+        self.on_tool_start = opts.on_tool_start or (lambda n, a: None)
+        self.on_tool_end = opts.on_tool_end or (lambda r: None)
+        self.on_thinking = opts.on_thinking or (lambda t: None)
+        self.on_context = opts.on_context or (lambda c: None)
         self._ctx_warned = False
 
-        # Initialize tools
         self.tools: dict[str, Tool] = {}
         self._mcp_manager = None
         if tools:
             for tool in tools:
                 self.tools[tool.name] = tool
         else:
-            self._init_default_tools(tool_names)
-
-        # Tool schemas for LLM
+            names = self.policy.tool_names
+            self._init_default_tools(None if names is None else list(names))
         self.tool_schemas = [t.to_openai() for t in self.tools.values()]
+        self._rebuild_prompts()  # system prompts with and without tools
 
-        # System prompts: with and without tools
-        self._rebuild_prompts()
-
-        # Session, hooks, checkpoints
-        self.session_manager = session_manager or create_session_manager()
-        self.hook_engine = hook_engine or get_hook_engine()
-        self.checkpoint_manager = checkpoint_manager
+        self.session_manager = opts.session_manager or create_session_manager()
+        self.hook_engine = opts.hook_engine or get_hook_engine()
+        self.checkpoint_manager = opts.checkpoint_manager
         # Permission gate: rules + hook commands + asker. Without an asker every
         # "ask" is denied (one-shot, no UI); P4 passes the REPL/JSONL asker.
         # permissions.persist=false (env-only CLI mode): "allow always" lasts for the session, nothing is written
         # to ~/.config; permissions.store_file (AI_REX_PERMISSIONS_FILE) keeps those rules in one named file.
-        self._setup_gate(config, gate, asker)
-        self.agent_id = agent_id
-        self.role = role
-        self.depth = depth
+        self._setup_gate(config, opts.gate, opts.asker)
+        self.agent_id, self.role, self.depth = opts.agent_id, opts.role, opts.depth
+        self._start(opts.install_signal_handler)
 
-        # Interrupt handling. Ctrl+C and SESSION_START belong to the top-level agent only:
-        # a sub-agent (depth > 0) must not take Ctrl+C from its parent, and signal.signal()
-        # raises ValueError off the main thread.
+    def _start(self, install_signal_handler: bool) -> None:
+        """Interrupt handling and the start hooks. Ctrl+C and SESSION_START belong to the top-level agent only:
+        a sub-agent (depth > 0) must not take Ctrl+C from its parent, and signal.signal() raises ValueError off
+        the main thread."""
         self._interrupt_event = threading.Event()
-        top_level = depth == 0
+        top_level = self.depth == 0
         if install_signal_handler and top_level and threading.current_thread() is threading.main_thread():
             signal.signal(signal.SIGINT, self._handle_interrupt)
 
         if top_level:
             self.hook_engine.trigger(HookEvent.SESSION_START, session_id=self.session_manager.session_id)
-        self.hook_engine.trigger(HookEvent.AGENT_START,
-            session_id=self.session_manager.session_id, agent_id=agent_id, role=role, depth=depth)
+        self.hook_engine.trigger(HookEvent.AGENT_START, session_id=self.session_manager.session_id,
+                                 agent_id=self.agent_id, role=self.role, depth=self.depth)
 
     def _setup_gate(self, config: Config, gate: Optional[PermissionGate], asker: Optional[Asker]) -> None:
         """Use ``gate`` or build one from the config; wire the asker, the store file and webfetch redirects."""
@@ -216,8 +198,7 @@ class AgentLoop(ContextStatusMixin):
         factories = (
             ("fileops", lambda: FileOpsTool(self.config, self.read_tracker)),
             ("bash", lambda: BashTool(self.config)),
-            # "task" (TaskSpawnTool) stays hidden until it really runs a sub-agent: today it
-            # only claims delegation, which misleads the model.
+            # No "task" tool here: delegation is the orchestrator's job (ai_runtime_rex.extras.orchestrator).
             ("edit", lambda: EditTool(self.config, self.read_tracker)),
             # allow_private comes from the host config only; it is not in the model's schema.
             ("webfetch", lambda: WebFetchTool(

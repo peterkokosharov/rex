@@ -6,7 +6,7 @@ Licensed under MIT License
 
 # ai-rex cleanup plan (before the rex TUI)
 
-Date: 2026-11-29. Branch `refactor/ai-runtime-rex`. Status: **steps 1-12 done**, steps 13-15 open.
+Date: 2026-11-29. Branch `refactor/ai-runtime-rex`. Status: **steps 1-13 done**, steps 14-15 open.
 
 The owner approved a big cleanup of ai-rex before the `rex` TUI is built. This plan orders the work into small
 green steps; each step is **one future agent job** with a "done when". It comes *before* the library migration of
@@ -294,7 +294,7 @@ Unused imports removed: `time` in `guard/entrypoint.py`, `subprocess` in `BashTo
 `tests/test_step12_package_seams.py` (alias identity, warn-once at the importer, own code imports no old path,
 core loads no extras, versions agree, `--version`, wheel package list).
 
-### 13. Orchestration as its own layer (Nemotron finding)
+### 13. Orchestration as its own layer (Nemotron finding) - DONE (2026-11-29)
 
 Runtime keeps: loop, tools, sandbox, permissions, session, hooks, protocols. Moves to the orchestrator layer
 (`ai_runtime_rex/extras/orchestrator`): the `task` tool (one implementation instead of `core/tools/taskspawn.py` +
@@ -305,6 +305,34 @@ defaults (60 steps, tools always offered), settable from `rex.config` / env for 
 test forbids `core` -> `extras` imports. Depends on steps 8 and 12; coordinate with arch step 8 (tool wiring out of
 the loop).
 **Done when:** `core` has no orchestration code, `max_steps` comes from the policy, layering test green, suite green.
+**Result:** `AgentPolicy` (frozen dataclass in `ai_runtime_rex/core/agent/policy.py`: `max_steps` 60,
+`offer_tools` true, `tool_choice` `auto` | `required` | `none`, `tool_names` allowlist or None) is passed into
+`AgentLoop(config, llm_client, tools, *, policy=, options=, **flat)`; without one it is `AgentPolicy.from_config`
+(`agent.max_steps` / `agent.offer_tools` / `agent.tool_choice`). The type lives in the engine (core may not import
+extras); the *values* for roles are owned by the orchestrator (`RolePolicy.agent_policy()`, new role field
+`tool_choice`, read from `policy.yaml`). `LoopOptions` (same module) holds callbacks, services and identity; the
+old flat keywords still work (`dataclasses.replace`, unknown keyword -> TypeError) and `tool_names=` sets the
+policy allowlist, so no caller changed. `AgentLoop.__init__` 20 -> 6 parameters, 84 -> 55 lines (`_start` split
+out). `llm_turn` sends `tool_choice` from the policy and the tool-less prompt when `offer_tools` is false (default
+unchanged: tools always offered, `auto`). The `task` tool: `core/tools/taskspawn.py` deleted, one implementation in
+`extras/orchestrator/taskspawn.py`; the old paths (`core.tools.taskspawn`, `core.tools.TaskSpawnTool`,
+`core.TaskSpawnTool`, `create_taskspawn_tool`) are same-object aliases through `_shim` that warn once, and the names
+left `__all__` of `core` / `core.tools` (a star import loads no extras). The tool now answers honestly in both
+cases (`success` false, `status: not_implemented`, the request with role defaults, no invented agent id): it used
+to claim "spawned"/"pending" without running anything; real delegation stays the TaskManager of
+DESIGN-orchestration section 4. Orchestrator: sub-agent loop built with the role's `AgentPolicy` (step budget and
+tool allowlist were written into config keys nobody read, so sub-agents got every tool and 60 steps), its
+identity (`agent_id`, `role`, `depth`: before it ran as depth 0 and took Ctrl+C and SESSION_START), no `task`
+tool (D4), and a fresh context (the task was appended twice). Roles from `~/.config/ai-rex/roles/`: no code read
+that folder, nothing to move. Plain command: rex.config gains `[agent] max_steps, tool_choice` (env
+`AI_REX_AGENT__*` wins; `runtime/setup.apply_agent_policy`); public API snapshot `SECTION_KEYS` updated
+deliberately, `api.Agent` unchanged. `tests/test_orchestrator_spawn.py` un-parked and repaired (new import
+paths, missing `subprocess` import and module-level `temp_dir` fixture, `ToolSchema` attributes, awaited
+`cancel`, honest task results, `_run_subagent` replaced by a fake so no model is called, initialize test needs the
+git fixture; plus a not-a-repo test): 22 passed. New tests: `tests/test_step13_characterisation.py` (7, written
+and committed before the change), `tests/test_step13_orchestration_layer.py`. Code shape: three ALLOWED entries
+deleted (`AgentLoop.__init__` params and lines, `TaskSpawnTool.execute`), orchestrator file 583 -> 569; layering
+rule `engine-imports-extras` stays at zero.
 
 ### 14. Packaging and type checking
 

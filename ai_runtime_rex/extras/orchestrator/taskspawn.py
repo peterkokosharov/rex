@@ -3,26 +3,28 @@
 # LLM: Nemotron 3 Ultra, claude-opus-5-5
 # Licensed under MIT License
 
-"""TaskSpawnTool — real implementation for spawning subagents via orchestrator.
+"""The ``task`` tool: the one implementation (cleanup step 13; the engine keeps none).
 
-This replaces the stub in ai_runtime_rex/core/tools/taskspawn.py.
-The tool communicates with the Orchestrator via RPC/async interface.
+Only the orchestrator registers it (``Orchestrator.create_taskspawn_tool``); the engine's default tool set never
+contains it, and sub-agents never get it (DESIGN-orchestration D4: depth 1). Sub-agents are not run from this tool
+yet, so it says so plainly instead of claiming a spawn. Old paths ``ai_runtime_rex.core.tools.taskspawn`` and
+``ai_runtime_rex.core.tools.TaskSpawnTool`` are deprecated aliases of this module.
 """
 
 from __future__ import annotations
 
 from typing import Any, TYPE_CHECKING
-from dataclasses import dataclass
-import uuid
-import json
+from dataclasses import asdict, dataclass
 
 if TYPE_CHECKING:
-    from .orchestrator import Orchestrator, SubagentHandle
+    from .orchestrator import Orchestrator
 
 from .policy import get_role_policy
 
 from ai_runtime_rex.core.config import Config
 from ai_runtime_rex.core.tools.base import Tool, ToolResult, ToolSchema
+
+NOT_IMPLEMENTED = "task spawning is not implemented in this build; no subagent was created"
 
 
 @dataclass
@@ -48,11 +50,8 @@ class SpawnResponse:
 
 
 class TaskSpawnTool(Tool):
-    """Tool to spawn subagents for delegated tasks via the Orchestrator.
-
-    This tool is called by the agent loop when the model invokes the `task` tool.
-    It delegates to the Orchestrator which handles the actual subagent lifecycle.
-    """
+    """The ``task`` tool. Bound to an ``Orchestrator``, it takes role defaults from that orchestrator's policies;
+    unbound, from the built-in role policies. Either way it runs no sub-agent yet (see ``execute``)."""
 
     def __init__(self, orchestrator: "Orchestrator" = None, config: Config = None):
         schema = ToolSchema(
@@ -96,82 +95,36 @@ class TaskSpawnTool(Tool):
         self.orchestrator = orchestrator
         self.config = config
 
+    def _role_policy(self, role: str) -> Any:
+        """The role's policy: from the bound orchestrator (its policy file) or the built-in defaults."""
+        getter = getattr(self.orchestrator, "get_policy", None)
+        return getter(role) if callable(getter) else get_role_policy(role)
+
+    def request(self, **kwargs: Any) -> SpawnRequest:
+        """The spawn request of one call, with the role policy's defaults filled in."""
+        role = str(kwargs.get("role") or "CODER").upper()
+        policy = self._role_policy(role)
+        return SpawnRequest(
+            prompt=kwargs.get("prompt", ""),
+            role=role,
+            tools=list(kwargs.get("tools") or policy.allowed_tools),
+            model_class=kwargs.get("model_class") or policy.model_class,
+            max_steps=kwargs.get("max_steps") or policy.max_steps,
+            worktree=bool(kwargs.get("worktree", True)),
+        )
+
     def execute(self, **kwargs: Any) -> ToolResult:
-        """Execute the task spawn via Orchestrator."""
+        """Report honestly that no sub-agent runs: real delegation is the TaskManager of
+        docs/DESIGN-orchestration.md section 4, not built yet. The request (with role defaults) is returned so a
+        host can see what was asked; no agent id is invented and nothing claims success."""
+        if not kwargs.get("prompt"):
+            return ToolResult(tool_name="task", success=False, error="Missing required parameter: prompt")
         try:
-            prompt = kwargs.get("prompt", "")
-            if not prompt:
-                return ToolResult(
-                    tool_name="task",
-                    success=False,
-                    error="Missing required parameter: prompt",
-                )
-
-            role = kwargs.get("role", "CODER").upper()
-            tools = kwargs.get("tools")
-            model_class = kwargs.get("model_class")
-            max_steps = kwargs.get("max_steps")
-            worktree = kwargs.get("worktree", True)
-
-            # Get role policy to fill defaults
-            from .policy import get_role_policy
-            role_policy = get_role_policy(role)
-
-            # Build spawn request
-            spawn_request = {
-                "prompt": prompt,
-                "role": role,
-                "tools": tools or role_policy.allowed_tools,
-                "model_class": model_class or role_policy.model_class,
-                "max_steps": max_steps or role_policy.max_steps,
-                "worktree": worktree,
-            }
-
-            # Execute via orchestrator if available
-            if self.orchestrator is not None:
-                # This will be async in the orchestrator; we return a placeholder
-                # The actual async execution happens via the Orchestrator API
-                agent_id = f"subagent-{uuid.uuid4().hex[:8]}"
-                return ToolResult(
-                    tool_name="task",
-                    success=True,
-                    result={
-                        "status": "spawned",
-                        "agent_id": agent_id,
-                        "role": role,
-                        "prompt": prompt,
-                        "tools": spawn_request["tools"],
-                        "model_class": spawn_request["model_class"],
-                        "max_steps": spawn_request["max_steps"],
-                        "worktree": worktree,
-                        "note": "Subagent spawned via Orchestrator; use wait() to get result",
-                    },
-                )
-            else:
-                # Fallback: return structured result for orchestrator to pick up
-                agent_id = f"subagent-{uuid.uuid4().hex[:8]}"
-                return ToolResult(
-                    tool_name="task",
-                    success=True,
-                    result={
-                        "status": "pending",
-                        "agent_id": agent_id,
-                        "role": role,
-                        "prompt": prompt,
-                        "tools": spawn_request["tools"],
-                        "model_class": spawn_request["model_class"],
-                        "max_steps": spawn_request["max_steps"],
-                        "worktree": worktree,
-                        "note": "Orchestrator not injected; subagent spawn queued for external Orchestrator",
-                    },
-                )
-
-        except Exception as e:
-            return ToolResult(
-                tool_name="task",
-                success=False,
-                error=f"Task spawn failed: {e}",
-            )
+            req = self.request(**kwargs)
+        except Exception as e:  # a broken policy file must not crash the agent loop
+            return ToolResult(tool_name="task", success=False, error=f"Task spawn failed: {e}")
+        return ToolResult(tool_name="task", success=False, error=NOT_IMPLEMENTED,
+                          result={"status": "not_implemented", "implemented": False, **asdict(req)})
 
 
 def create_taskspawn_tool(orchestrator: "Orchestrator" = None, config: Config = None) -> "TaskSpawnTool":

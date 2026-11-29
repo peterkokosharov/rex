@@ -1,9 +1,13 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# LLM: Nemotron 3 Ultra
+# LLM: Nemotron 3 Ultra, claude-opus-5-5
 # Licensed under MIT License
 
-"""Tests for Orchestrator spawn and agent functionality."""
+"""Tests for the orchestrator layer: role policies, the ``task`` tool, Orchestrator spawn/worktree/merge, handles.
+
+Un-parked in cleanup step 13 (the orchestrator is the layer that owns delegation now). Real git in a temporary
+repository; the sub-agent run itself (``_run_subagent``) is replaced by a fake, so no model is ever called.
+"""
 
 from __future__ import annotations
 
@@ -11,16 +15,29 @@ import asyncio
 import functools
 import tempfile
 import shutil
+import subprocess
 from pathlib import Path
-from unittest.mock import Mock, AsyncMock, patch
+from unittest.mock import Mock
 
 import pytest
 
-pytestmark = pytest.mark.skip(reason="orchestrator parked: unreviewed upstream, see docs/DESIGN-orchestration.md")
+from ai_runtime_rex.extras.orchestrator import Orchestrator, AgentContext, SubagentHandle
+from ai_runtime_rex.extras.orchestrator.orchestrator import AgentResult
+from ai_runtime_rex.extras.orchestrator.policy import get_role_policy, DEFAULT_POLICIES, load_policy_file
+from ai_runtime_rex.extras.orchestrator.taskspawn import TaskSpawnTool
 
-from orchestrator import Orchestrator, AgentContext, SubagentHandle
-from orchestrator.policy import RolePolicy, get_role_policy, DEFAULT_POLICIES
-from orchestrator.taskspawn import TaskSpawnTool, SpawnRequest
+
+@pytest.fixture
+def temp_dir():
+    temp = tempfile.mkdtemp()
+    yield Path(temp)
+    shutil.rmtree(temp, ignore_errors=True)
+
+
+async def _fake_run(handle):
+    """Stand-in for Orchestrator._run_subagent: finish at once, no model call."""
+    handle._result = AgentResult(success=True, output="fake")
+    handle._completed.set()
 
 
 def async_test(fn):
@@ -107,14 +124,10 @@ class TestTaskSpawnTool:
     def test_schema(self, tool):
         """Tool should have correct schema."""
         schema = tool.schema
-        assert schema["name"] == "task"
-        assert "prompt" in schema["parameters"]["properties"]
-        assert "role" in schema["parameters"]["properties"]
-        assert "tools" in schema["parameters"]["properties"]
-        assert "model_class" in schema["parameters"]["properties"]
-        assert "max_steps" in schema["parameters"]["properties"]
-        assert "worktree" in schema["parameters"]["properties"]
-        assert schema["parameters"]["required"] == ["prompt"]
+        assert schema.name == "task"
+        props = schema.parameters["properties"]
+        assert {"prompt", "role", "tools", "model_class", "max_steps", "worktree"} <= set(props)
+        assert schema.parameters["required"] == ["prompt"]
 
     def test_execute_missing_prompt(self, tool):
         """Execute should fail without prompt."""
@@ -123,35 +136,30 @@ class TestTaskSpawnTool:
         assert "prompt" in result.error.lower()
 
     def test_execute_with_orchestrator(self, tool, mock_orchestrator):
-        """Execute with orchestrator should return spawned result."""
+        """Bound: role defaults come from the orchestrator; no spawn is claimed (step 13: honest result)."""
         result = tool.execute(
             prompt="Write tests for login",
             role="TESTER",
         )
-        assert result.success is True
-        assert result.result["status"] == "spawned"
-        assert "agent_id" in result.result
+        mock_orchestrator.get_policy.assert_called_once_with("TESTER")
+        assert result.success is False
+        assert result.result["status"] == "not_implemented"
+        assert "agent_id" not in result.result
         assert result.result["role"] == "TESTER"
+        assert result.result["tools"] == ["fileops", "bash", "git"]
 
     def test_execute_without_orchestrator(self, tool):
-        """Execute without orchestrator should queue for external."""
+        """Unbound: built-in role defaults; still no invented agent id or success."""
         tool.orchestrator = None
         result = tool.execute(prompt="Test task", role="CODER")
-        assert result.success is True
-        assert result.result["status"] == "pending"
-        assert "agent_id" in result.result
-        assert "Orchestrator not injected" in result.result["note"]
+        assert result.success is False
+        assert result.result["status"] == "not_implemented"
+        assert "agent_id" not in result.result
+        assert "no subagent was created" in result.error
 
 
 class TestOrchestrator:
     """Test Orchestrator functionality."""
-
-    @pytest.fixture
-    def temp_dir(self):
-        """Create temporary directory for tests."""
-        temp = tempfile.mkdtemp()
-        yield Path(temp)
-        shutil.rmtree(temp, ignore_errors=True)
 
     @pytest.fixture
     def orchestrator(self, temp_dir):
@@ -162,16 +170,20 @@ class TestOrchestrator:
         subprocess.run(["git", "config", "user.name", "Test User"], cwd=temp_dir, check=True)
         subprocess.run(["git", "commit", "--allow-empty", "-m", "Initial"], cwd=temp_dir, check=True, capture_output=True)
 
-        return Orchestrator(project_root=temp_dir)
+        orch = Orchestrator(project_root=temp_dir)
+        orch._run_subagent = _fake_run  # no model call
+        return orch
 
     @async_test
-    async def test_initialize_creates_session(self, temp_dir):
-        """Initialize should create session directory."""
-        orch = Orchestrator(project_root=temp_dir)
-        await orch.initialize()
-        assert orch.session_dir.exists()
-        assert (orch.session_dir / "history.jsonl").exists()
-        await orch.cleanup()
+    async def test_initialize_creates_session(self, orchestrator):
+        """Initialize (run by async_test) should create the session directory and history."""
+        assert orchestrator.session_dir.exists()
+        assert (orchestrator.session_dir / "history.jsonl").exists()
+
+    @async_test
+    async def test_initialize_refuses_a_folder_without_git(self, temp_dir):
+        with pytest.raises(RuntimeError, match="Not a git repository"):
+            await Orchestrator(project_root=temp_dir).initialize()
 
     @async_test
     async def test_spawn_subagent(self, orchestrator):
@@ -221,16 +233,8 @@ class TestOrchestrator:
     @async_test
     async def test_run_agent(self, orchestrator):
         """Running agent should complete task."""
-        with patch.object(orchestrator, '_run_subagent', new_callable=AsyncMock) as mock_run:
-            mock_run.return_value = None
-            # We can't easily test full run_agent without mocking the runtime
-            # This tests the spawn part
-            handle = await orchestrator.spawn_subagent(
-                task="Test",
-                role="CODER",
-            )
-            result = await handle.wait()
-            assert isinstance(result, dict) or hasattr(result, 'success')
+        result = await orchestrator.run_agent(task="Test", role="CODER")
+        assert result.success is True and result.output == "fake"
 
     @async_test
     async def test_create_worktree(self, orchestrator):
@@ -305,8 +309,9 @@ class TestSubagentHandle:
         result = await handle.wait()
         assert result["success"] is True
 
-    def test_cancel(self, mock_orchestrator):
-        """Cancel should cancel the task."""
+    @async_test
+    async def test_cancel(self, mock_orchestrator):
+        """Cancel should cancel the running task."""
         context = AgentContext(
             agent_id="test-001",
             role="CODER",
@@ -318,11 +323,10 @@ class TestSubagentHandle:
             context=context,
             _orchestrator=mock_orchestrator,
         )
-        mock_task = AsyncMock()
-        handle._task = mock_task
-        handle.cancel()
+        handle._task = asyncio.create_task(asyncio.sleep(60))
+        await handle.cancel()
         assert handle._cancelled is True
-        mock_task.cancel.assert_called_once()
+        assert handle._task.cancelled()
 
 
 class TestPolicyYaml:
@@ -347,7 +351,6 @@ roles:
         yaml_file = temp_dir / "policy.yaml"
         yaml_file.write_text(yaml_content)
 
-        from orchestrator.policy import load_policy_file
         policies = load_policy_file(yaml_file)
 
         assert "CUSTOM_ROLE" in policies
@@ -360,7 +363,6 @@ roles:
 
     def test_load_missing_file_returns_defaults(self, temp_dir):
         """Missing file should return defaults."""
-        from orchestrator.policy import load_policy_file
         policies = load_policy_file(temp_dir / "nonexistent.yaml")
         assert policies == DEFAULT_POLICIES
 

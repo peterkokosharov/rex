@@ -12,19 +12,12 @@ no ``task`` tool among the defaults, the flat ``AgentLoop`` keywords. Fakes only
 
 from __future__ import annotations
 
-import os
-import subprocess
-import sys
-import warnings
-from pathlib import Path
-
 import pytest
 
 from ai_runtime_rex.core.agent.loop import AgentLoop
 from ai_runtime_rex.core.config import Config
 from ai_runtime_rex.core.llm.client import ChatCompletionChunk
 
-ROOT = Path(__file__).resolve().parent.parent
 CFG = {"liteLLM": {"base_url": "http://x", "api_key": "k", "model": "m"}}
 
 

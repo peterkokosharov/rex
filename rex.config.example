@@ -110,3 +110,11 @@ api_key_env = ANTHROPIC_API_KEY
 # Allow buffer: how many file paths an "allow always" answer remembers per workspace (0 = off, max 1000000).
 # Flag --allow-buffer and env AI_REX_ALLOW_BUFFER win over this line.
 allow_buffer_size = 1024
+
+
+[agent]
+# Step budget: model requests per user request (default 60). Env AI_REX_AGENT__MAX_STEPS wins over this line.
+# max_steps = 60
+# Tool choice while tools are offered: auto (the model decides, default) | required | none.
+# Env AI_REX_AGENT__TOOL_CHOICE wins over this line.
+# tool_choice = auto

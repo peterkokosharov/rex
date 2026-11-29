@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# AI models: claude-sonnet-5-5
+# AI models: claude-sonnet-5-5, claude-opus-5-5
 # Licensed under MIT License
 
 """Public-API snapshot (cleanup plan step 2): fails on an accidental rename or removal.
@@ -46,7 +46,8 @@ REX_CONFIG = {
     "SHELLS": ("auto", "bash", "powershell", "cmd"),
     "BACKEND_KEYS": ("provider", "base_url", "model", "api_key_env", "timeout", "max_tokens", "context_window"),
     "SECTION_KEYS": {"backend": ("default",), "tools": ("shell", "shell_path"),
-                     "permissions": ("allow_buffer_size",)},
+                     "permissions": ("allow_buffer_size",),
+                     "agent": ("max_steps", "tool_choice")},  # step 13: deliberate addition
 }
 
 

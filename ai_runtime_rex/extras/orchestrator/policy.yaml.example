@@ -1,11 +1,13 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# LLM: Nemotron 3 Ultra
+# LLM: Nemotron 3 Ultra, claude-opus-5-5
 # Licensed under MIT License
 
 # Role policies for orchestrator
 # Copy this file to policy.yaml and customize for your project
 # Load with: Orchestrator(policy_file="policy.yaml")
+# Per role: max_steps, allowed_tools (the sub-agent's tool allowlist) and the optional
+# tool_choice (auto | required | none, default auto) become the engine's AgentPolicy.
 
 roles:
   ORCHESTRATOR:

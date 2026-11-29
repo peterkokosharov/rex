@@ -301,12 +301,7 @@ class Orchestrator:
         """Run a subagent to completion using the AgentLoop."""
         try:
             loop = self._subagent_loop(handle)
-
-            # Add task to conversation
-            from ai_runtime_rex.core.llm import ChatMessage
-            loop.state.messages.append(ChatMessage(role="user", content=handle.context.task))
-
-            # Run the agent loop
+            # A fresh context: the task is the first and only message (run() adds it).
             result_text = loop.run(handle.context.task)
 
             result = AgentResult(
@@ -335,40 +330,31 @@ class Orchestrator:
         self._write_history(record)
 
     def _subagent_loop(self, handle: SubagentHandle):
-        """Create the AgentLoop of one subagent: its config, hook callbacks and the orchestrator-bound task tool."""
-        from ai_runtime_rex.core.agent import create_agent_loop
+        """Create the AgentLoop of one subagent: a fresh context under its role's ``AgentPolicy`` (step budget,
+        tool allowlist, tool_choice), hook callbacks into ``subscribe_hooks``, and its identity (id, role, depth).
+        A sub-agent gets no ``task`` tool (DESIGN-orchestration D4: depth 1)."""
+        from ai_runtime_rex.core.agent import LoopOptions, create_agent_loop
         from ai_runtime_rex.core.config import Config
 
-        llm = self._build_runtime_config(handle.context).get("liteLLM", {})
-        aid = handle.agent_id
-        loop = create_agent_loop(
-            config=Config({
-                "liteLLM": {
-                    "base_url": llm.get("base_url", DEFAULT_LITELLM_URL),
-                    "api_key": llm.get("api_key", "dummy"),
-                    "model": llm.get("model", "gemini-lite"),
-                },
-                "agent": {
-                    "max_steps": handle.context.max_steps,
-                    "allowed_tools": handle.context.allowed_tools,
-                },
-            }),
-            on_token=lambda t: self._emit_hook({"type": "token", "agent_id": aid, "token": t}),
-            on_tool_start=lambda n, a: self._emit_hook({"type": "tool_start", "agent_id": aid, "tool": n, "args": a}),
-            on_tool_end=lambda r: self._emit_hook({"type": "tool_end", "agent_id": aid, "tool_result": r}),
-            on_thinking=lambda t: self._emit_hook({"type": "thinking", "agent_id": aid, "thinking": t}),
-            on_context=lambda c: self._emit_hook({"type": "context", "agent_id": aid, **c}),
-            session_manager=None,
-            hook_engine=None,
-            checkpoint_manager=None,
-            gate=None,
-            asker=None,
+        ctx = handle.context
+        llm = self._build_runtime_config(ctx).get("liteLLM", {})
+        aid, emit = handle.agent_id, self._emit_hook
+        options = LoopOptions(
+            on_token=lambda t: emit({"type": "token", "agent_id": aid, "token": t}),
+            on_tool_start=lambda n, a: emit({"type": "tool_start", "agent_id": aid, "tool": n, "args": a}),
+            on_tool_end=lambda r: emit({"type": "tool_end", "agent_id": aid, "tool_result": r}),
+            on_thinking=lambda t: emit({"type": "thinking", "agent_id": aid, "thinking": t}),
+            on_context=lambda c: emit({"type": "context", "agent_id": aid, **c}),
+            agent_id=aid, role=ctx.role, depth=ctx.depth,
         )
-
-        # Override the taskspawn tool with our orchestrator-bound one
-        loop.tools["task"] = self.create_taskspawn_tool()
-        loop.tool_schemas = [t.to_openai() for t in loop.tools.values()]
-        return loop
+        config = Config({"liteLLM": {
+            "base_url": llm.get("base_url", DEFAULT_LITELLM_URL),
+            "api_key": llm.get("api_key", "dummy"),
+            "model": llm.get("model", "gemini-lite"),
+        }})
+        tools = [t for t in ctx.allowed_tools if t != "task"]
+        policy = self.get_policy(ctx.role).agent_policy(max_steps=ctx.max_steps, tools=tools)
+        return create_agent_loop(config=config, policy=policy, options=options)
 
     def _build_runtime_config(self, context: AgentContext) -> dict:
         """Build runtime config dict from agent context."""

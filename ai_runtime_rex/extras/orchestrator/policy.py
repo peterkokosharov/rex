@@ -1,12 +1,13 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# LLM: Nemotron 3 Ultra
+# LLM: Nemotron 3 Ultra, claude-opus-5-5
 # Licensed under MIT License
 
 """Role policies for orchestrator — model class, max_steps, allowed tools, sandbox profile.
 
-This replaces the hardcoded role configs that were in the runtime.
-Policies are loaded from policy.yaml (or dict) and passed to the runtime via config.
+Roles are data: the defaults below, overridden per role by a policy file (``policy.yaml``, see
+``policy.yaml.example``). The engine knows no roles; the orchestrator turns a role into the engine's
+``AgentPolicy`` value (``RolePolicy.agent_policy``: step budget, tool allowlist, tool_choice) for each sub-agent.
 """
 
 from __future__ import annotations
@@ -15,6 +16,8 @@ from dataclasses import dataclass, field
 from typing import Any
 from pathlib import Path
 from kikolib import yaml_lite
+
+from ai_runtime_rex.core.agent.policy import AgentPolicy
 
 
 @dataclass
@@ -40,6 +43,13 @@ class RolePolicy:
     sandbox: SandboxProfile = field(default_factory=SandboxProfile)
     # Permission rules (allow/deny/ask) - merged with runtime permissions
     permissions: dict[str, list[str]] = field(default_factory=dict)
+    # tool_choice while tools are offered: auto (the model decides) | required | none
+    tool_choice: str = "auto"
+
+    def agent_policy(self, max_steps: int | None = None, tools: list[str] | None = None) -> AgentPolicy:
+        """The engine's ``AgentPolicy`` for an agent of this role; ``max_steps`` / ``tools`` override the role."""
+        return AgentPolicy(max_steps=max_steps or self.max_steps, tool_choice=self.tool_choice,
+                           tool_names=tuple(tools if tools is not None else self.allowed_tools))
 
     def to_runtime_config(self) -> dict:
         """Convert to runtime config dict."""
@@ -47,6 +57,7 @@ class RolePolicy:
             "model": self.model,
             "max_steps": self.max_steps,
             "allowed_tools": self.allowed_tools,
+            "tool_choice": self.tool_choice,
             "sandbox": {
                 "network": self.sandbox.network,
                 "memory": self.sandbox.memory,
@@ -194,6 +205,7 @@ def load_policy_file(path: str | Path) -> dict[str, RolePolicy]:
             allowed_tools=role_data.get("allowed_tools", ["fileops", "bash", "git", "websearch"]),
             sandbox=sandbox,
             permissions=role_data.get("permissions", {}),
+            tool_choice=str(role_data.get("tool_choice", "auto")).lower(),
         )
 
     return policies

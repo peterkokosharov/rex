@@ -99,6 +99,7 @@ def apply_endpoint_flags(loaded: LoadedConfig, args: Any, env_only: bool) -> Non
         origins["max_tokens"] = "flag --max-tokens"
     if env_only:
         apply_permission_store(config)
+    apply_agent_policy(config, loaded.selection)
     try:
         origins["allow_buffer_size"] = apply_allow_buffer(config, args.allow_buffer, env_only=env_only,
                                                           file=loaded.selection.permission("allow_buffer_size"))
@@ -215,6 +216,19 @@ def apply_permission_store(config: Config, environ: Any = None) -> None:
         config.set("permissions.persist", True)
     elif config.get("permissions.persist") is None:
         config.set("permissions.persist", False)
+
+
+def apply_agent_policy(config: Config, selection: Any) -> None:
+    """Step budget and tool choice of the agent (its ``AgentPolicy``): config ``agent.max_steps`` /
+    ``agent.tool_choice`` (env ``AI_REX_AGENT__MAX_STEPS`` / ``AI_REX_AGENT__TOOL_CHOICE`` or a YAML config) >
+    rex.config ``[agent]`` (``selection``, a ``rexconfig.Selection``) > built-in default (60 steps, auto)."""
+    lookup = getattr(selection, "agent", None)
+    if not callable(lookup):
+        return
+    for key in ("max_steps", "tool_choice"):
+        setting = lookup(key)
+        if setting is not None and config.get(f"agent.{key}") is None:
+            config.set(f"agent.{key}", setting.value)
 
 
 def apply_allow_buffer(config: Config, flag: Any = None, env_only: bool = True, environ: Any = None,

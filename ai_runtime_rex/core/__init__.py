@@ -56,12 +56,11 @@ from .guard import GuardClient, get_guard_client
 from .tools import Tool, ToolSchema, ToolResult, ToolRegistry, ToolExecutor
 from .tools.fileops import FileOpsTool, create_fileops_tool
 from .tools.bash import BashTool, create_bash_tool
-from .tools.taskspawn import TaskSpawnTool, create_taskspawn_tool
 from .tools.websearch import WebSearchTool, create_websearch_tool
 from .tools.git import GitTool, create_git_tool
 
 # Agent
-from .agent import AgentLoop, AgentState, create_agent_loop
+from .agent import AgentLoop, AgentPolicy, AgentState, LoopOptions, create_agent_loop
 from .agent.state import CheckpointManager
 from .agent.callbacks import StreamingCallbacks, TokenCallback, ToolCallback, ThinkingCallback
 
@@ -133,8 +132,6 @@ __all__ = [
     "create_fileops_tool",
     "BashTool",
     "create_bash_tool",
-    "TaskSpawnTool",
-    "create_taskspawn_tool",
     "WebSearchTool",
     "create_websearch_tool",
     "GitTool",
@@ -142,6 +139,8 @@ __all__ = [
 
     # Agent
     "AgentLoop",
+    "AgentPolicy",
+    "LoopOptions",
     "AgentState",
     "create_agent_loop",
     "CheckpointManager",
@@ -183,7 +182,8 @@ __all__ = [
 ]
 
 def __getattr__(name: str):
-    """Deprecated re-exports (REX, AgentRole, ...) moved to ``ai_runtime_rex.extras.rex`` in cleanup step 12."""
+    """Deprecated re-exports: REX, AgentRole, ... (``ai_runtime_rex.extras.rex``, cleanup step 12) and the
+    ``task`` tool (``ai_runtime_rex.extras.orchestrator.taskspawn``, step 13)."""
     from ai_runtime_rex import _shim
 
     return _shim.moved_name(__name__, name)
