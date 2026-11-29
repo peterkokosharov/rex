@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# LLM: claude-opus-4-8, claude-sonnet-5-5
+# LLM: claude-opus-4-8, claude-sonnet-5-5, claude-opus-5-5
 # Licensed under MIT License
 """rex_runtime_lib: a thin, importable facade over the rex ``runtimelib`` agent.
 
@@ -20,8 +20,10 @@ OpenAI-compatible endpoint). Everything here is wiring over ``runtimelib``; no a
 
 from __future__ import annotations
 
-# Back-compat shim: the code moved to ai_runtime_rex.runtime.embed (kept until all importers use the new path).
+# Deprecated alias: the code moved to ai_runtime_rex.runtime.embed (warns once; removed at arch step 21).
+from ai_runtime_rex import __version__, _shim
 from ai_runtime_rex.runtime.embed import AgentEvent, GatewayLLM, Session, llm_from_gateway, serve_acp
 
+_shim.deprecated(__name__, "ai_runtime_rex.runtime.embed")
+
 __all__ = ["Session", "AgentEvent", "GatewayLLM", "llm_from_gateway", "serve_acp"]
-__version__ = "0.1.0"

@@ -4,8 +4,8 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-# Single version source: runtimelib/__init__.py (__version__)
-SRC_VERSION="$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' "$ROOT/runtimelib/__init__.py" | head -n 1)"
+# Single version source: ai_runtime_rex/__init__.py (__version__)
+SRC_VERSION="$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' "$ROOT/ai_runtime_rex/__init__.py" | head -n 1)"
 VERSION="${1:-${VERSION:-$SRC_VERSION}}"
 [ -n "$VERSION" ] || { echo "cannot determine version" >&2; exit 1; }
 ARCH="${ARCH:-amd64}"
@@ -17,11 +17,11 @@ DEB="$DIST/ai-rex_${VERSION}_${ARCH}.deb"
 
 rm -rf "$BUILD"
 mkdir -p "$STAGE/DEBIAN" "$STAGE/usr/bin" \
-         "$PYDIR/runtimelib/native" "$STAGE/usr/share/doc/ai-rex" "$DIST"
+         "$PYDIR/ai_runtime_rex/core/native" "$STAGE/usr/share/doc/ai-rex" "$DIST"
 
 echo "==> Building native helper"
 g++ -std=c++17 -O2 -fPIC -shared -pthread \
-    "$ROOT/native/rex_native.cpp" -o "$PYDIR/runtimelib/native/librex_native.so"
+    "$ROOT/native/rex_native.cpp" -o "$PYDIR/ai_runtime_rex/core/native/librex_native.so"
 
 echo "==> Staging Python modules"
 cp -a "$ROOT/runtime" "$PYDIR/"
@@ -43,7 +43,7 @@ chmod 0755 "$STAGE/usr/bin/ai-rex"
 
 install -m 0644 "$ROOT/README.md"  "$STAGE/usr/share/doc/ai-rex/README.md"
 install -m 0644 "$ROOT/LICENSE"    "$STAGE/usr/share/doc/ai-rex/copyright"
-install -m 0644 "$ROOT/native/README-WINDOWS.md" "$STAGE/usr/share/doc/ai-rex/native-windows.md"
+install -m 0644 "$ROOT/native/README.md" "$STAGE/usr/share/doc/ai-rex/native.md"
 install -m 0644 "$ROOT/rex.config.example" "$STAGE/usr/share/doc/ai-rex/rex.config.example"
 
 cat > "$STAGE/DEBIAN/control" <<EOF
@@ -59,7 +59,7 @@ Breaks: rex (<< 0.4~)
 Description: AI agent runtime with a JSON-lines bridge
  ai-rex is the Python runtime driven by Layka and other front-ends over stdin/stdout.
  This package installs the 'ai-rex' command, the runtime/runtimelib/ai_runtime_rex modules, the pinned kikolib 0.2.x and the
- optional native helper as /usr/lib/python3/dist-packages/runtimelib/native/librex_native.so.
+ optional native helper as /usr/lib/python3/dist-packages/ai_runtime_rex/core/native/librex_native.so.
 EOF
 
 echo "==> Building $DEB"

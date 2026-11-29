@@ -43,7 +43,7 @@ document named here exists.
 | `docs/design/2026-11-28-rex-positioning.md` | Independent positioning review of the library idea | opinion |
 | `docs/design/2026-11-28-banner-variants.md` | Start-up banner proposals | proposal |
 | `docs/DESIGN-orchestration.md` | Orchestration design (sub-agents as processes, revision 3) | design, partly built |
-| `docs/plans/2026-11-29-cleanup-plan.md` | Cleanup of ai-rex before the TUI: ordered steps, one job each | current (step 1 done) |
+| `docs/plans/2026-11-29-cleanup-plan.md` | Cleanup of ai-rex before the TUI: ordered steps, one job each | current (steps 1-12 done) |
 | `docs/plans/2026-11-23-rex-gaps.md` | Permissions, hooks, edit, MCP, sessions, webfetch, context warning | mostly implemented |
 | `docs/plans/2026-11-23-gateway-tool-calling.md` | Tool calling through `scripts/claude_cli_gateway.py` | implemented |
 | `docs/plans/2026-11-23-debian-packaging.md` | Debian packaging plan | see `RELEASE.md` for the current procedure |
@@ -74,5 +74,6 @@ document named here exists.
 | `docs/history/original-task.md` | The original task statement |
 | `docs/history/model-classes.md` | 30-class model taxonomy design, never built |
 | `docs/history/gemini-review.md` | One-off review of an early draft of the architecture doc |
+| `docs/history/native-BUILD-NOTES.md` | Old notes on the Windows 7 / 10 build machines for `native/` (Bulgarian; current guide: `native/README.md`) |
 | `docs/history/research/aider-deep-research.md` | Aider analysis (Bulgarian) |
 | `docs/history/ocs/` | Early research, plan and architecture notes (HTML, partly Bulgarian) with diagrams |

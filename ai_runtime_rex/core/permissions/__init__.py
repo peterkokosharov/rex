@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# LLM: nvidia nemotron ultra
+# LLM: nvidia nemotron ultra, claude-opus-5-5
 # Licensed under MIT License
 
 """Permission policy engine for REX Runtime."""
@@ -15,8 +15,6 @@ from .base import (
     PermissionDeniedError,
     PermissionAskError,
 )
-from .policy import DefaultPermissionPolicy
-from .executor import PermissionCheckingExecutor, create_permission_executor
 from .rules import PermissionRules, Rule, RuleParseError, RuleVerdict, parse_rule
 
 __all__ = [
@@ -34,3 +32,9 @@ __all__ = [
     "RuleVerdict",
     "parse_rule",
 ]
+
+def __getattr__(name: str):
+    """Deprecated re-exports moved to ``ai_runtime_rex.extras.permissions`` in cleanup step 12."""
+    from ai_runtime_rex import _shim
+
+    return _shim.moved_name(__name__, name)

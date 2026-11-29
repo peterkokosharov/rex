@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Optional
 
-from runtimelib import Config
+from ai_runtime_rex.core import Config
 
 # Config keys used in several places (Sonar S1192).
 KEY_MODEL = "liteLLM.model"

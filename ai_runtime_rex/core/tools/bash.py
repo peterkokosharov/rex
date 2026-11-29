@@ -424,7 +424,6 @@ class BashTool(Tool):
             return {"exit_code": 130, "stdout": "", "stderr": "[interrupted]"}
 
     def _exec_local(self, **kwargs: Any) -> dict[str, Any]:
-        import subprocess
         command = kwargs["command"]
         timeout = kwargs.get("timeout", 30)
         from pathlib import Path

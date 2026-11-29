@@ -86,6 +86,16 @@ Today the engine lives in `ai_runtime_rex/core/` (13 238 lines incl. `runtime/em
 (runs inside the Docker guard) are separate top-level folders; `orchestrator/` is not even in the wheel
 (`pyproject.toml` `include` lists only `ai_runtime_rex`, `runtime`, `runtimelib`, `kikolib`).
 
+**Status after cleanup step 12 (2026-11-29):** `orchestrator/*` is now `ai_runtime_rex/extras/orchestrator/`
+(in the wheel), `core/rex.py` is `ai_runtime_rex/extras/rex.py`, `core/permissions/policy.py` + `executor.py` are
+`ai_runtime_rex/extras/permissions/`. The old paths (`orchestrator`, `ai_runtime_rex.core.rex`,
+`ai_runtime_rex.core.permissions.policy` / `.executor`, the `REX` ... names on `ai_runtime_rex.core`, the
+`DefaultPermissionPolicy` ... names on `ai_runtime_rex.core.permissions`) are same-object aliases that warn once
+(`ai_runtime_rex/_shim.py`, installed by `ai_runtime_rex/__init__.py`, so `core` never names `extras`);
+`runtimelib` and `rex_runtime_lib` warn once too and our own code no longer imports them. The single version source
+is `ai_runtime_rex/__init__.py` (C21). `native/` stays as C++ source with `native/README.md`. The C19 fallback
+imports in the orchestrator's `taskspawn.py` are gone.
+
 ### 1.1 File -> target module
 
 Target module names are sub-packages of `lib_runtime_rex` unless the column says `app:`.

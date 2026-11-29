@@ -10,7 +10,8 @@ the old one; PLANNED = not started. Plan step 4+ moves the rest and removes the 
 | `runtimelib/` | `ai_runtime_rex/core/` | ALIAS (`ai_runtime_rex.core` re-exports `runtimelib`; real move = step 4) |
 | `runtime/` (cmd-line chat) | `ai_runtime_rex/runtime/` | PLANNED (step 6) |
 | `guard/` | `ai_runtime_rex/core/sandbox/` | PLANNED (later) |
-| `native/` | `ai_runtime_rex/core/native/` | PLANNED |
+| `native/` | stays (C++ source; the loader is `ai_runtime_rex/core/native/`) | DECIDED (cleanup step 12) |
 | `vendor/kikolib/` | stays vendored; facade `ai_runtime_rex/kiko_lite/` | PLANNED (step 8) |
-| `orchestrator/` | `extras/orchestrator/` | PLANNED (owner decision pending) |
+| `orchestrator/` | `ai_runtime_rex/extras/orchestrator/` | DONE (cleanup step 12; `orchestrator` = deprecated alias) |
+| `core/rex.py`, `core/permissions/policy.py` + `executor.py` | `ai_runtime_rex/extras/rex.py`, `extras/permissions/` | DONE (cleanup step 12; old paths = deprecated aliases) |
 | (new) | `ai_runtime_rex/shared/`, `cli/`, `desktop/`, `web/` | PLANNED (steps 5, 7, 9) |

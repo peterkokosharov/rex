@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Optional
 
-from runtimelib.agent import create_agent_loop
+from ai_runtime_rex.core.agent import create_agent_loop
 
 _MODEL_KEY = "liteLLM.model"
 
@@ -108,7 +108,7 @@ def open_session(config: Any, session: Optional[str], continue_last: bool) -> An
     (env-only) config, default ``state_home()/sessions`` (``<install>/state/sessions``)."""
     if not session and not continue_last:
         return None
-    from runtimelib.session import SessionStore, validate_session_id
+    from ai_runtime_rex.core.session import SessionStore, validate_session_id
 
     from ai_runtime_rex.core.config.paths import state_home
     directory = Path(str(config.get("session.dir") or state_home() / "sessions")).expanduser()
@@ -256,7 +256,7 @@ def _make_loop(config: Any, opts: Options, llm_factory: Any, run: _Run) -> Any:
         kw["tool_names"] = ["mcp__*"] if mcp_on else []
     llm = llm_factory() if llm_factory else None
     if opts.temperature is not None or opts.max_tokens is not None:
-        from runtimelib.llm import LiteLLMClient
+        from ai_runtime_rex.core.llm import LiteLLMClient
         llm = _Tuned(llm or LiteLLMClient.from_config(config), opts.temperature, opts.max_tokens)
     LOG.debug("model=%s endpoint=%s", config.get(_MODEL_KEY), config.get("liteLLM.base_url"))
     loop = create_agent_loop(config, llm_client=llm, on_token=run.on_token, on_tool_start=run.on_tool_start,

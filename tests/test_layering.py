@@ -1,12 +1,14 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# AI models: claude-sonnet-5-5
+# AI models: claude-sonnet-5-5, claude-opus-5-5
 # Licensed under MIT License
 
 """Layering safety net (cleanup plan step 2): an AST scan of the import graph and of forbidden calls.
 
 Today's violations (architecture doc C1-C18) are listed in ALLOWED so the test is green now; it fails on any NEW
 violation, and also when an allowed one disappears (so every cleanup step must delete its lines from ALLOWED).
+Step 12: the engine (``ai_runtime_rex.core``) must never import ``ai_runtime_rex.extras`` (no allowance); the old
+paths of the moved modules are served by ``ai_runtime_rex._shim`` at the namespace root, not by files in core.
 """
 
 from __future__ import annotations
@@ -24,8 +26,9 @@ UI_PACKAGES = {"ai_runtime_rex.core.cli"}
 RANK = {
     "config": 0, "logging": 0, "procutil": 0, "trust": 0, "security": 0, "native": 0, "llm": 1, "tools": 1,
     "guard": 1, "permissions": 1, "hooks": 1, "mcp": 1, "skills": 1, "session": 1, "profiles": 1, "agent": 2,
-    "acp": 3, "cli": 4, "rex": 4,
+    "acp": 3, "cli": 4,
 }
+EXTRAS = "ai_runtime_rex.extras"
 
 # (rule, repo-relative file) -> (number of violations allowed, why). Delete entries as the cleanup fixes them.
 ALLOWED: dict[tuple[str, str], tuple[int, str]] = {
@@ -132,7 +135,9 @@ def scan() -> dict[tuple[str, str], list[str]]:
                     add("upward-import", path, f"{mod}:{line}")
             if mod.split(".")[0] in {"runtime", "runtimelib", "rex_runtime_lib", "orchestrator"}:
                 add("engine-imports-app-or-shim", path, f"{mod}:{line}")
-        if me not in {"cli", "rex"}:
+            if mod == EXTRAS or mod.startswith(EXTRAS + "."):
+                add("engine-imports-extras", path, f"{mod}:{line}")
+        if me != "cli":
             for what, line in _calls(path):
                 add(f"library-{what}", path, f"{what}:{line}")
     return found
@@ -153,6 +158,12 @@ def test_allow_list_has_no_stale_entries():
     stale = [f"{k}: allows {n}, found {len(found.get(k, []))}" for k, (n, _) in ALLOWED.items()
              if len(found.get(k, [])) < n]
     assert not stale, "violation fixed: lower or delete these ALLOWED entries:\n" + "\n".join(stale)
+
+
+def test_engine_does_not_import_extras():
+    found = [f"{k[1]}: {v}" for k, v in scan().items() if k[0] == "engine-imports-extras"]
+    assert not found, "ai_runtime_rex.core must not import ai_runtime_rex.extras:\n" + "\n".join(found)
+    assert not any(k[0] == "engine-imports-extras" for k in ALLOWED)
 
 
 def test_scanner_finds_planted_calls(tmp_path):

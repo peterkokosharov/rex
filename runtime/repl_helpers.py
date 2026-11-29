@@ -13,7 +13,7 @@ import os
 import sys
 from typing import Any, Optional
 
-from runtimelib.cli import ansi
+from ai_runtime_rex.core.cli import ansi
 
 from runtime import repl_state
 from runtime.cli_args import _only_flags
@@ -237,7 +237,7 @@ def _get_model_ids(config: Any) -> list[str]:
     if repl_state._MODEL_CACHE:
         return repl_state._MODEL_CACHE
     try:
-        from runtimelib.llm import LiteLLMClient
+        from ai_runtime_rex.core.llm import LiteLLMClient
         client = LiteLLMClient.from_config(config)
         repl_state._MODEL_CACHE = [m.get("id", "") for m in client.list_models() if m.get("id")]
     except Exception:

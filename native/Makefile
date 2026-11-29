@@ -2,7 +2,7 @@ CXX := g++
 CXXFLAGS := -std=c++17 -O2 -Wall -Wextra -fPIC
 LDFLAGS := -pthread
 
-SO := ../runtimelib/native/librex_native.so
+SO := ../ai_runtime_rex/core/native/librex_native.so
 TEST := ./test_native
 
 all: $(SO) $(TEST)

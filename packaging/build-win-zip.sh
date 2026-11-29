@@ -15,7 +15,7 @@ if command -v "$CXX" >/dev/null 2>&1; then
     echo "==> Cross-building rex_native.dll"
     "$CXX" -std=c++17 -O2 -shared -static-libgcc -static-libstdc++ -pthread \
         "$ROOT/native/rex_native.cpp" -o "$DIST/native/rex_native.dll"
-    EXTRA+=(--extra "$DIST/native/rex_native.dll=runtimelib/native/rex_native.dll")
+    EXTRA+=(--extra "$DIST/native/rex_native.dll=ai_runtime_rex/core/native/rex_native.dll")
     for dll in libwinpthread-1.dll libstdc++-6.dll libgcc_s_seh-1.dll; do
         candidate="$("$CXX" -print-file-name="$dll" 2>/dev/null || true)"
         if [ -n "$candidate" ] && [ -f "$candidate" ]; then

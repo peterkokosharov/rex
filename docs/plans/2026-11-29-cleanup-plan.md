@@ -6,7 +6,7 @@ Licensed under MIT License
 
 # ai-rex cleanup plan (before the rex TUI)
 
-Date: 2026-11-29. Branch `refactor/ai-runtime-rex`. Status: **steps 1-11 done**, steps 12-15 open.
+Date: 2026-11-29. Branch `refactor/ai-runtime-rex`. Status: **steps 1-12 done**, steps 13-15 open.
 
 The owner approved a big cleanup of ai-rex before the `rex` TUI is built. This plan orders the work into small
 green steps; each step is **one future agent job** with a "done when". It comes *before* the library migration of
@@ -253,7 +253,7 @@ passes) and `GitTool._exec_local` (argument builders + runner). `_WinJob` moved 
 (`bash._WinJob` is the same object) so `bash.py` shrinks. Messages, origins texts and their order unchanged; public
 API snapshot and layering ALLOWED unchanged; `tests/test_code_shape.py` ALLOWED 46 -> 37 entries.
 
-### 12. Package seams: decide and move (with shims)
+### 12. Package seams: decide and move (with shims) - DONE (2026-11-29)
 
 | Folder | Decision |
 |---|---|
@@ -271,6 +271,28 @@ One version source (C21): `ai_runtime_rex/__init__.py`, read by `pyproject.toml`
 Phase 2 (steps 12-14) after this cleanup.
 **Done when:** imports through every old path still work (alias identity test), the wheel contains `extras`,
 versions agree (test), suite green.
+**Result:** `orchestrator/*` -> `ai_runtime_rex/extras/orchestrator/` (with `policy.yaml.example` as package data),
+`core/rex.py` -> `extras/rex.py`, `core/permissions/policy.py` + `executor.py` -> `extras/permissions/` (git
+renames, imports made absolute). Old paths are same-object aliases that warn once (`DeprecationWarning` at the
+importer): `ai_runtime_rex/_shim.py` holds the table of moved modules and names and an alias finder, installed by
+`ai_runtime_rex/__init__.py`; `core/__init__.py` and `core/permissions/__init__.py` serve the moved names (`REX`,
+`AgentRole`, ..., `DefaultPermissionPolicy`, ...) through a module `__getattr__`, so `core` never names `extras`
+and importing core loads no extras. `orchestrator/`, `runtimelib/` and `rex_runtime_lib/` are thin shims on the
+same helper and warn once; `runtime/`, `envconfig.py`, `scripts/review_architecture.py` and the orchestrator now
+import `ai_runtime_rex.core` directly (`import ai_runtime_rex.core as runtimelib` keeps the `cli.runtimelib`
+monkeypatch targets). One version source: `ai_runtime_rex/__init__.py` 0.3.0 (was 0.1.0 there); `pyproject.toml`
+`dynamic = ["version"]` (attr), `packaging/app.toml` `version_file`, `packaging/build-deb.sh`, `core`, the shims
+and `extras.orchestrator` read it. `native/` stays with an English `native/README.md`; `BUILD-NOTES.md` ->
+`docs/history/native-BUILD-NOTES.md`; the CMake / Makefile / deb / zip outputs of the native library now go to the
+loader folder `ai_runtime_rex/core/native/` (they still pointed at the old `runtimelib/native`, where nothing
+loads it). `vendor/kikolib` and `packaging/vendor/pkgkit` unchanged. Orchestrator `_run_subagent` (75 lines)
+split into the run, `_subagent_loop` and `_finish_subagent`; the C19 fallback imports in `taskspawn.py` removed.
+Layering: rule `engine-imports-extras` (no allowance, own test), `rex` dropped from RANK; ALLOWED unchanged (the
+moved files had no listed violations). Code shape: `guard/` in scope (no violations), entries moved to the
+`extras/` paths, `_run_subagent` gone, orchestrator file 588 -> 583, `bash.py` 647 -> 646; 37 -> 36 entries.
+Unused imports removed: `time` in `guard/entrypoint.py`, `subprocess` in `BashTool._exec_local`. New test:
+`tests/test_step12_package_seams.py` (alias identity, warn-once at the importer, own code imports no old path,
+core loads no extras, versions agree, `--version`, wheel package list).
 
 ### 13. Orchestration as its own layer (Nemotron finding)
 

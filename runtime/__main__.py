@@ -22,10 +22,10 @@ from pathlib import Path
 from typing import Any, Optional
 from urllib.parse import urlsplit
 
-import runtimelib
-from runtimelib import Config, get_config
-from runtimelib.config.paths import migrate_legacy_config, set_quiet
-from runtimelib.cli import (
+import ai_runtime_rex.core as runtimelib
+from ai_runtime_rex.core import Config, get_config
+from ai_runtime_rex.core.config.paths import migrate_legacy_config, set_quiet
+from ai_runtime_rex.core.cli import (
     ArgumentParser,
     CommandRegistry,
     HistoryManager,
@@ -121,7 +121,7 @@ def quiet_broken_pipe(stream: Any = None) -> None:
 
 def _main() -> int:
     # cp1252/cp1251 consoles crash on box-drawing glyphs; never fail on output encoding.
-    from runtimelib.cli.jsonl_bridge import force_utf8_stdio
+    from ai_runtime_rex.core.cli.jsonl_bridge import force_utf8_stdio
     force_utf8_stdio()
     argv = sys.argv[1:]
     env_only = _env_only_mode(argv)
@@ -156,12 +156,12 @@ def _subcommand(argv: list[str]) -> Optional[int]:
     # `ai-rex acp ...` is the form used in editor configs. Keep the old flat CLI
     # intact; this only takes over when "acp" is the very first argument.
     if argv and argv[0] == "acp":
-        from runtimelib.acp import main as acp_main
+        from ai_runtime_rex.core.acp import main as acp_main
         return acp_main(argv[1:])
 
     # `ai-rex skills [show <name>]` lists the SKILL.md skills; a normal prompt otherwise.
     if argv and argv[0] == "skills" and (len(argv) == 1 or argv[1] == "show"):
-        from runtimelib.skills.cli import run_skills
+        from ai_runtime_rex.core.skills.cli import run_skills
         return run_skills(argv[1:], get_config())
 
     # `ai-rex profile [show]` lists the instruction layers (active ones marked) or prints the composed text.
@@ -198,7 +198,7 @@ def _run(args: Any, env_only: bool) -> int:
 def _dispatch(args: Any, config: Config, tool_note: Optional[str], backend: Optional[str] = None) -> int:
     """--acp, --jsonl, one-shot (-i / -f / piped stdin), a prompt on the command line, or the REPL."""
     if args.acp:
-        from runtimelib.acp import run_acp
+        from ai_runtime_rex.core.acp import run_acp
         return run_acp(
             config,
             model=args.model,
@@ -208,7 +208,7 @@ def _dispatch(args: Any, config: Config, tool_note: Optional[str], backend: Opti
         )
 
     if args.jsonl:
-        from runtimelib.cli import run_jsonl
+        from ai_runtime_rex.core.cli import run_jsonl
         return run_jsonl(config)
 
     if args.input_text is not None or args.input_file is not None or (not args.prompt and not _isatty(sys.stdin)):
@@ -260,7 +260,7 @@ def run_interactive(registry: CommandRegistry, config: Config, tool_note: Option
                     backend: Optional[str] = None) -> int:
     """Run interactive REPL with readline support. ``backend`` (the rex.config backend name, else the endpoint
     host) is shown in the start banner."""
-    from runtimelib.cli import ansi
+    from ai_runtime_rex.core.cli import ansi
 
     repl_state._ASKER = TerminalAsker(on_interrupt=_interrupt_repl_loop)
     from ai_runtime_rex.core.config.paths import state_home
@@ -282,7 +282,7 @@ def run_interactive(registry: CommandRegistry, config: Config, tool_note: Option
     print(ansi.gray("Commands: /help /model /models /timeout /context /reset /shell /mcp /allow /doctor /exit  |  ! <command> runs locally  |  Ctrl+C interrupts, Ctrl+D exits"))
     print(ansi.gray("─" * min(80, ansi.term_width())))
 
-    from runtimelib.cli.tty import snapshot
+    from ai_runtime_rex.core.cli.tty import snapshot
     restore_tty = snapshot()  # the user's terminal settings, put back after every command and at exit
     import atexit
     atexit.register(restore_tty)

@@ -20,8 +20,8 @@ import sys
 from pathlib import Path
 from typing import Any, Callable
 
-from runtimelib import Config
-from runtimelib.cli import CommandRegistry, print_shell_result, run_shell, shell_command
+from ai_runtime_rex.core import Config
+from ai_runtime_rex.core.cli import CommandRegistry, print_shell_result, run_shell, shell_command
 
 from runtime import repl_state
 from runtime.repl_helpers import _fmt_tokens, _on_context
@@ -145,7 +145,7 @@ def _cmd_timeout(config: Config, args: dict[str, Any]) -> int:
     loop = repl_state._REPL_LOOP
     if loop is not None:
         # A new client picks the value up; the conversation stays.
-        from runtimelib.llm import LiteLLMClient
+        from ai_runtime_rex.core.llm import LiteLLMClient
         loop.llm = _llm_factory(config)() or LiteLLMClient.from_config(config)
     print(f"timeout: {seconds:g} s")
     return 0
@@ -186,7 +186,7 @@ def _cmd_config(config: Config, args: dict[str, Any]) -> int:
 
 
 def _config_show(config: Config, key: Any) -> int:
-    from runtimelib.config.config import mask_value
+    from ai_runtime_rex.core.config.config import mask_value
     if not key:
         print("Usage: /config show KEY")
         return 1
@@ -197,7 +197,7 @@ def _config_show(config: Config, key: Any) -> int:
 
 def _config_set(config: Config, args: dict[str, Any]) -> int:
     """/config set KEY=VALUE [KEY=VALUE ...]; values are already parsed (numbers, true/false, JSON-ish)."""
-    from runtimelib.config.config import mask_value
+    from ai_runtime_rex.core.config.config import mask_value
     pairs = {k: v for k, v in args.items() if not k.startswith("_")}
     if not pairs:
         print("Usage: /config set KEY=VALUE")
@@ -209,7 +209,7 @@ def _config_set(config: Config, args: dict[str, Any]) -> int:
 
 
 def _cmd_models(config: Config, args: dict[str, Any]) -> int:
-    from runtimelib.llm import LiteLLMClient
+    from ai_runtime_rex.core.llm import LiteLLMClient
     client = LiteLLMClient.from_config(config)
     try:
         models = client.list_models()
@@ -319,7 +319,7 @@ def _cmd_doctor(config: Config, args: dict[str, Any]) -> int:
     print("🏥 Doctor Check")
     print("─" * 40)
     print(f"✓ Config: {config.get(KEY_BASE_URL, 'not set')}")
-    from runtimelib.llm import LiteLLMClient
+    from ai_runtime_rex.core.llm import LiteLLMClient
     try:
         client = LiteLLMClient.from_config(config)
         models = client.list_models()
@@ -343,7 +343,7 @@ class _ChatView:
     """How one /chat turn is shown: JSON (events and tokens collected) or the terminal renderer."""
 
     def __init__(self, config: Config) -> None:
-        from runtimelib.cli.render import Renderer
+        from ai_runtime_rex.core.cli.render import Renderer
         self.as_json = bool(config.get("cli.json", False))
         self.no_stream = bool(config.get("cli.no_stream", False))
         self.events: list[dict[str, Any]] = []
@@ -388,7 +388,7 @@ class _ChatView:
             return
         if self.no_stream:
             # renderer wasn't used for tokens; print collected/final
-            from runtimelib.cli.render import terminal_safe
+            from ai_runtime_rex.core.cli.render import terminal_safe
             text = response or "".join(self.tokens)
             if text:
                 print(terminal_safe(text))
@@ -400,7 +400,7 @@ class _ChatView:
 
 def _chat_loop(config: Config, view: _ChatView) -> Any:
     """The REPL's agent loop (created on first use), wired to this turn's view."""
-    from runtimelib.agent import create_agent_loop
+    from ai_runtime_rex.core.agent import create_agent_loop
     if repl_state._REPL_LOOP is None:
         repl_state._REPL_LOOP = create_agent_loop(
             config,
@@ -446,7 +446,7 @@ def _cmd_exit(config: Config, args: dict[str, Any]) -> int:
 
 
 def _cmd_skills(config: Config, args: dict[str, Any]) -> int:
-    from runtimelib.skills.cli import run_skills
+    from ai_runtime_rex.core.skills.cli import run_skills
     return run_skills([str(args[k]) for k in sorted(args) if k.startswith("_")], config)
 
 

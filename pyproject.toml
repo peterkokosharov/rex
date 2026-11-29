@@ -1,6 +1,7 @@
 [project]
 name = "ai-rex"
-version = "0.3.0"
+# Single version source: ai_runtime_rex/__init__.py (read below via [tool.setuptools.dynamic]).
+dynamic = ["version"]
 description = "Small stdlib-only agent runtime for OpenAI-compatible endpoints"
 readme = "README.md"
 license = {text = "MIT"}
@@ -17,6 +18,9 @@ ai-rex = "runtime.__main__:main"
 requires = ["setuptools>=61.0"]
 build-backend = "setuptools.build_meta"
 
+[tool.setuptools.dynamic]
+version = {attr = "ai_runtime_rex.__version__"}
+
 [tool.setuptools.packages.find]
 # kikolib: pinned, unmodified copy in vendor/kikolib, installed as the top-level package `kikolib`
 where = [".", "vendor"]
@@ -25,6 +29,8 @@ include = ["ai_runtime_rex", "ai_runtime_rex.*", "runtime", "runtime.*", "runtim
 [tool.setuptools.package-data]
 # Built-in skills ship as data inside the package so they load by default from an installed wheel.
 "ai_runtime_rex.core.skills" = ["builtin/*/SKILL.md", "builtin/*/references/*"]
+# The orchestrator's example role-policy file (ai_runtime_rex.extras: optional layers on top of the engine).
+"ai_runtime_rex.extras.orchestrator" = ["policy.yaml.example"]
 # Built-in instruction layers (agents/ tree, see docs/AGENT-PROFILES.md).
 "ai_runtime_rex.core.profiles" = ["agents/LAYER.md", "agents/*/LAYER.md", "agents/*/*/LAYER.md", "agents/*/*/*/LAYER.md"]
 

@@ -10,9 +10,9 @@ from __future__ import annotations
 
 from typing import Any, Callable
 
-import runtimelib
-from runtimelib import Config, CommandRegistry
-from runtimelib.tools.base import ToolResult
+import ai_runtime_rex.core as runtimelib
+from ai_runtime_rex.core import Config, CommandRegistry
+from ai_runtime_rex.core.tools.base import ToolResult
 
 
 CommandHandler = Callable[[dict[str, Any]], int]
@@ -25,12 +25,12 @@ def register_runtime_commands(registry: CommandRegistry, config: Config) -> None
     def cmd_guard(args: dict[str, Any]) -> int:
         action = args.get("_0", "status")
         if action == "start":
-            from runtimelib.guard import get_guard_client
+            from ai_runtime_rex.core.guard import get_guard_client
             client = get_guard_client(config)
             client.start()
             print("Guard container started")
         elif action == "stop":
-            from runtimelib.guard import get_guard_client
+            from ai_runtime_rex.core.guard import get_guard_client
             client = get_guard_client(config)
             client.stop()
             print("Guard container stopped")
@@ -44,7 +44,7 @@ def register_runtime_commands(registry: CommandRegistry, config: Config) -> None
     def cmd_agent(args: dict[str, Any]) -> int:
         action = args.get("_0", "info")
         if action == "info":
-            from runtimelib.agent import create_agent_loop
+            from ai_runtime_rex.core.agent import create_agent_loop
             loop = create_agent_loop(config)
             print(f"Max steps: {loop.state.max_steps}")
             print(f"Tools: {', '.join(loop.tools.keys())}")
@@ -62,16 +62,16 @@ def register_runtime_commands(registry: CommandRegistry, config: Config) -> None
             print("Usage: /tool <name> [args...]")
             return 1
 
-        from runtimelib.tools import get_registry
+        from ai_runtime_rex.core.tools import get_registry
         tool_registry = get_registry()
 
         # Register default tools if not already
         if not tool_registry.list_tools():
-            from runtimelib.tools.fileops import create_fileops_tool
-            from runtimelib.tools.bash import create_bash_tool
-            from runtimelib.tools.taskspawn import create_taskspawn_tool
-            from runtimelib.tools.websearch import create_websearch_tool
-            from runtimelib.tools.git import create_git_tool
+            from ai_runtime_rex.core.tools.fileops import create_fileops_tool
+            from ai_runtime_rex.core.tools.bash import create_bash_tool
+            from ai_runtime_rex.core.tools.taskspawn import create_taskspawn_tool
+            from ai_runtime_rex.core.tools.websearch import create_websearch_tool
+            from ai_runtime_rex.core.tools.git import create_git_tool
 
             tool_registry.register(create_fileops_tool(config))
             tool_registry.register(create_bash_tool(config))
@@ -104,19 +104,19 @@ def register_runtime_commands(registry: CommandRegistry, config: Config) -> None
         action = args.get("_0", "show")
         if action == "show":
             limit = args.get("limit", 20)
-            from runtimelib.session import create_session_manager
+            from ai_runtime_rex.core.session import create_session_manager
             session = create_session_manager()
             history = session.get_history(limit=limit)
             for entry in history:
                 print(f"[{entry.timestamp}] {entry.type}: {entry.data}")
         elif action == "clear":
-            from runtimelib.session import create_session_manager
+            from ai_runtime_rex.core.session import create_session_manager
             session = create_session_manager()
             session.new_session()
             print("History cleared")
         elif action == "export":
             path = args.get("_1", "session_export.json")
-            from runtimelib.session import create_session_manager
+            from ai_runtime_rex.core.session import create_session_manager
             session = create_session_manager()
             session.export_json(Path(path))
             print(f"Exported to {path}")

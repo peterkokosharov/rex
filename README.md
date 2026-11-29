@@ -96,14 +96,17 @@ starting with `!` runs in the local shell and is never sent to the model.
 ## Project layout
 
 ```
-ai_runtime_rex/       the package: core/ (engine: agent, llm, tools, permissions, guard, mcp, acp, ...),
-                      runtime/ (env/rex.config resolution, providers, embed facade), api.py (Agent facade)
+ai_runtime_rex/       the package (one version source: ai_runtime_rex/__init__.py):
+                      core/ (engine: agent, llm, tools, permissions, guard, mcp, acp, ...),
+                      runtime/ (env/rex.config resolution, providers, embed facade), api.py (Agent facade),
+                      extras/ (optional layers, never imported by core: orchestrator/ sub-agent orchestration,
+                      rex.py legacy REX facade, permissions/ old role-based permission system)
 runtime/              the command-line app (`python -m runtime` = `ai-rex`); kept as a stable module name
                       (__main__ = main + dispatch + REPL loop; cli_args, setup, repl_commands, repl_helpers, repl_state)
-orchestrator/         sub-agent orchestration (partial, not packaged yet)
-runtimelib/, rex_runtime_lib/   back-compat import shims to ai_runtime_rex.core (to be removed, see the plan)
+orchestrator/, runtimelib/, rex_runtime_lib/   deprecated import aliases (warn once) for
+                      ai_runtime_rex.extras.orchestrator, ai_runtime_rex.core, ai_runtime_rex.runtime.embed
 guard/                code that runs inside the Docker guard container (Dockerfile at the repo root)
-native/               optional C++ helper (ctypes) with a pure-Python fallback; not needed to run
+native/               optional C++ helper (ctypes) with a pure-Python fallback; not needed to run (native/README.md)
 vendor/kikolib/       pinned, unmodified copy of kiko's stdlib-only foundation (SHA256SUMS-checked)
 packaging/            Debian and Windows zip builds (packaging/vendor/pkgkit: pinned zip builder)
 scripts/, tools/      installer, Claude CLI gateway, test runner, header check

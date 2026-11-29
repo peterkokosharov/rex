@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# LLM: nvidia nemotron ultra
+# LLM: nvidia nemotron ultra, claude-opus-5-5
 # Licensed under MIT License
 
 """Permission-checking tool executor wrapper."""
@@ -10,8 +10,10 @@ from __future__ import annotations
 
 from typing import Any
 
-from ..tools import Tool, ToolExecutor, ToolResult
-from . import PermissionPolicy, PermissionResult, PermissionAskError, PermissionDeniedError
+from ai_runtime_rex.core.permissions import (
+    PermissionAskError, PermissionDeniedError, PermissionPolicy, PermissionResult,
+)
+from ai_runtime_rex.core.tools import Tool, ToolExecutor, ToolResult
 
 
 class PermissionCheckingExecutor(ToolExecutor):

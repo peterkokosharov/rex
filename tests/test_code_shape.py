@@ -5,8 +5,8 @@
 
 """The owner's code-shape rules for production code, as a test.
 
-Production code = ``ai_runtime_rex/``, ``runtime/``, ``orchestrator/``, ``scripts/`` (vendored code and tests
-excluded). Rules: a file has at most MAX_FILE_LINES lines, a function or method at most MAX_FUNCTION_LINES lines
+Production code = ``ai_runtime_rex/``, ``runtime/``, ``orchestrator/`` (now a shim), ``scripts/``, ``guard/``
+(vendored code and tests excluded). Rules: a file has at most MAX_FILE_LINES lines, a function or method at most MAX_FUNCTION_LINES lines
 (from its ``def`` line to its last line), and at most MAX_PARAMS parameters (``self`` / ``cls`` of a method not
 counted; ``*args`` and ``**kwargs`` count as one each).
 
@@ -21,7 +21,7 @@ import ast
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-PRODUCTION = ("ai_runtime_rex", "runtime", "orchestrator", "scripts")
+PRODUCTION = ("ai_runtime_rex", "runtime", "orchestrator", "scripts", "guard")
 EXCLUDED_PARTS = {"__pycache__", "vendor", "tests"}
 MAX_FILE_LINES = 500
 MAX_FUNCTION_LINES = 60
@@ -41,20 +41,19 @@ ALLOWED: dict[tuple[str, str], int] = {
     ("function-params", "ai_runtime_rex/core/mcp/cliconfig.py::apply"): 8,
     ("file-lines", "ai_runtime_rex/core/permissions/bash_parse.py"): 805,
     ("file-lines", "ai_runtime_rex/core/permissions/rules.py"): 599,
-    ("function-lines", "ai_runtime_rex/core/rex.py::REX.run_agent"): 63,
-    ("file-lines", "ai_runtime_rex/core/tools/bash.py"): 647,
+    ("file-lines", "ai_runtime_rex/core/tools/bash.py"): 646,
     ("function-params", "ai_runtime_rex/core/tools/bash.py::resolve_shell"): 11,
     ("function-lines", "ai_runtime_rex/core/tools/engines/merger.py::merge_results"): 65,
     ("function-lines", "ai_runtime_rex/core/tools/fileops.py::FileOpsTool.__init__"): 70,
     ("function-lines", "ai_runtime_rex/core/tools/git.py::GitTool.__init__"): 71,
+    ("file-lines", "ai_runtime_rex/extras/orchestrator/orchestrator.py"): 583,
+    ("function-lines", "ai_runtime_rex/extras/orchestrator/orchestrator.py::Orchestrator.spawn_subagent"): 79,
+    ("function-lines", "ai_runtime_rex/extras/orchestrator/taskspawn.py::TaskSpawnTool.execute"): 76,
+    ("function-lines", "ai_runtime_rex/extras/rex.py::REX.run_agent"): 63,
     ("function-params", "ai_runtime_rex/runtime/embed.py::Session.__init__"): 11,
     ("function-params", "ai_runtime_rex/runtime/embed.py::serve_acp"): 9,
     ("function-params", "ai_runtime_rex/runtime/envconfig.py::env_config"): 10,
     ("function-params", "ai_runtime_rex/runtime/envconfig.py::resolve_endpoint"): 11,
-    ("file-lines", "orchestrator/orchestrator.py"): 588,
-    ("function-lines", "orchestrator/orchestrator.py::Orchestrator._run_subagent"): 75,
-    ("function-lines", "orchestrator/orchestrator.py::Orchestrator.spawn_subagent"): 79,
-    ("function-lines", "orchestrator/taskspawn.py::TaskSpawnTool.execute"): 76,
     ("function-lines", "runtime/commands.py::register_runtime_commands"): 103,
     ("file-lines", "scripts/claude_cli_gateway.py"): 1672,
     ("function-lines", "scripts/claude_cli_gateway.py::GatewayHandler.do_POST"): 85,

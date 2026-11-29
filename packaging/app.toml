@@ -7,7 +7,7 @@ name = "ai-rex"
 description = "ai-rex: small stdlib-only agent runtime for OpenAI-compatible endpoints"
 # Read from the code (no 3.12-only syntax or API found in runtime/, runtimelib/, vendor/); CI runs 3.12 and 3.14.
 min_python = "3.11"
-version_file = "runtimelib/__init__.py"
+version_file = "ai_runtime_rex/__init__.py"
 
 [payload]
 # The folder inside the install dir stays "rex": Layka and Sisi look for it.

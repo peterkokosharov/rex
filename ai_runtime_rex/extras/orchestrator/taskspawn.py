@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# LLM: Nemotron 3 Ultra
+# LLM: Nemotron 3 Ultra, claude-opus-5-5
 # Licensed under MIT License
 
 """TaskSpawnTool — real implementation for spawning subagents via orchestrator.
 
-This replaces the stub in runtimelib/tools/taskspawn.py.
+This replaces the stub in ai_runtime_rex/core/tools/taskspawn.py.
 The tool communicates with the Orchestrator via RPC/async interface.
 """
 
@@ -21,29 +21,8 @@ if TYPE_CHECKING:
 
 from .policy import get_role_policy
 
-# Import runtime tools base - use try/except for different import contexts
-try:
-    from ai_runtime_rex.core.tools.base import Tool, ToolSchema, ToolResult
-except ImportError:
-    try:
-        from ..ai_runtime_rex.core.tools.base import Tool, ToolSchema, ToolResult
-    except ImportError:
-        # Fallback for direct execution
-        class Tool:
-            pass
-        class ToolSchema:
-            pass
-        class ToolResult:
-            pass
-
-try:
-    from ai_runtime_rex.core.config import Config
-except ImportError:
-    try:
-        from ..ai_runtime_rex.core.config import Config
-    except ImportError:
-        class Config:
-            pass
+from ai_runtime_rex.core.config import Config
+from ai_runtime_rex.core.tools.base import Tool, ToolResult, ToolSchema
 
 
 @dataclass

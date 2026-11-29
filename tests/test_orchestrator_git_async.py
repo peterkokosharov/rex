@@ -50,7 +50,7 @@ def test_no_blocking_subprocess_run_inside_async_methods() -> None:
     """No async def in orchestrator.py calls subprocess.run directly."""
 
     repo_root = Path(__file__).resolve().parent.parent
-    src = (repo_root / "orchestrator" / "orchestrator.py").read_text(encoding="utf-8")
+    src = (repo_root / "ai_runtime_rex" / "extras" / "orchestrator" / "orchestrator.py").read_text(encoding="utf-8")
     tree = ast.parse(src)
 
     async_methods = [

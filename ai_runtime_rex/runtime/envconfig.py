@@ -35,7 +35,7 @@ from dataclasses import dataclass, field
 from typing import Any, Optional
 from urllib.parse import urlparse
 
-from runtimelib.config import Config
+from ai_runtime_rex.core.config import Config
 
 DEFAULT_MODEL = "sonnet"
 DEFAULT_PORT = 4000

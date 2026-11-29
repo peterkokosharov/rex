@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# LLM: Nemotron 3 Ultra, nemotron-super
+# LLM: Nemotron 3 Ultra, nemotron-super, claude-opus-5-5
 # Licensed under MIT License
 
 """Orchestrator — multi-agent orchestration layer for ai-rex.
@@ -12,8 +12,6 @@ This is the main entry point for orchestrators. It manages:
 - Review gates and quality checks
 - Hook event subscription for observability
 """
-
-from __future__ import annotations
 
 from __future__ import annotations
 
@@ -302,58 +300,21 @@ class Orchestrator:
     async def _run_subagent(self, handle: SubagentHandle) -> None:
         """Run a subagent to completion using the AgentLoop."""
         try:
-            # Build runtime config from context
-            runtime_config = self._build_runtime_config(handle.context)
-
-            # Create AgentLoop
-            from runtimelib.config import Config
-            from runtimelib.agent import create_agent_loop
-            loop = create_agent_loop(
-                config=Config({
-                    "liteLLM": {
-                        "base_url": runtime_config.get("liteLLM", {}).get("base_url", DEFAULT_LITELLM_URL),
-                        "api_key": runtime_config.get("liteLLM", {}).get("api_key", "dummy"),
-                        "model": runtime_config.get("liteLLM", {}).get("model", "gemini-lite"),
-                    },
-                    "agent": {
-                        "max_steps": handle.context.max_steps,
-                        "allowed_tools": handle.context.allowed_tools,
-                    },
-                }),
-                on_token=lambda t: self._emit_hook({"type": "token", "agent_id": handle.agent_id, "token": t}),
-                on_tool_start=lambda n, a: self._emit_hook({"type": "tool_start", "agent_id": handle.agent_id, "tool": n, "args": a}),
-                on_tool_end=lambda r: self._emit_hook({"type": "tool_end", "agent_id": handle.agent_id, "tool_result": r}),
-                on_thinking=lambda t: self._emit_hook({"type": "thinking", "agent_id": handle.agent_id, "thinking": t}),
-                on_context=lambda c: self._emit_hook({"type": "context", "agent_id": handle.agent_id, **c}),
-                session_manager=None,
-                hook_engine=None,
-                checkpoint_manager=None,
-                gate=None,
-                asker=None,
-            )
-
-            # Override the taskspawn tool with our orchestrator-bound one
-            loop.tools["task"] = self.create_taskspawn_tool()
-            loop.tool_schemas = [t.to_openai() for t in loop.tools.values()]
+            loop = self._subagent_loop(handle)
 
             # Add task to conversation
-            from runtimelib.llm import ChatMessage
+            from ai_runtime_rex.core.llm import ChatMessage
             loop.state.messages.append(ChatMessage(role="user", content=handle.context.task))
 
             # Run the agent loop
             result_text = loop.run(handle.context.task)
 
-            # Build result
             result = AgentResult(
                 success=True,
                 output=result_text,
                 tokens_used=loop.state.turn_tokens_in,  # Approximate
             )
-
-            handle._result = result
-            handle._completed.set()
-
-            self._write_history({
+            self._finish_subagent(handle, result, {
                 "type": "agent_complete",
                 "agent_id": handle.agent_id,
                 "success": True,
@@ -361,19 +322,53 @@ class Orchestrator:
             })
 
         except Exception as e:
-            result = AgentResult(
-                success=False,
-                output="",
-                error=str(e),
-            )
-            handle._result = result
-            handle._completed.set()
-
-            self._write_history({
+            self._finish_subagent(handle, AgentResult(success=False, output="", error=str(e)), {
                 "type": "agent_error",
                 "agent_id": handle.agent_id,
                 "error": str(e),
             })
+
+    def _finish_subagent(self, handle: SubagentHandle, result: AgentResult, record: dict) -> None:
+        """Store the result on the handle, wake its waiters and write the history record."""
+        handle._result = result
+        handle._completed.set()
+        self._write_history(record)
+
+    def _subagent_loop(self, handle: SubagentHandle):
+        """Create the AgentLoop of one subagent: its config, hook callbacks and the orchestrator-bound task tool."""
+        from ai_runtime_rex.core.agent import create_agent_loop
+        from ai_runtime_rex.core.config import Config
+
+        llm = self._build_runtime_config(handle.context).get("liteLLM", {})
+        aid = handle.agent_id
+        loop = create_agent_loop(
+            config=Config({
+                "liteLLM": {
+                    "base_url": llm.get("base_url", DEFAULT_LITELLM_URL),
+                    "api_key": llm.get("api_key", "dummy"),
+                    "model": llm.get("model", "gemini-lite"),
+                },
+                "agent": {
+                    "max_steps": handle.context.max_steps,
+                    "allowed_tools": handle.context.allowed_tools,
+                },
+            }),
+            on_token=lambda t: self._emit_hook({"type": "token", "agent_id": aid, "token": t}),
+            on_tool_start=lambda n, a: self._emit_hook({"type": "tool_start", "agent_id": aid, "tool": n, "args": a}),
+            on_tool_end=lambda r: self._emit_hook({"type": "tool_end", "agent_id": aid, "tool_result": r}),
+            on_thinking=lambda t: self._emit_hook({"type": "thinking", "agent_id": aid, "thinking": t}),
+            on_context=lambda c: self._emit_hook({"type": "context", "agent_id": aid, **c}),
+            session_manager=None,
+            hook_engine=None,
+            checkpoint_manager=None,
+            gate=None,
+            asker=None,
+        )
+
+        # Override the taskspawn tool with our orchestrator-bound one
+        loop.tools["task"] = self.create_taskspawn_tool()
+        loop.tool_schemas = [t.to_openai() for t in loop.tools.values()]
+        return loop
 
     def _build_runtime_config(self, context: AgentContext) -> dict:
         """Build runtime config dict from agent context."""

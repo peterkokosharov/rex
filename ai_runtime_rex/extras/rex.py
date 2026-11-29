@@ -4,7 +4,11 @@
 # LLM: nvidia nemotron ultra, claude-opus-5-5, nemotron-super
 # Licensed under MIT License
 
-"""REX Runtime API — Main entry point for orchestrators (RONI, Archeo)."""
+"""REX Runtime API — Main entry point for orchestrators (RONI, Archeo).
+
+Legacy facade (C14), moved from ``ai_runtime_rex.core.rex`` to ``extras`` in cleanup step 12; the old path is a
+deprecated alias (``ai_runtime_rex._shim``).
+"""
 
 from __future__ import annotations
 
@@ -14,15 +18,16 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Optional
 
-from .agent import AgentLoop, create_agent_loop
-from .agent.state import CheckpointManager
-from .config import Config, get_config
-from .guard import SandboxManager, get_sandbox_manager, WorktreeHandle
-from .hooks import HookEngine, HookEvent, HookContext, get_hook_engine
-from .permissions import PermissionPolicy, DefaultPermissionPolicy, PermissionCheckingExecutor
-from .session import SessionManager, create_session_manager
-from .tools import ToolExecutor, ToolResult
-from .tools.base import Tool
+from ai_runtime_rex.core.agent import AgentLoop, create_agent_loop
+from ai_runtime_rex.core.agent.state import CheckpointManager
+from ai_runtime_rex.core.config import Config, get_config
+from ai_runtime_rex.core.guard import SandboxManager, get_sandbox_manager, WorktreeHandle
+from ai_runtime_rex.core.hooks import HookEngine, HookEvent, HookContext, get_hook_engine
+from ai_runtime_rex.core.permissions import PermissionPolicy
+from ai_runtime_rex.core.session import SessionManager, create_session_manager
+from ai_runtime_rex.core.tools import ToolExecutor, ToolResult
+from ai_runtime_rex.core.tools.base import Tool
+from ai_runtime_rex.extras.permissions import DefaultPermissionPolicy, PermissionCheckingExecutor
 
 
 @dataclass
@@ -95,7 +100,6 @@ class REX:
         self.permission_policy = permission_policy or DefaultPermissionPolicy()
 
         # Tool executor with permission checking
-        from .tools import ToolExecutor
         base_executor = ToolExecutor()
         self.tool_executor = PermissionCheckingExecutor(self.permission_policy, base_executor)
 

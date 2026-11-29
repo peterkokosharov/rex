@@ -12,7 +12,7 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-import runtimelib
+import ai_runtime_rex.core as runtimelib
 
 
 def create_parser() -> argparse.ArgumentParser:

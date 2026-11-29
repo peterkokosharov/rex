@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# LLM: nvidia nemotron ultra, nvidia-nemotron-super
+# LLM: nvidia nemotron ultra, nvidia-nemotron-super, claude-opus-5-5
 # Licensed under MIT License
 
 """ai_runtime_rex.core - Core library for Runtime AI agent platform.
@@ -35,8 +35,8 @@ from kikolib import factory as _factory, http as _kikolib_http  # noqa: E402,F40
 # Pin the stdlib HTTP backend (never silently switch to WinHTTP on Windows).
 _factory.choose("http", override="stdlib")
 
-# Version
-__version__ = "0.3.0"
+# Version: single source in ai_runtime_rex/__init__.py
+from ai_runtime_rex import __version__  # noqa: E402
 
 # CLI
 from .cli import CommandRegistry, CommandHandler, ReadlineInterface, HistoryManager, ArgumentParser
@@ -51,9 +51,6 @@ from .llm.models import ModelRegistry, ModelInfo, ModelClass, get_registry
 
 # Guard
 from .guard import GuardClient, get_guard_client
-
-# REX
-from .rex import REX, AgentRole, AgentContext, AgentResult, SubagentHandle, Subscription
 
 # Tools
 from .tools import Tool, ToolSchema, ToolResult, ToolRegistry, ToolExecutor
@@ -184,3 +181,9 @@ __all__ = [
     "set_session_id",
     "clear_context",
 ]
+
+def __getattr__(name: str):
+    """Deprecated re-exports (REX, AgentRole, ...) moved to ``ai_runtime_rex.extras.rex`` in cleanup step 12."""
+    from ai_runtime_rex import _shim
+
+    return _shim.moved_name(__name__, name)
