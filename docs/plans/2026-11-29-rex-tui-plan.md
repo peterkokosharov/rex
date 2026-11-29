@@ -57,7 +57,7 @@ permission dialog, the status line, then panels.
 
 | # | Decision | Reason |
 |---|---|---|
-| D1 | rex is built on today's `ai_runtime_rex.api.Agent`, not after `lib_runtime_rex` exists | all MVP needs are small additions to `api.Agent` (E2-E5); `controllers/engine.py` is the only file that changes later |
+| D1 | rex is built on today's `ai_runtime_rex.api.Agent`, not after `lib_runtime_rex` (now named `rexlib`) exists | all MVP needs are small additions to `api.Agent` (E2-E5); `controllers/engine.py` is the only file that changes later (rexlib step S11, where the agent tier is still 0.x) |
 | D2 | The engine's event names are canonical: `token`, `tool_start`, `tool_end`, `permission`, `permission_done`, `context`, `notice`, `final`, `error` | they are the JSONL wire format Layka, Sisi and Lassie already parse; `TODO-WEB-UI.md`'s generic names map 1:1 (`tool_call` = `tool_start`, `tool_result` = `tool_end`, `permission_request` = `permission`, `end` = `final` / `error`) |
 | D3 | `permission_done{id, decision}` is a new in-process event; the JSONL wire format is not changed | the transcript must show the outcome (`allowed once`, `denied`) on the tool line; JSONL clients already know the decision because they send it |
 | D4 | `AgentEvent` gets one optional `data: dict` field for the new kinds; existing fields keep their meaning | additive; old consumers keep working |
@@ -285,6 +285,12 @@ only through the usual release procedure.
 | P12 | Comment-keeping editor for `rex.config` values (Settings writes) | - | M |
 
 Phase 4 of the design (per-hunk review, undo, fork, `/compact`, several workspaces, `--connect`) is not planned here.
+
+**Relation to rexlib (scope cut 2026-11-29).** rexlib 1.0 is core + gateway only
+([design](../design/2026-11-29-rexlib-1.0.md), section 0); its Track 1 runs beside E2-E5 and does not touch
+`core/agent`, `runtime/embed.py` or `api.py`. The shipping of this MVP is the gate for the deferred rexlib items:
+`rexlib.proxy` and its chat page, cheapest-capable routing, the Qt desktop app and the web app. None of them is
+started before the MVP ships.
 
 Rough total: Part A about 900 lines, Part B about 4 000 lines (code + tests), at the owner's human pace one
 reviewed step at a time.

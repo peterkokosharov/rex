@@ -1,7 +1,12 @@
 # TODO: enterprise edition
 
 Status: open task, not started. Owner decision 2026-11-29: the home edition is built now; the enterprise edition is
-documented here so it can be added later **without touching the core**.
+documented here so it can be added later **without touching the core**. What exists now are **enterprise
+extension points, estimate on request**; no effort is promised in hours.
+
+The storage interface of section 2 is built now on SQLite for the home edition (rexlib design
+[2026-11-29-rexlib-1.0.md](design/2026-11-29-rexlib-1.0.md), R11, step DB1); the other backends and the oversight
+layer stay open.
 
 ## 1. Principle
 
