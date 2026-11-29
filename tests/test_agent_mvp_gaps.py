@@ -117,3 +117,30 @@ def test_long_detail_is_truncated_at_the_cap():
     req = _ask("bash", {"command": "x" * (MAX_DETAIL_CHARS + 50)})
     assert MAX_DETAIL_CHARS == 20000
     assert req.detail.endswith("\n... (truncated)") and len(req.detail) == MAX_DETAIL_CHARS + len("\n... (truncated)")
+
+
+def test_real_edit_tool_preview_is_a_diff_and_allow_once_applies_it(tmp_path, monkeypatch):
+    """End to end with the real EditTool: read first (the edit tool requires it), then edit a relative path."""
+    from tests.test_stream_characterisation import Script, _call, _text
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "f.txt").write_text("hello\n", encoding="utf-8")
+
+    class Allow:
+        def __init__(self):
+            self.requests = []
+
+        def ask(self, request):
+            self.requests.append(request)
+            return "allow_once"
+    asker = Allow()
+    script = Script(_call("fileops", {"operation": "read", "path": "f.txt"}, "c1"),
+                    _call("edit", {"path": "f.txt", "old_string": "hello", "new_string": "bye"}, "c2"),
+                    _text("done"))
+    agent = Agent(model="fake", llm_client=GatewayLLM(script, "fake", context_window=100000),
+                  tools=["fileops", "edit"], asker=asker, config_overrides={"cli.unsafe_local_tools": True})
+    events = list(agent.stream("x", events=True))
+    perms = [e.data for e in events if e.kind == "permission" and e.data["tool"] == "edit"]
+    assert len(perms) == 1 and perms[0]["detail_format"] == "diff"
+    assert "-hello" in perms[0]["detail"] and "+bye" in perms[0]["detail"]
+    assert [e.result.success for e in events if e.kind == "tool_end" and e.name == "edit"] == [True]
+    assert (tmp_path / "f.txt").read_text(encoding="utf-8") == "bye\n"

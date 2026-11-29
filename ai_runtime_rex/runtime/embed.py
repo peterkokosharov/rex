@@ -189,7 +189,7 @@ class Session:
         self._notice_lock = threading.Lock()
         # Held by a model switch and by a turn start (always taken before _notice_lock): a turn never starts
         # while set_model is switching, and a switch never runs during a turn.
-        self._switch_lock = threading.Lock()
+        self._switch_lock = threading.RLock()  # re-entrant: an on_context callback may call set_model
         self._streaming = False  # a stream() is being read
         self._closing = False  # a stream() is ending: late notes of its worker are not kept for the next one
         self._turn_active = False  # a turn runs (stream or send): set_model waits for its end

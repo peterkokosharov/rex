@@ -245,3 +245,22 @@ def test_a_turn_waits_for_a_running_switch():
     agent.run("x")  # starts while the switch is still running: waits for it
     switcher.join(10)
     assert order[:2] == ["switch done", "request m2"]
+
+
+def test_on_context_may_call_set_model_without_deadlock():
+    """The switch lock is re-entrant: a context callback that switches the model again does not hang."""
+    import threading
+    agent = _agent(Script())
+    session = agent._session
+    calls = []
+
+    def on_context(status):
+        calls.append(status["model"])
+        if status["model"] == "m1":
+            agent.set_model("m2")  # nested switch from inside report_context
+    session._user_on_context = on_context
+    worker = threading.Thread(target=agent.set_model, args=("m1",), daemon=True)
+    worker.start()
+    worker.join(10)
+    assert not worker.is_alive()
+    assert calls == ["m1", "m2"] and agent.model == "m2"
