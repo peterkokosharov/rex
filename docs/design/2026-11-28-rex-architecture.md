@@ -99,7 +99,7 @@ Target module names are sub-packages of `lib_runtime_rex` unless the column says
 | `core/agent/context.py` | **A** `context/compaction.py`, `context/tokens.py`, `context/window.py` | token estimate, window lookup, compaction |
 | `core/agent/instructions.py` | `context/instructions.py` | AGENTS.md loading = what goes into the context |
 | `core/agent/gate.py` | `permissions/gate.py` | the permission gate + `Asker` protocol = the permission callback |
-| `core/permissions/rules.py`, `base.py` | `permissions/rules.py`, `permissions/base.py` | the live rule engine |
+| `core/permissions/rules.py` (+ `bash_parse.py`, `store.py`), `base.py` | `permissions/rules.py`, `bash_parse.py`, `store.py`, `permissions/base.py` | the live rule engine |
 | `core/permissions/policy.py`, `executor.py` | `permissions/legacy.py` (deprecated) | second, older permission system, used only by `REX` |
 | `core/hooks/__init__.py`, `commands.py` | `hooks/` | |
 | `core/llm/client.py`, `messages.py`, `models.py` | `llm/openai_http.py`, `llm/messages.py`, `llm/models.py` | `LiteLLMClient` is really a stdlib OpenAI-compatible HTTP client |
@@ -199,7 +199,7 @@ rex/                                  (repo root, public, MIT)
       llm/          messages.py openai_http.py gateway.py models.py
       tools/        base.py registry.py executor.py builtin/{fileops,edit,bash,git,diagram,task,web/}
       mcp/          client.py transport.py tools.py                           (module MCP)
-      permissions/  gate.py rules.py base.py legacy.py
+      permissions/  gate.py rules.py bash_parse.py store.py base.py legacy.py
       sandbox/      guard.py worktree.py local.py container/entrypoint.py
       sessions/     history.py store.py checkpoint.py
       hooks/        engine.py commands.py

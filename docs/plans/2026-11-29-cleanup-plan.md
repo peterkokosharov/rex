@@ -6,7 +6,7 @@ Licensed under MIT License
 
 # ai-rex cleanup plan (before the rex TUI)
 
-Date: 2026-11-29. Branch `refactor/ai-runtime-rex`. Status: **steps 1-5 done**, steps 6-15 open.
+Date: 2026-11-29. Branch `refactor/ai-runtime-rex`. Status: **steps 1-9 done**, steps 10-15 open.
 
 The owner approved a big cleanup of ai-rex before the `rex` TUI is built. This plan orders the work into small
 green steps; each step is **one future agent job** with a "done when". It comes *before* the library migration of
@@ -188,12 +188,21 @@ formatting), `llm_turn.py` (request, streaming, usage, truncation retry, nudges)
 of `AgentLoop`). `loop.py` 478 lines and re-exports every moved name; `enable_tools` dead branch gone; S5713 fixed in
 `_complete_arguments`. Prints, `atexit` and `signal` stay in `loop.py`, so the layering ALLOWED list is unchanged.
 
-### 9. Split `core/permissions/rules.py` (1360 lines)
+### 9. Split `core/permissions/rules.py` (1360 lines) - DONE (2026-11-29)
 
 Move bash command parsing / wrapper normalisation into `permissions/bash_parse.py`, the persistent store
 (`store_path`, `load_store`, save) into `permissions/store.py`; rule matching stays in `rules.py`, which re-exports
 the moved names. Break up the 120-complexity function at `rules.py:190`.
 **Done when:** `rules.py` < 600 lines, every old `rules.X` name still importable, suite green.
+**Result:** characterisation tests first (`tests/test_permission_rules_characterisation.py` plus the golden fixture
+`tests/fixtures/permission_rules_golden.json`: exact parser and `evaluate` output for 174 hand-picked and 250 seeded
+random commands, written from the old code; green before and after). `permissions/bash_parse.py` (805 lines): scanning,
+wrapper stripping, deny subjects, `allow_blocker`, `too_complex`; `scan_bash` (complexity 122) is now a small
+`_Scanner` class, `_strip_wrappers`, `_inner_commands`, `deny_subjects` split into helpers. `permissions/store.py` (90
+lines): `store_path` (SHA-1 name with `usedforsecurity=False` unchanged), `load_store`, `save_store`. `rules.py` 599
+lines, re-exports every moved name (stdlib modules `hashlib` / `json` are no longer attributes of it); `evaluate` and
+`_glob_to_regex` split. No function in the three files over cognitive complexity 25; all other definitions
+AST-identical; public API snapshot and layering ALLOWED unchanged.
 
 ### 10. Split `runtime/__main__.py` (1263 lines)
 
