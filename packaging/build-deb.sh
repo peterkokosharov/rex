@@ -30,6 +30,8 @@ cp -a "$ROOT/runtimelib" "$PYDIR/"
 cp -a "$ROOT/ai_runtime_rex" "$PYDIR/"
 # pinned kikolib copy as the top-level package "kikolib" (imports succeed before runtimelib's vendor append)
 cp -a "$ROOT/vendor/kikolib" "$PYDIR/"
+# rexlib as the top-level package "rexlib" (the engine imports it from rexlib step S2 on)
+cp -a "$ROOT/rexlib/rexlib" "$PYDIR/"
 find "$PYDIR" -type d -name __pycache__ -prune -exec rm -rf {} +
 
 cat > "$STAGE/usr/bin/ai-rex" <<'EOF'

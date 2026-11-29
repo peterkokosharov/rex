@@ -10,13 +10,14 @@ from __future__ import annotations
 
 import json
 import os
-from dataclasses import dataclass, field, fields
 from typing import Any, AsyncIterator, Iterator, Optional
 from urllib.parse import urlsplit, urlunsplit
 
 from ..config import Config
 from kikolib import http, retry
 from kikolib.http import HttpBackend, Response
+# One message class set (C9 fixed in rexlib step S2); re-exported here for old importers.
+from rexlib.messages import ChatCompletion, ChatCompletionChunk, ChatMessage, ToolCall  # noqa: F401
 
 # Seconds per HTTP read. One agent step through a CLI gateway can take 20-80 s or more, so 60 s was too short.
 DEFAULT_TIMEOUT = 600.0
@@ -38,120 +39,6 @@ def _api_root(base_url: str) -> tuple[str, str]:
 
 # A LiteLLM ``max_tokens`` below this is taken as an output limit, not a window.
 MIN_MAX_TOKENS_WINDOW = 32768
-
-
-def _known_fields(cls: type, data: dict[str, Any]) -> dict[str, Any]:
-    """Keep only keys that are fields of dataclass ``cls``.
-
-    OpenAI-compatible servers add fields over time (system_fingerprint,
-    usage, service_tier, ...); unknown keys must not crash construction.
-    """
-    names = {f.name for f in fields(cls)}
-    return {k: v for k, v in data.items() if k in names}
-
-
-@dataclass
-class ChatMessage:
-    role: str
-    content: str | None = None
-    tool_calls: list[ToolCall] | None = None
-    tool_call_id: str | None = None
-
-    def to_dict(self) -> dict[str, Any]:
-        d = {"role": self.role}
-        if self.content is not None:
-            d["content"] = self.content
-        if self.tool_calls:
-            d["tool_calls"] = [tc.to_dict() for tc in self.tool_calls]
-        if self.tool_call_id:
-            d["tool_call_id"] = self.tool_call_id
-        return d
-
-
-@dataclass
-class ToolCall:
-    id: str
-    type: str = "function"
-    function: dict[str, Any] = field(default_factory=dict)
-    # Position of the call in a streamed response. Only set on stream deltas;
-    # continuation deltas carry the index but no id. Never sent to the API.
-    index: int | None = None
-
-    def to_dict(self) -> dict[str, Any]:
-        return {"id": self.id, "type": self.type, "function": self.function}
-
-    @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> "ToolCall":
-        index = data.get("index")
-        return cls(
-            id=data.get("id") or "",
-            type=data.get("type") or "function",
-            function=data.get("function") or {},
-            index=index if isinstance(index, int) else None,
-        )
-
-
-@dataclass
-class ChatCompletionChunk:
-    id: str = ""
-    model: str = ""
-    choices: list[dict[str, Any]] = field(default_factory=list)
-    created: int = 0
-    object: str = "chat.completion.chunk"
-    error: Any = None
-    usage: dict[str, int] | None = None
-
-    @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> "ChatCompletionChunk":
-        """Build from API JSON, ignoring fields this class does not know."""
-        return cls(**_known_fields(cls, data))
-
-    @property
-    def delta(self) -> dict[str, Any]:
-        return self.choices[0].get("delta", {}) if self.choices else {}
-
-    @property
-    def content(self) -> str | None:
-        return self.delta.get("content")
-
-    @property
-    def tool_calls(self) -> list[ToolCall] | None:
-        tcs = self.delta.get("tool_calls")
-        if tcs:
-            return [ToolCall.from_dict(tc) for tc in tcs]
-        return None
-
-    @property
-    def finish_reason(self) -> str | None:
-        return self.choices[0].get("finish_reason") if self.choices else None
-
-
-@dataclass
-class ChatCompletion:
-    id: str
-    model: str
-    choices: list[dict[str, Any]]
-    created: int
-    object: str = "chat.completion"
-    usage: dict[str, int] | None = None
-
-    @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> "ChatCompletion":
-        """Build from API JSON, ignoring fields this class does not know."""
-        return cls(**_known_fields(cls, data))
-
-    @property
-    def message(self) -> ChatMessage:
-        choice = self.choices[0] if self.choices else {}
-        msg_data = choice.get("message", {})
-        tool_calls = None
-        if msg_data.get("tool_calls"):
-            tool_calls = [ToolCall.from_dict(tc) for tc in msg_data["tool_calls"]]
-        return ChatMessage(
-            role=msg_data.get("role", "assistant"),
-            content=msg_data.get("content"),
-            tool_calls=tool_calls,
-        )
 
 
 class LiteLLMClient:

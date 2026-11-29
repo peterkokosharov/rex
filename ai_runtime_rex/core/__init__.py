@@ -22,6 +22,11 @@ from pathlib import Path as _Path
 _VENDOR = str(_Path(__file__).resolve().parent.parent.parent / "vendor")
 if _VENDOR not in _sys.path:
     _sys.path.append(_VENDOR)
+# rexlib (the library the engine moves into, step S2 on) is the project folder <repo>/rexlib with the package
+# rexlib/rexlib; the zip and the installer keep that layout, the wheel and the deb carry it top-level.
+_REXLIB = str(_Path(__file__).resolve().parent.parent.parent / "rexlib")
+if _REXLIB not in _sys.path:
+    _sys.path.append(_REXLIB)
 
 def _check_kikolib() -> None:
     import kikolib as _k

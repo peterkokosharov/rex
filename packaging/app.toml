@@ -13,7 +13,8 @@ version_file = "ai_runtime_rex/__init__.py"
 # The folder inside the install dir stays "rex": Layka and Sisi look for it.
 dir = "rex"
 # ai_runtime_rex: runtime/__main__.py imports it on every start (missing = the zip did not run).
-include = ["runtime", "runtimelib", "ai_runtime_rex", "vendor/kikolib"]
+# rexlib/rexlib: ai_runtime_rex.core appends <dir>/rexlib to sys.path (rexlib step S2).
+include = ["runtime", "runtimelib", "ai_runtime_rex", "vendor/kikolib", "rexlib/rexlib"]
 
 [[payload.file]]
 src = "packaging/ai-rex.cmd.in"

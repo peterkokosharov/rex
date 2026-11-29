@@ -23,8 +23,9 @@ version = {attr = "ai_runtime_rex.__version__"}
 
 [tool.setuptools.packages.find]
 # kikolib: pinned, unmodified copy in vendor/kikolib, installed as the top-level package `kikolib`
-where = [".", "vendor"]
-include = ["ai_runtime_rex", "ai_runtime_rex.*", "runtime", "runtime.*", "runtimelib", "kikolib*"]
+# rexlib: the library project in rexlib/ (own pyproject and version), carried as the top-level package `rexlib`
+where = [".", "vendor", "rexlib"]
+include = ["ai_runtime_rex", "ai_runtime_rex.*", "runtime", "runtime.*", "runtimelib", "kikolib*", "rexlib", "rexlib.*"]
 
 [tool.setuptools.package-data]
 # Built-in skills ship as data inside the package so they load by default from an installed wheel.

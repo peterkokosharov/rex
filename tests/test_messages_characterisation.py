@@ -3,11 +3,12 @@
 # AI models: claude-opus-5-5
 # Licensed under MIT License
 
-"""Characterisation of both message class sets (rexlib design step S0, issue C9).
+"""Characterisation of the message classes through both old import paths (rexlib design steps S0 and S2, C9).
 
-``core/llm/messages.py`` and ``core/llm/client.py`` each define ChatMessage, ToolCall, ChatCompletionChunk and
-ChatCompletion. Step S2 merges them into ``rexlib/messages.py``; these tests pin what each set does today: wire
-round trips, the shared behaviour, and the differences the merge must decide on purpose.
+Before S2, ``core/llm/messages.py`` and ``core/llm/client.py`` each defined ChatMessage, ToolCall,
+ChatCompletionChunk and ChatCompletion. S2 merged them into ``rexlib/messages.py``: both old paths now serve the
+same classes. The shared behaviour is pinned through both paths; the former differences are decided as noted in
+the last tests (the messages-set helpers and the client-set chunk, which keeps usage and error, won).
 """
 
 from __future__ import annotations
@@ -81,9 +82,10 @@ def test_messages_helpers():
     assert M.ChatMessage.tool("t", "r") == M.ChatMessage(role="tool", content="r", tool_call_id="t")
 
 
-def test_client_set_lacks_the_helpers():
+def test_client_path_has_the_helpers_now():
+    """S2: the client path serves the merged class, so from_dict and the helpers exist there too."""
     for name in ("from_dict", "user", "system", "assistant", "tool"):
-        assert not hasattr(C.ChatMessage, name)
+        assert hasattr(C.ChatMessage, name)
 
 
 COMPLETION = {"id": "c", "object": "chat.completion", "created": 3, "model": "m", "system_fingerprint": "fp",
@@ -128,20 +130,21 @@ def test_chunk_properties(mod):
     assert (empty.delta, empty.content, empty.finish_reason, empty.tool_calls) == ({}, None, None, None)
 
 
-def test_differences_between_the_chunk_classes():
-    """C9: the client chunk keeps usage and error and has defaults; the messages chunk drops both and needs all
-    four fields. The merge in S2 keeps the client behaviour (usage is needed for cache tokens)."""
-    client_chunk = C.ChatCompletionChunk.from_dict(CHUNK)
-    assert client_chunk.usage == CHUNK["usage"] and client_chunk.error == {"message": "e"}
-    assert C.ChatCompletionChunk.from_dict({}) == C.ChatCompletionChunk(id="", model="", choices=[], created=0)
-    messages_chunk = M.ChatCompletionChunk.from_dict(CHUNK)
-    assert not hasattr(messages_chunk, "usage") and not hasattr(messages_chunk, "error")
-    with pytest.raises(TypeError):
-        M.ChatCompletionChunk.from_dict({})
+def test_merged_chunk_keeps_usage_and_error_and_has_defaults():
+    """S2 decision for C9: the client chunk behaviour won (usage is needed for cache tokens)."""
+    for mod in (M, C):
+        chunk = mod.ChatCompletionChunk.from_dict(CHUNK)
+        assert chunk.usage == CHUNK["usage"] and chunk.error == {"message": "e"}
+        assert mod.ChatCompletionChunk.from_dict({}) == mod.ChatCompletionChunk(id="", model="", choices=[],
+                                                                               created=0)
 
 
-def test_the_two_sets_are_distinct_classes_today():
-    assert M.ChatMessage is not C.ChatMessage and M.ToolCall is not C.ToolCall
-    assert M.ChatMessage(role="user") != C.ChatMessage(role="user")  # dataclass eq compares the class
+def test_both_old_paths_serve_the_rexlib_classes():
     from ai_runtime_rex.core import llm
-    assert llm.ChatMessage is M.ChatMessage and llm.ChatCompletion is M.ChatCompletion
+    from rexlib import messages as R
+
+    for name in ("ChatMessage", "ToolCall", "ChatCompletionChunk", "ChatCompletion", "Usage"):
+        assert getattr(M, name) is getattr(R, name), name
+    for name in ("ChatMessage", "ToolCall", "ChatCompletionChunk", "ChatCompletion"):
+        assert getattr(C, name) is getattr(R, name) is getattr(llm, name), name
+    assert M.ChatMessage(role="user") == C.ChatMessage(role="user")

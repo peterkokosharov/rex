@@ -73,7 +73,7 @@ ENGINE = {
     *_files("ai_runtime_rex/core/cli", "jsonl_bridge"),
     *_files("ai_runtime_rex/core/guard", "__init__", "methods", "sandbox"),
     *_files("ai_runtime_rex/core/hooks", "__init__", "commands"),
-    *_files("ai_runtime_rex/core/llm", "__init__", "client", "messages", "models"),
+    *_files("ai_runtime_rex/core/llm", "__init__", "client", "models"),
     *_files("ai_runtime_rex/core/logging", "__init__"),
     *_files("ai_runtime_rex/core/mcp", "__init__"),
     *_files("ai_runtime_rex/core/native", "__init__", "_fallback"),
@@ -89,7 +89,7 @@ ENGINE = {
 }
 
 # Compatibility shims (added by the rexlib moves, removed in arch step 21).
-SHIMS: set[str] = set()
+SHIMS: set[str] = {"ai_runtime_rex/core/llm/messages.py"}  # S2
 
 
 def code_lines(text: str) -> int:

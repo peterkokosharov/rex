@@ -7,7 +7,7 @@
 
 - ``import rexlib`` adds exactly one module to ``sys.modules`` (``rexlib`` itself): no sub-module, no kikolib, no
   extra standard-library module.
-- The wheel built from ``rexlib/`` contains only the ``rexlib`` package and its metadata (no tests, no kikolib),
+- The wheel built from ``rexlib/`` holds only the ``rexlib`` package files and metadata (no tests, no kikolib),
   and imports under ``python -I`` with nothing but kikolib beside it.
 """
 
@@ -85,7 +85,9 @@ def test_wheel_contents_and_isolated_import(tmp_path):
     wheel = _build_wheel(tmp_path)
     assert re.fullmatch(r"rexlib-0\.9\.0\.dev0-py3-none-any\.whl", wheel.name), wheel.name
     names = zipfile.ZipFile(wheel).namelist()
-    assert [n for n in names if not n.startswith("rexlib-0.9.0.dev0.dist-info/")] == ["rexlib/__init__.py"]
+    package = sorted(p.relative_to(PROJECT).as_posix() for p in (PROJECT / "rexlib").rglob("*.py")
+                     if "__pycache__" not in p.parts)
+    assert sorted(n for n in names if not n.startswith("rexlib-0.9.0.dev0.dist-info/")) == package
     metadata = zipfile.ZipFile(wheel).read("rexlib-0.9.0.dev0.dist-info/METADATA").decode("utf-8")
     assert "Requires-Dist: kikolib<0.3,>=0.2" in metadata
     site = tmp_path / "site"

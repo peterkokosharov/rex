@@ -20,7 +20,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 PKG = ROOT / "ai_runtime_rex"
 ENGINE = PKG / "core"
-FIRST_PARTY = {"ai_runtime_rex", "runtime", "runtimelib", "rex_runtime_lib", "orchestrator", "kikolib", "guard"}
+FIRST_PARTY = {"ai_runtime_rex", "runtime", "runtimelib", "rex_runtime_lib", "orchestrator", "kikolib", "guard",
+               "rexlib"}
 UI_PACKAGES = {"ai_runtime_rex.core.cli"}
 # Dependency rank inside core: a module may import its own rank or lower. Upward imports are violations.
 RANK = {
