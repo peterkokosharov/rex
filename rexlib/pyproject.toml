@@ -1,7 +1,8 @@
 # rexlib: the standard library for AI apps (design: docs/design/2026-11-29-rexlib-1.0.md in the rex repository).
 # Own version and tags (rexlib-vX.Y.Z); single version source: rexlib/__init__.py (read below).
 [project]
-name = "rexlib"
+# Distribution name on PyPI ("rexlib" is taken there); the import name stays `rexlib`.
+name = "rexlib-py"
 dynamic = ["version"]
 description = "Stdlib-only building blocks for AI apps: messages, tools, providers, loop, model gateway"
 readme = "README.md"

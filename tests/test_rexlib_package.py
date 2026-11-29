@@ -26,6 +26,9 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 PROJECT = ROOT / "rexlib"
 VENDOR = ROOT / "vendor"
+# Distribution name: read from rexlib/pyproject.toml only (the import name is always `rexlib`).
+DIST = tomllib.loads((PROJECT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["name"]
+WHEEL_STEM = re.sub(r"[-_.]+", "_", DIST)  # wheel and dist-info file names use the normalised name
 
 
 def _isolated(code: str, *paths: Path) -> subprocess.CompletedProcess:
@@ -41,7 +44,7 @@ def test_version_is_the_single_source():
     assert rexlib.__version__ == "0.9.0.dev0"
     cfg = tomllib.loads((PROJECT / "pyproject.toml").read_text(encoding="utf-8"))
     assert cfg["tool"]["setuptools"]["dynamic"]["version"] == {"attr": "rexlib.__version__"}
-    assert cfg["project"]["name"] == "rexlib" and "version" in cfg["project"]["dynamic"]
+    assert DIST != "rexlib" and "version" in cfg["project"]["dynamic"]  # "rexlib" is taken on PyPI
     assert cfg["project"]["dependencies"] == ["kikolib>=0.2,<0.3"]  # required, never bundled (R5)
 
 
@@ -77,19 +80,21 @@ def _build_wheel(tmp_path: Path) -> Path:
                           "-q", "-w", str(tmp_path / "dist"), str(src)], capture_output=True, text=True,
                          timeout=300, stdin=subprocess.DEVNULL)
     assert out.returncode == 0, out.stdout + out.stderr
-    (wheel,) = (tmp_path / "dist").glob("rexlib-*.whl")
+    (wheel,) = (tmp_path / "dist").glob(f"{WHEEL_STEM}-*.whl")
     return wheel
 
 
 def test_wheel_contents_and_isolated_import(tmp_path):
     wheel = _build_wheel(tmp_path)
-    assert re.fullmatch(r"rexlib-0\.9\.0\.dev0-py3-none-any\.whl", wheel.name), wheel.name
+    assert wheel.name == f"{WHEEL_STEM}-0.9.0.dev0-py3-none-any.whl"
+    info = f"{WHEEL_STEM}-0.9.0.dev0.dist-info/"
     names = zipfile.ZipFile(wheel).namelist()
     package = sorted(p.relative_to(PROJECT).as_posix() for p in (PROJECT / "rexlib").rglob("*.py")
                      if "__pycache__" not in p.parts)
-    assert sorted(n for n in names if not n.startswith("rexlib-0.9.0.dev0.dist-info/")) == package
-    metadata = zipfile.ZipFile(wheel).read("rexlib-0.9.0.dev0.dist-info/METADATA").decode("utf-8")
-    assert "Requires-Dist: kikolib<0.3,>=0.2" in metadata
+    assert sorted(n for n in names if not n.startswith(info)) == package
+    metadata = zipfile.ZipFile(wheel).read(info + "METADATA").decode("utf-8")
+    lines = metadata.splitlines()
+    assert "Requires-Dist: kikolib<0.3,>=0.2" in lines and f"Name: {DIST}" in lines
     site = tmp_path / "site"
     zipfile.ZipFile(wheel).extractall(site)
     beside = tmp_path / "beside"
