@@ -55,6 +55,26 @@ src = "rexlib/rexlib/testing.py"
 dest = "rexlib/testing.py"
 
 [[payload.file]]
+src = "rexlib/rexlib/storage/__init__.py"
+dest = "rexlib/storage/__init__.py"
+
+[[payload.file]]
+src = "rexlib/rexlib/storage/base.py"
+dest = "rexlib/storage/base.py"
+
+[[payload.file]]
+src = "rexlib/rexlib/storage/contract.py"
+dest = "rexlib/storage/contract.py"
+
+[[payload.file]]
+src = "rexlib/rexlib/storage/registry.py"
+dest = "rexlib/storage/registry.py"
+
+[[payload.file]]
+src = "rexlib/rexlib/storage/sqlite.py"
+dest = "rexlib/storage/sqlite.py"
+
+[[payload.file]]
 src = "rexlib/rexlib/providers/__init__.py"
 dest = "rexlib/providers/__init__.py"
 

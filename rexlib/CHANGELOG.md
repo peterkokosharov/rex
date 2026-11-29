@@ -8,6 +8,15 @@ Licensed under MIT License
 
 ## 0.9.0.dev0 (unreleased)
 
+- `rexlib.storage` (step DB1): `Storage` protocol (`append_audit`, `query_audit` with `kind`/`session`/`user`/
+  `since`/`until`/`limit`, `record_cost`, `spent(scope, since)`, `save_session`, `load_session`, `migrate`,
+  `close`; plain JSON dicts, POSIX timestamps, `StorageError` for backend failures), `open_storage(url, *,
+  backends=None)` with the read-only `BACKENDS` table (`sqlite`; apps pass an extended table, no global
+  registration, a password in the URL is refused), `SqliteStorage` (stdlib `sqlite3`, WAL, 10 s busy timeout,
+  `schema_version` table with forward `MIGRATIONS`, a newer schema refused, parameterised queries only, new files
+  `0o600` on POSIX, one locked connection safe across threads) and `rexlib.storage.contract` (`CHECKS`,
+  `run_contract(factory)`), the suite every backend must pass. `Storage`, `SqliteStorage`, `open_storage` join
+  `rexlib.__all__`.
 - `rexlib.loop`: `run(provider, messages, tools=None, hooks=None, *, options=None) -> RunResult`, the small
   loop core (model call, tool calls, repeat). `LoopHooks` (`before_model(turn, messages)` may return `Stop`,
   `around_tool(call, proceed)` with `proceed` at most once and changed arguments decided again, `on_usage`,

@@ -23,9 +23,9 @@ import rexlib
 PROMISED: tuple[str, ...] = ("AnthropicMessages", "ChatCompletion", "ChatCompletionChunk", "ChatMessage",
                              "ChatRequest", "Decision", "Limits", "LoopHooks", "OpenAIChat", "Provider",
                              "ProviderError",
-                             "RunOptions", "RunResult", "RunStatus", "Stop", "Tool", "ToolCall", "ToolDecision",
-                             "ToolPolicy", "ToolRegistry", "ToolResult", "ToolSchema", "Usage", "function_tool",
-                             "run")
+                             "RunOptions", "RunResult", "RunStatus", "SqliteStorage", "Stop", "Storage", "Tool",
+                             "ToolCall", "ToolDecision", "ToolPolicy", "ToolRegistry", "ToolResult", "ToolSchema",
+                             "Usage", "function_tool", "open_storage", "run")
 UNSTABLE_0X: tuple[str, ...] = ()
 # Field names and order of every promised dataclass (positional construction depends on the order).
 FIELDS: dict[str, tuple[str, ...]] = {
@@ -65,8 +65,8 @@ def test_promised_dataclass_fields_snapshot():
     assert found == FIELDS, "fields of a promised dataclass changed: update FIELDS on purpose (SemVer!)"
 
 
-# Signatures of the promised callables (S4 OpenAIChat, S5 AnthropicMessages, S6 run; Gateway, Storage join in G2,
-# DB1).
+# Signatures of the promised callables (S4 OpenAIChat, S5 AnthropicMessages, S6 run, DB1 storage; Gateway joins in
+# G2).
 _PROVIDER_SIGNATURE = ("(base_url: 'str', api_key: 'ApiKey', model: 'str', *, timeout: 'float' = 300.0, "
                        "connect_timeout: 'float' = 10.0, http_backend: 'Any' = None, "
                        "deny: 'Iterable[str] | None' = None) -> 'None'")
@@ -75,12 +75,18 @@ SIGNATURES: dict[str, str] = {
     "run": ("(provider: 'Provider', messages: 'Sequence[ChatMessage | Mapping[str, Any]]', "
             "tools: 'ToolRegistry | Iterable[Tool] | None' = None, hooks: 'LoopHooks | None' = None, *, "
             "options: 'RunOptions | None' = None) -> 'RunResult'"),
+    "SqliteStorage": "(path: 'str | os.PathLike[str]' = ':memory:', *, clock: 'Callable[[], float]' = <built-in "
+                     "function time>) -> 'None'",
+    "open_storage": "(url: 'str', *, backends: 'Mapping[str, StorageFactory] | None' = None) -> 'Storage'",
 }
 RUN_STATUSES = ("complete", "max_tokens", "turn_limit", "token_limit", "cost_limit", "time_limit", "refused",
                 "stopped", "error")
 DECISIONS = ("allow", "ask", "deny")
 METHODS: dict[str, tuple[str, ...]] = dict.fromkeys(("AnthropicMessages", "OpenAIChat", "Provider"),
                                                    ("complete", "stream"))
+STORAGE_METHODS = ("append_audit", "query_audit", "record_cost", "spent", "save_session", "load_session", "migrate",
+                   "close")
+METHODS |= dict.fromkeys(("SqliteStorage", "Storage"), STORAGE_METHODS)
 ERROR_KINDS = ("auth", "bad_request", "bad_response", "network", "rate_limit", "server", "timeout", "tls")
 
 
@@ -101,6 +107,15 @@ def test_testing_module_is_reachable_by_name():
     testing = importlib.import_module("rexlib.testing")
     assert {"FakeProvider", "reply", "tool_call", "chunks_of"} <= set(vars(testing))
     assert "FakeProvider" not in rexlib.__all__
+
+
+def test_storage_module_is_reachable_by_name():
+    storage = importlib.import_module("rexlib.storage")
+    assert {"BACKENDS", "SCHEMA_VERSION", "StorageError", "StorageFactory"} <= set(vars(storage))
+    assert tuple(storage.BACKENDS) == ("sqlite",)
+    assert importlib.import_module("rexlib.storage.contract").CHECKS
+    protocol = {n for n in vars(rexlib.Storage) if not n.startswith("_")}
+    assert protocol == set(STORAGE_METHODS), "Storage protocol methods changed: update on purpose (SemVer!)"
 
 
 def test_provider_error_kinds_snapshot():

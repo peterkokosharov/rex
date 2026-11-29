@@ -25,6 +25,7 @@ _EXPORTS: MappingProxyType[str, str] = MappingProxyType({
     "AnthropicMessages": "rexlib.providers.anthropic",
     **dict.fromkeys(("Decision", "Limits", "LoopHooks", "RunOptions", "RunResult", "RunStatus", "Stop", "ToolDecision",
                      "ToolPolicy", "run"), "rexlib.loop"),
+    **dict.fromkeys(("SqliteStorage", "Storage", "open_storage"), "rexlib.storage"),
 })
 
 __all__ = sorted(_EXPORTS)
