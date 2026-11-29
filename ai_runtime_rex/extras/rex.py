@@ -4,7 +4,7 @@
 # LLM: nvidia nemotron ultra, claude-opus-5-5, nemotron-super
 # Licensed under MIT License
 
-"""REX Runtime API — Main entry point for orchestrators (RONI, Archeo).
+"""REX Runtime API — Main entry point for orchestrators.
 
 Legacy facade (C14), moved from ``ai_runtime_rex.core.rex`` to ``extras`` in cleanup step 12; the old path is a
 deprecated alias (``ai_runtime_rex._shim``).
@@ -89,7 +89,7 @@ def _close_mcp(loop: Any) -> None:
 
 
 class REX:
-    """Main REX Runtime API — dual mode: Vibe Coding (human) + Tool Provider (RONI)."""
+    """Main REX Runtime API — dual mode: Vibe Coding (human) + Tool Provider (orchestrator)."""
 
     def __init__(
         self,
@@ -128,7 +128,7 @@ class REX:
             permissions=self.permission_policy,
         )
 
-    # ==================== Tool Provider Mode (RONI) ====================
+    # ==================== Tool Provider Mode (orchestrator) ====================
 
     async def run_agent(  # NOSONAR S7503 - async interface, work is synchronous today
         self,
@@ -196,7 +196,7 @@ class REX:
         tools: list[str],
         permissions: "PermissionPolicy",
     ) -> SubagentHandle:
-        """Spawn isolated subagent for RONI delegation."""
+        """Spawn isolated subagent for orchestrator delegation."""
 
         # Check recursion limits
         max_depth = self.config.get("task_spawn.max_depth", 3)

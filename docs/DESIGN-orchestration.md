@@ -393,7 +393,7 @@ Two run modes:
 
 - **(A) Docker automode:** tool execution runs inside the Docker guard sandbox, so it is contained and may auto-run
   (the `auto` / `full` approval modes apply).
-- **(B) Host mode (no Docker):** tools run directly on the host behind a path guard, the same model roni uses today.
+- **(B) Host mode (no Docker):** tools run directly on the host behind a path guard, the same model the orchestrator uses today.
 
 The host guard:
 
@@ -407,7 +407,7 @@ The host guard:
   under `REX_HOME/state`. Deleting the `REX_HOME` folder also clears the remembered permissions (code, config and
   state in one folder; delete the folder = clean machine).
 - `bash`, `git` and any operation whose touched paths cannot be statically proven to stay inside an allowed root:
-  the guard cannot prove containment, so it asks (allow once / every time / deny), the same rule roni's guard uses
+  the guard cannot prove containment, so it asks (allow once / every time / deny), the same rule the orchestrator's guard uses
   for commands it cannot analyse. `bash` is the main hole a pure path check cannot close (a command can `cd` out or
   follow a symlink), which is why unprovable commands fall through to the prompt.
 - This maps onto the existing `PermissionPolicy` (ALLOW/DENY/ASK, fnmatch): the host guard is the ASK verdict plus
