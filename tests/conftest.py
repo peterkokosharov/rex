@@ -4,9 +4,9 @@
 
 """Isolate tests from the developer's own AGENTS.md files, config and environment.
 
-Also puts the rexlib project folder on ``sys.path`` so ``import rexlib`` finds ``rexlib/rexlib`` (the regular
-package wins over the ``rexlib/`` folder seen as a namespace from the repository root) until the ai-rex
-packaging carries rexlib (step S17).
+Also puts the rexlib project folder on ``sys.path`` so ``import rexlib`` finds ``rexlib/rexlib`` in tests that
+import rexlib before the engine (the checkout layout; the wheel, deb, zip and installer carry the package top
+level, see tests/test_rexlib_import_layouts.py).
 """
 
 import os

@@ -13,8 +13,39 @@ version_file = "ai_runtime_rex/__init__.py"
 # The folder inside the install dir stays "rex": Layka and Sisi look for it.
 dir = "rex"
 # ai_runtime_rex: runtime/__main__.py imports it on every start (missing = the zip did not run).
-# rexlib/rexlib: ai_runtime_rex.core appends <dir>/rexlib to sys.path (rexlib step S2).
-include = ["runtime", "runtimelib", "ai_runtime_rex", "vendor/kikolib", "rexlib/rexlib"]
+include = ["runtime", "runtimelib", "ai_runtime_rex", "vendor/kikolib"]
+
+# rexlib goes top level (<dir>/rexlib, importable from the PYTHONPATH the launcher sets), like the deb and the
+# installer. payload.include keeps the source path, so each file is listed here; tests/test_rexlib_import_layouts.py
+# fails when a rexlib/rexlib file is missing from this list.
+
+[[payload.file]]
+src = "rexlib/rexlib/__init__.py"
+dest = "rexlib/__init__.py"
+
+[[payload.file]]
+src = "rexlib/rexlib/messages.py"
+dest = "rexlib/messages.py"
+
+[[payload.file]]
+src = "rexlib/rexlib/tools/__init__.py"
+dest = "rexlib/tools/__init__.py"
+
+[[payload.file]]
+src = "rexlib/rexlib/tools/base.py"
+dest = "rexlib/tools/base.py"
+
+[[payload.file]]
+src = "rexlib/rexlib/tools/executor.py"
+dest = "rexlib/tools/executor.py"
+
+[[payload.file]]
+src = "rexlib/rexlib/tools/function_tool.py"
+dest = "rexlib/tools/function_tool.py"
+
+[[payload.file]]
+src = "rexlib/rexlib/tools/registry.py"
+dest = "rexlib/tools/registry.py"
 
 [[payload.file]]
 src = "packaging/ai-rex.cmd.in"

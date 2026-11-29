@@ -92,8 +92,8 @@ def install(dest: Path) -> Path:
     if lib.exists():
         shutil.rmtree(lib)
     lib.mkdir(parents=True)
-    for pkg in (*PACKAGES, "vendor/kikolib", "rexlib/rexlib"):  # the engine appends lib/vendor and lib/rexlib
-        shutil.copytree(ROOT / pkg, lib / pkg, ignore=IGNORE)
+    for pkg in (*PACKAGES, "vendor/kikolib", "rexlib/rexlib"):  # engine appends lib/vendor; rexlib -> lib/rexlib
+        shutil.copytree(ROOT / pkg, lib / pkg.removeprefix("rexlib/"), ignore=IGNORE)
     for name, text in (("ai-rex.cmd", CMD), ("uninstall.cmd", UNINSTALL_CMD), ("install.cmd", INSTALL_CMD)):
         (dest / name).write_bytes(text.replace("\n", "\r\n").encode())
     for name, text in (("ai-rex", SH), ("uninstall.sh", UNINSTALL_SH)):

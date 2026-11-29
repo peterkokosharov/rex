@@ -19,14 +19,17 @@ from typing import Any
 import sys as _sys
 from pathlib import Path as _Path
 
-_VENDOR = str(_Path(__file__).resolve().parent.parent.parent / "vendor")
+_ROOT = _Path(__file__).resolve().parent.parent.parent
+_VENDOR = str(_ROOT / "vendor")
 if _VENDOR not in _sys.path:
     _sys.path.append(_VENDOR)
-# rexlib (the library the engine moves into, step S2 on) is the project folder <repo>/rexlib with the package
-# rexlib/rexlib; the zip and the installer keep that layout, the wheel and the deb carry it top-level.
-_REXLIB = str(_Path(__file__).resolve().parent.parent.parent / "rexlib")
-if _REXLIB not in _sys.path:
-    _sys.path.append(_REXLIB)
+# rexlib (the library the engine moves into, step S2 on). Only a checkout has the project folder <root>/rexlib
+# with the package rexlib/rexlib: append that folder then. The wheel, deb, zip and installer carry the package top
+# level (<root>/rexlib/__init__.py, importable already); appending that folder would make its sub-modules
+# importable as top-level modules (a second class identity).
+if (_ROOT / "rexlib" / "rexlib" / "__init__.py").is_file() and str(_ROOT / "rexlib") not in _sys.path:
+    _sys.path.append(str(_ROOT / "rexlib"))
+
 
 def _check_kikolib() -> None:
     import kikolib as _k
@@ -35,7 +38,22 @@ def _check_kikolib() -> None:
         raise ImportError(f"rex needs kikolib 0.2.x; found {_v} at {getattr(_k, '__file__', '?')}")
 
 
+def _check_rexlib() -> None:
+    """An installed rexlib wins over the checkout copy (appended): refuse a wrong version or a namespace package."""
+    cached = _sys.modules.get("rexlib")
+    if cached is not None and getattr(cached, "__file__", None) is None:
+        # `import rexlib` from the checkout root before this module ran: the project folder seen as a namespace.
+        for name in [n for n in _sys.modules if n == "rexlib" or n.startswith("rexlib.")]:
+            del _sys.modules[name]
+    import rexlib as _r
+    _v = str(getattr(_r, "__version__", "unknown"))
+    _where = getattr(_r, "__file__", None) or list(getattr(_r, "__path__", []))
+    if getattr(_r, "__file__", None) is None or _v.split(".")[:2] != ["0", "9"]:
+        raise ImportError(f"rex needs rexlib 0.9.x as a regular package; found {_v} at {_where}")
+
+
 _check_kikolib()
+_check_rexlib()
 
 from kikolib import factory as _factory, http as _kikolib_http  # noqa: E402,F401
 
