@@ -170,11 +170,10 @@ def test_cli_version_is_the_source():
 
 
 def test_wheel_package_list_contains_extras():
-    setuptools = pytest.importorskip("setuptools")
     import tomllib
 
     cfg = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["tool"]["setuptools"]
-    found = setuptools.find_packages(where=str(ROOT), include=cfg["packages"]["find"]["include"])
+    found = cfg["packages"]  # explicit list; tests/test_root_wheel.py builds the wheel from it
     for pkg in ("ai_runtime_rex.extras", "ai_runtime_rex.extras.orchestrator", "ai_runtime_rex.extras.permissions"):
         assert pkg in found
     assert "policy.yaml.example" in cfg["package-data"]["ai_runtime_rex.extras.orchestrator"]

@@ -76,9 +76,9 @@ def test_pyproject_packages_kikolib_from_vendor():
 
     root = Path(__file__).resolve().parent.parent
     cfg = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
-    find = cfg["tool"]["setuptools"]["packages"]["find"]
-    assert "vendor" in find["where"]
-    assert "kikolib*" in find["include"]
+    tool = cfg["tool"]["setuptools"]
+    assert "kikolib" in tool["packages"]
+    assert tool["package-dir"]["kikolib"] == "vendor/kikolib"
 
 
 def test_yaml_config_is_read_only(tmp_path):
