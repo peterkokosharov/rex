@@ -132,3 +132,54 @@ def test_tool_start_args_without_internal_keys_but_user_callback_unchanged():
     start = next(e for e in events if e.kind == "tool_start")
     assert start.args == {"operation": "list", "path": "."}
     assert {"_role", "_agent_id"} <= set(raw[0])
+
+
+def test_str_enum_answer_still_allows_and_event_shows_its_value():
+    import enum
+
+    class Decision(str, enum.Enum):
+        ALLOW = "allow_once"
+
+    events = _bash_events(Answer(Decision.ALLOW))
+    kinds = _kinds(events)
+    assert events[kinds.index("permission_done")].data["decision"] == "allow_once"
+    assert events[kinds.index("tool_end")].result.success is True
+
+
+def test_non_str_answer_that_prints_allow_once_is_denied():
+    class Fake:
+        def __str__(self):
+            return "allow_once"
+
+    events = _bash_events(Answer(Fake()))
+    assert next(e for e in events if e.kind == "tool_end").result.success is False
+
+
+def test_shared_gate_no_double_wrap_and_no_cross_session_events():
+    import threading
+
+    cfg = Config({"liteLLM": {"base_url": "http://x", "api_key": "k"}, "cli": {"unsafe_local_tools": True}})
+    inner = Answer("allow_once")
+    gate = PermissionGate.from_config(cfg, asker=inner)
+    over = {"cli.unsafe_local_tools": True}
+    release, waiting = threading.Event(), threading.Event()
+
+    def held_reply():
+        waiting.set()
+        release.wait(10)
+        yield from _text("idle")
+
+    first = _session(Script(_call("bash", {"command": "echo a"}), _text("ok")), tools=["bash"], gate=gate,
+                     config_overrides=over)
+    second = _session(Script(held_reply()), tools=["bash"], gate=gate, config_overrides=over)
+    assert gate.asker.inner is inner  # the second Session unwrapped the first one's wrapper, then wrapped once
+    idle = []
+    other = threading.Thread(target=lambda: idle.extend(second.stream("x")))
+    other.start()
+    assert waiting.wait(10)  # the second Session is mid-turn while the first one asks
+    events = list(first.stream("x"))
+    release.set()
+    other.join(10)
+    assert _kinds(events).count("permission") == _kinds(events).count("permission_done") == 1
+    assert _kinds(idle) == ["token", "final", "context"]
+    assert len(inner.requests) == 1

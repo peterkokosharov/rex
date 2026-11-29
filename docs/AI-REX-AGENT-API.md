@@ -49,8 +49,17 @@ Each item is an `AgentEvent(kind, text, name, args, result, data)`. The kinds ar
 | `error` | the turn failed | `text` = the message |
 
 Order: `permission` and `permission_done` come before the `tool_start` / `tool_end` of that call; `context` is
-always the last event of a turn. The asker runs on the engine's worker thread, so the events are queued before the
-answer is needed. `notice` (engine notes instead of stderr) follows in a later step.
+the last event of a turn, after `final` / `error`. It is missing when the context status cannot be computed, and
+of course when the caller stops iterating early. `notice` (engine notes instead of stderr) follows in a later step.
+
+A UI asker: `ask(request)` runs on the engine's worker thread, after the `permission` event is queued. The usual
+pattern is that `ask` waits on a per-request slot (a `queue.Queue` or an `Event` plus a value) keyed by
+`request.id`; the UI shows the dialog when it reads the `permission` event and puts the answer into the slot with
+the same id. The asker **must stop waiting** when the turn is stopped or the stream is closed (answer `deny`):
+closing the stream (`break`, `close()`) interrupts the loop and then joins the worker, so an asker that waits
+forever makes that join wait forever. Wire your stop / close path to wake it (e.g. a cancel `Event` the asker also
+waits on). The answer is passed to the gate unchanged: only the strings `allow_once`, `allow_always`,
+`allow_always_folder` (or values equal to them, e.g. a `str` enum) allow; anything else denies.
 
 Generic names (`TODO-WEB-UI.md`) map 1:1: `tool_call` = `tool_start`, `tool_result` = `tool_end`,
 `permission_request` = `permission`, `end` = `final` or `error`.

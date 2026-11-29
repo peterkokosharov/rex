@@ -93,7 +93,7 @@ asker (or the default deny) in a small event asker: it emits `permission` (the `
 untouched. `docs/AI-REX-AGENT-API.md`: event table and the D2 mapping.
 **Done when:** with a fake LLM that requests a `bash` call needing a question, the stream holds `permission` then
 `permission_done` before that call's `tool_end`, for allow and for deny; a `context` event follows each `final`; E1
-tests unchanged and green; public API snapshot updated deliberately.
+tests updated only where E2 changes behaviour, and green; public API snapshot updated deliberately.
 
 ### E3. `notice` events instead of stderr text (loop and gate) - M
 

@@ -94,24 +94,36 @@ class AgentEvent:
     data: dict[str, Any] | None = None
 
 
+# The stream worker of the Session that is running a turn: the gate asks on that thread, so a gate shared by two
+# Sessions still reports each question only to the stream that caused it.
+_turn = threading.local()
+
+
+def _answer_text(answer: Any) -> str:
+    """The answer as event text (a str-Enum gives its value); the gate itself sees the raw answer."""
+    return answer if isinstance(answer, str) else str(getattr(answer, "value", answer))
+
+
 class _EventAsker:
-    """Wraps the real asker: reports the question ('permission') and the answer ('permission_done') to ``emit``.
-    A failing asker still fails (the gate denies); its event says 'deny'."""
+    """Wraps the real asker: reports the question ('permission') and the answer ('permission_done') to the stream
+    of the turn running on this thread (none outside ``Session.stream``). The inner answer is returned unchanged;
+    a failing asker still fails (the gate denies) and its event says 'deny'."""
 
-    def __init__(self, inner: Any, emit: Callable[[AgentEvent], None]) -> None:
+    def __init__(self, inner: Any) -> None:
         self.inner = inner
-        self._emit = emit
 
-    def ask(self, request: PermissionRequest) -> str:
-        self._emit(AgentEvent("permission", text=request.summary, name=request.tool,
-                              data=dataclasses.asdict(request)))
+    def ask(self, request: PermissionRequest) -> Any:
+        emit: Optional[Callable[[AgentEvent], None]] = getattr(_turn, "emit", None)
+        if emit is None:
+            return self.inner.ask(request)
+        emit(AgentEvent("permission", text=request.summary, name=request.tool, data=dataclasses.asdict(request)))
         decision = DENY
         try:
-            decision = str(self.inner.ask(request))
-            return decision
+            answer = self.inner.ask(request)
+            decision = _answer_text(answer)
+            return answer
         finally:
-            self._emit(AgentEvent("permission_done", name=request.tool,
-                                  data={"id": request.id, "decision": decision}))
+            emit(AgentEvent("permission_done", name=request.tool, data={"id": request.id, "decision": decision}))
 
 
 def _build_config(config: Optional[Config], endpoint: Optional[dict], model: Optional[str],
@@ -135,7 +147,10 @@ def _build_config(config: Optional[Config], endpoint: Optional[dict], model: Opt
 
 
 class Session:
-    """One agent session. ``send`` blocks and returns the final text; ``stream`` yields events as they happen."""
+    """One agent session. ``send`` blocks and returns the final text; ``stream`` yields events as they happen.
+
+    A ``gate=`` passed in belongs to one Session: the Session installs its asker on it. If a gate is shared anyway,
+    the last Session's asker answers, and each question is reported only to the stream whose turn asked it."""
 
     def __init__(
         self,
@@ -161,6 +176,8 @@ class Session:
         self._last_context: Optional[dict[str, Any]] = None
         gate = loop_kwargs.get("gate")
         inner = loop_kwargs.pop("asker", None) or (gate.asker if gate is not None else DenyAsker())
+        if isinstance(inner, _EventAsker):  # a gate already wrapped by another Session: never wrap twice
+            inner = inner.inner
         self.loop = create_agent_loop(
             self._cfg,
             llm_client=llm_client,
@@ -170,7 +187,7 @@ class Session:
             on_tool_start=self._on_tool_start,
             on_tool_end=self._on_tool_end,
             on_context=self._on_context,
-            asker=_EventAsker(inner, self._emit),
+            asker=_EventAsker(inner),
             **loop_kwargs,
         )
 
@@ -218,6 +235,7 @@ class Session:
         done: "queue.Queue[object]" = queue.Queue()
 
         def work() -> None:
+            _turn.emit = self._emit
             try:
                 final = self.loop.run(message)
                 q.put(AgentEvent("final", text=final or ""))
@@ -226,6 +244,7 @@ class Session:
             finally:
                 if self._last_context is not None:
                     q.put(AgentEvent("context", data=self._last_context))
+                _turn.emit = None
                 done.put(_DONE)
 
         worker = threading.Thread(target=work, name="rex-session", daemon=True)
