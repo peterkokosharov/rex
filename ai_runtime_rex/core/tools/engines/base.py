@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# LLM: Nemotron 3 Ultra, claude-sonnet-5-5
+# LLM: Nemotron 3 Ultra, claude-sonnet-5-5, claude-opus-5-5
 # Licensed under MIT License
 
 """Base search engine classes."""
@@ -14,7 +14,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from typing import Any
 
-# kikolib is installed as a top-level package (see pyproject: where = [".", "vendor"]).
+# kikolib is a top-level package from PyPI (kikolib>=0.3.1,<0.4).
 # Import it directly; never mutate the global sys.path on import.
 from kikolib import http
 
@@ -22,7 +22,7 @@ from kikolib import http
 # configured value (see WebSearchTool). We do not pretend to be Chrome.
 DEFAULT_USER_AGENT = "rex-websearch/1.0 (+https://github.com/; stdlib http)"
 
-# Base request headers. No Accept-Encoding: vendor/kikolib/http.py does not
+# Base request headers. No Accept-Encoding: kikolib.http does not
 # decompress, and it already forces "Accept-Encoding: identity", so asking for
 # gzip would only yield undecodable bytes.
 DEFAULT_HEADERS = {

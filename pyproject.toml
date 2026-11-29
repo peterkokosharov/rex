@@ -6,7 +6,7 @@ description = "Small stdlib-only agent runtime for OpenAI-compatible endpoints"
 readme = "README.md"
 license = {text = "MIT"}
 requires-python = ">=3.12"
-dependencies = []
+dependencies = ["kikolib>=0.3.1,<0.4"]  # from PyPI; never carried inside this wheel
 
 [project.optional-dependencies]
 dev = ["pytest", "ruff", "mypy"]
@@ -23,10 +23,9 @@ build-backend = "setuptools.build_meta"
 version = {attr = "ai_runtime_rex.__version__"}
 
 [tool.setuptools]
-# Explicit package list (no discovery): discovery over [".", "vendor", "rexlib"] also found the project folder
+# Explicit package list (no discovery): discovery over [".", "rexlib"] also found the project folder
 # rexlib/ as a namespace and broke the build ("rexlib\rexlib\rexlib does not exist").
 # tests/test_root_wheel.py builds the wheel and fails when a package folder is missing here.
-# kikolib: pinned, unmodified copy in vendor/kikolib, installed as the top-level package `kikolib`.
 # rexlib: the library project in rexlib/ (own pyproject and version), carried as the top-level package `rexlib`.
 # runtime has no __init__.py (namespace package); listing it here still ships it.
 packages = [
@@ -39,13 +38,11 @@ packages = [
     "ai_runtime_rex.core.tools.engines", "ai_runtime_rex.extras", "ai_runtime_rex.extras.orchestrator",
     "ai_runtime_rex.extras.permissions", "ai_runtime_rex.runtime",
     "runtime", "runtimelib",
-    "kikolib",
     "rexlib", "rexlib.providers", "rexlib.tools", "rexlib.wire",
 ]
 
 [tool.setuptools.package-dir]
 "" = "."
-kikolib = "vendor/kikolib"
 rexlib = "rexlib/rexlib"
 
 [tool.setuptools.package-data]
@@ -73,10 +70,12 @@ target-version = "py312"
 # tests/test_mypy_typed_modules.py runs mypy and fails if a listed module is already clean or a new module is not.
 python_version = "3.12"
 # rexlib: the project folder is a package base, so rexlib/rexlib is the module `rexlib` (strict from step S1 on).
-mypy_path = "vendor,rexlib"
+mypy_path = "rexlib"
 explicit_package_bases = true
 files = ["ai_runtime_rex", "runtime", "rexlib/rexlib"]
 follow_imports = "silent"
+# kikolib from PyPI ships no py.typed marker: analyse it anyway (as when it was a vendored source folder).
+follow_untyped_imports = true
 warn_return_any = true
 warn_unused_configs = true
 disallow_untyped_defs = true

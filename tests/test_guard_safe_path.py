@@ -14,7 +14,6 @@ ENTRY = Path(__file__).resolve().parent.parent / "guard" / "entrypoint.py"
 
 @pytest.fixture(scope="module")
 def entry():
-    sys.path.insert(0, str(ENTRY.parent.parent / "vendor"))
     spec = importlib.util.spec_from_file_location("guard_entrypoint_safe_path", ENTRY)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)

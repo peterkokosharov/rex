@@ -14,15 +14,12 @@ from __future__ import annotations
 
 from typing import Any
 
-# kikolib is a pinned, unmodified copy in <repo>/vendor/kikolib (see vendor/kikolib/README.md). Make it
-# importable as the top-level package `kikolib`. Appended, so an installed system kikolib wins.
+# kikolib comes from PyPI (kikolib>=0.3.1,<0.4): a pip dependency of the wheel; the Windows zip, the installer
+# and the deb carry the files of the pinned wheel next to the engine (scripts/kikolib_wheel.py).
 import sys as _sys
 from pathlib import Path as _Path
 
 _ROOT = _Path(__file__).resolve().parent.parent.parent
-_VENDOR = str(_ROOT / "vendor")
-if _VENDOR not in _sys.path:
-    _sys.path.append(_VENDOR)
 # rexlib (the library the engine moves into, step S2 on). Only a checkout has the project folder <root>/rexlib
 # with the package rexlib/rexlib: append that folder then. The wheel, deb, zip and installer carry the package top
 # level (<root>/rexlib/__init__.py, importable already); appending that folder would make its sub-modules
@@ -31,14 +28,28 @@ if (_ROOT / "rexlib" / "rexlib" / "__init__.py").is_file() and str(_ROOT / "rexl
     _sys.path.append(str(_ROOT / "rexlib"))
 
 
+KIKOLIB_NEED = "kikolib>=0.3.1,<0.4"
+# A checkout run without a pip-installed kikolib imports the pinned wheel that scripts/kikolib_wheel.py cached
+# (checksum-checked when downloaded); a wheel of pure Python modules is importable straight from sys.path.
+_KIKOLIB_CACHE = _ROOT / "build" / "kikolib-wheel"
+
+
 def _check_kikolib() -> None:
-    # The engine stays on kikolib 0.2.x (vendor/kikolib 0.2.1): it reads YAML with kikolib.yaml_lite, which
-    # kikolib 0.3.0 removed. rexlib-py itself requires kikolib>=0.3.1,<0.4 for its gateway and agent tiers; its
-    # core tier (all the engine imports from rexlib) needs no kikolib. Same rule in guard/entrypoint.py.
-    import kikolib as _k
+    # kikolib 0.3.x from 0.3.1 on, like rexlib-py. YAML is read by the engine's own yaml_lite (kikolib 0.3.0
+    # removed it). Same rule in guard/entrypoint.py.
+    try:
+        import kikolib as _k
+    except ImportError:
+        wheels = sorted(_KIKOLIB_CACHE.glob("kikolib-0.3.*-py3-none-any.whl"))
+        if not wheels:
+            raise ImportError(f"rex needs {KIKOLIB_NEED}; install it: pip install \"{KIKOLIB_NEED}\" (or, in a "
+                              "checkout: python scripts/kikolib_wheel.py path)") from None
+        _sys.path.append(str(wheels[-1]))
+        import kikolib as _k
     _v = str(getattr(_k, "__version__", "unknown"))
-    if _v.split(".")[:2] != ["0", "2"]:
-        raise ImportError(f"rex needs kikolib 0.2.x; found {_v} at {getattr(_k, '__file__', '?')}")
+    _parts = _v.split(".")
+    if _parts[:2] != ["0", "3"] or not (len(_parts) > 2 and _parts[2].isdigit() and int(_parts[2]) >= 1):
+        raise ImportError(f"rex needs {KIKOLIB_NEED}; found {_v} at {getattr(_k, '__file__', '?')}")
 
 
 def _check_rexlib() -> None:

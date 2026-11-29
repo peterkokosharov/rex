@@ -22,6 +22,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.test_kikolib_pypi import zip_kikolib_extras
 from tests.test_root_wheel import build_root_wheel
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -74,7 +75,8 @@ def test_wheel_layout_both_orders(tmp_path):
 
 def test_zip_layout_both_orders(tmp_path):
     out = subprocess.run([sys.executable, "-I", str(ROOT / "packaging/vendor/pkgkit/build.py"), "--root", str(ROOT),
-                          "--app", str(ROOT / "packaging/app.toml"), "--out", str(tmp_path / "dist")],
+                          "--app", str(ROOT / "packaging/app.toml"), "--out", str(tmp_path / "dist"),
+                          *zip_kikolib_extras(tmp_path)],
                          capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=300)
     assert out.returncode == 0, out.stdout + out.stderr
     (zpath,) = (tmp_path / "dist").glob("ai-rex-*-win-x64.zip")

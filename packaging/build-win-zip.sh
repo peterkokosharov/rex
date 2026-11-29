@@ -27,5 +27,12 @@ else
     echo "==> $CXX not found: building without rex_native.dll (pure Python fallback)"
 fi
 
+# kikolib: the pinned PyPI wheel (downloaded once into build/kikolib-wheel), unpacked to the payload top level
+echo "==> Unpacking the pinned kikolib wheel"
+rm -rf "$DIST/kikolib-stage"
+while IFS= read -r ex; do
+    [ -n "$ex" ] && EXTRA+=(--extra "$ex")
+done < <("$PYTHON" -I "$ROOT/scripts/kikolib_wheel.py" extras "$DIST/kikolib-stage")
+
 "$PYTHON" -I "$ROOT/packaging/vendor/pkgkit/build.py" --root "$ROOT" --app "$ROOT/packaging/app.toml" \
     --out "$DIST" "${EXTRA[@]}"

@@ -6,8 +6,9 @@
 """The root ai-rex wheel builds and carries every package at its top-level name (rexlib review F1).
 
 The package list in ``pyproject.toml`` is explicit; this test builds the wheel from a copy of the source tree and
-fails when a tracked ``.py`` file is missing (a new package folder not listed), when ``rexlib`` or ``kikolib`` land
-anywhere but top level, or when the build tooling is missing in the test venv (never a silent skip).
+fails when a tracked ``.py`` file is missing (a new package folder not listed), when ``rexlib`` lands anywhere but
+top level, when ``kikolib`` is carried inside the wheel instead of being a PyPI dependency, or when the build
+tooling is missing in the test venv (never a silent skip).
 """
 
 from __future__ import annotations
@@ -24,7 +25,7 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 # source folder -> top-level path inside the wheel
 ROOTS = {"ai_runtime_rex": "ai_runtime_rex", "runtime": "runtime", "runtimelib": "runtimelib",
-         "vendor/kikolib": "kikolib", "rexlib/rexlib": "rexlib"}
+         "rexlib/rexlib": "rexlib"}
 IGNORE = shutil.ignore_patterns("__pycache__", "*.pyc", "build", "*.egg-info", "dist")
 
 
@@ -67,9 +68,12 @@ def build_root_wheel(tmp_path: Path) -> Path:
 
 
 def test_root_wheel_builds_with_every_package_top_level(tmp_path):
-    names = set(zipfile.ZipFile(build_root_wheel(tmp_path)).namelist())
+    wheel = zipfile.ZipFile(build_root_wheel(tmp_path))
+    names = set(wheel.namelist())
     missing = sorted(p for p in _tracked_py() if _in_wheel(p) not in names)
     assert not missing, f"not in the wheel (add the package to [tool.setuptools] packages): {missing}"
-    assert "rexlib/__init__.py" in names and "kikolib/__init__.py" in names
-    assert not [n for n in names if n.startswith(("rexlib/rexlib/", "vendor/"))]
+    assert "rexlib/__init__.py" in names
+    assert not [n for n in names if n.startswith(("rexlib/rexlib/", "vendor/", "kikolib/"))]
+    (meta,) = [n for n in names if n.endswith(".dist-info/METADATA")]
+    assert "Requires-Dist: kikolib<0.4,>=0.3.1" in wheel.read(meta).decode("utf-8").splitlines()
     assert "ai_runtime_rex/core/skills/builtin/" in "\n".join(sorted(names))  # package data still shipped

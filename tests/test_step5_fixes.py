@@ -19,6 +19,7 @@ from ai_runtime_rex.core.permissions import allow_buffer as ab
 from ai_runtime_rex.runtime import rexconfig
 from ai_runtime_rex.runtime.envconfig import detect_provider, env_config, resolve_endpoint
 from runtimelib.llm.client import ChatMessage, LiteLLMClient
+from tests.test_kikolib_pypi import zip_kikolib_extras
 
 ROOT = Path(__file__).resolve().parent.parent
 GEMINI_OPENAI = "https://generativelanguage.googleapis.com/v1beta/openai/"
@@ -196,7 +197,8 @@ def test_installer_layout_still_recognised(tmp_path):
 def test_built_zip_holds_the_marker_and_reads_its_rex_config(tmp_path):
     out = tmp_path / "dist"
     r = subprocess.run([sys.executable, "-I", str(ROOT / "packaging/vendor/pkgkit/build.py"), "--root", str(ROOT),
-                        "--app", str(ROOT / "packaging/app.toml"), "--out", str(out)],
+                        "--app", str(ROOT / "packaging/app.toml"), "--out", str(out),
+                        *zip_kikolib_extras(tmp_path)],
                        capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=300)
     assert r.returncode == 0, r.stdout + r.stderr
     (zpath,) = out.glob("ai-rex-*-win-x64.zip")

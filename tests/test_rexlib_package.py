@@ -27,7 +27,6 @@ from tests.test_root_wheel import require_build_tooling
 
 ROOT = Path(__file__).resolve().parent.parent
 PROJECT = ROOT / "rexlib"
-VENDOR = ROOT / "vendor"
 # Distribution name: read from rexlib/pyproject.toml only (the import name is always `rexlib`).
 DIST = tomllib.loads((PROJECT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["name"]
 WHEEL_STEM = re.sub(r"[-_.]+", "_", DIST)  # wheel and dist-info file names use the normalised name
@@ -99,8 +98,10 @@ def test_wheel_contents_and_isolated_import(tmp_path):
     assert "Requires-Dist: kikolib<0.4,>=0.3.1" in lines and f"Name: {DIST}" in lines
     site = tmp_path / "site"
     zipfile.ZipFile(wheel).extractall(site)
+    import kikolib  # the pip-installed kikolib of the test venv (kikolib>=0.3.1,<0.4)
+
     beside = tmp_path / "beside"
-    shutil.copytree(VENDOR / "kikolib", beside / "kikolib", ignore=shutil.ignore_patterns("__pycache__"))
+    shutil.copytree(Path(kikolib.__file__).parent, beside / "kikolib", ignore=shutil.ignore_patterns("__pycache__"))
     out = _isolated("import rexlib, kikolib\nprint(rexlib.__version__)\nprint(rexlib.__file__)", site, beside)
     assert out.returncode == 0, out.stderr
     version, origin = out.stdout.splitlines()

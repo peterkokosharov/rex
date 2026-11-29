@@ -51,13 +51,16 @@ OLD_GUARD_IMAGES = ("rex-guard:latest", "runtime/guard:latest")  # tags that old
 PACKAGES = ("ai_runtime_rex", "runtime", "runtimelib")  # code under DEST/lib
 IGNORE = shutil.ignore_patterns("__pycache__", "*.pyc", "*.egg-info")
 
-# The launcher and uninstall script texts live in install_templates.py next to this file (loaded by path: the
-# installer runs with "python -I", which leaves the script folder off sys.path).
+# install_templates.py (launcher and uninstall texts) and kikolib_wheel.py (the pinned kikolib wheel) live next to
+# this file, loaded by path: the installer runs with "python -I", which leaves the script folder off sys.path.
 _spec = importlib.util.spec_from_file_location("install_templates", Path(__file__).with_name("install_templates.py"))
 _templates = importlib.util.module_from_spec(_spec)  # type: ignore[arg-type]
 _spec.loader.exec_module(_templates)  # type: ignore[union-attr]
 CMD, SH, INSTALL_CMD = _templates.CMD, _templates.SH, _templates.INSTALL_CMD
 UNINSTALL_CMD, UNINSTALL_SH = _templates.UNINSTALL_CMD, _templates.UNINSTALL_SH
+_kspec = importlib.util.spec_from_file_location("kikolib_wheel", Path(__file__).with_name("kikolib_wheel.py"))
+kikolib_wheel = importlib.util.module_from_spec(_kspec)  # type: ignore[arg-type]
+_kspec.loader.exec_module(kikolib_wheel)  # type: ignore[union-attr]
 
 
 CONFIG = "rex.config"
@@ -92,8 +95,9 @@ def install(dest: Path) -> Path:
     if lib.exists():
         shutil.rmtree(lib)
     lib.mkdir(parents=True)
-    for pkg in (*PACKAGES, "vendor/kikolib", "rexlib/rexlib"):  # engine appends lib/vendor; rexlib -> lib/rexlib
+    for pkg in (*PACKAGES, "rexlib/rexlib"):  # rexlib -> lib/rexlib
         shutil.copytree(ROOT / pkg, lib / pkg.removeprefix("rexlib/"), ignore=IGNORE)
+    kikolib_wheel.extract(lib)  # lib/kikolib (+ dist-info) from the pinned wheel
     for name, text in (("ai-rex.cmd", CMD), ("uninstall.cmd", UNINSTALL_CMD), ("install.cmd", INSTALL_CMD)):
         (dest / name).write_bytes(text.replace("\n", "\r\n").encode())
     for name, text in (("ai-rex", SH), ("uninstall.sh", UNINSTALL_SH)):
@@ -211,12 +215,8 @@ def path_hint(bin_dir: Path, environ: Optional[Mapping[str, str]] = None, home: 
     if shell == "fish":
         return (f"{want} is not on PATH. Run once, then open a new terminal:\n"
                 f"             fish_add_path {shlex.quote(want)}")
-    if shell == "zsh":
-        rc = "~/.zshrc"
-    elif shell == "bash":
-        rc = "~/.bash_profile" if platform == "darwin" else "~/.bashrc"
-    else:
-        rc = "~/.profile"
+    rcs = {"zsh": "~/.zshrc", "bash": "~/.bash_profile" if platform == "darwin" else "~/.bashrc"}
+    rc = rcs.get(shell, "~/.profile")
     return (f"{want} is not on PATH. Add this line to {rc}, then open a new terminal:\n"
             f'             export PATH="{shown}:$PATH"\n'
             "           (Linux Mint and Ubuntu add ~/.local/bin by themselves at the next login once it exists.)")

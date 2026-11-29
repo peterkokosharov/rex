@@ -20,6 +20,19 @@ if _REXLIB_PROJECT not in sys.path:
     sys.path.insert(0, _REXLIB_PROJECT)
 
 
+@pytest.fixture(autouse=True, scope="session")
+def _kikolib_wheel_cached():
+    """The checkout launchers run the system Python, which may lack kikolib: they import the pinned wheel cached
+    in build/kikolib-wheel (ai_runtime_rex.core). Fetch it once (network only when it is not cached yet)."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("kikolib_wheel", Path(__file__).resolve().parent.parent
+                                                  / "scripts" / "kikolib_wheel.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    module.wheel_path()
+
+
 @pytest.fixture(autouse=True)
 def _no_standing_instructions(monkeypatch, tmp_path):
     """Run from an empty cwd and home with no user config, no RUNTIME_*/AI_REX_* variables, no warning history."""

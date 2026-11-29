@@ -11,7 +11,7 @@ from __future__ import annotations
 import io
 
 import runtime.__main__ as cli
-from kikolib.http import HttpTimeout  # importable once the engine put vendor/ on the path
+from kikolib.http import HttpTimeout  # the pip-installed kikolib (kikolib>=0.3.1,<0.4)
 from ai_runtime_rex.runtime.envconfig import env_config
 from runtimelib.llm.client import ChatCompletionChunk
 

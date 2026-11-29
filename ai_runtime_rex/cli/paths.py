@@ -17,7 +17,7 @@ def install_dir() -> Path:
 
 
 def vendor_dir() -> Path:
-    """Vendored third-party packages (kikolib, the toolkit)."""
+    """Vendored third-party packages (the toolkit; kikolib comes from PyPI)."""
     return install_dir() / "vendor"
 
 

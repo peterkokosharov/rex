@@ -11,8 +11,8 @@ contents and file paths are checked. The private toolkit is matched in all spell
 without the "t", with any suffix such as "_own" or "_DESIGN"); only the public "py-vision-free" / "py_vision_free"
 passes. The public projects kiko and kikolib are not on the list.
 
-EXEMPT names the few places where a word is part of an unmodified vendored copy (kikolib is copied byte for byte
-from its own repository and checked against SHA256SUMS); the fix for those belongs upstream.
+EXEMPT names the places where a word is part of an unmodified vendored copy (the fix belongs upstream). It is
+empty since kikolib comes from PyPI instead of a vendored copy; keep it that way.
 """
 
 from __future__ import annotations
@@ -29,10 +29,7 @@ PRIVATE = (
 )
 TOOLKIT = r"py[-_]t?vis" + r"ion(?![-_]free)"
 PATTERN = re.compile(r"\b(?:(?:" + "|".join(PRIVATE) + r")\b|" + TOOLKIT + ")", re.IGNORECASE)
-EXEMPT = {
-    "vendor/kikolib/README.md": "kir" + "cho",
-    "vendor/kikolib/keystore.py": "kiko-" + "identity",
-}
+EXEMPT: dict[str, str] = {}
 
 
 def _tracked() -> list[str]:
@@ -86,6 +83,6 @@ def test_matcher_toolkit_spellings():
 
 
 def test_exempt_only_skips_its_own_word():
-    word, other = EXEMPT["vendor/kikolib/keystore.py"], PRIVATE[1]
+    word, other = PRIVATE[-1], PRIVATE[1]
     assert find_private_names(f"{word}\n", word) == []
     assert find_private_names(f"{word} {other}\n", word) == [1]

@@ -16,17 +16,13 @@ import threading
 from pathlib import Path
 from typing import Any, Callable
 
-try:  # kikolib: pinned copy in <repo>/vendor/kikolib (/app/vendor in the image); a system copy wins
-    import kikolib  # noqa: F401
-except ImportError:
-    sys.path.append(str(Path(__file__).resolve().parent.parent / "vendor"))
+import kikolib as _kikolib  # from PyPI: pip install in the image (Dockerfile), a venv on the host
 
-import kikolib as _kikolib  # noqa: E402
-
-# kikolib 0.2.x only, like ai_runtime_rex.core._check_kikolib (the engine needs yaml_lite, removed in 0.3.0).
+# kikolib>=0.3.1,<0.4 only, like ai_runtime_rex.core._check_kikolib.
 _kv = str(getattr(_kikolib, "__version__", "unknown"))
-if _kv.split(".")[:2] != ["0", "2"]:
-    raise ImportError(f"rex needs kikolib 0.2.x; found {_kv} at {getattr(_kikolib, '__file__', '?')}")
+_kp = _kv.split(".")
+if _kp[:2] != ["0", "3"] or not (len(_kp) > 2 and _kp[2].isdigit() and int(_kp[2]) >= 1):
+    raise ImportError(f"rex needs kikolib>=0.3.1,<0.4; found {_kv} at {getattr(_kikolib, '__file__', '?')}")
 
 from kikolib import factory, posix  # noqa: E402
 

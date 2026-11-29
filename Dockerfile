@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Docker Guard - Sandboxed tool execution container
 #
-# Image layout mirrors the repository: /app/vendor/kikolib (only the pinned kikolib copy is copied,
-# not runtimelib) and /app/guard/entrypoint.py.
+# Image layout: kikolib from PyPI (pinned, in site-packages; not runtimelib) and /app/guard/entrypoint.py.
 
 FROM python:3.12-slim
 
@@ -24,8 +23,8 @@ RUN useradd -m -u 1000 -s /bin/bash guarduser
 WORKDIR /workspace
 RUN chown guarduser:guarduser /workspace
 
-# Copy guard code: pinned kikolib (vendor/kikolib) + guard entrypoint
-COPY vendor/kikolib /app/vendor/kikolib
+# Guard code: pinned kikolib from PyPI (same pin as scripts/kikolib_wheel.py) + guard entrypoint
+RUN pip install --no-cache-dir "kikolib==0.3.1"
 COPY guard/entrypoint.py /app/guard/entrypoint.py
 
 RUN touch /app/guard/__init__.py
@@ -34,7 +33,7 @@ RUN touch /app/guard/__init__.py
 USER guarduser
 
 # Environment (read-only rootfs: do not try to write .pyc files)
-ENV PYTHONPATH=/app:/app/vendor
+ENV PYTHONPATH=/app
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV GUARD_WORKSPACE=/workspace
 
