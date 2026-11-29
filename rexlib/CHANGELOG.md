@@ -9,12 +9,16 @@ Licensed under MIT License
 ## 0.9.0.dev0 (unreleased)
 
 - `rexlib.storage` (step DB1): `Storage` protocol (`append_audit`, `query_audit` with `kind`/`session`/`user`/
-  `since`/`until`/`limit`, `record_cost`, `spent(scope, since)`, `save_session`, `load_session`, `migrate`,
-  `close`; plain JSON dicts, POSIX timestamps, `StorageError` for backend failures), `open_storage(url, *,
-  backends=None)` with the read-only `BACKENDS` table (`sqlite`; apps pass an extended table, no global
-  registration, a password in the URL is refused), `SqliteStorage` (stdlib `sqlite3`, WAL, 10 s busy timeout,
-  `schema_version` table with forward `MIGRATIONS`, a newer schema refused, parameterised queries only, new files
-  `0o600` on POSIX, one locked connection safe across threads) and `rexlib.storage.contract` (`CHECKS`,
+  `since`/`until`/`limit`, `record_cost`, `spent(scope, since)`, `save_session`, `load_session`,
+  `delete_session -> bool`, `migrate`, `close`, and a context manager whose exit closes; plain JSON dicts, POSIX
+  timestamps, `StorageError` for backend failures). Audit results are in append (insertion) order, never sorted by
+  `ts`; `limit=N` returns the newest N, still in append order. `open_storage(url, *, backends=None)` with the
+  read-only `BACKENDS` table (`sqlite`; apps pass an extended table, no global registration; the scheme must match
+  `^[a-z][a-z0-9+.-]*$`, a URL `urlsplit` cannot parse or with a password is refused, errors never echo the URL).
+  `SqliteStorage` (stdlib `sqlite3`; absolute paths or `:memory:` only, `?`/`#` refused in URLs; WAL checked,
+  10 s busy timeout; `schema_version` table with forward `MIGRATIONS`, a newer schema or a non-empty foreign
+  database refused; indexes on kind, session and user by time; parameterised queries only; new files `0o600` on
+  POSIX; one locked connection safe across threads) and `rexlib.storage.contract` (`CHECKS`,
   `run_contract(factory)`), the suite every backend must pass. `Storage`, `SqliteStorage`, `open_storage` join
   `rexlib.__all__`.
 - `rexlib.loop`: `run(provider, messages, tools=None, hooks=None, *, options=None) -> RunResult`, the small

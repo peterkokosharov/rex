@@ -45,14 +45,16 @@ Costs, audit events and sessions go through a small `Storage` protocol; SQLite (
 backends plug in through a `name -> factory` table and must pass `rexlib.storage.contract.run_contract`:
 
 ```python
-from rexlib import open_storage
+from rexlib.storage import open_storage
 
-store = open_storage("sqlite:///~/.rex/rex.db")      # or "sqlite://:memory:"
-store.record_cost({"scope": "large", "usd": 0.012, "model": "m1"})
-store.append_audit({"kind": "gateway.call", "session": "s1", "outcome": "ok"})
-print(store.spent("large", since=0.0), store.query_audit(kind="gateway.call"))
-store.close()
+with open_storage("sqlite:///~/.rex/rex.db") as store:      # or "sqlite://:memory:"; leaving closes it
+    store.record_cost({"scope": "large", "usd": 0.012, "model": "m1"})
+    store.append_audit({"kind": "gateway.call", "session": "s1", "outcome": "ok"})
+    print(store.spent("large", since=0.0), store.query_audit(kind="gateway.call", limit=20))
 ```
+
+Audit events come back in append (insertion) order, never sorted by their `ts`; `limit=N` gives the newest N,
+still in append order.
 
 Tests live in the rex repository (`tests/test_rexlib_*.py`) and are not part of the wheel.
 

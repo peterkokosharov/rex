@@ -20,7 +20,7 @@ from __future__ import annotations
 import json
 import math
 from collections.abc import Callable, Mapping
-from typing import Any, Protocol, runtime_checkable
+from typing import Any, Protocol, Self, runtime_checkable
 
 AUDIT_FILTERS = ("kind", "session", "user", "since", "until", "limit")
 
@@ -34,11 +34,18 @@ class Storage(Protocol):
     """Accounting, audit and session records behind one small interface (dicts, timestamps and strings only).
 
     ``query_audit`` filters: ``kind``, ``session``, ``user`` (equal), ``since`` (``ts >=``), ``until``
-    (``ts <``), ``limit`` (first N); an unknown filter is a ``ValueError``. Results are oldest first, as copies.
+    (``ts <``), ``limit`` (the NEWEST N matching events); an unknown filter is a ``ValueError``. Results are
+    copies in append (insertion) order, never sorted by ``ts`` (a caller may append events with older ``ts``).
     ``spent(scope, since)`` is the sum of ``usd`` of the cost entries of ``scope`` with ``ts >= since``.
-    ``migrate()`` brings the schema to the current version and is idempotent. ``close()`` is idempotent; any
-    other call after it raises ``StorageError``. Implementations are safe to share between threads.
+    ``save_session`` replaces a session; ``delete_session`` returns whether one was there. ``migrate()`` brings
+    the schema to the current version and is idempotent. ``close()`` is idempotent; any other call after it raises
+    ``StorageError``. A store is a context manager (``with open_storage(url) as store:``; leaving closes it).
+    Implementations are safe to share between threads.
     """
+
+    def __enter__(self) -> Self: ...
+
+    def __exit__(self, *exc: object) -> None: ...
 
     def append_audit(self, event: Mapping[str, Any]) -> None: ...
 
@@ -51,6 +58,8 @@ class Storage(Protocol):
     def save_session(self, session_id: str, data: Mapping[str, Any]) -> None: ...
 
     def load_session(self, session_id: str) -> dict[str, Any] | None: ...
+
+    def delete_session(self, session_id: str) -> bool: ...
 
     def migrate(self) -> None: ...
 
@@ -103,10 +112,10 @@ def cost_record(entry: Mapping[str, Any], now: float) -> dict[str, Any]:
         raise TypeError(f"cost entry must be a mapping, got {type(entry).__name__}")
     record = dict(entry)
     _text(record, "scope", "cost entry", required=True)
-    usd = timestamp(record.get("usd"), "cost entry 'usd'")
-    if usd < 0:
-        raise ValueError(f"cost entry 'usd' must be >= 0, got {usd!r}")
-    record["usd"] = usd
+    usd = record.get("usd")
+    if isinstance(usd, bool) or not isinstance(usd, (int, float)) or not math.isfinite(usd) or usd < 0:
+        raise ValueError(f"cost entry 'usd' must be a finite amount of US dollars >= 0, got {usd!r}")
+    record["usd"] = float(usd)
     record["ts"] = timestamp(record.get("ts", now), "cost entry 'ts'")
     return record
 

@@ -56,8 +56,18 @@ def test_url_forms(tmp_path):
     assert path_from_url("SQLITE:///~/.rex/rex.db") == str(Path("~/.rex/rex.db").expanduser())
     assert Path(path_from_url(_url(tmp_path / "x.db"))) == tmp_path / "x.db"
     for bad in ("sqlite://", "sqlite:///", "sqlite:///relative/x.db", "sqlite:x.db", "postgres:///x"):
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match=r"sqlite:////abs/path\.db, sqlite:///C:/path\.db, sqlite:///~/"):
             path_from_url(bad)
+    for bad in ("sqlite:///~/x.db?mode=ro", "sqlite:///~/x.db#frag", "sqlite://:memory:?cache=shared"):
+        with pytest.raises(ValueError, match="'\\?' or '#'"):
+            path_from_url(bad)
+
+
+def test_sqlite_storage_refuses_relative_paths():
+    for bad in ("rex.db", "sub/rex.db", Path("rex.db")):
+        with pytest.raises(ValueError, match="absolute"):
+            SqliteStorage(bad)
+    SqliteStorage(":memory:").close()
 
 
 def test_open_storage_errors_name_the_scheme_not_the_url():
@@ -68,6 +78,13 @@ def test_open_storage_errors_name_the_scheme_not_the_url():
     assert "s3cret" not in str(caught.value)
     with pytest.raises(ValueError, match="scheme"):
         open_storage("rex.db")
+    for bad in ("1sqlite://x", "s ql<script>://x", "sq_l://x", "://x"):
+        with pytest.raises(ValueError, match="scheme is not valid") as caught:
+            open_storage(bad)
+        assert bad.partition("://")[0] not in str(caught.value) or not bad.partition("://")[0]
+    with pytest.raises(ValueError, match="sqlite storage URL cannot be parsed") as caught:
+        open_storage("sqlite://[secret-host/x.db")
+    assert "secret" not in str(caught.value)
 
 
 def test_custom_backend_table_without_global_state():
@@ -119,6 +136,55 @@ def test_newer_schema_is_refused_and_the_file_is_left_alone(tmp_path):
     with sqlite3.connect(path) as raw:
         assert raw.execute("SELECT version FROM schema_version").fetchone()[0] == SCHEMA_VERSION + 1
     raw.close()
+
+
+def test_foreign_database_is_refused_and_left_alone(tmp_path):
+    path = tmp_path / "foreign.db"
+    with sqlite3.connect(path) as raw:
+        raw.execute("CREATE TABLE notes (x TEXT)")
+    raw.close()
+    with pytest.raises(StorageError, match="no schema_version table"):
+        SqliteStorage(path)
+    with sqlite3.connect(path) as raw:
+        names = {r[0] for r in raw.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+    raw.close()
+    assert names == {"notes"}
+
+
+def test_file_database_must_be_in_wal(tmp_path, monkeypatch):
+    class NoWal(sqlite3.Connection):
+        def execute(self, sql, *args):
+            return super().execute("PRAGMA journal_mode" if sql == "PRAGMA journal_mode=WAL" else sql, *args)
+    real = sqlite3.connect
+    monkeypatch.setattr(sqlite3, "connect", lambda *a, **k: real(*a, factory=NoWal, **k))
+    with pytest.raises(StorageError, match="not in WAL mode"):
+        SqliteStorage(tmp_path / "nowal.db")
+
+
+def test_failed_rollback_keeps_the_original_error(tmp_path, monkeypatch):
+    path = tmp_path / "new.db"
+    SqliteStorage(path).close()
+    with sqlite3.connect(path) as raw:
+        raw.execute("UPDATE schema_version SET version = ?", (SCHEMA_VERSION + 1,))
+    raw.close()
+    real_run = SqliteStorage._run
+
+    def run(self, sql, params=()):
+        if sql == "ROLLBACK":
+            raise StorageError("rollback failed")
+        return real_run(self, sql, params)
+    monkeypatch.setattr(SqliteStorage, "_run", run)
+    with pytest.raises(StorageError, match="newer than this rexlib"):
+        SqliteStorage(path)
+
+
+def test_audit_user_index_exists(tmp_path):
+    path = tmp_path / "idx.db"
+    SqliteStorage(path).close()
+    with sqlite3.connect(path) as raw:
+        cols = [r[2] for r in raw.execute("PRAGMA index_info(audit_user_ts)")]
+    raw.close()
+    assert cols == ["user_id", "ts"]
 
 
 def test_unopenable_path_is_a_storage_error(tmp_path):

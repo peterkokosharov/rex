@@ -84,8 +84,8 @@ RUN_STATUSES = ("complete", "max_tokens", "turn_limit", "token_limit", "cost_lim
 DECISIONS = ("allow", "ask", "deny")
 METHODS: dict[str, tuple[str, ...]] = dict.fromkeys(("AnthropicMessages", "OpenAIChat", "Provider"),
                                                    ("complete", "stream"))
-STORAGE_METHODS = ("append_audit", "query_audit", "record_cost", "spent", "save_session", "load_session", "migrate",
-                   "close")
+STORAGE_METHODS = ("append_audit", "query_audit", "record_cost", "spent", "save_session", "load_session",
+                   "delete_session", "migrate", "close", "__enter__", "__exit__")
 METHODS |= dict.fromkeys(("SqliteStorage", "Storage"), STORAGE_METHODS)
 ERROR_KINDS = ("auth", "bad_request", "bad_response", "network", "rate_limit", "server", "timeout", "tls")
 
@@ -114,7 +114,7 @@ def test_storage_module_is_reachable_by_name():
     assert {"BACKENDS", "SCHEMA_VERSION", "StorageError", "StorageFactory"} <= set(vars(storage))
     assert tuple(storage.BACKENDS) == ("sqlite",)
     assert importlib.import_module("rexlib.storage.contract").CHECKS
-    protocol = {n for n in vars(rexlib.Storage) if not n.startswith("_")}
+    protocol = {n for n in vars(rexlib.Storage) if not n.startswith("_") or n in ("__enter__", "__exit__")}
     assert protocol == set(STORAGE_METHODS), "Storage protocol methods changed: update on purpose (SemVer!)"
 
 

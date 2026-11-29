@@ -68,7 +68,9 @@ def check_audit_round_trip(factory: Factory) -> None:
     def body(store: Storage) -> None:
         for event in events:
             store.append_audit(event)
-        _expect(store.query_audit() == events, "audit events do not round-trip in insertion order")
+        _expect(store.query_audit() == events, "audit events do not round-trip in append order (not ts order)")
+        _expect([e["ts"] for e in store.query_audit(limit=2)] == [5.0, 20.0],
+                "limit must give the newest N by append order, not by ts")
         store.append_audit({"kind": "now"})
         ts = store.query_audit(kind="now")[0]["ts"]
         _expect(isinstance(ts, float) and abs(ts - time.time()) < 300, f"default ts is not now: {ts!r}")
@@ -88,7 +90,8 @@ def check_audit_filters(factory: Factory) -> None:
         _expect(ids(user="u1") == [0, 3], "filter user")
         _expect(ids(since=1.0) == [1, 2, 3] and ids(until=2.0) == [0, 1], "since is >=, until is <")
         _expect(ids(kind="a", since=1.0, until=3.0) == [2], "combined filters")
-        _expect(ids(limit=2) == [0, 1] and ids(kind="a", limit=1) == [0], "limit = first N, oldest first")
+        _expect(ids(limit=2) == [2, 3] and ids(kind="a", limit=1) == [3], "limit = newest N, in append order")
+        _expect(ids(limit=10) == [0, 1, 2, 3] and ids(session="s1", limit=1) == [1], "limit with filters")
         _expect(ids(kind="none") == [] and ids(kind=NASTY) == [], "no match")
         _raises(ValueError, lambda: store.query_audit(who="x"), "unknown filter")
         _raises(ValueError, lambda: store.query_audit(limit=0), "limit 0")
@@ -178,13 +181,46 @@ def check_migrate_is_idempotent(factory: Factory) -> None:
     _with_store(factory, body)
 
 
+def check_delete_session(factory: Factory) -> None:
+    def body(store: Storage) -> None:
+        store.save_session("s1", {"n": 1})
+        store.save_session(NASTY, {"n": 2})
+        _expect(store.delete_session("s1") is True, "delete of an existing session must return True")
+        _expect(store.load_session("s1") is None, "deleted session still loads")
+        _expect(store.delete_session("s1") is False, "delete of a missing session must return False")
+        _expect(store.load_session(NASTY) == {"n": 2}, "delete removed another session")
+        _raises(ValueError, lambda: store.delete_session(""), "empty session id")
+        store.save_session("s1", {"n": 3})
+        _expect(store.load_session("s1") == {"n": 3}, "a deleted session id cannot be saved again")
+    _with_store(factory, body)
+
+
+def check_context_manager(factory: Factory) -> None:
+    store = factory()
+    with store as entered:
+        _expect(entered is store, "__enter__ must return the store itself")
+        entered.append_audit({"kind": "a"})
+    _raises(StorageError, store.query_audit, "leaving the with block must close the store")
+    other = factory()
+    try:
+        with other:
+            raise KeyError("boom")
+    except KeyError:
+        pass
+    _raises(StorageError, other.query_audit, "an exception in the with block must still close the store")
+
+
 def check_close(factory: Factory) -> None:
     store = factory()
     store.close()
     store.close()
-    for name, call in (("append_audit", lambda: store.append_audit({"kind": "a"})),
-                       ("query_audit", store.query_audit), ("spent", lambda: store.spent("x", 0.0)),
-                       ("load_session", lambda: store.load_session("s"))):
+    calls: tuple[tuple[str, Callable[[], object]], ...] = (
+        ("append_audit", lambda: store.append_audit({"kind": "a"})),
+        ("record_cost", lambda: store.record_cost({"scope": "x", "usd": 1.0})),
+        ("save_session", lambda: store.save_session("s", {})), ("delete_session", lambda: store.delete_session("s")),
+        ("migrate", store.migrate), ("query_audit", store.query_audit), ("spent", lambda: store.spent("x", 0.0)),
+        ("load_session", lambda: store.load_session("s")))
+    for name, call in calls:
         _raises(StorageError, call, f"{name} after close")
 
 
@@ -215,8 +251,8 @@ def check_threads(factory: Factory, threads: int = 8, per_thread: int = 50) -> N
 
 CHECKS: tuple[Callable[[Factory], None], ...] = (
     check_is_storage, check_audit_round_trip, check_audit_filters, check_audit_rejects_bad_events,
-    check_records_are_copies, check_costs, check_costs_reject_bad_entries, check_sessions,
-    check_migrate_is_idempotent, check_close, check_threads,
+    check_records_are_copies, check_costs, check_costs_reject_bad_entries, check_sessions, check_delete_session,
+    check_migrate_is_idempotent, check_context_manager, check_close, check_threads,
 )
 
 
