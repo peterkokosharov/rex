@@ -18,13 +18,21 @@ LOCAL = Config({"cli": {"unsafe_local_tools": True}})
 pytestmark = pytest.mark.skipif(find_bash() is None, reason="no bash")
 
 
+# The timeout clock starts when the shell process starts, and Git Bash alone takes 1.4-4.7 s to start on this
+# machine when idle (measured 2026-11-29; up to 25 s under load, see the GUI-child test below). A 2 s timeout
+# killed bash before it reached `echo before`. The timeout must leave room for start-up; the children sleep far
+# longer than timeout + drain, so a tool that waited for them would still fail the time bound.
+START_ROOM = 30
+
+
 def test_timeout_returns_on_time_with_background_children(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     started = time.monotonic()
-    out = BashTool(LOCAL).execute(command="echo before; sleep 15 & sleep 15", description="t", timeout=2)
+    out = BashTool(LOCAL).execute(command="echo before; sleep 300 & sleep 300", description="t",
+                                  timeout=START_ROOM)
     elapsed = time.monotonic() - started
-    assert out["exit_code"] == 124 and "Timeout after 2s" in out["stderr"]
-    assert elapsed < 10, elapsed
+    assert out["exit_code"] == 124 and f"Timeout after {START_ROOM}s" in out["stderr"]
+    assert elapsed < START_ROOM + 10, elapsed  # kill + at most 5 s pipe drain, not the children's 300 s
     assert "before" in out["stdout"]
 
 
