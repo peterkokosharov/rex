@@ -23,7 +23,7 @@ stale. (e) rex's README has no install section (only `RELEASE.md` "pip install -
 
 ### 1.1 What could NOT be found on this machine
 
-- **The current kiko repo.** `C:/Users/a1bg546136/kiko/kiko/` is empty. Per `HANDOFF-home-2026-11-06.md` kiko is a
+- **The current kiko repo.** The local kiko checkout is empty. Per `HANDOFF-home-2026-11-06.md` kiko is a
   LiteLLM fork, branch `kiko-main`, with kiko-lite (`kikolib/`, `kiko_lite/`) inside; it moved to the home machine.
   Its packaging is unknown here. Notes say it had `deb/kiko_0.2.0_amd64/DEBIAN/{control,postinst,conffiles}` and a
   user unit `kiko.service`, and that GitHub `peterkokosharov/kiko` @ `aed3171` had `kikolib/` and `debian/`. Not
@@ -121,9 +121,9 @@ A separate `VERSION` file is not needed (the version lives in kikolib itself); t
 - `lassie/pyproject.toml`, `lassie/README.md`, `lassie/lassie/config.py`, `lassie/lassie/rexproc.py` -
   local checkout `lassie` (sibling checkouts), HEAD `1e2e617`, read 2026-11-23.
 - Old kiko monorepo snapshot (`packages/{kikolib,core,proxy}/debian/`, `pyproject.toml`, `.github/workflows/ci.yml`,
-  built debs dated 2026-11-01) - `roni/projects/kiko/notes/import-2026-11-03/D-kiko` (and `H-kiko`), imported
+  built debs dated 2026-11-01) - private notes, snapshots `D-kiko` (and `H-kiko`), imported
   2026-11-03.
 - kiko notes `deferred-deb.md` (2026-10-28), `HANDOFF-home-2026-11-06.md`, `PLAYBOOK.md`, `AUDIT-rex-2026-11-05.md` -
-  `roni/projects/kiko/notes/`.
+  private notes (not in this repository).
 - `kiko/kiko-identity/pyproject.toml` (0.9.0), `kiko/kiko-tray/pyproject.toml` (0.1.0) - not part of the chain;
   `kiko/kiko/` is empty.
