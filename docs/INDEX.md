@@ -42,6 +42,7 @@ document named here exists.
 | `docs/design/2026-11-28-rex-tui.md` | The `rex` TUI (py_tvision) | current (design) |
 | `docs/design/2026-11-28-rex-positioning.md` | Independent positioning review of the library idea | opinion |
 | `docs/design/2026-11-28-banner-variants.md` | Start-up banner proposals | proposal |
+| `docs/design/2026-11-29-rexlib-1.0.md` | rexlib 1.0: the AI-app library split out of rex, app budgets, step plan | current (design) |
 | `docs/DESIGN-orchestration.md` | Orchestration design (sub-agents as processes, revision 3) | design, partly built |
 | `docs/plans/2026-11-29-cleanup-plan.md` | Cleanup of ai-rex before the TUI: ordered steps, one job each | current (steps 1-15 done) |
 | `docs/plans/2026-11-29-rex-tui-plan.md` | Build plan for the `rex` TUI: engine events, streaming chat, permission dialog, status line, panels | current (plan, not started) |
