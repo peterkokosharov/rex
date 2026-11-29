@@ -28,9 +28,10 @@ ROOT = Path(__file__).resolve().parent.parent
 SCANNED = ("ai_runtime_rex", "runtime")
 
 # Ratchets in code lines, measured 2026-11-29 (rexlib step S0). ai-rex: the design's 4 472 minus runtime/embed.py
-# (227 at commit 7053d8c), which is engine code here: Session, AgentEvent and GatewayLLM move to rexlib.api in step
-# S11, and the TUI E-steps still grow it until then. Target ai-rex <= 1000 (step S17).
-BUDGET = {"ai-rex": 4245, "extras": 1182}
+# and api.py, which are engine code here: Session, AgentEvent and GatewayLLM move to rexlib.api and api.Agent
+# becomes the facade over rexlib.Agent in step S11, and the TUI E-steps still grow both until then (measured
+# 4169 at 685f0f8). Target ai-rex <= 1000 (step S17).
+BUDGET = {"ai-rex": 4169, "extras": 1182}
 CAP = {"rex": 1000}
 TARGET_AI_REX = 1000
 SHIM_MAX = 15
@@ -59,12 +60,11 @@ AI_REX = {
     # sub-commands
     "ai_runtime_rex/core/skills/cli.py", "ai_runtime_rex/core/profiles/cli.py",
     "ai_runtime_rex/core/mcp/cliconfig.py",
-    # embed facade (runtime/embed.py is engine until S11, see BUDGET)
-    "ai_runtime_rex/api.py",
+    # (the embed facade api.py + runtime/embed.py is engine until S11, see BUDGET)
 }
 
 ENGINE = {
-    *_files("ai_runtime_rex", "__init__", "_shim"),
+    *_files("ai_runtime_rex", "__init__", "_shim", "api"),
     *_files("ai_runtime_rex/runtime", "__init__", "embed"),
     *_files("ai_runtime_rex/core", "__init__", "procutil", "trust"),
     *_files("ai_runtime_rex/core/acp", "__init__", "server"),
