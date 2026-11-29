@@ -90,16 +90,17 @@ class Container:
 
 
 def check_value(field: str, value: object) -> None:
-    """Raise ``ContainerError`` unless ``value`` is allowed for the declarable ``field``."""
+    """Raise ``ContainerError`` unless ``value`` is allowed for the declarable ``field``. Messages name the key, never
+    the value (a refused value may be a secret pasted into the wrong place; messages end up in ``evidence``)."""
     allowed = {"host_app": HOST_APPS, "mode": MODES, "channel": CHANNELS}.get(field)
     if field == "interactive":
         if not isinstance(value, bool):
-            raise ContainerError(f"interactive must be true or false, not {shown(value)}")
+            raise ContainerError("interactive must be true or false")
         return
     if allowed is None:
         raise ContainerError(f"unknown key {shown(field)}; allowed: {', '.join(DECLARABLE)}")
     if value not in allowed:
-        raise ContainerError(f"{field} {shown(value)} is not allowed; allowed: {', '.join(allowed)}")
+        raise ContainerError(f"{field}: value not allowed; allowed: {', '.join(allowed)}")
 
 
 def shown(value: object) -> str:

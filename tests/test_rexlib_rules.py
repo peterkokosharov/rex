@@ -21,7 +21,7 @@ Scans ``rexlib/rexlib/**/*.py``. There is NO allow list: every rule holds from t
   assignment, ``del``), ``os.chdir``, ``os.putenv``, ``logging.basicConfig``, assigning process hooks
   (``sys.excepthook`` ...), ``global``, module-level mutable containers (``__all__`` excepted; also inside
   ``if``/``try``/``with``/``for`` and in tuple targets) and class-level mutable attributes. ``os.environ`` /
-  ``os.getenv`` only under ``settings/`` and ``container/`` (``Probe.real``: detection reads the environment);
+  ``os.getenv`` only under ``settings/`` and in ``container/probe.py`` (``Probe.real`` reads the environment);
   ``Path.cwd()`` / ``os.getcwd()`` only in ``api.py``; ``sqlite3`` only
   under ``storage/`` (R11).
 - Names resolve through each file's imports (``import os as o``, ``from sys import path``, ``builtins.print``).
@@ -37,7 +37,7 @@ ROOT = Path(__file__).resolve().parent.parent
 PACKAGE = ROOT / "rexlib" / "rexlib"
 CORE = {"__init__", "messages", "tools", "wire", "providers", "loop", "testing", "storage", "container"}
 GATEWAY = {"gateway", "proxy"}
-ENV_READERS = ("settings/", "container/")
+ENV_READERS = ("settings/", "container/probe.py")
 SQLITE_USERS = ("storage/",)
 CWD_READERS = ("api.py",)
 MUTABLE_CALLS = {"list", "dict", "set", "bytearray", "defaultdict", "OrderedDict", "deque", "Counter", "ChainMap",

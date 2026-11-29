@@ -4,9 +4,9 @@
 # Licensed under MIT License
 """Detection rules of ``rexlib.container``: each returns a value and the ``"detected: ..."`` source that gave it.
 
-Only a ``Probe`` is read (environment, a few files, parent process names, OS name, ``isatty``). Values of
-variables that hold paths, addresses or ids (``SSH_CONNECTION``, ``TMUX``, ``STY``, ``WT_SESSION``) are never put
-into a source, only "is set". These are HINTS: never use them for a security decision.
+Only a ``Probe`` is read (environment, a few files, parent process names, OS name, ``isatty``). A source never
+repeats a raw environment value: it says "is set", or names a value only after it matched a fixed known one
+(``TERM_PROGRAM=vscode``). These are HINTS: never use them for a security decision.
 """
 
 from __future__ import annotations
@@ -24,8 +24,10 @@ PARENT_APPS: MappingProxyType[str, str] = MappingProxyType({
     **dict.fromkeys(("idea", "idea64", "pycharm", "pycharm64", "webstorm64", "goland64", "clion64", "rider64",
                      "phpstorm64", "rubymine64", "datagrip64"), "intellij"),
     **dict.fromkeys(("code", "code - insiders", "codium", "code helper"), "vscode"),
-    **dict.fromkeys(("windowsterminal", "openconsole"), "windows-terminal"),
-    "conhost": "conhost", "sshd": "ssh", "tmux": "tmux", "tmux: server": "tmux", "screen": "screen",
+    # conhost.exe and OpenConsole.exe are never ancestors: the classic console host is a child of the console
+    # program and Windows Terminal's ConPTY host a sibling (the shell's parent is WindowsTerminal.exe); conhost is
+    # inferred in host_app() instead.
+    "windowsterminal": "windows-terminal", "sshd": "ssh", "tmux": "tmux", "tmux: server": "tmux", "screen": "screen",
     "iterm2": "iterm"})
 CGROUP_WORDS = ("docker", "containerd", "kubepods")
 OS_RELEASE = ("/etc/os-release", "/usr/lib/os-release")
@@ -93,9 +95,9 @@ def mode(probe: Probe) -> tuple[str, str, list[tuple[str, str]]]:
 def _hints(probe: Probe) -> list[tuple[str, str]]:
     env, found = probe.env, []
     if _set(probe, "WSL_DISTRO_NAME"):
-        found.append(("wsl", DETECTED + f"WSL_DISTRO_NAME={_short(env['WSL_DISTRO_NAME'])}"))
+        found.append(("wsl", DETECTED + "WSL_DISTRO_NAME is set"))
     if env.get("CI", "").lower() not in ("", "0", "false", "no"):
-        found.append(("ci", DETECTED + f"CI={_short(env['CI'])}"))
+        found.append(("ci", DETECTED + "CI is set"))
     elif env.get("GITHUB_ACTIONS") == "true":
         found.append(("ci", DETECTED + "GITHUB_ACTIONS=true"))
     if env.get("CODESPACES") == "true":

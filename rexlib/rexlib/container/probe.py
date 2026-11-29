@@ -13,6 +13,7 @@ Parent process names: Linux reads ``/proc/<pid>/stat`` and ``/proc/<pid>/comm``;
 from __future__ import annotations
 
 import os
+import stat
 import sys
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
@@ -21,13 +22,36 @@ MAX_FILE_BYTES = 64 * 1024
 MAX_PARENTS = 6
 
 
-def read_text(path: str) -> str | None:
-    """The first ``MAX_FILE_BYTES`` of a text file, ``None`` when it is missing or unreadable."""
+def read_regular(path: str | os.PathLike[str], limit: int = MAX_FILE_BYTES) -> bytes | None:
+    """The first ``limit`` bytes of a REGULAR file, ``None`` when it is missing, unreadable or something else. Opened
+    with ``O_NONBLOCK`` (where the OS has it) and checked with ``fstat`` before reading, so a FIFO or device put in
+    place of the file can never block detection."""
     try:
-        with open(path, "rb") as handle:
-            return handle.read(MAX_FILE_BYTES).decode("utf-8", errors="replace")
+        fd = os.open(path, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0))
     except (OSError, ValueError):
         return None
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            return None
+        chunks: list[bytes] = []
+        left = limit
+        while left > 0:
+            chunk = os.read(fd, left)
+            if not chunk:
+                break
+            chunks.append(chunk)
+            left -= len(chunk)
+        return b"".join(chunks)
+    except (OSError, ValueError):
+        return None
+    finally:
+        os.close(fd)
+
+
+def read_text(path: str) -> str | None:
+    """The first ``MAX_FILE_BYTES`` of a regular text file, ``None`` when it is missing, unreadable or not regular."""
+    data = read_regular(path)
+    return None if data is None else data.decode("utf-8", errors="replace")
 
 
 def walk_parents(table: Mapping[int, tuple[int, str]], pid: int, limit: int = MAX_PARENTS) -> tuple[str, ...]:
@@ -69,7 +93,8 @@ def linux_parents(read_file: Callable[[str], str | None], pid: int, limit: int =
 
 def windows_parents(limit: int = MAX_PARENTS) -> tuple[str, ...]:
     """Ancestor executable names of this process (nearest first) from a Toolhelp process snapshot; ``()`` on any
-    failure. A fresh ``WinDLL`` object is used, so no shared ``ctypes.windll`` function is changed."""
+    failure. A fresh ``WinDLL`` object is used, so no shared ``ctypes.windll`` function is changed. Windows reuses
+    the PID of an exited parent, so the walk may name an unrelated process: a hint, nothing more."""
     try:
         import ctypes
         from ctypes import wintypes

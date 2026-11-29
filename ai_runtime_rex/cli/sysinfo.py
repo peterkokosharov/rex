@@ -35,6 +35,8 @@ def config_path() -> Path:
 def _rexlib_on_path() -> None:
     """Make ``rexlib`` importable as a regular package in a checkout too (the same rule as the engine's
     ``ai_runtime_rex.core``): append ``<root>/rexlib`` and forget a namespace package seen from the checkout root."""
+    # Mirrors the checkout rule at the top of ai_runtime_rex/core/__init__.py (the sys.path append) and its
+    # _check_rexlib() (dropping a namespace "rexlib"); keep the two in step.
     project = paths.install_dir() / "rexlib"
     if (project / "rexlib" / "__init__.py").is_file() and str(project) not in sys.path:
         sys.path.append(str(project))

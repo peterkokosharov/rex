@@ -9,6 +9,7 @@ strict parsing of the config file and the variable, never raising on broken inpu
 from __future__ import annotations
 
 import json
+import os
 import socket
 import subprocess
 import sys
@@ -66,7 +67,8 @@ def test_multiplexer_wins_over_the_terminal_and_ide_over_ssh():
 @pytest.mark.parametrize("parents, app", [
     (("bash", "idea64.exe"), "intellij"), (("python.exe", "Code.exe"), "vscode"),
     (("cmd.exe", "WindowsTerminal.exe"), "windows-terminal"), (("sshd",), "ssh"), (("tmux: server",), "tmux"),
-    (("screen",), "screen"), (("OpenConsole.exe",), "windows-terminal"), (("bash", "zsh", "init"), "unknown"),
+    (("screen",), "screen"), (("OpenConsole.exe",), "unknown"), (("conhost.exe",), "unknown"),
+    (("bash", "zsh", "init"), "unknown"),
 ])
 def test_parent_process_rules_nearest_first(parents, app):
     found = detect_container(probe=make(parents=parents))
@@ -219,7 +221,7 @@ def test_missing_config_file_is_skipped(tmp_path):
 
 
 def test_bad_code_arguments_raise():
-    with pytest.raises(ContainerError, match="channel 'desktop' is not allowed"):
+    with pytest.raises(ContainerError, match="channel: value not allowed"):
         detect_container(channel="desktop", probe=make())
     with pytest.raises(ContainerError, match="interactive must be true or false"):
         detect_container(interactive="yes", probe=make())  # type: ignore[arg-type]
@@ -233,11 +235,11 @@ def test_parse_env_accepts_the_documented_form():
 
 
 @pytest.mark.parametrize("text, message", [
-    ("colour=red", "unknown key 'colour'"), ("channel=desktop", "channel 'desktop' is not allowed"),
+    ("colour=red", "unknown key 'colour'"), ("channel=desktop", "channel: value not allowed"),
     ("channel=gui;channel=tui", "names 'channel' twice"), ("channel", "is not key=value"),
     ("channel=gui;", "is not key=value"), (";channel=gui", "is not key=value"), ("=gui", "is not key=value"),
     ("interactive=yes", "interactive must be true or false"), ("interactive=True", "interactive must be true"),
-    ("channel=" + "x" * 1100, "longer than 1024"), ("host_app=Code", "host_app 'Code' is not allowed"),
+    ("channel=" + "x" * 1100, "longer than 1024"), ("host_app=Code", "host_app: value not allowed"),
 ])
 def test_parse_env_is_strict(text, message):
     with pytest.raises(ContainerError, match=message):
@@ -251,7 +253,7 @@ def test_load_config_reads_the_documented_keys(tmp_path):
 
 
 @pytest.mark.parametrize("content, message", [
-    ('colour = "red"\n', "unknown key 'colour'"), ('channel = 1\n', "channel 1 is not allowed"),
+    ('colour = "red"\n', "unknown key 'colour'"), ('channel = 1\n', "channel: value not allowed"),
     ('interactive = "false"\n', "interactive must be true or false"), ('[container]\nchannel = "gui"\n',
                                                                        "unknown key 'container'"),
     ('channel = "gui\n', "not valid TOML"), (b"\xff\xfe", "not valid TOML"), ("x" * 70000, "larger than"),
@@ -266,6 +268,68 @@ def test_load_config_is_strict(tmp_path, content, message):
 def test_load_config_missing_file_raises_when_called_directly(tmp_path):
     with pytest.raises(ContainerError, match="cannot read"):
         load_config(tmp_path / "missing.toml")
+    with pytest.raises(ContainerError, match="not a regular file"):
+        load_config(tmp_path)  # a directory
+
+
+def _deep(tmp_path, levels=1000):
+    path = tmp_path / "container.toml"
+    path.write_text("channel = " + "[" * levels + "]" * levels + "\n", encoding="utf-8")
+    return path
+
+
+def test_deeply_nested_config_is_refused_not_a_crash(tmp_path):
+    path = _deep(tmp_path)
+    with pytest.raises(ContainerError, match="cannot be read|not valid TOML|not allowed"):
+        load_config(path)
+    found = detect_container(config=path, probe=make())
+    assert found.channel == "cli"
+    assert [e.source for e in found.evidence if e.field == "refused"] == ["config file"]
+
+
+def test_layers_boundary_catches_any_error(monkeypatch, tmp_path):
+    from rexlib.container import resolve
+    path = tmp_path / "container.toml"
+    path.write_text('channel = "gui"\n', encoding="utf-8")
+    monkeypatch.setattr(resolve, "load_config", lambda p: (_ for _ in ()).throw(MemoryError()))
+    monkeypatch.setattr(resolve, "parse_env", lambda t: (_ for _ in ()).throw(RecursionError()))
+    found = detect_container(config=path, probe=make({"REX_CONTAINER": "channel=gui"}))
+    assert found.channel == "cli"
+    assert [e.value for e in found.evidence if e.field == "refused"] == ["failed (MemoryError)",
+                                                                           "failed (RecursionError)"]
+
+
+SECRET = "sk-ant-SECRET"
+
+
+def test_refused_values_and_raw_env_values_never_reach_the_evidence(tmp_path):
+    config = tmp_path / "container.toml"
+    config.write_text(f'host_app = "{SECRET}"\n', encoding="utf-8")
+    env = {"REX_CONTAINER": f"channel={SECRET}", "CI": SECRET, "WSL_DISTRO_NAME": SECRET}
+    found = detect_container(config=config, probe=make(env))
+    text = json.dumps(found.to_dict())
+    assert SECRET not in text and "SECRET" not in text
+    assert found.source_of("hint") and "CI is set" in text and "WSL_DISTRO_NAME is set" in text
+    for bad in (f"{SECRET}", f"channel=gui;{SECRET}", f"interactive={SECRET}"):
+        with pytest.raises(ContainerError) as info:
+            parse_env(bad)
+        assert "SECRET" not in str(info.value)
+
+
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="POSIX FIFO")
+def test_a_fifo_never_blocks(tmp_path):
+    fifo = tmp_path / "fifo"
+    os.mkfifo(fifo)
+    assert probe_module.read_text(str(fifo)) is None
+    with pytest.raises(ContainerError, match="not a regular file"):
+        load_config(fifo)
+
+
+def test_read_regular_limits_and_refuses_non_files(tmp_path):
+    big = tmp_path / "big"
+    big.write_bytes(b"x" * 100)
+    assert probe_module.read_regular(big, 10) == b"x" * 10
+    assert probe_module.read_regular(tmp_path) is None and probe_module.read_text(str(tmp_path / "no")) is None
 
 
 def test_a_broken_source_is_refused_whole_and_recorded(tmp_path):
@@ -276,7 +340,7 @@ def test_a_broken_source_is_refused_whole_and_recorded(tmp_path):
     assert found.channel == "cli" and found.host_app == "iterm"  # neither source used, not even its good keys
     refused = [e for e in found.evidence if e.field == "refused"]
     assert [e.source for e in refused] == ["config file", "env REX_CONTAINER"]
-    assert "colour" in refused[0].value and "oops" in refused[1].value
+    assert "colour" in refused[0].value and "entry 2" in refused[1].value and "oops" not in refused[1].value
 
 
 # --- never raises -------------------------------------------------------------------------------------------------

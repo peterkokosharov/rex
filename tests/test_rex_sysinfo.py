@@ -52,6 +52,24 @@ def test_a_broken_environment_is_shown_as_refused(capsys, monkeypatch):
     assert len(refused) == 1 and "colour" in refused[0] and refused[0].endswith("env REX_CONTAINER")
 
 
+def test_a_deeply_nested_container_toml_does_not_crash_sysinfo(capsys, monkeypatch, tmp_path):
+    levels = 1000
+    (tmp_path / "container.toml").write_text("channel = " + "[" * levels + "]" * levels + "\n", encoding="utf-8")
+    monkeypatch.setattr(paths, "install_dir", lambda: tmp_path)
+    monkeypatch.delenv("REX_CONTAINER", raising=False)
+    assert launch.main(["sysinfo"]) == 0
+    out = capsys.readouterr().out.splitlines()
+    assert [line for line in out if line.split()[0] == "refused"][0].endswith("config file")
+
+
+def test_a_secret_in_rex_container_is_not_printed(capsys, monkeypatch):
+    monkeypatch.setenv("REX_CONTAINER", "channel=sk-ant-SECRET")
+    assert launch.main(["sysinfo"]) == 0
+    assert launch.main(["sysinfo", "--json"]) == 0
+    out = capsys.readouterr().out
+    assert "SECRET" not in out and "refused" in out
+
+
 @pytest.mark.parametrize("args", [["--yaml"], ["--json", "--json"], ["x"]])
 def test_bad_arguments_are_usage_exit_2(capsys, args):
     assert launch.main(["sysinfo", *args]) == 2

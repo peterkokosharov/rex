@@ -20,7 +20,7 @@ from typing import Any, TypeVar
 from . import detect
 from .model import (DETECTED, SOURCE_CODE, SOURCE_CONFIG, SOURCE_ENV, UNKNOWN, Container,
                     ContainerError, Evidence, OsInfo, check_value, shown)
-from .probe import MAX_FILE_BYTES, Probe
+from .probe import MAX_FILE_BYTES, Probe, read_regular
 
 ENV_VAR = "REX_CONTAINER"
 MAX_ENV_CHARS = 1024
@@ -33,10 +33,10 @@ def parse_env(text: str) -> dict[str, Any]:
     if len(text) > MAX_ENV_CHARS:
         raise ContainerError(f"{ENV_VAR} is longer than {MAX_ENV_CHARS} characters")
     found: dict[str, Any] = {}
-    for entry in text.split(";"):
+    for number, entry in enumerate(text.split(";"), start=1):
         key, sep, raw = (part.strip() for part in entry.partition("="))
         if not sep or not key:
-            raise ContainerError(f"{ENV_VAR} entry {shown(entry.strip())} is not key=value")
+            raise ContainerError(f"{ENV_VAR} entry {number} is not key=value")
         if key in found:
             raise ContainerError(f"{ENV_VAR} names {shown(key)} twice")
         value: Any = raw
@@ -49,12 +49,20 @@ def parse_env(text: str) -> dict[str, Any]:
 
 def load_config(path: str | os.PathLike[str]) -> dict[str, Any]:
     """Read a container config file (TOML: top-level ``channel``, ``host_app``, ``mode`` strings and an
-    ``interactive`` boolean). Strict; raises ``ContainerError`` for a missing, large, broken or wrong file."""
+    ``interactive`` boolean). Strict; raises ``ContainerError`` and nothing else (deep nesting that makes the TOML
+    parser recurse too far, a FIFO, anything) for a missing, large, broken or wrong file."""
     try:
-        with open(path, "rb") as handle:
-            data = handle.read(MAX_FILE_BYTES + 1)
-    except OSError as exc:
-        raise ContainerError(f"cannot read the container config: {exc.strerror or type(exc).__name__}") from None
+        return _load_config(path)
+    except ContainerError:
+        raise
+    except Exception as exc:  # RecursionError, MemoryError, ...: still a refused file, never a crash
+        raise ContainerError(f"the container config cannot be read ({type(exc).__name__})") from None
+
+
+def _load_config(path: str | os.PathLike[str]) -> dict[str, Any]:
+    data = read_regular(path, MAX_FILE_BYTES + 1)
+    if data is None:
+        raise ContainerError("cannot read the container config (missing, unreadable or not a regular file)")
     if len(data) > MAX_FILE_BYTES:
         raise ContainerError(f"the container config is larger than {MAX_FILE_BYTES} bytes")
     try:
@@ -76,12 +84,16 @@ def _layers(declared: dict[str, Any], config: str | os.PathLike[str] | None,
             layers.append((SOURCE_CONFIG, load_config(config)))
         except ContainerError as exc:
             refused.append(Evidence("refused", str(exc), SOURCE_CONFIG))
+        except Exception as exc:  # the boundary: a source never takes detection down
+            refused.append(Evidence("refused", f"failed ({type(exc).__name__})", SOURCE_CONFIG))
     text = _safe(lambda: str(probe.env.get(ENV_VAR) or ""), lambda _: "")
     if text.strip():
         try:
             layers.append((SOURCE_ENV, parse_env(text)))
         except ContainerError as exc:
             refused.append(Evidence("refused", str(exc), SOURCE_ENV))
+        except Exception as exc:  # the boundary: a source never takes detection down
+            refused.append(Evidence("refused", f"failed ({type(exc).__name__})", SOURCE_ENV))
     return layers, refused
 
 

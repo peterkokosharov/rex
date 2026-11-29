@@ -23,10 +23,12 @@ Licensed under MIT License
   (docker, containerd, kubepods), `container=docker`, the Windows Sandbox user `WDAGUtilityAccount`;
   `WSL_DISTRO_NAME`, `CI`/`GITHUB_ACTIONS`, `CODESPACES`; `isatty` of stdin and stdout; `/etc/os-release`. No
   network, no subprocess (the `platform` module is avoided: on Windows it may start `cmd /c ver`), never raises,
-  unknown = `"unknown"`; values of `SSH_CONNECTION`, `TMUX`, `STY`, `WT_SESSION` never appear in a source.
+  unknown = `"unknown"`; no raw environment value appears in a source ("CI is set"), refusals name the key,
+  never the value; only regular files are read (`O_NONBLOCK` + `fstat`, a FIFO cannot block); a config that
+  makes the TOML parser recurse too far is refused, not raised.
   `embedded` is only ever declared. Hints only, never for a security decision. Injectable `Probe` (env, platform,
   `read_file`, `parents`, `uname`, streams). `Container` and `detect_container` join `rexlib.__all__`; the rules
-  test counts `container` as core and lets `container/` read `os.environ` (`Probe.real`).
+  test counts `container` as core and lets `container/probe.py` read `os.environ` (`Probe.real`).
 - `rexlib.gateway` (step G1): `GatewayConfig(models, classes, timezone=None, cooldown=30.0, connect_timeout=10.0,
   read_timeout=300.0)` with `from_dict(data, *, presets=None)`, `from_toml(path, *, presets=None)` (stdlib
   `tomllib`) and `targets()`; `ModelConfig` (`provider` `anthropic` / `openai-compatible` / `fake` or a `preset`,
