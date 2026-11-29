@@ -104,7 +104,7 @@ def _cmd_tool(config: Config, args: dict[str, Any]) -> int:
     return 0
 
 
-def _cmd_history(args: dict[str, Any]) -> int:
+def _cmd_history(args: dict[str, Any]) -> int:  # NOSONAR command-handler protocol: exit code
     action = args.get("_0", "show")
     if action not in ("show", "clear", "export"):
         return 0

@@ -25,9 +25,9 @@ _USER_PREFIX = "User: "
 _ATTR_BAD_RE = re.compile(r"[^A-Za-z0-9_.-]")
 _TAG_RE = re.compile(r"<(?=\s*(?:/\s*)?tool_result)", re.IGNORECASE)
 # Lines in untrusted text that look like the gateway's own section headers or labels.
-# NOSONAR below: one flat alternation of fixed labels, anchored at the line start
-_HEADER_LINE_RE = re.compile(  # NOSONAR
-    r"^(?=[ \t]*(?:\[[a-z][a-z _-]*\]|(?:user|assistant|system|name|description|parameters)[ \t]*:))",
+# One flat alternation of fixed labels, anchored at the line start (S5843 counts each label as complexity).
+_HEADER_LINE_RE = re.compile(
+    r"^(?=[ \t]*(?:\[[a-z][a-z _-]*\]|(?:user|assistant|system|name|description|parameters)[ \t]*:))",  # NOSONAR
     re.IGNORECASE | re.MULTILINE)
 
 # Fixed envelope schema for `--json-schema` (never per-tool schemas; those are checked here).
