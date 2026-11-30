@@ -9,7 +9,6 @@
 from __future__ import annotations
 
 import atexit
-import signal
 import sys
 import threading
 from pathlib import Path
@@ -38,6 +37,7 @@ from .policy import AgentPolicy, LoopOptions, resolve_policy, truthy as _truthy
 from .context import compact_messages, context_tokens, ensure_tool_results
 from .context_status import ContextStatusMixin
 from .prompt import build_system_prompt, shell_line
+from .sigint import sigint_scope
 # The code below moved out of this module in cleanup step 8; the names stay importable from here.
 from .llm_turn import (  # noqa: F401
     MAX_NUDGES, MAX_TRUNCATION_RETRIES, NUDGE_EMPTY, NUDGE_LEAKED, NUDGE_TRUNCATED_CALL, NUDGE_TRUNCATED_TEXT,
@@ -143,8 +143,10 @@ class AgentLoop(ContextStatusMixin):
         self._interrupt_event = threading.Event()
         self._cancelled = False  # sticky: see cancel()
         top_level = self.depth == 0
-        if install_signal_handler and top_level and threading.current_thread() is threading.main_thread():
-            signal.signal(signal.SIGINT, self._handle_interrupt)
+        # The handler is installed only around run() (see sigint.py): between requests Ctrl+C keeps its
+        # default meaning at the prompt and for "!" commands.
+        self._owns_sigint = bool(install_signal_handler and top_level)
+        self._sigint_count = 0
 
         if top_level:
             self.hook_engine.trigger(HookEvent.SESSION_START, session_id=self.session_manager.session_id)
@@ -282,7 +284,10 @@ class AgentLoop(ContextStatusMixin):
         return self._interrupt_event.is_set()
 
     def _handle_interrupt(self, signum: int, frame: Any) -> None:
-        """Handle Ctrl+C interrupt."""
+        """First Ctrl+C asks the request to stop; a second one aborts the turn (KeyboardInterrupt) at once."""
+        self._sigint_count += 1
+        if self._sigint_count > 1:
+            raise KeyboardInterrupt
         self.interrupt()
 
     def reset_context(self) -> None:
@@ -301,7 +306,15 @@ class AgentLoop(ContextStatusMixin):
     def run(self, prompt: str) -> str:
         """Run one request and report the context status when it ends."""
         try:
-            return self._run_request(prompt)
+            with sigint_scope(self):
+                try:
+                    return self._run_request(prompt)
+                except KeyboardInterrupt:  # second Ctrl+C: abort the turn, keep the history consistent
+                    if not self._owns_sigint:
+                        raise  # the host owns Ctrl+C
+                    self.state.interrupted = True
+                    self._interrupt_event.set()
+                    return self._end_request()
         finally:
             try:
                 self.report_context()

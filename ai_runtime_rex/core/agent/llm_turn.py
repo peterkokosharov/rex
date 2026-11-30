@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# LLM: claude-opus-5-5
+# LLM: claude-opus-5-5, claude-sonnet-5-5
 # Licensed under MIT License
 
 """One LLM turn of the agent loop: request, streaming, tool-call deltas, usage (moved out of ``loop.py``, cleanup
@@ -10,6 +10,8 @@ plan step 8). ``loop`` re-exports the public names."""
 from __future__ import annotations
 
 import json
+import queue
+import threading
 import uuid
 from typing import TYPE_CHECKING, Any, Optional
 
@@ -83,16 +85,17 @@ def get_llm_response(loop: "AgentLoop") -> ChatMessage:
     system = loop.system_prompt if policy.offer_tools else loop.system_prompt_no_tools
     messages = [ChatMessage(role="system", content=system)]
     messages.extend(loop.state.messages)
-    stream = loop.llm.chat_completion(
-        messages=messages,
-        tools=offered,
-        tool_choice=policy.tool_choice if offered else "none",
-        stream=True,
-    )
+    def open_stream() -> Any:
+        return loop.llm.chat_completion(
+            messages=messages,
+            tools=offered,
+            tool_choice=policy.tool_choice if offered else "none",
+            stream=True,
+        )
 
     guard = StreamGuard()
     loop._last_finish = None
-    full_content, tool_calls, usage = _read_stream(loop, stream, guard)
+    full_content, tool_calls, usage = _read_stream(loop, open_stream, guard)
 
     rest = guard.finish(False)
     loop._held_text = ""
@@ -115,7 +118,40 @@ def get_llm_response(loop: "AgentLoop") -> ChatMessage:
     return msg
 
 
-def _read_stream(loop: "AgentLoop", stream: Any, guard: StreamGuard
+_POLL_SECONDS = 0.1
+_DONE = object()
+
+
+def _interruptible(loop: "AgentLoop", open_stream: Any) -> Any:
+    """Yield the chunks of ``open_stream()`` read on a worker thread. The caller polls, so Ctrl+C (or ``cancel()``)
+    takes effect within ~0.1 s even when the endpoint stalls: a blocking socket read is not interrupted by a signal
+    on Windows. On a stop request the generator ends and the worker is abandoned (daemon, ends with its socket)."""
+    q: queue.Queue[Any] = queue.Queue()
+
+    def work() -> None:
+        try:
+            for chunk in open_stream():
+                q.put(chunk)
+            q.put(_DONE)
+        except BaseException as exc:  # handed to the reading thread
+            q.put(exc)
+
+    threading.Thread(target=work, name="llm-stream", daemon=True).start()
+    while True:
+        try:
+            item = q.get(timeout=_POLL_SECONDS)
+        except queue.Empty:
+            if loop._interrupt_event.is_set():
+                return
+            continue
+        if item is _DONE:
+            return
+        if isinstance(item, BaseException):
+            raise item
+        yield item
+
+
+def _read_stream(loop: "AgentLoop", open_stream: Any, guard: StreamGuard
                  ) -> tuple[str, dict[int, ToolCall], Optional[dict[str, Any]]]:
     """Consume the chunks: text goes through ``guard`` to ``on_token``, tool-call deltas are merged, the last usage
     numbers and finish reason are kept. A stop request ends the stream and marks the request interrupted."""
@@ -123,7 +159,7 @@ def _read_stream(loop: "AgentLoop", stream: Any, guard: StreamGuard
     tool_calls: dict[int, ToolCall] = {}
     last_index: int | None = None
     usage: dict[str, Any] | None = None
-    for chunk in stream:
+    for chunk in _interruptible(loop, open_stream):
         if loop._interrupt_event.is_set():
             loop.state.interrupted = True
             break

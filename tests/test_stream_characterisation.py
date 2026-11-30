@@ -314,4 +314,4 @@ def test_stream_worker_is_a_daemon_thread_named_rex_session():
         return iter(_text("x"))
 
     list(_agent(chat).stream("hi", events=True))
-    assert names == {"name": "rex-session", "daemon": True}
+    assert names == {"name": "llm-stream", "daemon": True}  # the chat call runs on the interruptible reader (#3 of the 2026-11-30 review)

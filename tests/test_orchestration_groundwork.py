@@ -69,6 +69,9 @@ def make_loop(depth=0, hooks=None, config=None, **kwargs):
                          hook_engine=hooks or _Hooks(), depth=depth, tool_names=["fileops", "edit"], **kwargs)
 
 
+from ai_runtime_rex.core.agent.sigint import sigint_scope  # noqa: E402
+
+
 class TopLevelOnly(unittest.TestCase):
     def setUp(self):
         self.saved = signal.getsignal(signal.SIGINT)
@@ -80,9 +83,13 @@ class TopLevelOnly(unittest.TestCase):
         make_loop(depth=1)
         self.assertIs(signal.getsignal(signal.SIGINT), sentinel)
 
-    def test_top_level_on_main_thread_takes_sigint(self):
+    def test_top_level_on_main_thread_takes_sigint_only_during_run(self):
+        before = signal.getsignal(signal.SIGINT)
         loop = make_loop(depth=0)
-        self.assertEqual(signal.getsignal(signal.SIGINT), loop._handle_interrupt)
+        self.assertIs(signal.getsignal(signal.SIGINT), before)  # not at construction
+        with sigint_scope(loop):
+            self.assertEqual(signal.getsignal(signal.SIGINT), loop._handle_interrupt)
+        self.assertIs(signal.getsignal(signal.SIGINT), before)  # restored afterwards
 
     def test_top_level_off_main_thread_builds_without_signal(self):
         before = signal.getsignal(signal.SIGINT)
