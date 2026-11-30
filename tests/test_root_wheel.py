@@ -77,3 +77,4 @@ def test_root_wheel_builds_with_every_package_top_level(tmp_path):
     (meta,) = [n for n in names if n.endswith(".dist-info/METADATA")]
     assert "Requires-Dist: kikolib<0.4,>=0.3.1" in wheel.read(meta).decode("utf-8").splitlines()
     assert "ai_runtime_rex/core/skills/builtin/" in "\n".join(sorted(names))  # package data still shipped
+    assert "ai_runtime_rex/rt/gateway.toml" in names and "rexlib/cli/repl.py" in names  # the bare rex rt prompt

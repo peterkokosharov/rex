@@ -53,14 +53,15 @@ python scripts\install_ai_rex.py %USERPROFILE%\apps\ai-rex --path     # Windows 
 ```
 
 ```
+rex rt                  # the prompt (rexlib.cli): /help /tools /cost /model /quit
 rex rt -i "hello"       # the engine: exactly "ai-rex -i hello" (same output, exit code, pipes)
 rex cli                 # the terminal UI (needs a terminal and py-vision-free)
 rex doctor              # which modes work on this machine and why
 rex                     # short help (also: rex help, rex --version)
 ```
 
-`rex ui` and `rex web` are not built yet (one line, exit code 2). `ai-rex` keeps working as before; `rex rt` is the
-same program. The install folder holds `ai-rex` and `rex` (`.cmd` on Windows) with the same Python and `lib/`.
+`rex ui` and `rex web` are not built yet (one line, exit code 2). `ai-rex` keeps working as before; `rex rt ARGS` is
+the same program (a bare `rex rt` is the smaller rexlib prompt, `ai-rex` alone the full one). The install folder holds `ai-rex` and `rex` (`.cmd` on Windows) with the same Python and `lib/`.
 
 PATH: on Windows `--path` adds the install folder to your user PATH (HKCU `Environment`, only if missing; no
 `setx`), `--no-path` never touches it, and without either the installer asks once (no question and no change when

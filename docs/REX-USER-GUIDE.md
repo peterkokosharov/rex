@@ -47,7 +47,7 @@ rex [help | doctor | sysinfo [--json] | rt ARGS | cli | ui | web | --version]
 
 | Command | What it is | Works where |
 |---|---|---|
-| `rex rt` | The engine: the assistant itself. With no text it opens the interactive prompt (section 3); with text or a pipe it answers once (section 5). | Everywhere: a terminal, a pipe, a script, an IDE run window. Needs nothing else. |
+| `rex rt` | The assistant. With no arguments it opens the rex prompt (section 3); with options or text (`rex rt -i ...`) it is the engine `ai-rex` and answers once (section 5). | Everywhere: a terminal, a pipe, a script, an IDE run window. Needs nothing else. |
 | `rex cli` | The full-screen terminal interface. | Only in a real terminal (stdin and stdout must be a terminal) and only when the py-vision-free toolkit is present. |
 | `rex ui` | A desktop window. | Not built yet. |
 | `rex web` | A browser interface. | Not built yet. |
@@ -55,7 +55,8 @@ rex [help | doctor | sysinfo [--json] | rt ARGS | cli | ui | web | --version]
 | `rex sysinfo` | Tells you where rex runs (system, terminal or IDE, container, channel) and how each value was found. `--json` for scripts. | Everywhere. |
 | `rex help` | Prints the short usage text. | Everywhere. |
 
-`rex rt --help` lists every option of the engine. `rex rt X` is exactly the same as the older command `ai-rex X`.
+`rex rt --help` lists every option of the engine. `rex rt X` (any arguments) is exactly the same as the older
+command `ai-rex X`. A bare `rex rt` is the rex prompt below; a bare `ai-rex` is the full ai-rex prompt.
 
 **Reading `rex doctor`**. Example (run from a git checkout inside a script, so several lines say "no"):
 
@@ -79,11 +80,24 @@ was found; `backend` = the model gateway answers. The `modes:` block is the resu
 `rex rt works` and `backend yes`. `rex cli no` is normal when the toolkit is not installed or you are not in a
 terminal.
 
-## 3. The interactive prompt (`rex rt`)
+## 3. The interactive prompt (`rex rt`, `ai-rex`)
 
 1. Open a terminal in the folder of the project you want to work on.
-2. Run `rex rt`.
+2. Run `rex rt` (the rex prompt) or `ai-rex` (the full prompt with every command of the table below).
 3. Type a request in plain language, for example `Which files in this folder are Python tests?`, and press Enter.
+
+**`rex rt` (no arguments)** is the smaller prompt built on rexlib (`rexlib.cli`). Same banner, same tools (fileops,
+edit, bash, git, webfetch, websearch; always local, no Docker guard) and the same rule: reads are allowed, every
+write or command asks (`[y] once  [a] always  [N] deny`; "always" lasts until you leave); webfetch and websearch ask
+every time. Its commands: `/help`, `/tools` (each tool and whether it runs, asks or is forbidden), `/cost` (today's
+spend per model class and this session's), `/model [NAME]` or `/class [NAME]` (show the targets or switch),
+`/reset`, `/quit` (`/exit`, `/q`). Ctrl+C stops the answer; Ctrl+C again at the prompt, or Ctrl+D, leaves. In a
+pipe (`type questions.txt | rex rt`) each line is one question, the lines are echoed, and anything that would ask
+is denied. The models come from a gateway file (TOML): `AI_REX_GATEWAY=PATH`, else `<install folder>/gateway.toml`,
+else the built-in one (classes `main` = sonnet then haiku, `small` = haiku, `large` = opus then sonnet, all through
+kiko on 127.0.0.1:4000). No `!` commands, `/allow`, `/mcp`, sessions or history here: use `ai-rex` for those.
+
+The rest of this section describes the full prompt of `ai-rex`.
 
 **The banner.** On start you see lines like these (details vary):
 
@@ -345,4 +359,5 @@ decide what is allowed or safe.
 Sources: scripts/install_ai_rex.py, install.sh, uninstall.cmd, uninstall.sh, rex.config.example, runtime/ and
 ai_runtime_rex/ (code), `rex help`, `rex doctor` and `rex rt --help` output of 2026-11-29; permission and tool
 behaviour read from ai_runtime_rex/core/permissions and ai_runtime_rex/core/tools; `rex sysinfo` output and
-rexlib/rexlib/container of 2026-11-29.
+rexlib/rexlib/container of 2026-11-29; the bare `rex rt` prompt from rexlib/rexlib/cli, ai_runtime_rex/rt and a
+real session against kiko of 2026-11-30.

@@ -36,7 +36,7 @@ packages = [
     "ai_runtime_rex.core.permissions", "ai_runtime_rex.core.profiles", "ai_runtime_rex.core.security",
     "ai_runtime_rex.core.session", "ai_runtime_rex.core.skills", "ai_runtime_rex.core.tools",
     "ai_runtime_rex.core.tools.engines", "ai_runtime_rex.extras", "ai_runtime_rex.extras.orchestrator",
-    "ai_runtime_rex.extras.permissions", "ai_runtime_rex.runtime",
+    "ai_runtime_rex.extras.permissions", "ai_runtime_rex.rt", "ai_runtime_rex.runtime",
     "runtime", "runtimelib",
     "rexlib", "rexlib.cli", "rexlib.container", "rexlib.gateway", "rexlib.loop", "rexlib.providers", "rexlib.storage",
     "rexlib.tools", "rexlib.wire",
@@ -49,6 +49,8 @@ rexlib = "rexlib/rexlib"
 [tool.setuptools.package-data]
 # Built-in skills ship as data inside the package so they load by default from an installed wheel.
 "ai_runtime_rex.core.skills" = ["builtin/*/SKILL.md", "builtin/*/references/*"]
+# The built-in gateway file of the bare `rex rt` prompt (kiko on 127.0.0.1:4000).
+"ai_runtime_rex.rt" = ["gateway.toml"]
 # The orchestrator's example role-policy file (ai_runtime_rex.extras: optional layers on top of the engine).
 "ai_runtime_rex.extras.orchestrator" = ["policy.yaml.example"]
 # Built-in instruction layers (agents/ tree, see docs/AGENT-PROFILES.md).

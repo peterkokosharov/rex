@@ -8,7 +8,9 @@
 Every ``.py`` under ``ai_runtime_rex/`` and ``runtime/`` belongs to exactly one part:
 
 - ``ai-rex``: the ``ai-rex`` command's own code; budgeted, must shrink to <= 1000 code lines by rexlib 1.0;
-- ``rex``: the TUI (``ai_runtime_rex/cli/``); capped at 1000 code lines from TUI step T1 on;
+- ``rex``: the ``rex`` command's own code: the TUI (``ai_runtime_rex/cli/``) and the rex parts of the bare
+  ``rex rt`` prompt (``ai_runtime_rex/rt/``; the prompt itself is ``rexlib.cli``); capped at 1000 code lines from
+  TUI step T1 on;
 - ``extras``: ``ai_runtime_rex/extras/``; outside both budgets, may only shrink;
 - ``appkit``: ``ai_runtime_rex/appkit/``; UI-neutral app kit, not budgeted, must be empty at 1.0 (moves in S12);
 - ``shim``: compatibility aliases, at most 15 code lines each;
@@ -37,7 +39,7 @@ TARGET_AI_REX = 1000
 SHIM_MAX = 15
 RATCHET_SLACK = 20
 
-PREFIX_PARTS = {"ai_runtime_rex/cli/": "rex", "ai_runtime_rex/appkit/": "appkit",
+PREFIX_PARTS = {"ai_runtime_rex/cli/": "rex", "ai_runtime_rex/rt/": "rex", "ai_runtime_rex/appkit/": "appkit",
                 "ai_runtime_rex/extras/": "extras"}
 
 
@@ -155,7 +157,7 @@ def test_counter_and_classifier():
     assert code_lines('#!/x\n\n# c\n"""doc\n\nmore"""\nx = 1  # c\n    # indented\n') == 3
     assert part_of("runtime/oneshot.py") == "ai-rex"
     assert part_of("ai_runtime_rex/core/llm/client.py") == "engine"
-    assert part_of("ai_runtime_rex/cli/app.py") == "rex"
+    assert part_of("ai_runtime_rex/cli/app.py") == "rex" == part_of("ai_runtime_rex/rt/parts.py")
     assert part_of("ai_runtime_rex/appkit/turns.py") == "appkit"
     assert part_of("ai_runtime_rex/extras/rex.py") == "extras"
     assert part_of("ai_runtime_rex/core/new_thing.py") is None

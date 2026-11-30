@@ -2,12 +2,13 @@
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
 # AI models: claude-opus-5-5
 # Licensed under MIT License
-"""The ``rex`` command: one name for every mode. ``rex rt`` = ai-rex, ``rex cli`` = the terminal UI, ``rex ui`` and
-``rex web`` (not built yet), ``rex doctor`` (which modes work here and why), ``rex sysinfo`` (where this rex runs:
-``rexlib.container`` with sources; ``--json``), ``rex`` / ``rex help`` (short help).
+"""The ``rex`` command: one name for every mode. ``rex rt`` = the rexlib prompt, ``rex rt ARGS`` = ai-rex,
+``rex cli`` = the terminal UI, ``rex ui`` and ``rex web`` (not built yet), ``rex doctor`` (which modes work here
+and why), ``rex sysinfo`` (where this rex runs: ``rexlib.container`` with sources; ``--json``), ``rex`` /
+``rex help`` (short help).
 
-The launchers ``rex`` / ``rex.cmd`` send ``rt`` straight to ``python -m runtime`` (so the output is exactly
-ai-rex's) and every other word here. Nothing is imported at module load except the standard library; the TUI is
+The launchers ``rex`` / ``rex.cmd`` send a bare ``rt`` to ``python -m ai_runtime_rex.rt``, ``rt ARGS`` straight to
+``python -m runtime`` (so the output is exactly ai-rex's) and every other word here. Nothing is imported at module load except the standard library; the TUI is
 loaded only for ``rex cli``, the engine never (doctor asks ``ai-rex --show-config`` in a child process).
 """
 
@@ -93,6 +94,7 @@ def version() -> str:
 
 def help_text(m: Machine) -> str:
     lines = [f"rex {version()}: one command for every ai-rex mode", USAGE, "",
+             "  rex rt        the interactive prompt (rexlib.cli: /help /tools /cost /model /quit)",
              "  rex rt ARGS   the ai-rex engine, exactly like \"ai-rex ARGS\" (rex rt --help for its options)",
              "  rex cli       the terminal UI",
              "  rex ui        the desktop window (not built yet)",
@@ -185,10 +187,11 @@ def doctor_lines(m: Machine, rows: dict[str, str], error: str,
 
 
 def _run_rt(args: list[str]) -> int:
-    """``rex rt`` reached through Python (the launchers normally go to ``-m runtime`` directly)."""
+    """``rex rt`` reached through Python (the launchers normally go to the module directly): no arguments = the
+    rexlib prompt, else ai-rex."""
     import runpy
     sys.argv = [sys.argv[0], *args]
-    runpy.run_module("runtime", run_name="__main__", alter_sys=True)
+    runpy.run_module("runtime" if args else "ai_runtime_rex.rt", run_name="__main__", alter_sys=True)
     return 0
 
 

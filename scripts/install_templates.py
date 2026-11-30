@@ -4,7 +4,8 @@
 """Texts of the files scripts/install_ai_rex.py writes into an install folder (launchers, uninstall scripts).
 
 install_ai_rex.py loads this file by path. ``rex`` / ``rex.cmd`` use the same Python and lib/ as ``ai-rex``:
-``rex rt`` goes straight to ``-m runtime`` (output equal to ai-rex), every other word to ai_runtime_rex.cli.launch.
+``rex rt ARGS`` goes straight to ``-m runtime`` (output equal to ai-rex), a bare ``rex rt`` to ``-m ai_runtime_rex.rt``
+(the rexlib prompt), every other word to ai_runtime_rex.cli.launch.
 """
 
 CMD = """@echo off
@@ -26,7 +27,7 @@ here="$(cd "$(dirname "$0")" && pwd)"
 PYTHONPATH="$here/lib${PYTHONPATH:+:$PYTHONPATH}" exec python3 -P -m runtime "$@"
 """
 REX_CMD = """@echo off
-REM rex launcher (portable install): rex rt ARGS = ai-rex ARGS, rex cli, rex doctor, rex help. Same Python as ai-rex.
+REM rex launcher (portable install): rex rt = the rexlib prompt, rex rt ARGS = ai-rex ARGS, rex cli, rex doctor, rex help. Same Python as ai-rex.
 setlocal
 REM No trailing ";": an empty PYTHONPATH entry would put the current directory on sys.path.
 set "REX_PP=%~dp0lib"
@@ -35,8 +36,12 @@ set "PYTHONPATH=%REX_PP%"
 set "REX_PP="
 set "PY=python"
 where py >nul 2>nul && set "PY=py -3"
+if /i "%~1"=="rt" if "%~2"=="" goto rtprompt
 if /i "%~1"=="rt" goto rt
 %PY% -P -m ai_runtime_rex.cli.launch %*
+exit /b %ERRORLEVEL%
+:rtprompt
+%PY% -P -m ai_runtime_rex.rt
 exit /b %ERRORLEVEL%
 :rt
 REM cmd cannot drop the first word from %%*, so Python drops "rt" and runs the module as -m would.
@@ -44,9 +49,10 @@ REM cmd cannot drop the first word from %%*, so Python drops "rt" and runs the m
 exit /b %ERRORLEVEL%
 """
 REX_SH = """#!/bin/sh
-# rex launcher (portable install): rex rt ARGS = ai-rex ARGS, rex cli, rex doctor, rex help. Same Python as ai-rex.
+# rex launcher (portable install): rex rt = the rexlib prompt, rex rt ARGS = ai-rex ARGS, rex cli, rex doctor, rex help. Same Python as ai-rex.
 here="$(cd "$(dirname "$0")" && pwd)"
 export PYTHONPATH="$here/lib${PYTHONPATH:+:$PYTHONPATH}"
+if [ "${1-}" = rt ] && [ "$#" -eq 1 ]; then exec python3 -P -m ai_runtime_rex.rt; fi
 if [ "${1-}" = rt ]; then shift; exec python3 -P -m runtime "$@"; fi
 exec python3 -P -m ai_runtime_rex.cli.launch "$@"
 """
