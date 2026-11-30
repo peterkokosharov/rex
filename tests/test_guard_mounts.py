@@ -3,6 +3,7 @@
 # AI models: claude-sonnet-5-5
 """The guard container must not get the API key / kiko database mounted."""
 
+import os
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -157,6 +158,7 @@ def test_hooks_path_inside_workspace_is_mounted_read_only(tmp_path):
     (tmp_path / ".husky" / "_").mkdir(parents=True)
     mounts = _mounts(git_protect_mounts(tmp_path))
     assert f"{(tmp_path / '.husky' / '_').resolve()}:/workspace/.husky/_:ro" in mounts
+    assert f"{(tmp_path / '.husky').resolve()}:/workspace/.husky:ro" in mounts  # husky v9 parent
     (tmp_path / ".git" / "config").write_text("[core]\n\thooksPath = /elsewhere/hooks\n", encoding="utf-8")
     assert len(_mounts(git_protect_mounts(tmp_path))) == 1
 
@@ -211,3 +213,86 @@ def test_local_git_runs_refuse_a_git_created_after_start(tmp_path):
         assert r["exit_code"] == 126 and "changed" in r["stderr"]
     finally:
         gp.forget_git_identity(tmp_path)
+
+
+def _git(cwd, *args):
+    import subprocess
+    env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1", "GIT_AUTHOR_NAME": "t",
+           "GIT_AUTHOR_EMAIL": "t@x", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@x"}
+    return subprocess.run(["git", "-c", "protocol.file.allow=always", *args], cwd=cwd, env=env, check=True,
+                          capture_output=True, text=True)
+
+
+def _superproject(tmp_path):
+    """A real superproject with one submodule (its gitfile is ``sub/.git``)."""
+    lib = tmp_path / "lib"
+    lib.mkdir()
+    _git(lib, "init", "-q")
+    (lib / "f").write_text("x", encoding="utf-8")
+    _git(lib, "add", "f")
+    _git(lib, "commit", "-q", "-m", "i")
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    _git(ws, "init", "-q")
+    _git(ws, "submodule", "add", "-q", str(lib), "sub")
+    assert (ws / "sub" / ".git").is_file()
+    return ws
+
+
+def test_submodule_gitfile_and_gitmodules_are_mounted_read_only(tmp_path):
+    from ai_runtime_rex.core.guard import git_protect_mounts
+    ws = _superproject(tmp_path)
+    mounts = _mounts(git_protect_mounts(ws))
+    assert f"{ws / 'sub' / '.git'}:/workspace/sub/.git:ro" in mounts
+    assert f"{ws / '.gitmodules'}:/workspace/.gitmodules:ro" in mounts
+    assert f"{ws / '.git'}:/workspace/.git:ro" in mounts
+
+
+def test_gitfile_found_at_any_depth_and_its_workspace_gitdir_is_mounted(tmp_path):
+    from ai_runtime_rex.core.guard import git_protect_mounts
+    (tmp_path / ".git").mkdir()
+    (tmp_path / "a" / "b" / "c").mkdir(parents=True)
+    (tmp_path / "x" / "gd").mkdir(parents=True)
+    (tmp_path / "a" / "b" / "c" / ".git").write_text("gitdir: ../../../x/gd\n", encoding="utf-8")
+    (tmp_path / "a" / ".gitmodules").write_text("", encoding="utf-8")
+    mounts = _mounts(git_protect_mounts(tmp_path))
+    assert f"{tmp_path / 'a' / 'b' / 'c' / '.git'}:/workspace/a/b/c/.git:ro" in mounts
+    assert f"{(tmp_path / 'x' / 'gd').resolve()}:/workspace/x/gd:ro" in mounts
+    assert f"{tmp_path / 'a' / '.gitmodules'}:/workspace/a/.gitmodules:ro" in mounts
+    assert all(m.endswith(":ro") for m in mounts)
+
+
+def test_repointed_or_new_submodule_gitfile_refuses_host_git(tmp_path):
+    from ai_runtime_rex.core.guard import gitprotect as gp
+    ws = _superproject(tmp_path)
+    gp.forget_git_identity(ws)
+    gp.record_git_identity(ws)
+    try:
+        assert gp.check_git_identity(ws) is None
+        assert gp.check_git_identity(ws / "sub") is None
+        os.remove(ws / "sub" / ".git")  # git marks it hidden on Windows: replace instead of rewrite
+        (ws / "sub" / ".git").write_text("gitdir: ../planted\n", encoding="utf-8")
+        msg = gp.check_git_identity(ws)
+        assert msg and "sub/.git" in msg and "changed" in msg
+        gp.rearm_git_identity(ws)  # the user accepts it
+        assert gp.check_git_identity(ws) is None
+        (ws / "other").mkdir()
+        (ws / "other" / ".git").write_text("gitdir: ../.git/modules/sub\n", encoding="utf-8")
+        msg = gp.check_git_identity(ws)
+        assert msg and "other/.git" in msg and "new gitfile" in msg
+    finally:
+        gp.forget_git_identity(ws)
+
+
+def test_host_submodule_removal_and_plain_git_work_does_not_refuse(tmp_path):
+    from ai_runtime_rex.core.guard import gitprotect as gp
+    ws = _superproject(tmp_path)
+    gp.forget_git_identity(ws)
+    gp.record_git_identity(ws)
+    try:
+        (ws / "new.txt").write_text("n", encoding="utf-8")
+        _git(ws, "add", "new.txt")
+        os.remove(ws / "sub" / ".git")  # a removed gitfile cannot repoint anything
+        assert gp.check_git_identity(ws) is None
+    finally:
+        gp.forget_git_identity(ws)
