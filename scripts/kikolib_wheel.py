@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
 # Author: Peter Kokosharov <peter.kokosharov@gmail.com>
-# AI models: claude-opus-5-5
+# AI models: claude-opus-5-5, claude-sonnet-5-5
 """The pinned kikolib wheel for the installs that carry kikolib themselves (Windows zip, installer, deb).
 
 The wheel is downloaded from PyPI once (standard library HTTPS; pip as a fallback, e.g. for a configured index),
@@ -11,6 +11,7 @@ build or an install from a checkout works offline after the first download (or a
 hand). kikolib is pure Python, so installing the wheel = unpacking its kikolib/ and dist-info folders into the
 folder that is on the app's PYTHONPATH. The pip-installed wheel (pyproject) takes kikolib as a normal dependency.
 
+    python -I scripts/kikolib_wheel.py version         print the pinned version
     python -I scripts/kikolib_wheel.py path            print the cached wheel (download it when missing)
     python -I scripts/kikolib_wheel.py extract DEST    unpack into DEST (DEST/kikolib, DEST/kikolib-*.dist-info)
     python -I scripts/kikolib_wheel.py extras STAGE    unpack into STAGE, print pkgkit "--extra SRC=DEST" values
@@ -101,7 +102,9 @@ def pkgkit_extras(stage: Path, cache: Path = CACHE) -> list[str]:
 
 
 def main(argv: list[str]) -> int:
-    if argv[:1] == ["path"] and len(argv) == 1:
+    if argv[:1] == ["version"] and len(argv) == 1:
+        print(VERSION)
+    elif argv[:1] == ["path"] and len(argv) == 1:
         print(wheel_path())
     elif argv[:1] == ["extract"] and len(argv) == 2:
         extract(Path(argv[1]))

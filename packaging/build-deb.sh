@@ -31,6 +31,7 @@ cp -a "$ROOT/ai_runtime_rex" "$PYDIR/"
 # kikolib: the pinned PyPI wheel unpacked as the top-level package "kikolib" (+ dist-info); follow-up: a separate
 # python3-kikolib package instead of carrying it here
 "${PYTHON:-python3}" -I "$ROOT/scripts/kikolib_wheel.py" extract "$PYDIR"
+KIKOLIB_VERSION="$("${PYTHON:-python3}" -I "$ROOT/scripts/kikolib_wheel.py" version | tr -d '\r')"  # the pin, one source
 # py_vision_free (the toolkit of "rex cli"): a local copy, never downloaded
 "${PYTHON:-python3}" -I "$ROOT/scripts/pyvision_local.py" extract "$PYDIR"
 # rexlib as the top-level package "rexlib" (the engine imports it from rexlib step S2 on)
@@ -75,7 +76,7 @@ Replaces: rex (<< 0.4~)
 Breaks: rex (<< 0.4~)
 Description: AI agent runtime with a JSON-lines bridge
  ai-rex is the Python runtime driven by the C++ TUI and other front-ends over stdin/stdout.
- This package installs the 'ai-rex' and 'rex' commands, the runtime/runtimelib/ai_runtime_rex modules, the pinned kikolib 0.3.1, py_vision_free (the toolkit of rex cli) and the
+ This package installs the 'ai-rex' and 'rex' commands, the runtime/runtimelib/ai_runtime_rex modules, the pinned kikolib $KIKOLIB_VERSION, py_vision_free (the toolkit of rex cli) and the
  optional native helper as /usr/lib/python3/dist-packages/ai_runtime_rex/core/native/librex_native.so.
 EOF
 

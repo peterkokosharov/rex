@@ -27,21 +27,27 @@ else
     echo "==> $CXX not found: building without rex_native.dll (pure Python fallback)"
 fi
 
+# add_extras SCRIPT STAGE: unpack a toolkit into STAGE and add its pkgkit --extra values. The script's output is read
+# into a variable first: a failing script stops the build (a process substitution would hide the failure).
+add_extras() {
+    local script="$1" stage="$2" out ex
+    rm -rf "$stage"
+    out="$("$PYTHON" -I "$ROOT/scripts/$script" extras "$stage")" || { echo "build failed: $script" >&2; exit 1; }
+    [ -n "${out//[[:space:]]/}" ] || { echo "build failed: $script printed no files" >&2; exit 1; }
+    while IFS= read -r ex; do
+        ex="${ex//[[:cntrl:]]/}"  # Windows python prints CRLF
+        [ -n "$ex" ] && EXTRA+=(--extra "$ex")
+    done <<< "$out"
+    return 0
+}
+
 # kikolib: the pinned PyPI wheel (downloaded once into build/kikolib-wheel), unpacked to the payload top level
 echo "==> Unpacking the pinned kikolib wheel"
-rm -rf "$DIST/kikolib-stage"
-while IFS= read -r ex; do
-    ex="${ex//[[:cntrl:]]/}"  # Windows python prints CRLF
-    [ -n "$ex" ] && EXTRA+=(--extra "$ex")
-done < <("$PYTHON" -I "$ROOT/scripts/kikolib_wheel.py" extras "$DIST/kikolib-stage")
+add_extras kikolib_wheel.py "$DIST/kikolib-stage"
 
 # py_vision_free (the toolkit of "rex cli"): a local copy (scripts/pyvision_local.py), never downloaded
 echo "==> Unpacking py_vision_free"
-rm -rf "$DIST/pyvision-stage"
-while IFS= read -r ex; do
-    ex="${ex//[[:cntrl:]]/}"  # Windows python prints CRLF
-    [ -n "$ex" ] && EXTRA+=(--extra "$ex")
-done < <("$PYTHON" -I "$ROOT/scripts/pyvision_local.py" extras "$DIST/pyvision-stage")
+add_extras pyvision_local.py "$DIST/pyvision-stage"
 
 "$PYTHON" -I "$ROOT/packaging/vendor/pkgkit/build.py" --root "$ROOT" --app "$ROOT/packaging/app.toml" \
     --out "$DIST" "${EXTRA[@]}"

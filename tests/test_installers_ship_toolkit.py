@@ -71,7 +71,7 @@ def test_zip_ships_toolkit_and_runs_extracted(tmp_path):
 
 def test_build_script_passes_the_toolkit_to_the_zip():
     text = (ROOT / "packaging" / "build-win-zip.sh").read_text(encoding="utf-8")
-    assert 'scripts/pyvision_local.py" extras' in text
+    assert 'add_extras pyvision_local.py "$DIST/pyvision-stage"' in text and 'scripts/$script" extras' in text
 
 
 def test_portable_installer_ships_toolkit_and_runs(tmp_path):
@@ -123,3 +123,65 @@ def test_zip_and_deb_ship_a_rex_launcher(tmp_path):
         assert any(n.endswith("/rex/rex.cmd") for n in names) and any(n.endswith("/rex/ai-rex.cmd") for n in names)
         rex_cmd = next(n for n in names if n.endswith("/rex/rex.cmd"))
         assert b"\r\n" in z.read(rex_cmd)
+
+
+def _fake_wheel(folder: Path, version: str) -> Path:
+    folder.mkdir(parents=True, exist_ok=True)
+    wheel = folder / f"py_vision_free-{version}-py3-none-any.whl"
+    with zipfile.ZipFile(wheel, "w") as z:
+        z.writestr("py_vision_free/__init__.py", f"VERSION = {version!r}\n")
+    return wheel
+
+
+def test_pin_in_the_script_matches_pyproject():
+    deps = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["dependencies"]
+    spec = next(d for d in deps if d.startswith("py-vision-free"))
+    assert spec.replace(" ", "") == "py-vision-free>=1.0.1,<2"
+    assert (pyvision_local.MIN_VERSION, pyvision_local.MAX_VERSION) == ((1, 0, 1), (2,))
+
+
+def test_explicit_wheel_wins_over_the_cache_and_must_match_the_pin(tmp_path, monkeypatch):
+    cache = tmp_path / "cache"
+    _fake_wheel(cache, "1.0.1")
+    chosen = _fake_wheel(tmp_path / "mine", "1.2.0")
+    monkeypatch.setenv("PY_VISION_FREE_WHEEL", str(chosen))
+    assert pyvision_local.find_wheel(cache, tmp_path / "none").name == "py_vision_free-1.2.0-py3-none-any.whl"
+    monkeypatch.setenv("PY_VISION_FREE_WHEEL", str(_fake_wheel(tmp_path / "two", "2.0.0")))
+    with pytest.raises(SystemExit, match="outside the pin"):
+        pyvision_local.find_wheel(cache, tmp_path / "none")
+    monkeypatch.setenv("PY_VISION_FREE_WHEEL", str(tmp_path / "missing.whl"))
+    with pytest.raises(SystemExit, match="not a file"):
+        pyvision_local.find_wheel(cache, tmp_path / "none")
+
+
+def test_wheels_outside_the_pin_in_cache_or_sibling_are_ignored(tmp_path, monkeypatch):
+    monkeypatch.delenv("PY_VISION_FREE_WHEEL", raising=False)
+    _fake_wheel(tmp_path / "cache", "1.0.0")
+    _fake_wheel(tmp_path / "sib", "2.1.0")
+    assert pyvision_local.find_wheel(tmp_path / "cache", tmp_path / "sib") is None
+    _fake_wheel(tmp_path / "sib", "1.4.2")
+    assert pyvision_local.find_wheel(tmp_path / "cache", tmp_path / "sib").name.startswith("py_vision_free-1.4.2")
+
+
+def test_installed_copy_without_a_matching_dist_info_is_refused(tmp_path, monkeypatch):
+    from importlib.metadata import PackageNotFoundError
+    monkeypatch.delenv("PY_VISION_FREE_WHEEL", raising=False)
+
+    def missing(name):
+        raise PackageNotFoundError(name)
+
+    monkeypatch.setattr("importlib.metadata.version", missing)
+    spec = type("Spec", (), {"origin": str(tmp_path / "py_vision_free" / "__init__.py")})
+    monkeypatch.setattr("importlib.util.find_spec", lambda name: spec)
+    with pytest.raises(SystemExit, match="dist-info"):
+        pyvision_local.extract(tmp_path / "lib", tmp_path / "nocache", tmp_path / "nosib")
+
+
+def test_build_scripts_do_not_hide_a_failing_toolkit_step():
+    zip_script = (ROOT / "packaging" / "build-win-zip.sh").read_text(encoding="utf-8")
+    assert "< <(" not in zip_script and "|| { echo" in zip_script
+    deb_script = (ROOT / "packaging" / "build-deb.sh").read_text(encoding="utf-8")
+    assert "kikolib 0.3." not in deb_script and "$KIKOLIB_VERSION" in deb_script
+    from tests.test_kikolib_pypi import kikolib_wheel
+    assert subprocess.run([sys.executable, "-I", str(ROOT / "scripts" / "kikolib_wheel.py"), "version"],
+                          capture_output=True, text=True).stdout.strip() == kikolib_wheel.VERSION
