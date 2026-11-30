@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from ..config import Config
+from ..config.boolean import parse_bool
 from .engine import DEFAULT_ENGINE, configured_name, engine_name, ensure_engine_ready
 from .gitprotect import git_protect_mounts, record_git_identity, unsupported_repo_reason
 from .gitwatch import GitWatch, GuardTampered, host_is_case_insensitive, report, start_watch
@@ -81,7 +82,8 @@ class GuardClient(GuardMethods):
             pids_limit=guard_cfg.get("pids_limit", 100),
             allowed_domains=guard_cfg.get("allowed_domains", ""),
             # docker_guard.network true: network_mode "" = no --network flag (the engine's default networking)
-            network_mode="" if guard_cfg.get("network") else guard_cfg.get("network_mode", "none"),
+            network_mode="" if parse_bool(guard_cfg.get("network"), "docker_guard.network")
+                else guard_cfg.get("network_mode", "none"),
         )
         client.engine = str(guard_cfg.get("engine") or DEFAULT_ENGINE)
         return client

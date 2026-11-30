@@ -11,6 +11,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from ai_runtime_rex.core.config import Config
 from ai_runtime_rex.core.guard import GuardClient, engine
 
 
@@ -124,3 +125,17 @@ def test_hints_name_the_configured_engine():
     from ai_runtime_rex.core.guard import configured_name
     with patch("ai_runtime_rex.core.guard.engine.configured_engine", return_value="C:/p/podman.exe"):
         assert configured_name() == "podman"
+
+
+@pytest.mark.parametrize("value,empty", [(True, True), ("true", True), ("YES", True), ("on", True), (1, True),
+                                          (False, False), ("no", False), ("off", False), ("false", False),
+                                          ("0", False), (0, False), (None, False), ("", False)])
+def test_network_setting_is_parsed_strictly(value, empty):
+    """``AI_REX_DOCKER_GUARD__NETWORK=no`` must not give the container default networking (audit 2026-11-30)."""
+    client = GuardClient.from_config(Config({"docker_guard": {"network": value}}))
+    assert (client.network_mode == "") is empty
+
+
+def test_network_setting_with_an_unknown_string_is_a_config_error():
+    with pytest.raises(ValueError, match="docker_guard.network.*not a boolean"):
+        GuardClient.from_config(Config({"docker_guard": {"network": "maybe"}}))
