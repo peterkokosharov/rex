@@ -37,7 +37,7 @@ ALLOWED: dict[tuple[str, str], int] = {
     ("file-lines", "ai_runtime_rex/core/mcp/__init__.py"): 579,
     ("function-params", "ai_runtime_rex/core/mcp/cliconfig.py::apply"): 8,
     ("file-lines", "ai_runtime_rex/core/permissions/bash_parse.py"): 805,
-    ("file-lines", "ai_runtime_rex/core/permissions/rules.py"): 569,
+    ("file-lines", "ai_runtime_rex/core/permissions/rules.py"): 514,
     ("file-lines", "ai_runtime_rex/core/tools/bash.py"): 603,
     ("function-params", "ai_runtime_rex/core/tools/bash.py::resolve_shell"): 11,
     ("file-lines", "ai_runtime_rex/extras/orchestrator/orchestrator.py"): 535,

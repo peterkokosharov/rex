@@ -70,6 +70,8 @@ from .bash_parse import (  # noqa: F401
     allow_blocker, deny_subjects, dynamic_command_word, join_continuations, quote_mask, scan_bash, split_bash,
     too_complex,
 )
+from .globs import _cmd_match, _glob_bracket, _glob_match, _glob_to_regex, escape_glob  # noqa: F401
+from .real_paths import real_alternatives
 from .path_norm import _DRIVE, _is_abs, _norm, normalize_path  # noqa: F401
 from .store import load_store, save_store, store_path  # noqa: F401
 
@@ -102,66 +104,7 @@ class RuleParseError(ValueError):
 
 
 # ---------------------------------------------------------------- globbing
-
-def _glob_to_regex(glob: str, *, path: bool) -> re.Pattern[str]:
-    """Translate a glob to a regex. ``path`` mode: ``*`` stops at ``/``, ``**`` crosses it."""
-    out: list[str] = []
-    i, n = 0, len(glob)
-    while i < n:
-        c = glob[i]
-        if c == "*" and path and glob.startswith("**", i):
-            slash = glob.startswith("**/", i)
-            out.append("(?:.*/)?" if slash else ".*")
-            i += 3 if slash else 2
-            continue
-        if c == "*":
-            out.append("[^/]*" if path else ".*")
-        elif c == "?":
-            out.append("[^/]" if path else ".")
-        elif c == "[":
-            piece, i = _glob_bracket(glob, i)
-            out.append(piece)
-        else:
-            out.append(re.escape(c))
-        i += 1
-    return re.compile("".join(out), re.DOTALL)
-
-
-def _glob_bracket(glob: str, i: int) -> tuple[str, int]:
-    """Regex for the ``[...]`` class starting at ``glob[i]`` and the index of its ``]`` (a lone ``[`` is literal)."""
-    n = len(glob)
-    j = i + 1
-    if j < n and glob[j] in "!^":
-        j += 1
-    if j < n and glob[j] == "]":
-        j += 1
-    while j < n and glob[j] != "]":
-        j += 1
-    if j >= n:
-        return re.escape("["), i
-    body = glob[i + 1:j]
-    if body[:1] in "!^":
-        body = "^" + body[1:]
-    body = body.replace("\\", "\\\\").replace("[", "\\[")
-    return "[" + body + "]", j
-
-
-def _glob_match(glob: str, text: str, *, path: bool) -> bool:
-    if path and os.name == "nt":
-        glob, text = glob.lower(), text.lower()
-    return _glob_to_regex(glob, path=path).fullmatch(text) is not None
-
-
-def _cmd_match(glob: str, text: str) -> bool:
-    """Command/op match: a trailing ``" *"`` also matches the bare command."""
-    if _glob_match(glob, text, path=False):
-        return True
-    return glob.endswith(" *") and _glob_match(glob[:-2], text, path=False)
-
-
-def escape_glob(text: str) -> str:
-    """Make ``text`` match itself literally in a rule spec."""
-    return re.sub(r"([*?\[])", r"[\1]", text)
+# (moved to globs.py, re-exported here)
 
 
 # --------------------------------------------------------- call description
@@ -444,6 +387,8 @@ class PermissionRules:
                 return early
         subjects = _subjects(tool, args, self.workspace)
         strict_subjects, unsafe, too_deep = _strict_subjects(tool, args, subjects, mode)
+        for alt in real_alternatives(tool, subjects, self.workspace):  # symlinks: deny/ask see the target too
+            strict_subjects = strict_subjects + _strict_subjects(tool, args, [alt], mode)[0]
         buffer_path = buffer_target(tool, args)
         if (self.buffer is not None and buffer_path is not None and kind == KIND_WRITE
                 and self.buffer.protects(buffer_path)):
