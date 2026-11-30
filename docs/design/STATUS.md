@@ -1,0 +1,26 @@
+# rex design status
+
+This file tracks every stage of the 2026-11-30 plans and the open review items. Update it after each agent hand-back.
+"Released" means included in a published rex version. Dates are 2026-MM-DD; "-" means not yet.
+
+Plans: [tools and plugins](2026-11-30-tools-and-plugins-plan.md) (P), [sub-agents](2026-11-30-subagents-plan.md) (S).
+
+| item | plan doc + section | designed | built | reviewed | released | commit/notes |
+|---|---|---|---|---|---|---|
+| Tool loader + built-in manifests + security manager | P section 7, stage 1 | 2026-11-30 | - | - | - | - |
+| `kb` search package | P section 7, stage 2 (section 3) | 2026-11-30 | - | - | - | - |
+| Seams, lock, trust | P section 7, stage 3 | 2026-11-30 | - | - | - | - |
+| `rex tool serve` (MCP) | P section 7, stage 4 | 2026-11-30 | - | - | - | - |
+| Further tool packages (github, sonar, pdf, kb Solr) | P section 7, stage 5 | 2026-11-30 | - | - | - | - |
+| Controller channel for roni | P section 7, stage 6 | 2026-11-30 | - | - | - | needs S steps 1-4 and 6 |
+| Sub-agents 1: roles, spec, narrowing | S section 7, step 1 | 2026-11-30 | - | - | - | - |
+| Sub-agents 2: child runner in-process | S section 7, step 2 | 2026-11-30 | - | - | - | - |
+| Sub-agents 3: process + channel | S section 7, step 3 | 2026-11-30 | - | - | - | - |
+| Sub-agents 4: manager + `task` tool, foreground | S section 7, step 4 | 2026-11-30 | - | - | - | - |
+| Sub-agents 5: rex rt UX | S section 7, step 5 | 2026-11-30 | - | - | - | - |
+| Sub-agents 6: background, parallel, resume | S section 7, step 6 | 2026-11-30 | - | - | - | - |
+| Sub-agents 7: guard mode | S section 7, step 7 | 2026-11-30 | - | - | - | - |
+| Sub-agents 8: recipes | S section 7, step 8 | 2026-11-30 | - | - | - | - |
+| Packaging: one installer per mode | P section 7a (after stage 1, before v1) | 2026-11-30 | - | - | - | runtime / tui / ui / web + add-on tool packages |
+| Guard .git read-only + host check | open item (guard) | - | 2026-11-30 | review running | - | commits 042eacc..aa55427 |
+| regex/alias/grep LOW fixes | open item (review findings) | - | 2026-11-30 | - | - | commits caf0e39, 8ca2384, 541beaf |

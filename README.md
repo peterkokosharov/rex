@@ -132,6 +132,7 @@ starting with `!` runs in the local shell and is never sent to the model.
 | [docs/PROTOCOLS.md](docs/PROTOCOLS.md) | JSON-lines bridge (`--jsonl`) and ACP (`ai-rex acp`) |
 | [docs/CLAUDE-CLI-GATEWAY.md](docs/CLAUDE-CLI-GATEWAY.md) | `scripts/claude_cli_gateway.py`: the logged-in `claude` CLI as an OpenAI-compatible endpoint |
 | [docs/AGENT-PROFILES.md](docs/AGENT-PROFILES.md) | Layered agent instructions (profiles) |
+| [docs/design/STATUS.md](docs/design/STATUS.md) | Status of the design plans: [tools and plugins](docs/design/2026-11-30-tools-and-plugins-plan.md), [sub-agents](docs/design/2026-11-30-subagents-plan.md) |
 | [TESTING.md](TESTING.md) | How to run every test suite |
 | [RELEASE.md](RELEASE.md) | Debian package and Windows zip |
 | [docs/INDEX.md](docs/INDEX.md) | Every document, with reading order and status |
