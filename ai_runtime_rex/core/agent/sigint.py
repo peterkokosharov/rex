@@ -14,6 +14,10 @@ import threading
 from typing import Any, Iterator
 
 
+def _set_handler(handler: Any) -> Any:
+    return signal.signal(signal.SIGINT, handler)
+
+
 @contextlib.contextmanager
 def sigint_scope(loop: Any) -> Iterator[None]:
     """Install ``loop._handle_interrupt`` as the SIGINT handler for one request and restore the previous handler
@@ -23,8 +27,8 @@ def sigint_scope(loop: Any) -> Iterator[None]:
     if not (loop._owns_sigint and threading.current_thread() is threading.main_thread()):
         yield
         return
-    previous = signal.signal(signal.SIGINT, loop._handle_interrupt)
+    previous = _set_handler(loop._handle_interrupt)
     try:
         yield
     finally:
-        signal.signal(signal.SIGINT, previous if previous is not None else signal.SIG_DFL)
+        _set_handler(previous if previous is not None else signal.SIG_DFL)

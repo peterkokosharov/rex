@@ -66,7 +66,7 @@ ALLOWED: dict[tuple[str, str], tuple[int, str]] = {
     ("library-print", "ai_runtime_rex/core/skills/cli.py"): (6, "C5"),
     ("library-print", "ai_runtime_rex/core/tools/mcp_tool.py"): (2, "C5"),
     ("library-print", "ai_runtime_rex/core/trust.py"): (1, "C5"),
-    ("library-signal.signal", "ai_runtime_rex/core/agent/loop.py"): (1, "C3"),
+    ("library-signal.signal", "ai_runtime_rex/core/agent/sigint.py"): (1, "C3"),
     ("third-party-import", "ai_runtime_rex/core/cli/readline.py"): (1, "C17 / optional Windows readline"),
     ("third-party-import", "ai_runtime_rex/core/guard/sandbox.py"): (1, "C17 / optional Windows readline"),
     ("upward-import", "ai_runtime_rex/core/acp/server.py"): (1, "C11/C13 layering upside down"),
