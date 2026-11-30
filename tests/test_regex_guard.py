@@ -48,3 +48,20 @@ def test_grep_deadline_is_checked_inside_the_line_loop(tmp_path, monkeypatch):
     matches: list = []
     assert fileops._grep_file(f, "big.txt", re.compile("x"), matches, deadline=5) is True
     assert 0 < len(matches) < 50
+
+
+def test_guard_mode_grep_gets_the_same_regex_check_on_the_host():
+    """A catastrophic pattern must not reach the single-threaded container (audit 2026-11-30, haiku #3)."""
+    from unittest.mock import MagicMock
+
+    from ai_runtime_rex.core.config import Config
+    from ai_runtime_rex.core.tools.fileops import FileOpsTool
+    tool = FileOpsTool(Config({}))
+    guard = MagicMock()
+    tool._guard = guard
+    with pytest.raises(ValueError, match="refused"):
+        tool.execute(operation="grep", pattern="(a+)+$", path=".")
+    guard.fs_grep.assert_not_called()
+    guard.fs_grep.return_value = []
+    tool.execute(operation="grep", pattern="needle", path=".")
+    guard.fs_grep.assert_called_once()

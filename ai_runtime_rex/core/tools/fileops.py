@@ -266,6 +266,7 @@ class FileOpsTool(Tool):
             path = kwargs.pop("path", ".")
             include = kwargs.pop("include", None)
             exclude = kwargs.pop("exclude", None)
+            compile_safe(pattern)  # the same size and nested-repeat check as local grep, before the container sees it
             return {"matches": guard.fs_grep(pattern, path, include, exclude)}
         else:
             raise ValueError(f"Unknown operation: {operation}")
