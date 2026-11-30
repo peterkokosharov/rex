@@ -34,5 +34,12 @@ while IFS= read -r ex; do
     [ -n "$ex" ] && EXTRA+=(--extra "$ex")
 done < <("$PYTHON" -I "$ROOT/scripts/kikolib_wheel.py" extras "$DIST/kikolib-stage")
 
+# py_vision_free (the toolkit of "rex cli"): a local copy (scripts/pyvision_local.py), never downloaded
+echo "==> Unpacking py_vision_free"
+rm -rf "$DIST/pyvision-stage"
+while IFS= read -r ex; do
+    [ -n "$ex" ] && EXTRA+=(--extra "$ex")
+done < <("$PYTHON" -I "$ROOT/scripts/pyvision_local.py" extras "$DIST/pyvision-stage")
+
 "$PYTHON" -I "$ROOT/packaging/vendor/pkgkit/build.py" --root "$ROOT" --app "$ROOT/packaging/app.toml" \
     --out "$DIST" "${EXTRA[@]}"

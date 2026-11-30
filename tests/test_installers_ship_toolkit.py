@@ -1,0 +1,100 @@
+# SPDX-License-Identifier: MIT
+# Author: Peter Kokosharov <peter.kokosharov@gmail.com>
+# AI models: claude-sonnet-5-5
+"""Every installer ships py_vision_free, the toolkit of ``rex cli`` (a local copy, never downloaded).
+
+The Windows zip is really built (pkgkit), extracted into a temp folder and run headless with ``-S`` (no site-packages,
+so the test venv cannot hide a missing toolkit). The portable installer is run into a temp folder the same way. The
+deb needs g++ and dpkg, so its build script and its staging step are checked instead; the wheel names it as a
+dependency.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import os
+import subprocess
+import sys
+import tomllib
+import zipfile
+from pathlib import Path
+
+import pytest
+
+from tests.test_kikolib_pypi import zip_kikolib_extras
+
+ROOT = Path(__file__).resolve().parent.parent
+_spec = importlib.util.spec_from_file_location("pyvision_local", ROOT / "scripts" / "pyvision_local.py")
+pyvision_local = importlib.util.module_from_spec(_spec)  # type: ignore[arg-type]
+_spec.loader.exec_module(pyvision_local)  # type: ignore[union-attr]
+
+# What an installed copy runs for "rex cli" up to the terminal check: the launcher's help, and the TUI module that
+# imports the toolkit. -S: no site-packages; the toolkit must come from the install folder.
+PROBE = ("import sys; from ai_runtime_rex.cli import launch, app, paths; import py_vision_free; "
+         "print(py_vision_free.__file__); sys.exit(launch.main(['help']))")
+
+
+def _run_installed(lib: Path) -> str:
+    env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+    env["PYTHONPATH"] = str(lib)
+    r = subprocess.run([sys.executable, "-P", "-S", "-c", PROBE], env=env, capture_output=True, text=True,
+                       stdin=subprocess.DEVNULL, timeout=120, cwd=str(lib.parent))
+    assert r.returncode == 0, r.stdout + r.stderr
+    first = Path(r.stdout.splitlines()[0]).resolve()
+    assert lib.resolve() in first.parents, f"py_vision_free came from {first}, not from {lib}"
+    assert "rex cli" in r.stdout
+    return r.stdout
+
+
+def test_local_copy_unpacks_the_package(tmp_path):
+    written = pyvision_local.extract(tmp_path / "lib")
+    names = {p.relative_to(tmp_path / "lib").as_posix() for p in written}
+    assert "py_vision_free/__init__.py" in names and "py_vision_free/app.py" in names
+    extras = pyvision_local.pkgkit_extras(tmp_path / "stage")
+    assert any(e.endswith("=py_vision_free/__init__.py") for e in extras)
+
+
+def test_zip_ships_toolkit_and_runs_extracted(tmp_path):
+    extras = [a for ex in pyvision_local.pkgkit_extras(tmp_path / "pv-stage") for a in ("--extra", ex)]
+    out = subprocess.run([sys.executable, "-I", str(ROOT / "packaging/vendor/pkgkit/build.py"), "--root", str(ROOT),
+                          "--app", str(ROOT / "packaging/app.toml"), "--out", str(tmp_path / "dist"),
+                          *zip_kikolib_extras(tmp_path), *extras],
+                         capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=300)
+    assert out.returncode == 0, out.stdout + out.stderr
+    (zpath,) = (tmp_path / "dist").glob("ai-rex-*-win-x64.zip")
+    with zipfile.ZipFile(zpath) as z:
+        assert any(n.endswith("/rex/py_vision_free/__init__.py") for n in z.namelist())
+        top = z.namelist()[0].split("/")[0]
+        z.extractall(tmp_path / "x")
+    _run_installed(tmp_path / "x" / top / "payload" / "rex")
+
+
+def test_build_script_passes_the_toolkit_to_the_zip():
+    text = (ROOT / "packaging" / "build-win-zip.sh").read_text(encoding="utf-8")
+    assert 'scripts/pyvision_local.py" extras' in text
+
+
+def test_portable_installer_ships_toolkit_and_runs(tmp_path):
+    spec = importlib.util.spec_from_file_location("install_ai_rex", ROOT / "scripts" / "install_ai_rex.py")
+    mod = importlib.util.module_from_spec(spec)  # type: ignore[arg-type]
+    spec.loader.exec_module(mod)  # type: ignore[union-attr]
+    dest = mod.install(tmp_path / "ai-rex").parent
+    assert (dest / "lib" / "py_vision_free" / "__init__.py").is_file()
+    _run_installed(dest / "lib")
+
+
+def test_deb_stages_the_toolkit(tmp_path):
+    text = (ROOT / "packaging" / "build-deb.sh").read_text(encoding="utf-8")
+    assert 'scripts/pyvision_local.py" extract "$PYDIR"' in text
+    assert pyvision_local.extract(tmp_path / "dist-packages")  # the call the script makes
+    assert (tmp_path / "dist-packages" / "py_vision_free" / "__init__.py").is_file()
+
+
+def test_wheel_depends_on_the_toolkit():
+    cfg = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    assert any(d.startswith("py-vision-free") for d in cfg["project"]["dependencies"])
+
+
+@pytest.mark.skipif(not (ROOT / "install.sh").is_file(), reason="no install.sh")
+def test_install_sh_uses_the_python_installer():
+    assert "scripts/install_ai_rex.py" in (ROOT / "install.sh").read_text(encoding="utf-8")

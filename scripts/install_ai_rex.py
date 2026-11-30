@@ -53,8 +53,8 @@ IGNORE = shutil.ignore_patterns("__pycache__", "*.pyc", "*.egg-info")
 
 def _load(name: str) -> Any:
     """install_templates.py (launcher and uninstall texts), kikolib_wheel.py (the pinned kikolib wheel), winpath.py
-    (Windows user PATH) and install_check.py live next to this file, loaded by path ("python -I" leaves it off
-    sys.path)."""
+    (Windows user PATH), install_check.py and pyvision_local.py (rex cli toolkit) live next to this file, loaded by
+    path ("python -I" leaves it off sys.path)."""
     spec = importlib.util.spec_from_file_location(name, Path(__file__).with_name(name + ".py"))
     module = importlib.util.module_from_spec(spec)  # type: ignore[arg-type]
     spec.loader.exec_module(module)  # type: ignore[union-attr]
@@ -62,7 +62,7 @@ def _load(name: str) -> Any:
 
 
 _templates, kikolib_wheel, winpath = _load("install_templates"), _load("kikolib_wheel"), _load("winpath")
-_check = _load("install_check")  # the --check step
+_check, pyvision_local = _load("install_check"), _load("pyvision_local")  # --check step; rex cli toolkit
 GUARD_IMAGE, OLD_GUARD_IMAGES = _check.GUARD_IMAGE, _check.OLD_GUARD_IMAGES
 health_url, probe, guard_status, post_check = _check.health_url, _check.probe, _check.guard_status, _check.post_check
 CMD, SH, INSTALL_CMD = _templates.CMD, _templates.SH, _templates.INSTALL_CMD
@@ -98,12 +98,12 @@ def install(dest: Path) -> Path:
         raise SystemExit(f"refusing: {dest} is not empty and not an ai-rex install (an older one? choose another "
                          "folder, or answer y to the old-trace question / run uninstall.sh --legacy-only)")
     lib = dest / "lib"
-    if lib.exists():
-        shutil.rmtree(lib)
+    shutil.rmtree(lib, ignore_errors=True)
     lib.mkdir(parents=True)
     for pkg in (*PACKAGES, "rexlib/rexlib"):  # rexlib -> lib/rexlib
         shutil.copytree(ROOT / pkg, lib / pkg.removeprefix("rexlib/"), ignore=IGNORE)
-    kikolib_wheel.extract(lib)  # lib/kikolib (+ dist-info) from the pinned wheel
+    for source in (kikolib_wheel, pyvision_local):  # lib/kikolib, lib/py_vision_free
+        source.extract(lib)
     for name, text in (("ai-rex.cmd", CMD), ("rex.cmd", _templates.REX_CMD), ("uninstall.cmd", UNINSTALL_CMD),
                        ("install.cmd", INSTALL_CMD)):
         (dest / name).write_bytes(text.replace("\n", "\r\n").encode())

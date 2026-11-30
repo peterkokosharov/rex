@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Author: Peter Kokosharov <peter.kokosharov@gmail.com>
-# AI models: claude-opus-5-5
+# AI models: claude-sonnet-5-5, claude-opus-5-5
 """Terminal renderer for agent output (stdlib only).
 
 Everything that comes from the model or a tool goes through :class:`TerminalText` before it reaches the
@@ -201,11 +201,11 @@ class Renderer:
             hint = ""
             low = msg.lower()
             if "permission denied while trying to connect to the docker api" in low:
-                hint = " (hint: docker group/newgrp, or /local on for dev)"
+                hint = " (hint: docker group/newgrp, then restart rex; /local on is unguarded mode (no container))"
             elif "unable to find image 'ai-rex-guard:latest'" in low:
-                hint = " (hint: docker build -t ai-rex-guard:latest <ai-rex checkout>, or /local on for dev)"
+                hint = " (hint: docker build -t ai-rex-guard:latest <ai-rex checkout>, then restart rex; /local on is unguarded mode (no container))"
             elif "path traversal attempt" in low:
-                hint = " (hint: guard path policy; use workspace path or /local on for dev)"
+                hint = " (hint: guard path policy; use a workspace path; /local on is unguarded mode (no container))"
             msg = msg[:300] + ("..." if len(msg) > 300 else "")
             self._write(ansi.red(f"  └ {msg}{hint}") + "\n")
 
