@@ -71,6 +71,7 @@ from .bash_parse import (  # noqa: F401
     too_complex, config_injection,
 )
 from .globs import _cmd_match, _glob_bracket, _glob_match, _glob_to_regex, escape_glob  # noqa: F401
+from .git_paths import MESSAGE as GIT_PATH_MESSAGE, protected_git_path
 from .real_paths import real_alternatives
 from .path_norm import _DRIVE, _is_abs, _norm, normalize_path  # noqa: F401
 from .store import load_store, save_store, store_path  # noqa: F401
@@ -101,10 +102,6 @@ _DECISIONS = {"allow": ALLOW, "ask": ASK, "deny": DENY}
 
 class RuleParseError(ValueError):
     """Raised for a rule string that does not follow ``Tool(spec)``."""
-
-
-# ---------------------------------------------------------------- globbing
-# (moved to globs.py, re-exported here)
 
 
 # --------------------------------------------------------- call description
@@ -391,6 +388,8 @@ class PermissionRules:
             return RuleVerdict(DENY, kind, "deny", None, "Permission denied (git config set from the command line)")
         for alt in real_alternatives(tool, subjects, self.workspace):  # symlinks: deny/ask see the target too
             strict_subjects = strict_subjects + _strict_subjects(tool, args, [alt], mode)[0]
+        if kind == KIND_WRITE and protected_git_path(tool, args, self.workspace):
+            return RuleVerdict(DENY, kind, "deny", None, GIT_PATH_MESSAGE)
         buffer_path = buffer_target(tool, args)
         if self.buffer is not None and buffer_path is not None and kind == KIND_WRITE and self.buffer.protects(buffer_path):
             return RuleVerdict(DENY, kind, "deny", None, "Permission denied (the allow buffer folder is protected)")

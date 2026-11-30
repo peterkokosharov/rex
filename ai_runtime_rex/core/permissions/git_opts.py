@@ -24,8 +24,14 @@ _FLAGS = {"-p", "-P", "--paginate", "--no-pager", "--bare", "--no-replace-object
 
 DENIED_WORD = "rex-denied-git-config"  # command word that rules.py turns into an outright DENY
 MAX_ALIAS_DEPTH = 10
-_FORBIDDEN_KEY = re.compile(r"^(include\.path|includeif\..*)$", re.IGNORECASE)
-GIT_CONFIG_ENV = re.compile(r"\bGIT_CONFIG_(?:COUNT|KEY_\d+|VALUE_\d+|PARAMETERS|GLOBAL|SYSTEM)\b")
+_FORBIDDEN_KEY = re.compile(r"^(include\.path|includeif\..*|core\.(?:sshcommand|fsmonitor|hookspath))$",
+                            re.IGNORECASE)
+_GC = r"GIT_CONFIG_(?:COUNT|KEY_\d+|VALUE_\d+|PARAMETERS|GLOBAL|SYSTEM)"
+GIT_CONFIG_ENV = re.compile(r"\b" + _GC + r"\b")  # a bare name, used for the names of the ``env`` argument
+# In a command line only an env ASSIGNMENT (``GIT_CONFIG_COUNT=1 git ...``, ``export`` / ``env`` forms) counts; the
+# name as text (``grep -r GIT_CONFIG_COUNT src/``) does not.
+GIT_CONFIG_ASSIGN = re.compile(r"(?<![\w./-])" + _GC + r"\s*=|\b(?:export|env|declare|typeset)\s+(?:[^;&|\n]*\s)?"
+                               + _GC + r"\b")
 
 
 def _alias(option: str) -> tuple[str, str] | None:
@@ -81,9 +87,10 @@ def strip_git_options(words: list[str], aliases: dict[str, str] | None = None, d
 
 
 def config_injection(args: dict, subjects: list[str]) -> bool:
-    """Always denied: GIT_CONFIG_* variables in the command or ``env`` argument, ``-c include.path``,
-    ``--config-env=alias.*`` (``subjects`` carry the marker word those leave behind)."""
+    """Always denied: GIT_CONFIG_* assignments in the command or ``env`` argument, ``-c include.path``,
+    ``-c core.sshCommand`` / ``core.fsmonitor`` / ``core.hooksPath``, ``--config-env=alias.*``
+    (``subjects`` carry the marker word those leave behind)."""
     env = args.get("env")
     names = " ".join(str(k) for k in env) if isinstance(env, dict) else ""
-    return bool(GIT_CONFIG_ENV.search(str(args.get("command", ""))) or GIT_CONFIG_ENV.search(names)
+    return bool(GIT_CONFIG_ASSIGN.search(str(args.get("command", ""))) or GIT_CONFIG_ENV.search(names)
                 or any(DENIED_WORD in s for s in subjects))

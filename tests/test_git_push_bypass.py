@@ -42,6 +42,9 @@ def test_alias_case_and_chain_resolve_to_push(cmd):
     "git --config-env=alias.p=X p", "git -c include.path=/tmp/x status", "git -c includeIf.gitdir:/a/.path=/x log",
     "git -c alias.p=p p", "GIT_CONFIG_COUNT=1 git status", "env GIT_CONFIG_PARAMETERS=x git log",
     "GIT_CONFIG_KEY_0=alias.p git status", "echo hi; GIT_CONFIG_VALUE_0=push git status",
+    "git -c core.sshCommand=/tmp/x fetch", "git -c core.sshcommand=/tmp/x fetch", "git --config-env core.sshCommand fetch",
+    "git --config-env=core.sshCommand=V fetch", "git -c core.fsmonitor=/tmp/x status", "git -c core.hooksPath=/tmp/h commit",
+    "export GIT_CONFIG_COUNT; git status", "env -i GIT_CONFIG_GLOBAL=/x git status",
 ])
 def test_config_injection_is_denied_without_any_rule(cmd):
     r = PermissionRules({}, "/ws", persist=False)
@@ -52,3 +55,31 @@ def test_config_env_variables_in_the_env_argument_are_denied():
     r = PermissionRules({}, "/ws", persist=False)
     assert r.evaluate("bash", {"command": "git status", "env": {"GIT_CONFIG_COUNT": "1"}},
                       "guard").decision == R.DENY
+
+
+@pytest.mark.parametrize("cmd", [
+    "grep -r GIT_CONFIG_COUNT src/", "grep -rn 'GIT_CONFIG_KEY_0' .", "cat docs/GIT_CONFIG_PARAMETERS.md",
+    "git -c user.name=x status",
+])
+def test_git_config_names_as_text_are_not_injection(cmd):
+    r = PermissionRules({}, "/ws", persist=False)
+    assert r.evaluate("bash", {"command": cmd}, "guard").decision != R.DENY
+
+
+def test_write_tools_never_touch_git_control_files(tmp_path):
+    (tmp_path / ".git").mkdir()
+    (tmp_path / ".git" / "config").write_text("[core]\n\thooksPath = .husky/_\n", encoding="utf-8")
+    (tmp_path / ".husky" / "_").mkdir(parents=True)
+    r = PermissionRules({"allow": ["edit(**)", "fileops(**)"]}, str(tmp_path), persist=False)
+    for mode in ("local", "guard"):
+        for tool, args in [
+            ("edit", {"path": ".git/hooks/pre-commit"}), ("edit", {"path": "sub/.git"}),
+            ("fileops", {"operation": "write", "path": ".git"}), ("edit", {"path": ".gitmodules"}),
+            ("edit", {"path": "a/.gitmodules"}), ("edit", {"path": ".husky/pre-commit"}),
+            ("fileops", {"operation": "write", "path": ".husky/_/h"}),
+            ("fileops", {"operation": "move", "path": "x", "dest": ".git/config"}),
+        ]:
+            v = r.evaluate(tool, args, mode)
+            assert v.decision == R.DENY and "git control files" in v.reason, (mode, tool, args)
+        assert r.evaluate("edit", {"path": "src/a.py"}, mode).decision != R.DENY
+        assert r.evaluate("fileops", {"operation": "read", "path": ".git/config"}, mode).decision != R.DENY
