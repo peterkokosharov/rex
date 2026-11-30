@@ -318,8 +318,7 @@ def find_legacy(home: Optional[Path] = None, current: Optional[Path] = None, *, 
     found += [Trace(home / rel, "older config folder name; may belong to another program, check by hand", False)
               for rel in LIST_ONLY_DIRS if (home / rel).is_dir()]
     found += _legacy_wrapper_traces(home, current)
-    engine = _check.guard_engine()
-    if images and which(engine):
+    if images and which(engine := _check.guard_engine()):
         found += _image_traces(((GUARD_IMAGE,) if current_image else ()) + OLD_GUARD_IMAGES, run, engine)
     return found
 
