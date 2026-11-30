@@ -357,15 +357,21 @@ class FileOpsTool(Tool):
         deadline = time.monotonic() + DEADLINE_SECONDS
         for fp, rel in _grep_candidates(walk, root, kwargs.get("include"), kwargs.get("exclude")):
             if time.monotonic() > deadline:
-                return {"matches": matches, "partial": True,
-                        "note": f"grep stopped after {DEADLINE_SECONDS:g}s: the result is partial, "
-                                "later files were not searched; narrow the path or the pattern"}
-            if _grep_file(fp, rel, rx, matches):
+                return _partial_grep(matches)
+            if _grep_file(fp, rel, rx, matches, deadline):
+                if time.monotonic() > deadline:
+                    return _partial_grep(matches)
                 break
         return {"matches": matches}
 
 
 GREP_MAX_MATCHES = 200
+
+
+def _partial_grep(matches: list[dict[str, Any]]) -> dict[str, Any]:
+    return {"matches": matches, "partial": True,
+            "note": f"grep stopped after {DEADLINE_SECONDS:g}s: the result is partial, "
+                    "later files or lines were not searched; narrow the path or the pattern"}
 
 
 def _grep_candidates(walk: Any, root: Path, include: Optional[str], exclude: Optional[str]) -> Iterator[tuple[Path, str]]:
@@ -384,11 +390,13 @@ def _grep_candidates(walk: Any, root: Path, include: Optional[str], exclude: Opt
                 yield fp, rel
 
 
-def _grep_file(fp: Path, rel: str, rx: Any, matches: list[dict[str, Any]]) -> bool:
-    """Append the matching lines of ``fp``; True once GREP_MAX_MATCHES are collected."""
+def _grep_file(fp: Path, rel: str, rx: Any, matches: list[dict[str, Any]], deadline: float | None = None) -> bool:
+    """Append the matching lines of ``fp``; True once GREP_MAX_MATCHES are collected or the deadline passed."""
     try:
         with open(fp, "r", encoding="utf-8", errors="replace") as f:
             for i, line in enumerate(f, 1):
+                if deadline is not None and time.monotonic() > deadline:
+                    return True
                 if rx.search(line[:LINE_LIMIT]):
                     matches.append({"path": rel, "line": i, "text": line.rstrip("\n")[:300]})
                     if len(matches) >= GREP_MAX_MATCHES:

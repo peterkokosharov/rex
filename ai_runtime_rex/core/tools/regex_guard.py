@@ -4,13 +4,16 @@
 # LLM: claude-sonnet-5-5
 # Licensed under MIT License
 
-"""Limits for a model-supplied regex (review 2026-11-30 #7). Python's ``re`` cannot be interrupted, so the
+r"""Limits for a model-supplied regex (review 2026-11-30 #7). Python's ``re`` cannot be interrupted, so the
 defence is to refuse the usual catastrophic shapes up front, cap the pattern and the searched line length and
-stop a grep after a deadline between files. Best effort, not a proof: a hostile pattern can still be slow.
+stop a grep after a deadline (checked per line). Best effort, not a proof: a hostile pattern can still be slow.
 
-Refused: a repeated group whose body ends in an unbounded repeat or has one that is not followed by a different,
-single atom (``(a+)+``, ``(a+b*)+``, ``(.*a)+``), and a repeated alternation with overlapping branches
-(``(a|a)*``, ``(a|aa)+``, ``(.|a)*``). Accepted: ``(foo|bar)+``, ``(?:a|b)*c``, ``([a-z]+\\s)*$``."""
+Rule of thumb: a group repeated without bound is dangerous when its body can match the same text in more than one
+way at its START: the first item that can start an iteration is itself repeated without bound and no different
+mandatory item pins it (``(a+)+``, ``(a+b*)+``, ``(.*a)+``, ``(a+a)+``), a group that only wraps one item hides
+nothing (``((a+))+``), or alternatives overlap (``(a|aa)+``, ``(.|a)*``). Also refused: three or more neighbouring
+unbounded repeats of one atom (``a*a*a*b``). Accepted: ``([A-Z][a-z]+)+``, ``(\s+\w+)*``, ``(,\s*\w+)*``, ``(/[^/]+)+``,
+``(foo|foobar)+``. This is a heuristic (best effort): it can refuse a harmless pattern and miss a hostile one."""
 
 from __future__ import annotations
 
@@ -19,7 +22,7 @@ from typing import Any
 
 MAX_PATTERN_CHARS = 500
 LINE_LIMIT = 2000        # characters of a line that are searched
-DEADLINE_SECONDS = 30.0  # one grep call, checked between files
+DEADLINE_SECONDS = 30.0  # one grep call, checked on every line searched
 
 _QUANT = re.compile(r"(?:[+*?]|\{\d*,?\d*\})[?+]?")
 _UNBOUNDED = re.compile(r"(?:[+*]|\{\d+,\})[?+]?")
@@ -85,30 +88,63 @@ def _wide(atom: str) -> bool:
     return atom in _WIDE_ATOMS or atom.startswith("[^")
 
 
+_PLAIN = re.compile(r"[A-Za-z0-9 _,;:/<>=@#%&'\"~!-]+")
+
+
 def _overlapping(branches: list[str]) -> bool:
-    """Two alternatives that can match the same text: equal, or one a prefix of another, or a wide one."""
+    """Two alternatives that can match the same text in more than one way when repeated: equal, a wide one, or
+    ``x`` a prefix of ``y`` such that what is left of ``y`` can start (or be started by) an alternative
+    (``a|aa``: yes; ``foo|foobar``: no, ``bar`` starts no alternative)."""
     for x in branches:
         if _wide(x) or branches.count(x) > 1:
             return True
-        if any(y != x and y.startswith(x) for y in branches):
-            return True
+        for y in branches:
+            if y == x or not y.startswith(x):
+                continue
+            rest = y[len(x):]
+            if not (_PLAIN.fullmatch(x) and _PLAIN.fullmatch(y)):
+                return True  # not plain text: assume the worst
+            if any(z.startswith(rest) or rest.startswith(z) for z in branches if z):
+                return True
     return False
 
 
+def _optional(q: str) -> bool:
+    """The quantifier lets the atom match zero times."""
+    return q[:1] in ("*", "?") or q.startswith("{0") or q.startswith("{,")
+
+
+def _same(a: str, b: str) -> bool:
+    return a == b or _wide(a) or _wide(b)
+
+
 def _bad_branch(branch: str) -> bool:
-    """An unbounded repeat inside a repeated group that is last, wide, or followed by a repeat / the same atom."""
+    r"""Can the body of a repeated group match the same text in more than one way at its START?
+
+    That is when the first item that can start an iteration (leading optional items are skipped) is repeated
+    without bound and the iteration does not need a different mandatory item right after it. ``a+``, ``a+b*``,
+    ``.*a``, ``a+a`` are bad; ``[A-Z][a-z]+``, ``\s+\w+``, ``,\s*\w+``, ``\.\w+``, ``/[^/]+`` are fine."""
     toks = _tokens(branch)
+    skipped: list[str] = []  # optional items before the first mandatory one
     for k, (atom, q) in enumerate(toks):
-        if not _UNBOUNDED.fullmatch(q):
-            continue
-        nxt = toks[k + 1] if k + 1 < len(toks) else None
-        if _wide(atom) or nxt is None or nxt[1] or nxt[0] == atom:
-            return True
+        if _UNBOUNDED.fullmatch(q):
+            if _wide(atom) or any(_same(atom, a) for a in skipped):
+                return True
+            for atom2, q2 in toks[k + 1:]:
+                if _same(atom, atom2):
+                    return True
+                if not _optional(q2):
+                    return False  # a different mandatory item pins the end of the run
+            return True  # nothing mandatory follows: the run can be cut at any point
+        if not _optional(q):
+            return False
+        skipped.append(atom)
     return False
 
 
 def _bad_body(body: str) -> bool:
-    """Can a repeat of a group with this ``body`` backtrack exponentially?"""
+    """Can a repeat of a group with this ``body`` backtrack exponentially? Groups that only wrap one item are
+    looked through (``((a+))+``)."""
     if body.startswith("?:"):
         body = body[2:]
     elif body.startswith("?P<") and ">" in body:
@@ -116,13 +152,35 @@ def _bad_body(body: str) -> bool:
     branches = _branches(body)
     if len(branches) > 1 and _overlapping(branches):
         return True
+    for b in branches:
+        toks = _tokens(b)
+        if len(toks) == 1 and toks[0][0].startswith("("):
+            atom, q = toks[0]
+            if _UNBOUNDED.fullmatch(q) or _bad_body(atom[1:-1]):
+                return True
     return any(_bad_branch(b) for b in branches)
+
+
+def _adjacent_repeats(body: str) -> bool:
+    """Three or more neighbouring unbounded repeats of the same atom (``a*a*a*b``): polynomial blow-up."""
+    run, last = 0, None
+    for atom, q in _tokens(body):
+        if _UNBOUNDED.fullmatch(q) and atom == last:
+            run += 1
+        else:
+            run = 1 if _UNBOUNDED.fullmatch(q) else 0
+        last = atom if run else None
+        if run >= 3:
+            return True
+    return False
 
 
 def _nested_repeat(pattern: str) -> bool:
     """True when a group that is itself repeated without bound has a body that can backtrack exponentially."""
     stack: list[int] = []
     i = 0
+    if _adjacent_repeats(pattern):
+        return True
     while i < len(pattern):
         c = pattern[i]
         if c == "\\":
@@ -135,6 +193,8 @@ def _nested_repeat(pattern: str) -> bool:
             stack.append(i)
         elif c == ")" and stack:
             start = stack.pop()
+            if _adjacent_repeats(pattern[start + 1:i]):
+                return True
             m = _QUANT.match(pattern, i + 1)
             if m and _UNBOUNDED.fullmatch(m.group(0)) and _bad_body(pattern[start + 1:i]):
                 return True

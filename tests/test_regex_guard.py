@@ -22,3 +22,28 @@ def test_safe_patterns_are_accepted(pattern):
 def test_catastrophic_patterns_are_refused(pattern):
     with pytest.raises(ValueError, match="refused"):
         compile_safe(pattern)
+
+
+@pytest.mark.parametrize("pattern", [
+    r"([A-Z][a-z]+)+", r"(\s+\w+)*", r"(,\s*\w+)*", r"(\.\w+)+$", r"(/[^/]+)+", r"(foo|foobar)+",
+])
+def test_ordinary_repeated_groups_are_accepted(pattern):
+    assert compile_safe(pattern).pattern == pattern
+
+
+@pytest.mark.parametrize("pattern", ["((a+))+$", "(?:(?:a+))+$", "a*a*a*b", ".*.*.*x", "(a|aa)*"])
+def test_wrapped_and_adjacent_repeats_are_refused(pattern):
+    with pytest.raises(ValueError, match="refused"):
+        compile_safe(pattern)
+
+
+def test_grep_deadline_is_checked_inside_the_line_loop(tmp_path, monkeypatch):
+    import re
+    from ai_runtime_rex.core.tools import fileops
+    f = tmp_path / "big.txt"
+    f.write_text("x\n" * 50, encoding="utf-8")
+    ticks = iter(range(0, 1000))
+    monkeypatch.setattr(fileops.time, "monotonic", lambda: next(ticks))
+    matches: list = []
+    assert fileops._grep_file(f, "big.txt", re.compile("x"), matches, deadline=5) is True
+    assert 0 < len(matches) < 50
