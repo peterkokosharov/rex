@@ -498,3 +498,13 @@ def test_large_buffer_loads_and_looks_up_fast(ws, tmp_path):
         assert buf.covers("read", "d%03d/f%06d.txt" % (i % 997, i), touch=False)
     look = time.perf_counter() - t
     assert load < 10 and look < 5
+
+
+def test_workspace_root_is_never_offered_as_the_always_folder(ws, monkeypatch):
+    """Review 2026-11-30 #6: "always for this folder" on a root file must not widen to the whole workspace."""
+    monkeypatch.chdir(ws)
+    gate, asker = _gate(ws, ALLOW_ALWAYS_FOLDER)
+    assert gate.check(*_read("top.txt")).allowed
+    assert asker.requests[0].remember_folder == ""
+    asker.answer = "deny"
+    assert not gate.check(*_read("other_root_file.txt")).allowed  # only top.txt was remembered

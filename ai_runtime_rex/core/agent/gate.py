@@ -277,8 +277,8 @@ class PermissionGate:
         rel = buf.relative(resolved[0])
         parent = os.path.dirname(resolved[0])
         folder = buf.relative(parent) if parent != resolved[0] and buf.inside(parent) and rel != "." else ""
-        if folder and os.path.isdir(resolved[0]):
-            folder = ""  # the path is a folder already: "always" covers everything below it
+        if folder == "." or (folder and os.path.isdir(resolved[0])):
+            folder = ""  # a folder already ("always" covers all below it), or the workspace root: never offered
         return f"{kind} {rel}", folder
 
     def _remember(self, name: str, clean: dict[str, Any], kind: str, folder: str) -> None:

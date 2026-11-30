@@ -168,6 +168,12 @@ and it runs on its own for days or weeks, without a container.
 - **Precedence:** deny rules always win, then ask rules, then allow rules, then the buffer, then the mode default.
   The buffer only turns an "ask" into "allow"; it never overrides a deny. Writes into the buffer folder itself (when
   it is inside the workspace) are always denied.
+- **Limits of the rules.** `fileops` and `edit` deny/ask rules match the path as written and the symlink-resolved path. The
+  bash deny/ask scan understands POSIX shell syntax (wrappers, `sh -c`, `eval`, substitutions, git global options). With
+  `--shell powershell` or `--shell cmd` it does not unwrap `iex`, `& { }`, `cmd /c` or `Remove-Item`, so a deny rule is weaker
+  there; auto-allow stays safe (only plain commands of safe characters are allowed, for every shell). For untrusted work
+  use the Docker guard: the container is the boundary, not the rules. In the guard, `.git/hooks` and `.git/config` are
+  mounted read-only so a command in the container cannot plant code that runs on the host.
 - **Size:** counted in paths, not bytes: `--allow-buffer N` > `AI_REX_ALLOW_BUFFER` > config
   `permissions.allow_buffer_size` > `1024`. Allowed `0..1000000`; `0` turns the buffer off ("always" then lasts for
   the session, as before). When it is full the least recently **used** entry is dropped; every allow decided by the
