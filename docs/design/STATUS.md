@@ -12,7 +12,7 @@ Plans: [tools and plugins](2026-11-30-tools-and-plugins-plan.md) (P), [sub-agent
 | Seams, lock, trust | P section 7, stage 3 | 2026-11-30 | - | - | - | - |
 | `rex tool serve` (MCP) | P section 7, stage 4 | 2026-11-30 | - | - | - | - |
 | Further tool packages (github, sonar, pdf, kb Solr) | P section 7, stage 5 | 2026-11-30 | - | - | - | - |
-| Controller channel for roni | P section 7, stage 6 | 2026-11-30 | - | - | - | needs S steps 1-4 and 6 |
+| Controller channel for the orchestrator | P section 7, stage 6 | 2026-11-30 | - | - | - | needs S steps 1-4 and 6 |
 | Sub-agents 1: roles, spec, narrowing | S section 7, step 1 | 2026-11-30 | - | - | - | - |
 | Sub-agents 2: child runner in-process | S section 7, step 2 | 2026-11-30 | - | - | - | - |
 | Sub-agents 3: process + channel | S section 7, step 3 | 2026-11-30 | - | - | - | - |
@@ -22,5 +22,10 @@ Plans: [tools and plugins](2026-11-30-tools-and-plugins-plan.md) (P), [sub-agent
 | Sub-agents 7: guard mode | S section 7, step 7 | 2026-11-30 | - | - | - | - |
 | Sub-agents 8: recipes | S section 7, step 8 | 2026-11-30 | - | - | - | - |
 | Packaging: one installer per mode | P section 7a (after stage 1, before v1) | 2026-11-30 | - | - | - | runtime / tui / ui / web + add-on tool packages |
-| Guard .git read-only + host check | open item (guard) | - | 2026-11-30 | review running | - | commits 042eacc..aa55427 |
+| Packaging: PyPI packages + indexes (public pypi.org, private internal; visibility check in publish) | P section 8, items 2-3 | 2026-11-30 | - | - | - | - |
+| `rex install` / `rex uninstall` (stdlib, no pip) | P section 8, item 2 | 2026-11-30 | - | - | - | - |
+| Installer bug: `py_vision_free` not shipped, `rex cli` fails | P section 8, item 5 | 2026-11-30 | - | - | - | fix before next release |
+| Fast start (one process, lazy imports, `.pyc`, embedded Python) | P section 8, item 6 | later | - | - | - | after v1 |
+| Examples (embedded chat/librarian, devops/tester) | P section 8, item 7 | later | - | - | - | once rex is stable |
+| Guard .git read-only + host check | open item (guard) | - | 2026-11-30 | fix round 2 done, review running | - | commits 042eacc..aa55427 |
 | regex/alias/grep LOW fixes | open item (review findings) | - | 2026-11-30 | - | - | commits caf0e39, 8ca2384, 541beaf |

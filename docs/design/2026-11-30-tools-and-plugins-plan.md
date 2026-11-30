@@ -7,15 +7,15 @@ checked in the stage that depends on it. Companion of `2026-11-30-subagents-plan
 ## Changes vs first version
 
 - **Two levels instead of "everything is a plugin".** Level 1 = **tools** (system software) loaded by rex; level 2
-  = **plugins** (application software: orchestration 2, mail, tracker, librarian, writing) loaded by aifw or roni,
+  = **plugins** (application software: orchestration 2, mail, tracker, librarian, writing) loaded by an application,
   never by rex. Rule of thumb: *one capability with permissions = tool; a workflow or behaviour = plugin.*
 - What v1 called a "plugin" in rex is now a **tool package**. It holds tools and may carry skills; it no longer
   carries roles or slash commands (those are behaviour, level 2).
 - **No A1 pack in rex, no editions in rex.** Tool packages live outside the rex repo: public ones in
-  `ai-first-workspace/extensions/`, private A1 ones in the A1 roni repo `extensions/`. Each declares
+  `ai-first-workspace/extensions/`, private company ones in the company repo `extensions/`. Each declares
   `visibility = "public" | "private"` in its manifest at birth.
-- **Product roles stated:** rex = light synchronous vibe chat; roni (on rex or on Claude Code) = asynchronous
-  orchestrator. New section 5 names the few rex hooks roni needs (background, status, cancel, budget).
+- **Product roles stated:** rex = light synchronous vibe chat; an orchestrator application (on rex or on Claude Code) =
+  asynchronous orchestrator. New section 5 names the few rex hooks the orchestrator needs (background, status, cancel, budget).
 - **Search (`kb`) is a tool package**, public, one interface, SQLite FTS5 first with a fallback, Solr later.
 - **Moved out of rex:** `orch2` recipe, Claude Code export of skills/agents, editions/packs of plugins, `goal`
   mode, librarian. The stdlib MCP server that serves a *tool package* stays in rex (it is how a level-1 tool
@@ -45,14 +45,14 @@ checked in the stage that depends on it. Companion of `2026-11-30-subagents-plan
 | | Level 1: **tools** (system software) | Level 2: **plugins** (application software) |
 |---|---|---|
 | What | one capability with permissions: bash, read, write, grep, webfetch, MCP; new: `pdf`, `sonar`, `kb` (search), `github` | a workflow: orchestration 2, mail, tracker, librarian, writing |
-| Loaded by | rex runtime (tool loader) | aifw or roni (attacher) |
+| Loaded by | rex runtime (tool loader) | an application (attacher) |
 | Permissions | rex security manager, from the tool's manifest declaration | never its own: granted by the engine (rex security manager, or Claude Code permissions + hooks) |
 | May contain | tools; skills that explain the tools | skills, agent roles, commands, hooks, *requests* for tools |
 | Runs on | rex; Claude Code via `rex tool serve` (MCP, section 2.6) | rex and Claude Code, same folder |
-| Repo | built-ins in rex; others in `ai-first-workspace/extensions/` (public) or A1 roni `extensions/` (private) | aifw (public) or roni (private) |
+| Repo | built-ins in rex; others in `ai-first-workspace/extensions/` (public) or the company repo `extensions/` (private) | aifw (public) or the orchestrator (private) |
 
 A vibe coder installs rex plus a few tool packages (e.g. `pdf`, `sonar`) and has a complete tool, with skills,
-**without roni or aifw**. Someone who wants teams and workflows adds aifw/roni on top. rex never imports level 2.
+**without an application**. Someone who wants teams and workflows adds applications on top. rex never imports level 2.
 
 ## 2. Level 1: the tool package (rex scope)
 
@@ -180,15 +180,15 @@ open_search("sqlite:///<path>")  |  open_search("solr+https://host/solr/<core>")
 
 Tools: `kb_search(query, kb, filters)` (kind `read` for SQLite, `network` for Solr) and `kb_index(folder, kb)`
 (kind `write`, asks; Markdown/HTML/text chunked by heading). Hits are data in the tool-result wrapper, sources
-listed. The **librarian** and support bots that use `kb_search` are level-2 plugins (aifw/roni).
+listed. The **librarian** and support bots that use `kb_search` are level-2 plugins (applications).
 
-## 4. Level 2: plugins (out of rex scope, aifw/roni)
+## 4. Level 2: plugins (out of rex scope, applications)
 
-Recorded here only so the boundary is clear; designed in aifw/roni, not in rex.
+Recorded here only so the boundary is clear; designed in applications, not in rex.
 
 - **Format:** the Claude Code plugin folder shape (skills, agents, commands, hooks) plus a small manifest that
   lists the **tools it needs** (by name, level 1) and the ask/deny rules it suggests. It requests; it never grants.
-- **Attaching is aifw/roni's job:** on Claude Code the attacher installs the folder and writes permission and hook
+- **Attaching is applications's job:** on Claude Code the attacher installs the folder and writes permission and hook
   settings; on rex it points the skills and roles roots at the folder and appends the rules. Same plugin, both
   engines; the engine's own security decides (rex security manager, or Claude Code permissions + hooks).
 - **Plugins:** `orch2` (test-writer + code-writer + read-only reviewer + foreman, on the `task` tool), mail,
@@ -196,14 +196,14 @@ Recorded here only so the boundary is clear; designed in aifw/roni, not in rex.
 - rex provides the engine pieces they use: tools, skills, the `task` tool and roles mechanism (subagents plan), and
   the hooks in section 5. Nothing else.
 
-## 5. Product roles and the rex hooks roni needs
+## 5. Product roles and the rex hooks the orchestrator needs
 
 - **rex runtime = synchronous vibe chat:** prompt -> work -> result -> prompt; the prompt is busy while it works.
   Less work per turn, cheaper. This stays the default and the only UX rex itself ships.
-- **roni (on rex or on Claude Code) = asynchronous orchestrator:** the chat is almost always free; many teams run
+- **orchestrator application (on rex or on Claude Code) = asynchronous orchestrator:** the chat is almost always free; many teams run
   in parallel on several projects; the chat is for ideas and results.
 
-roni needs from rex only a **controller channel** to run one rex session headless, and it is the same JSON-lines
+the orchestrator needs from rex only a **controller channel** to run one rex session headless, and it is the same JSON-lines
 channel the subagents plan already designs for child processes (section 4 there), so rex gets one protocol, not two:
 
 | Hook | Minimal form in rex | Source |
@@ -215,8 +215,8 @@ channel the subagents plan already designs for child processes (section 4 there)
 | budget | `Budget` in `start`; `usage` events; stop with status `budget` | rexlib `RunResult`, subagents plan sec. 1 |
 | asks | `ask` events answered by the controller, or auto-deny "no human to ask" | subagents plan sec. 2.6 |
 
-Not in rex: queues, scheduling across projects, team state, notifications, the free chat. Those are roni's. On
-Claude Code roni uses Claude Code's own background agents and hooks for the same roles.
+Not in rex: queues, scheduling across projects, team state, notifications, the free chat. Those are the orchestrator's. On
+Claude Code the orchestrator uses Claude Code's own background agents and hooks for the same roles.
 
 ## 6. Ideas taken from the experimental systems
 
@@ -245,12 +245,12 @@ params; stdlib only; docs in the same commit. A tool package becomes a rex built
 | **3. Seams, lock, trust** | `ctx.fs/exec/http/storage`, guard routing, `tools.lock`, workspace-root trust gate, `visibility` checks, `rex tools pack/install` (zip of tool folders) | a `read` tool cannot reach `exec`; guard mode runs a package's `exec` in the container; a changed file is refused with a reason; a private package cannot enter a public zip | ~4 files, ~450 + ~350 test; 3 runs |
 | **4. `rex tool serve` (MCP)** | stdlib MCP stdio server for one package | `kb` works from Claude Code (second real use of `kb`); the same server runs a package out of process for rex | ~2 files, ~350 + ~200 test; 2 runs |
 | **5. Further tool packages** | one run each: `github` minimal (public), `sonar` remote read, `pdf`, `sonar` local (exec), `kb` Solr backend; public/private per owner question 1 | each passes the contract suite and one real use | ~300-500 lines each; ~8 runs over time |
-| **6. Controller channel for roni** | `rex run --channel` on the child protocol; needs subagents plan steps 1-4 and 6 | roni starts two rex sessions on two projects, sees status, cancels one, the other stops at its budget | ~2 files, ~300 + ~250 test; 2 runs |
+| **6. Controller channel for the orchestrator** | `rex run --channel` on the child protocol; needs subagents plan steps 1-4 and 6 | the orchestrator starts two rex sessions on two projects, sees status, cancels one, the other stops at its budget | ~2 files, ~300 + ~250 test; 2 runs |
 
 Order: 1 first (the rest needs it); 2 before 3 because `kb` with SQLite needs only `read`; 3 before any `exec` or
 `network` package in 5; 6 waits for the subagents plan.
 
-**Out of rex scope (aifw/roni):** level-2 plugin format and attacher (Claude Code + rex), `orch2`, mail, tracker,
+**Out of rex scope (applications):** level-2 plugin format and attacher (Claude Code + rex), `orch2`, mail, tracker,
 librarian, writing, `goal` mode, Claude Code export of skills/agents, editions/packs of plugins, async UX,
 cross-project scheduling, team state.
 
@@ -269,14 +269,32 @@ Decided 2026-11-30. Today `packaging/` builds one deb and one Windows zip with e
 Each format (Windows zip, deb, tar.gz) is built per package. Dependency direction is one way: modes and tool
 packages depend on the runtime; the runtime never imports a mode; modes do not depend on each other.
 
+See section 8 for the PyPI packages, `rex install` and the indexes.
+
 Stage: after stage 1 (the tool loader defines where add-on packages land) and before publishing v1.
 
-## 8. Owner question
+## 8. Owner decisions (2026-11-30)
 
-1. Tool code ownership: 1) tool packages written once as the owner's own MIT code (public in
-   `ai-first-workspace/extensions/`, used by A1 and by Pi Soft Design), or 2) packages written for A1 stay A1's
-   (private, A1 roni `extensions/`) and Pi Soft Design gets separately written ones? This fixes `owner` and
-   `visibility` for `sonar`, `pdf` and the Solr backend; the technical side has no preference.
+1. **Ownership answered, no open question.** Tool code written at work belongs to the company and lives in the
+   company repo. It is private (`visibility = "private"`); public tools are written separately.
+2. **Packaging.** PyPI packages `rex-runtime`, `rex-tui`, `rex-ui`, `rex-web`, `rex-tool-<name>`, and also a
+   built-in `rex install <mode|tool>` / `rex uninstall` that downloads and unpacks the wheel with the standard
+   library (no pip, no venv for the user). Both paths install the same packages and uninstall cleanly.
+3. **Indexes.** Public packages on pypi.org; private ones only on the company's internal PyPI repository
+   (Artifactory PyPI repo; fallback: a static PEP 503 folder on an internal web server). `rex install` takes an
+   ordered list of indexes from config. The manifest field `visibility = "private"` is enforced: the publish script
+   refuses to upload a private package to a public index.
+4. **Tool plus skill.** A tool package may carry a tool and a skill (`SKILL.md`, same format as Claude Code
+   skills). On rex, `rex install sonar` installs both. On Claude Code the skill installs directly and the tool is
+   exposed via MCP (`rex tool serve`, stage 4). Applications (orchestrator, aifw) install plugins the same way by
+   package name (`<app> install PKG`, `<app> uninstall PKG`).
+5. **Known bug, fix before the next release.** Current installers do not ship `py_vision_free`, so `rex cli`
+   fails on an installed copy (from the installer feasibility study).
+6. **Later, after v1 (stability first).** Faster start: one process instead of 4 in the launcher, lazy imports,
+   precompiled `.pyc`. Optional embedded Python for a no-install folder. No compiling to native code (readability
+   rule).
+7. **Later examples, once rex is stable.** An embedded chat/librarian on the rex runtime with only a
+   security-manager config; devops/tester examples using sonar + bash + existing tests that write a report.
 
 ---
 
