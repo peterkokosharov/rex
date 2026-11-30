@@ -9,10 +9,12 @@
 from __future__ import annotations
 
 import copy
+import time
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any, Iterator, Optional
 
 from .base import Tool, ToolSchema
+from .regex_guard import DEADLINE_SECONDS, LINE_LIMIT, compile_safe
 from .edit import READ_TRACKER, GuardFile, LocalFile, ReadTracker, apply_edit, sha256_bytes, sha256_text
 from ..guard import get_guard_client
 from ..config import Config
@@ -344,18 +346,17 @@ class FileOpsTool(Tool):
         return {"matches": sorted(_inside(found, root))}
 
     def _local_grep(self, root: Path, kwargs: dict[str, Any]) -> dict[str, Any]:
-        import re
-
         pattern = kwargs["pattern"]
         base = resolve_in_workspace(kwargs.get("path", "."), root)
-        rx = re.compile(pattern)
+        rx = compile_safe(pattern)
         if base.is_file():
             walk: Any = [(str(base.parent), [], [base.name])]
         else:
             walk = _pruned_walk(base, root)
         matches: list[dict[str, Any]] = []
+        deadline = time.monotonic() + DEADLINE_SECONDS
         for fp, rel in _grep_candidates(walk, root, kwargs.get("include"), kwargs.get("exclude")):
-            if _grep_file(fp, rel, rx, matches):
+            if time.monotonic() > deadline or _grep_file(fp, rel, rx, matches):
                 break
         return {"matches": matches}
 
@@ -384,7 +385,7 @@ def _grep_file(fp: Path, rel: str, rx: Any, matches: list[dict[str, Any]]) -> bo
     try:
         with open(fp, "r", encoding="utf-8", errors="replace") as f:
             for i, line in enumerate(f, 1):
-                if rx.search(line):
+                if rx.search(line[:LINE_LIMIT]):
                     matches.append({"path": rel, "line": i, "text": line.rstrip("\n")[:300]})
                     if len(matches) >= GREP_MAX_MATCHES:
                         return True

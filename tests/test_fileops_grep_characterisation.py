@@ -8,6 +8,8 @@ include / exclude patterns, a single file, the 200-match limit, the 300-characte
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 from ai_runtime_rex.core.tools.fileops import FileOpsTool
@@ -54,3 +56,15 @@ def test_unknown_operation_and_bad_regex(tool):
         tool._exec_local("grep", pattern="(")
     with pytest.raises(KeyError):
         tool._exec_local("read")
+
+
+def test_grep_refuses_catastrophic_and_oversized_patterns(tool):
+    """Review 2026-11-30 #7: (a+)+$ on a long line must be refused up front, not hang the host."""
+    import time
+    (Path.cwd() / "big.txt").write_text("a" * 40 + "b\n", encoding="utf-8")
+    for bad in ("(a+)+$", "(a*)*b", "(a|aa)+$", "x" * 600):
+        t0 = time.monotonic()
+        with pytest.raises(ValueError):
+            _grep(tool, pattern=bad, path=".")
+        assert time.monotonic() - t0 < 5, bad
+    assert _grep(tool, pattern="a+b", path=".")[0]["path"] == "big.txt"
