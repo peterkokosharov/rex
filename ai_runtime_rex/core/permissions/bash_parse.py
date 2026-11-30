@@ -24,6 +24,8 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
+from .git_opts import strip_git_options
+
 
 @dataclass
 class BashScan:
@@ -428,9 +430,7 @@ def _strip_wrappers(words: list[str]) -> list[str]:
     out = words[i:]
     if out and any(ch in out[0] for ch in " \t\n"):
         out = _words(" ".join(out))  # watch 'rm -rf /': one word holding a command line
-    if out:
-        out = [_basename(out[0])] + out[1:]
-    return out
+    return strip_git_options([_basename(out[0])] + out[1:]) if out else out
 
 
 _DYNAMIC_WORDS = ("eval", "xargs")

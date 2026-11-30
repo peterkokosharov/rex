@@ -38,3 +38,18 @@ class WebfetchHostTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GitGlobalOptionTests(unittest.TestCase):
+    """Review 2026-11-30 #9: git global options before the subcommand must not hide ``git push``."""
+
+    def test_push_deny_sees_through_global_options(self):
+        r = PermissionRules({"deny": ["bash(git push*)"]}, "/ws", persist=False)
+        for cmd in ("git push", "git -C . push", "git --no-pager push origin", "git -c core.x=y push",
+                    "git --git-dir=.git push", "git -C a -C b --no-pager push", "git --git-dir .git push"):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(r.evaluate("bash", {"command": cmd}, "guard").decision, R.DENY)
+
+    def test_other_git_commands_unaffected(self):
+        r = PermissionRules({"deny": ["bash(git push*)"]}, "/ws", persist=False)
+        self.assertNotEqual(r.evaluate("bash", {"command": "git -C . status"}, "guard").decision, R.DENY)
