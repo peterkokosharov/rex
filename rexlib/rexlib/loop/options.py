@@ -93,8 +93,10 @@ class LoopHooks:
 
 
 class PriceTable(Protocol):
-    """A price table for ``RunOptions.prices``: ``cost(usage, model) -> USD`` of one call. ``rexlib.gateway``
-    provides ``ModelPrices`` and ``ModelPrices.for_target(target)`` (a class at its highest member price)."""
+    """A price table for ``RunOptions.prices``: ``cost(usage, model) -> USD`` of one call. ``run`` prices a zero
+    ``Usage`` for ``RunOptions.model`` before the first call, so a table that cannot price that name fails up front
+    (``ValueError``). Recommended: ``gateway.prices.for_target(target)`` (a fixed price; a class at its highest
+    member price); a plain ``ModelPrices`` needs ``RunOptions.model``."""
 
     def cost(self, usage: Usage, model: str | None, /) -> float: ...
 
@@ -105,7 +107,8 @@ class RunOptions:
     e.g. the gateway's price table) prices each call, one of them is required by ``Limits.cost_cap_usd`` and
     giving both is a ``ValueError``. ``cost_fn`` gets the model the answer names (else ``model``); ``prices`` gets
     ``model`` when it is set (the name the caller asked for: a class gives its conservative bound), else the
-    answer's model. ``clock`` returns seconds (monotonic); ``stream`` uses ``provider.stream``."""
+    answer's model. A pricing failure after a call ends the run with ``RunStatus.ERROR`` (``reason`` says why,
+    ``error`` is None; the answer stays in the history). ``clock`` returns seconds (monotonic); ``stream`` uses ``provider.stream``."""
 
     model: str | None = None
     limits: Limits = field(default_factory=Limits)
@@ -130,7 +133,8 @@ class ToolDecision:
 @dataclass(frozen=True)
 class RunResult:
     """``text`` = the last assistant text; ``messages`` = the conversation as OpenAI-shape dicts; ``turns`` =
-    model calls made; ``reason`` = why the run stopped; ``error`` = the ``ProviderError`` of status ERROR;
+    model calls made; ``reason`` = why the run stopped; ``error`` = the ``ProviderError`` of status ERROR (None
+    when pricing a call failed);
     ``estimated`` = some call sent no usage and its tokens were estimated (characters / 4)."""
 
     text: str

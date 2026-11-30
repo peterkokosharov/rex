@@ -114,8 +114,12 @@ print(store.query_audit(kind="gateway.call", user="ann", limit=10))
 CostMeter(store).record({"scope": "user:ann", "usd": 0.02})          # a budget of your own
 ```
 
-`audit_extra` is the app's explicit opt-in for further fields (a session, a user); a failing audit sink never
-fails a call (the cost ledger does: it is the record of money).
+Use `gateway.prices.for_target(target)` for `RunOptions.prices`: a fixed price that never fails. A plain
+`ModelPrices` needs `RunOptions.model` and is checked before the first call. `audit_extra` is the app's explicit
+opt-in for further fields (a session, a user); a failing audit sink (or `notice`) never fails a call (the cost
+ledger does: it is the record of money). A cap refusal leaves one `refused` event with `spent` and `cap`.
+`JsonlAuditSink` creates its file owner-only (0o600), writes each line with one `os.write`, and expects one
+writer process per file; rotating the file is the app's job.
 
 Where does the runtime live? `detect_container()` answers like an old CGI User-Agent (Lynx or Netscape): the app
 picks its renderer from the result and keeps one logic. Each value comes with its source; per field, arguments in

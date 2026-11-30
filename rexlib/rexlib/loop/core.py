@@ -31,6 +31,15 @@ class _ProviderFailed(Exception):
         self.error = error
 
 
+class _PricingFailed(Exception):
+    """Pricing a finished call failed (``cost_fn`` or ``prices`` raised); ``message`` is the answer received."""
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason
+        self.message: dict[str, Any] = {}
+
+
 def run(provider: Provider, messages: Sequence[ChatMessage | Mapping[str, Any]],
         tools: ToolRegistry | Iterable[Tool] | None = None, hooks: LoopHooks | None = None, *,
         options: RunOptions | None = None) -> RunResult:
@@ -42,6 +51,7 @@ def run(provider: Provider, messages: Sequence[ChatMessage | Mapping[str, Any]],
     if options.limits.cost_cap_usd is not None and options.cost_fn is None and options.prices is None:
         raise ValueError("Limits.cost_cap_usd needs RunOptions.cost_fn (a callable (usage, model) -> USD) or "
                          "RunOptions.prices (a price table)")
+    _check_prices(options)
     state = _Run(provider, messages, _tool_table(tools), hooks or LoopHooks(), options)
     while True:
         stop = state.check_limits()
@@ -53,6 +63,10 @@ def run(provider: Provider, messages: Sequence[ChatMessage | Mapping[str, Any]],
             message, finish = state.call_model()
         except _ProviderFailed as failed:
             return state.result(RunStatus.ERROR, str(failed.error), failed.error)
+        except _PricingFailed as failed:  # the answer is kept, its unanswered tool calls dropped (valid history)
+            failed.message.pop("tool_calls", None)
+            state.messages.append(failed.message)
+            return state.result(RunStatus.ERROR, failed.reason)
         if finish == "length":  # unfinished tool calls are dropped: the history stays valid
             message.pop("tool_calls", None)
         elif message.get("tool_calls"):
@@ -65,6 +79,18 @@ def run(provider: Provider, messages: Sequence[ChatMessage | Mapping[str, Any]],
         if not message.get("tool_calls"):
             return state.result(RunStatus.COMPLETE)
         state.messages.extend(state.runner.run_all(message["tool_calls"]))
+
+
+def _check_prices(options: RunOptions) -> None:
+    """``RunOptions.prices`` must price ``RunOptions.model`` before any call is made: a zero ``Usage`` is priced
+    once (a ``ModelPrices`` without ``model``, or an unknown or unpriced name, fails here, not after a paid call)."""
+    if options.prices is None:
+        return
+    try:
+        options.prices.cost(Usage(), options.model)
+    except Exception as exc:
+        raise ValueError(f"RunOptions.prices cannot price RunOptions.model={options.model!r} ({exc}); for a "
+                         "gateway target use prices.for_target(target)") from exc
 
 
 def _tool_table(tools: ToolRegistry | Iterable[Tool] | None) -> dict[str, Tool]:
@@ -146,7 +172,11 @@ class _Run:
         message, finish, usage, model = self._streamed(request) if self.options.stream else self._completed(request)
         if usage is None:
             usage, self.estimated = estimate_usage(self.messages, message), True
-        self._count(usage, model or None)
+        try:
+            self._count(usage, model or None)
+        except _PricingFailed as failed:
+            failed.message = message
+            raise
         return message, finish
 
     def _completed(self, request: ChatRequest) -> tuple[dict[str, Any], str | None, Usage | None, str]:
@@ -179,10 +209,13 @@ class _Run:
         self.usage = Usage(u.input_tokens + usage.input_tokens, u.output_tokens + usage.output_tokens,
                            u.cache_read_tokens + usage.cache_read_tokens,
                            u.cache_write_tokens + usage.cache_write_tokens)
-        asked = self.options.model
-        if self.options.cost_fn is not None:
-            self.cost += float(self.options.cost_fn(usage, answered or asked))
-        elif self.options.prices is not None:
-            self.cost += float(self.options.prices.cost(usage, asked or answered))
         if self.hooks.on_usage is not None:
             self.hooks.on_usage(usage)
+        asked, options = self.options.model, self.options
+        try:
+            if options.cost_fn is not None:
+                self.cost += float(options.cost_fn(usage, answered or asked))
+            elif options.prices is not None:
+                self.cost += float(options.prices.cost(usage, asked or answered))
+        except Exception as exc:  # a pricing failure ends the run as an error result, never escapes run()
+            raise _PricingFailed(f"pricing the call failed ({type(exc).__name__}: {exc})") from exc

@@ -28,6 +28,11 @@ calls and repeats until the model answers without tool calls or a limit stops th
   (also when streamed: message-level delta fields such as ``reasoning_content`` are joined). Tool calls get an
   id when they have none and a unique one when ids repeat. An answer cut by the output limit (finish "length")
   loses its unfinished tool calls, so the history stays valid.
+- **Prices:** ``RunOptions.prices`` (a ``PriceTable``) is checked before the first call by pricing a zero
+  ``Usage`` for ``RunOptions.model``: a plain ``ModelPrices`` without ``model``, or an unknown or unpriced name,
+  is a ``ValueError`` before anything is sent. Recommended for a gateway: ``gateway.prices.for_target(target)``.
+  A pricing failure after a call (``cost_fn`` or ``prices`` raising) ends the run with ``RunStatus.ERROR``,
+  ``error`` None and the reason; the answer stays in the history without its unanswered tool calls.
 - **Errors:** a ``ProviderError`` from the provider (also an answer without choices or an error chunk in a
   stream) ends the run with ``RunStatus.ERROR`` and ``RunResult.error``; messages, usage and cost so far are
   kept. Exceptions from hooks propagate. An exception inside a tool becomes a failed ``ToolResult`` the model

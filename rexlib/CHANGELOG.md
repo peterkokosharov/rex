@@ -27,6 +27,15 @@ Licensed under MIT License
   class name gives its bound), else the answer's model. `ModelPrices`, `CostMeter`, `AuditEvent`, `AuditSink`,
   `StorageAuditSink`, `JsonlAuditSink`, `LoggingAuditSink` join `rexlib.__all__`. Tests: `tzdata` joins the
   test requirements, so the daylight-saving day-boundary test runs on Windows.
+- G3 review fixes (independent Opus review): a raising `notice` never fails a call (logged warning instead); a
+  cost-cap refusal writes one audit event (`outcome: refused`, `error: cost_cap`, `class_name`, `spent`, `cap`,
+  no model, tokens or `usd`; `AuditEvent` gains `spent` and `cap`, `model`/`provider` may be None);
+  `RunOptions.prices` is checked before the first call (a `ModelPrices` without `RunOptions.model` is a
+  `ValueError`; `for_target()` recommended) and a pricing failure after a call is an error `RunResult` with the
+  history kept, never an exception out of `run()`; `JsonlAuditSink` resolves its path once, creates the file
+  with mode 0o600 and writes each line with one `os.write` (one writer process per file; rotation is the
+  app's job); JSON lines escape U+2028, U+2029, U+0085; `AuditEvent.extra` is deep-copied and frozen;
+  `ModelPrices.price` takes the highest price when a name is both a model id and an alias.
 - `rexlib.gateway` (step G2): `Gateway(config, options=None)` with `complete(target, request)`,
   `provider(target) -> Provider`, `targets()`, `healthy(model_id)`, `spent_today(class_name)`, `close()` and a
   context manager; `GatewayOptions(storage, clock, env, providers, http_backend, notice)`; `CostCapExceeded` (a

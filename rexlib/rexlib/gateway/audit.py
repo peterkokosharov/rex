@@ -11,29 +11,35 @@
 One ``AuditEvent`` (kind ``gateway.call``) per attempt: one per model tried, so a call that fell back from one model
 to the next leaves two events. Fields: ``ts`` (wall POSIX seconds), ``target`` (what the caller asked for),
 ``class_name`` (the class charged), ``model`` (model id), ``provider``, ``outcome`` (``ok``: the model answered,
-``error``: it failed), ``ms`` (duration on the monotonic clock), ``status`` (HTTP status of a failure), ``error``
-(the ``ProviderError`` kind; ``storage`` when the answer arrived but its cost could not be recorded), the four token
-counts, ``usd``, ``streamed``, ``estimated`` (tokens estimated from characters), ``priced`` and ``extra``.
+``error``: it failed, ``refused``: the daily cap was spent and nothing was sent), ``ms`` (duration on the monotonic
+clock), ``status`` (HTTP status of a failure), ``error`` (the ``ProviderError`` kind; ``storage`` when the answer
+arrived but its cost could not be recorded; ``cost_cap`` for a refusal), the four token counts, ``usd``,
+``streamed``, ``estimated`` (tokens estimated from characters), ``priced``, ``spent`` and ``cap`` (USD, only on a
+refusal) and ``extra``. A refusal names no model or provider (None) and has no token counts or ``usd`` in
+``to_dict()``.
 
 Privacy: an event never holds a prompt, an answer, a tool argument or a key, so the log can be shared for a cost
 review. The only way in for anything else is ``extra``: fields the APP adds on purpose through
 ``GatewayOptions.audit_extra(request) -> mapping`` (a session id, a user name; or message bodies, if the app
-explicitly chooses to log them). ``extra`` never overrides a standard field; ``session`` and ``user`` in it are
-indexed by every ``Storage``.
+explicitly chooses to log them). ``extra`` is deep-copied and frozen, never overrides a standard field;
+``session`` and ``user`` in it are indexed by every ``Storage``.
 
 Sinks (an ``AuditSink`` is any callable taking one ``AuditEvent``): ``StorageAuditSink`` (``append_audit``; the
 gateway's default when ``GatewayOptions.storage`` is given), ``JsonlAuditSink`` (one JSON line per event, appended
 to a file), ``LoggingAuditSink`` (one JSON line per event to a ``logging`` logger, ``rexlib.audit`` by default).
+JSON lines escape U+2028, U+2029 and U+0085, so no reader splits an event in two.
 """
 
 from __future__ import annotations
 
+import copy
 import json
 import logging
 import os
 import threading
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from pathlib import Path
 from types import MappingProxyType
 from typing import Any, Protocol
 
@@ -42,7 +48,12 @@ from rexlib.storage import Storage
 GATEWAY_CALL = "gateway.call"
 OK = "ok"
 ERROR = "error"
+REFUSED = "refused"
 _EMPTY: Mapping[str, Any] = MappingProxyType({})
+_SPEND_FIELDS = ("input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens", "usd")
+_LINE_BREAKS = ((" ", "\\u2028"), (" ", "\\u2029"), ("\u0085", "\\u0085"))
+_FILE_MODE = 0o600
+_FILE_FLAGS = os.O_WRONLY | os.O_APPEND | os.O_CREAT | getattr(os, "O_BINARY", 0) | getattr(os, "O_CLOEXEC", 0)
 
 
 @dataclass(frozen=True)
@@ -52,8 +63,8 @@ class AuditEvent:
     ts: float
     target: str
     class_name: str
-    model: str
-    provider: str
+    model: str | None
+    provider: str | None
     outcome: str
     ms: float
     status: int | None = None
@@ -66,15 +77,27 @@ class AuditEvent:
     streamed: bool = False
     estimated: bool = False
     priced: bool = True
+    spent: float | None = None
+    cap: float | None = None
     extra: Mapping[str, Any] = field(default=_EMPTY)
     kind: str = GATEWAY_CALL
 
+    def __post_init__(self) -> None:
+        """``extra`` is deep-copied and frozen: the app cannot change an event after it was made."""
+        object.__setattr__(self, "extra", MappingProxyType(copy.deepcopy(dict(self.extra))))
+
     def to_dict(self) -> dict[str, Any]:
-        """The event as one flat dict: ``extra``'s fields first, every standard field over them."""
-        record: dict[str, Any] = dict(self.extra)
+        """The event as one flat dict: ``extra``'s fields first, every standard field over them; ``spent`` and
+        ``cap`` only when set, no token counts or ``usd`` on a refusal."""
+        record: dict[str, Any] = copy.deepcopy(dict(self.extra))
         for name in self.__dataclass_fields__:
-            if name != "extra":
-                record[name] = getattr(self, name)
+            value = getattr(self, name)
+            if name == "extra" or (name in ("spent", "cap") and value is None):
+                record.pop(name, None)
+            elif self.outcome == REFUSED and name in _SPEND_FIELDS:
+                record.pop(name, None)
+            else:
+                record[name] = value
         return record
 
 
@@ -98,20 +121,26 @@ class StorageAuditSink:
 
 
 class JsonlAuditSink:
-    """Each event as one JSON line appended to ``path`` (UTF-8; the file is opened per event, so it may be rotated
-    or moved between events; the folder must exist). Safe to share between threads of one process."""
+    """Each event as one JSON line appended to ``path`` (UTF-8). The path is resolved once, here; the file is
+    created with mode 0o600 (owner only, on POSIX) and opened in append mode per event, and each line goes out in
+    ONE ``os.write``. One writer process per file; rotation is the app's job (move the file away between events).
+    Safe to share between threads of one process; the folder must exist."""
 
     def __init__(self, path: str | os.PathLike[str]) -> None:
-        self.path = os.fspath(path)
+        self.path = str(Path(path).resolve())
         self._lock = threading.Lock()
 
     def __repr__(self) -> str:
         return f"JsonlAuditSink({self.path!r})"
 
     def __call__(self, event: AuditEvent, /) -> None:
-        line = json_line(event)
-        with self._lock, open(self.path, "a", encoding="utf-8", newline="\n") as out:
-            out.write(line + "\n")
+        data = (json_line(event) + "\n").encode("utf-8")
+        with self._lock:
+            fd = os.open(self.path, _FILE_FLAGS, _FILE_MODE)
+            try:
+                os.write(fd, data)
+            finally:
+                os.close(fd)
 
 
 class LoggingAuditSink:
@@ -130,8 +159,12 @@ class LoggingAuditSink:
 
 
 def json_line(event: AuditEvent) -> str:
-    """The event as one line of canonical JSON (sorted keys; ``ValueError`` for data that is not plain JSON)."""
-    return json.dumps(event.to_dict(), sort_keys=True, ensure_ascii=False, allow_nan=False, default=_refuse)
+    """The event as one line of canonical JSON (sorted keys; U+2028, U+2029 and U+0085 escaped; ``ValueError`` for
+    data that is not plain JSON)."""
+    line = json.dumps(event.to_dict(), sort_keys=True, ensure_ascii=False, allow_nan=False, default=_refuse)
+    for raw, escaped in _LINE_BREAKS:
+        line = line.replace(raw, escaped)
+    return line
 
 
 def _refuse(value: object) -> object:

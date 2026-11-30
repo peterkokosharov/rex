@@ -319,3 +319,119 @@ def test_loop_refuses_cost_fn_and_prices_together():
         rexlib.run(FakeProvider([]), [ChatMessage.user("hi")], options=options)
     with pytest.raises(ValueError, match="RunOptions.prices"):
         rexlib.run(FakeProvider([]), [ChatMessage.user("hi")], options=RunOptions(limits=Limits(cost_cap_usd=1.0)))
+
+
+# --- review fixes ------------------------------------------------------------------------------------------------
+
+def test_a_raising_notice_after_a_failing_sink_never_fails_the_call(caplog):
+    def broken_sink(event):
+        raise OSError("sink gone")
+
+    def broken_notice(message):
+        raise RuntimeError("notice gone")
+
+    gateway, _ = _gateway({"a": ["x"]}, audit=broken_sink, notice=broken_notice)
+    with caplog.at_level(logging.WARNING, logger="rexlib.gateway.router"):
+        completion = gateway.complete("large", _req())
+    assert completion.choices[0]["message"]["content"] == "x"
+    assert "audit sink failed (OSError); notice failed too (RuntimeError)" in caplog.text
+
+
+def test_a_cap_refusal_writes_one_refused_event():
+    classes = {"large": {"models": ["a", "b"], "daily_cap_usd": 0.004}, "small": ["c", "b"]}
+    with SqliteStorage() as store:
+        gateway, fakes = _gateway({"a": [reply("x", usage=USAGE), "never"]}, config=_config(classes), storage=store)
+        gateway.complete("large", _req())  # spends 0.0045 of 0.004
+        with pytest.raises(CostCapExceeded):
+            gateway.complete("large", _req())
+        events = store.query_audit(kind="gateway.call")
+    assert len(events) == 2 and len(fakes["a"].requests) == 1
+    refused = events[1]
+    assert (refused["outcome"], refused["error"], refused["class_name"]) == ("refused", "cost_cap", "large")
+    assert refused["spent"] == pytest.approx(0.0045) and refused["cap"] == 0.004
+    assert refused["model"] is None and refused["provider"] is None
+    assert not {"usd", "input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens"} & set(refused)
+    assert "spent" not in events[0] and "cap" not in events[0]
+
+
+def test_model_prices_without_run_options_model_fails_before_any_call():
+    provider = FakeProvider([reply("x", usage=USAGE)])
+    with pytest.raises(ValueError, match="for_target"):
+        rexlib.run(provider, [ChatMessage.user("hi")], options=RunOptions(prices=ModelPrices.from_config(_config())))
+    with pytest.raises(ValueError):  # an unpriced name fails up front too
+        rexlib.run(provider, [ChatMessage.user("hi")],
+                   options=RunOptions(model="small", prices=ModelPrices.from_config(_config())))
+    assert provider.requests == []
+
+
+def test_a_pricing_failure_after_a_call_is_an_error_result_with_the_history_kept():
+    class _Flaky:
+        def cost(self, usage, model):
+            if usage.input_tokens:
+                raise KeyError("price table lost")
+            return 0.0
+
+    call = {"id": "1", "type": "function", "function": {"name": "t", "arguments": "{}"}}
+    provider = FakeProvider([reply("partial", tool_calls=[call], usage=USAGE)])
+    result = rexlib.run(provider, [ChatMessage.user("hi")], options=RunOptions(prices=_Flaky()))
+    assert result.status is RunStatus.ERROR and result.error is None and "KeyError" in result.reason
+    assert result.messages[-1]["content"] == "partial" and "tool_calls" not in result.messages[-1]
+    assert result.turns == 1 and result.usage.input_tokens == 1000
+    broken = RunOptions(cost_fn=lambda usage, model: 1 / 0)
+    result = rexlib.run(FakeProvider(["answer"]), [ChatMessage.user("hi")], options=broken)
+    assert result.status is RunStatus.ERROR and "ZeroDivisionError" in result.reason
+
+
+@pytest.mark.skipif(not hasattr(__import__("os"), "getuid"), reason="POSIX file modes only")
+def test_jsonl_file_is_created_owner_only(tmp_path):
+    path = tmp_path / "audit.jsonl"
+    JsonlAuditSink(path)(_event())
+    assert path.stat().st_mode & 0o777 == 0o600
+
+
+def test_jsonl_one_write_per_event_and_the_path_resolved_once(tmp_path, monkeypatch):
+    import os
+
+    from rexlib.gateway import audit as audit_module
+
+    monkeypatch.chdir(tmp_path)
+    sink = JsonlAuditSink("audit.jsonl")
+    (tmp_path / "elsewhere").mkdir()
+    monkeypatch.chdir(tmp_path / "elsewhere")  # the path was resolved when the sink was made
+    writes: list[bytes] = []
+    real_write = os.write
+
+    def counting_write(fd, data):
+        writes.append(bytes(data))
+        return real_write(fd, data)
+
+    monkeypatch.setattr(audit_module.os, "write", counting_write)
+    sink(_event())
+    sink(_event(model="b"))
+    assert len(writes) == 2 and all(w.endswith(b"\n") and w.count(b"\n") == 1 for w in writes)
+    assert (tmp_path / "audit.jsonl").read_bytes() == b"".join(writes)
+
+
+def test_json_lines_escape_unicode_line_breaks(tmp_path):
+    path = tmp_path / "audit.jsonl"
+    JsonlAuditSink(path)(_event(extra={"user": "a b c\u0085d"}))
+    text = path.read_text(encoding="utf-8")
+    assert " " not in text and " " not in text and "\u0085" not in text
+    assert json.loads(text)["user"] == "a b c\u0085d"
+
+
+def test_event_extra_is_deep_copied_and_frozen():
+    extra = {"tags": ["x"]}
+    event = _event(extra=extra)
+    extra["tags"].append("changed")
+    assert event.to_dict()["tags"] == ["x"]
+    event.to_dict()["tags"].append("again")
+    assert event.extra["tags"] == ["x"]
+    with pytest.raises(TypeError):
+        event.extra["new"] = 1  # type: ignore[index]
+
+
+def test_a_model_id_that_is_also_an_alias_gets_the_highest_price():
+    prices = ModelPrices({"gpt": Price(1, 1, 0, 0), "routed": Price(5, 0.5, 0, 0)}, {"k": ["gpt", "routed"]},
+                         aliases={"gpt": ["routed"]})
+    assert prices.price("gpt") == Price(5, 1, 0, 0)

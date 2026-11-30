@@ -33,7 +33,7 @@ UNSTABLE_0X: tuple[str, ...] = ()
 FIELDS: dict[str, tuple[str, ...]] = {
     "AuditEvent": ("ts", "target", "class_name", "model", "provider", "outcome", "ms", "status", "error",
                    "input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens", "usd", "streamed",
-                   "estimated", "priced", "extra", "kind"),
+                   "estimated", "priced", "spent", "cap", "extra", "kind"),
     "ChatCompletion": ("id", "model", "choices", "created", "object", "usage"),
     "ChatCompletionChunk": ("id", "model", "choices", "created", "object", "error", "usage"),
     "ChatMessage": ("role", "content", "tool_calls", "tool_call_id"),
@@ -232,6 +232,7 @@ def test_prices_meter_and_audit_snapshot():
         found = {name: str(inspect.signature(getattr(cls, name))) for name in expected}
         assert found == expected, f"{cls.__name__} methods changed: update on purpose (SemVer!)"
     gateway = importlib.import_module("rexlib.gateway")
+    assert (gateway.audit.OK, gateway.audit.ERROR, gateway.audit.REFUSED) == ("ok", "error", "refused")
     assert gateway.GATEWAY_CALL == "gateway.call" and rexlib.AuditEvent.__dataclass_params__.frozen
     assert tuple(f.name for f in dataclasses.fields(gateway.TargetPrice)) == ("target", "price")
     for sink in (rexlib.JsonlAuditSink, rexlib.LoggingAuditSink, rexlib.StorageAuditSink):

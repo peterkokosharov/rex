@@ -42,8 +42,9 @@ through ``prices.for_target(target)``); the ledger is ``Gateway.meter`` (a ``Cos
 Audit (step G3): one ``AuditEvent`` per attempt (each model tried) to ``GatewayOptions.audit``, by default to the
 storage's ``append_audit`` when a storage is given: target, class, model id, provider, outcome, tokens, USD,
 duration, error kind and status; never a prompt, an answer or a key (``GatewayOptions.audit_extra`` is the app's
-explicit way to add fields). A failing sink never fails the call (``notice`` is told, else a warning is logged);
-a model skipped for a missing key is not an attempt and leaves no event.
+explicit way to add fields). A failing sink never fails the call (``notice`` is told; a warning is logged when
+there is no ``notice`` or it raises too). A cost-cap refusal leaves one ``refused`` event (class, spent, cap; no
+model, tokens or USD); a model skipped for a missing key is not an attempt and leaves no event.
 
 Requests: ``model`` becomes the entry's upstream name; ``max_tokens`` is clamped to ``max_output`` (and set to it
 when the request gives none). Streaming through the gateway is step ST2: ``Gateway.provider(target).stream``
@@ -69,9 +70,9 @@ from rexlib.providers.errors import ProviderError
 from rexlib.providers.openai import OpenAIChat
 from rexlib.storage import SqliteStorage, Storage, StorageError
 
-from .audit import ERROR, OK, AuditEvent, AuditSink, StorageAuditSink
+from .audit import ERROR, OK, REFUSED, AuditEvent, AuditSink, StorageAuditSink
 from .config import ConfigError, GatewayConfig, ModelConfig, resolve_timezone
-from .costs import CostMeter, LedgerError, cost_usd, estimate_usage
+from .costs import CostCapExceeded, CostMeter, LedgerError, cost_usd, estimate_usage
 from .keys import key_lookup, key_resolver
 from .presets import ANTHROPIC, FAKE
 from .prices import ModelPrices
@@ -171,7 +172,7 @@ class Gateway:
         ``LedgerError`` when the cost ledger fails, ``ProviderError`` when no model has its key, on a
         non-retryable error, or when every model failed."""
         scope, members = self._route(target)
-        self._check_caps(target)
+        self._check_caps(target, request)
         failures: list[tuple[str, ProviderError]] = []
         for model_id in self._order(members):
             model = self.config.models[model_id]
@@ -245,9 +246,10 @@ class Gateway:
 
     # --- costs -----------------------------------------------------------------------------------------------
 
-    def _check_caps(self, target: str) -> None:
+    def _check_caps(self, target: str, request: ChatRequest) -> None:
         """Every capped class the call could spend for (the class itself, or each capped class listing a model
-        id) must have cap left; ``CostCapExceeded`` names the first one that has none."""
+        id) must have cap left; ``CostCapExceeded`` names the first one that has none (one ``refused`` audit
+        event, nothing sent)."""
         scopes = [target] if target in self.config.classes else self._capped_classes(target)
         for scope in scopes:
             try:
@@ -255,6 +257,11 @@ class Gateway:
             except StorageError as exc:
                 raise LedgerError(f"the cost ledger failed before the call ({type(exc).__name__}); nothing was "
                                   "sent") from exc
+            except CostCapExceeded as exc:
+                self._send(request, target, lambda extra: AuditEvent(
+                    ts=self.options.clock(), target=target, class_name=exc.class_name, model=None, provider=None,
+                    outcome=REFUSED, ms=0.0, error=exc.kind, spent=exc.spent, cap=exc.cap, extra=extra))
+                raise
 
     def _charge(self, attempt: _Attempt, completion: ChatCompletion) -> None:
         """Record the cost of an answer (``LedgerError`` when the ledger fails) and audit the attempt."""
@@ -280,23 +287,36 @@ class Gateway:
     # --- audit -----------------------------------------------------------------------------------------------
 
     def _audit(self, attempt: _Attempt, outcome: str, **fields: Any) -> None:
-        """One ``AuditEvent`` to the sink. A failing sink (or ``audit_extra``) never fails the call: the cost
-        ledger is the record of money and fails closed; an audit failure goes to ``notice`` (or is logged)."""
-        sink = self._audit_sink
+        """One ``AuditEvent`` of an attempt to the sink (see ``_send``)."""
+        options = self.options
+        self._send(attempt.request, attempt.model.id, lambda extra: AuditEvent(
+            ts=options.clock(), target=attempt.target, class_name=attempt.scope, model=attempt.model.id,
+            provider=attempt.model.provider, outcome=outcome,
+            ms=round((options.monotonic() - attempt.started) * 1000.0, 3), extra=extra, **fields))
+
+    def _send(self, request: ChatRequest, label: str,
+              make: Callable[[Mapping[str, Any]], AuditEvent]) -> None:
+        """``make(extra)`` to the sink (``label`` names the model or target in a failure message). A failing sink (or ``audit_extra``, or ``notice``) never fails the call: the
+        cost ledger is the record of money and fails closed; an audit failure goes to ``notice``, and when that
+        is missing or fails too, to a logged warning."""
+        sink, options = self._audit_sink, self.options
         if sink is None:
             return
-        options = self.options
         try:
-            extra = dict(options.audit_extra(attempt.request)) if options.audit_extra is not None else {}
-            sink(AuditEvent(ts=options.clock(), target=attempt.target, class_name=attempt.scope,
-                            model=attempt.model.id, provider=attempt.model.provider, outcome=outcome,
-                            ms=round((options.monotonic() - attempt.started) * 1000.0, 3), extra=extra, **fields))
+            sink(make(dict(options.audit_extra(request)) if options.audit_extra is not None else {}))
         except Exception as exc:  # noqa: BLE001 - any sink failure; the call itself already succeeded or failed
-            message = f"audit event of {attempt.model.id!r} lost: the audit sink failed ({type(exc).__name__})"
-            if options.notice is not None:
-                options.notice(message)
-            else:
-                logging.getLogger(__name__).warning("%s", message)
+            self._report(f"audit event of {_show(label)} lost: the audit sink failed ({type(exc).__name__})")
+
+    def _report(self, message: str) -> None:
+        """``message`` to ``notice``; to a logged warning when there is no ``notice`` or it raises."""
+        notice = self.options.notice
+        if notice is not None:
+            try:
+                notice(message)
+                return
+            except Exception as exc:  # noqa: BLE001 - a broken notice must not fail a call either
+                message = f"{message}; notice failed too ({type(exc).__name__})"
+        logging.getLogger(__name__).warning("%s", message)
 
 
 @dataclass(frozen=True)

@@ -79,14 +79,14 @@ class ModelPrices:
         return (*self._models, *self._classes)
 
     def price(self, name: str) -> Price | None:
-        """The ``Price`` of a model id, a class (its highest member price, field by field) or an alias; None when
-        the model, or any member of the class, is unpriced. ``ValueError`` for an unknown name."""
-        if name in self._models:
-            return self._models[name]
-        members = self._classes.get(name) or self._aliases.get(name)
-        if members is None:
+        """The ``Price`` of a model id, a class (its highest member price, field by field) or an alias; a name that
+        is several of these (a model id that is also another entry's upstream name) gets the highest price of all
+        the entries it names. None when any of them is unpriced; ``ValueError`` for an unknown name."""
+        members = {name} if name in self._models else set()
+        members.update(self._classes.get(name, ()), self._aliases.get(name, ()))
+        if not members:
             raise ValueError(f"no price entry for {_show(name)}; known: {', '.join(self.names())}")
-        return highest(self._models[m] for m in members)
+        return highest(self._models[m] for m in sorted(members))
 
     def cost(self, usage: Usage, model: str | None) -> float:
         """USD of ``usage`` at the price of ``model`` (a model id, class or alias); ``ValueError`` when the name is
