@@ -77,8 +77,8 @@ class GuardClient(GuardMethods):
             image=guard_cfg.get("image", _GUARD_IMAGE),
             workspace=Path(guard_cfg.get("workspace_mount", "/workspace")).resolve()
                 if guard_cfg.get("workspace_mount") else Path.cwd(),
-            cpus=guard_cfg.get("cpus", "2.0"),
-            memory=guard_cfg.get("memory", "4G"),
+            cpus=str(guard_cfg.get("cpus", "2.0")),
+            memory=str(guard_cfg.get("memory", "4G")),
             pids_limit=guard_cfg.get("pids_limit", 100),
             allowed_domains=guard_cfg.get("allowed_domains", ""),
             # docker_guard.network true: network_mode "" = no --network flag (the engine's default networking)

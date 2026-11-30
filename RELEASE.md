@@ -265,10 +265,10 @@ allowed_tools:
   - bash
   - git
   - websearch
-sandbox:
+docker_guard:
   network_mode: "bridge"
-  memory_limit: "2G"
-  cpu_limit: 2.0
+  memory: "2G"
+  cpus: 2.0
 ```
 
 ## Testing

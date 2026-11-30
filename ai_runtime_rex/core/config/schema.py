@@ -11,6 +11,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Callable, Optional, cast
 
+from .boolean import parse_bool
+
 
 @dataclass
 class Field:
@@ -33,7 +35,7 @@ class Field:
         if not isinstance(value, self.type):
             try:
                 if self.type == bool and isinstance(value, str):
-                    value = value.lower() in ("true", "1", "yes", "on")
+                    value = parse_bool(value, path)  # strict: "no" is false, an unknown word is an error
                 elif self.type == int:
                     value = int(value)
                 elif self.type == float:
@@ -94,6 +96,32 @@ class ConfigSchema:
         return result
 
 
+def _section(fields: tuple[tuple[str, Field], ...]) -> ConfigSchema:
+    """A schema section holding ``fields`` in order."""
+    section = ConfigSchema()
+    for name, spec in fields:
+        section.add_field(name, spec)
+    return section
+
+
+# Same names and defaults as GuardClient.from_config (guard/__init__.py): a documented key must have an effect.
+_DOCKER_GUARD_FIELDS: tuple[tuple[str, Field], ...] = (
+    ("image", Field(type=str, default="ai-rex-guard:latest", description="Guard container image")),
+    ("memory", Field(type=str, default="4G", description="Container memory limit (docker --memory)")),
+    ("cpus", Field(type=float, default=2.0, description="Container CPU limit (docker --cpus)")),
+    ("pids_limit", Field(type=int, default=100, description="Container process limit")),
+    ("allowed_domains", Field(type=str, default="", description="net.fetch domain policy inside the guard")),
+    ("workspace_mount", Field(type=str, default="", description="Workspace folder to mount (default: cwd)")),
+    ("network_mode", Field(type=str, default="none", choices=["none", "bridge", "host"],
+                           description="Network mode")),
+    ("engine", Field(type=str, default="docker",
+                     description="Container engine: docker, podman or a full path to the executable")),
+    ("network", Field(type=bool, default=False,
+                      description="True: the guard container gets default networking (else network_mode)")),
+    ("timeout", Field(type=int, default=30, description="Command timeout seconds")),
+)
+
+
 # Default runtime schema
 def create_runtime_schema() -> ConfigSchema:
     """Create the default runtime configuration schema."""
@@ -106,14 +134,8 @@ def create_runtime_schema() -> ConfigSchema:
     lite_llm.add_field("max_retries", Field(type=int, default=3, description="Max retry attempts"))
     schema.add_nested("liteLLM", lite_llm)
 
-    # docker_guard section
-    docker_guard = ConfigSchema()
-    docker_guard.add_field("image", Field(type=str, default="ai-rex-guard:latest", description="Guard container image"))
-    docker_guard.add_field("memory_limit", Field(type=str, default="512m", description="Memory limit"))
-    docker_guard.add_field("cpu_limit", Field(type=float, default=1.0, description="CPU limit"))
-    docker_guard.add_field("network_mode", Field(type=str, default="none", choices=["none", "bridge", "host"], description="Network mode"))
-    docker_guard.add_field("engine", Field(type=str, default="docker", description="Container engine: docker, podman or a full path to the executable")); docker_guard.add_field("network", Field(type=bool, default=False, description="True: the guard container gets default networking (otherwise network_mode, default none)")); docker_guard.add_field("timeout", Field(type=int, default=30, description="Command timeout seconds"))
-    schema.add_nested("docker_guard", docker_guard)
+    # docker_guard section: one field per line in _DOCKER_GUARD_FIELDS (names are the ones GuardClient.from_config reads)
+    schema.add_nested("docker_guard", _section(_DOCKER_GUARD_FIELDS))
 
     # agent section
     agent = ConfigSchema()
