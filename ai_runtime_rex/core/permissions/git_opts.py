@@ -57,15 +57,35 @@ def strip_git_options(words: list[str], aliases: dict[str, str] | None = None, d
         return words
     if depth > MAX_ALIAS_DEPTH:
         return [DENIED_WORD, "alias-chain-too-deep"]
-    i, table = 1, dict(aliases or {})
+    table = dict(aliases or {})
+    i, denied = _skip_options(words, table)
+    if denied:
+        return [DENIED_WORD, denied]
+    rest = words[i:]
+    if rest and rest[0].lower() in table:
+        return strip_git_options(_expand_alias(table[rest[0].lower()], rest[1:]), table, depth + 1)
+    return [words[0]] + rest
+
+
+def _option_value(words: list[str], i: int, inline: str, eq: str) -> str:
+    """The value of a ``-c`` / ``--config-env`` option at ``words[i]`` (inline after ``=`` or the next word)."""
+    if eq:
+        return inline
+    return words[i + 1] if i + 1 < len(words) else ""
+
+
+def _skip_options(words: list[str], table: dict[str, str]) -> tuple[int, str]:
+    """``(index of the subcommand, "")`` after the global options; command-line aliases are added to ``table``.
+    A denied option comes back as ``(index, option name)``."""
+    i = 1
     while i < len(words):
         w = words[i]
         opt, eq, inline = w.partition("=")
         if w in _WITH_VALUE or (eq and opt in _WITH_VALUE):
             if opt in ("-c", "--config-env"):
-                value = inline if eq else (words[i + 1] if i + 1 < len(words) else "")
-                if _denied(value) or (opt == "--config-env" and value.lower().startswith("alias.")):
-                    return [DENIED_WORD, opt]
+                value = _option_value(words, i, inline, eq)
+                if _denied_option(opt, value):
+                    return i, opt
                 if opt == "-c" and _alias(value):
                     name, target = _alias(value)  # type: ignore[misc]
                     table[name] = target
@@ -74,16 +94,23 @@ def strip_git_options(words: list[str], aliases: dict[str, str] | None = None, d
             i += 1
         else:
             break
-    rest = words[i:]
-    if rest and rest[0].lower() in table:
-        value = table[rest[0].lower()].strip()
-        try:
-            expanded = shlex.split(value.lstrip("!"))
-        except ValueError:
-            expanded = value.lstrip("!").split()
-        shell = value.startswith("!")  # a shell alias runs its own command line, not a git subcommand
-        return strip_git_options(expanded + rest[1:] if shell else ["git"] + expanded + rest[1:], table, depth + 1)
-    return [words[0]] + rest
+    return i, ""
+
+
+def _denied_option(opt: str, value: str) -> bool:
+    """``-c`` / ``--config-env`` value that is never allowed."""
+    return _denied(value) or (opt == "--config-env" and value.lower().startswith("alias."))
+
+
+def _expand_alias(value: str, args: list[str]) -> list[str]:
+    """The command line an alias stands for, with the remaining ``args`` appended."""
+    value = value.strip()
+    try:
+        expanded = shlex.split(value.lstrip("!"))
+    except ValueError:
+        expanded = value.lstrip("!").split()
+    shell = value.startswith("!")  # a shell alias runs its own command line, not a git subcommand
+    return expanded + args if shell else ["git"] + expanded + args
 
 
 def config_injection(args: dict, subjects: list[str]) -> bool:

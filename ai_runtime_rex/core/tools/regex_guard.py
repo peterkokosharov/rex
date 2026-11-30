@@ -29,32 +29,42 @@ _UNBOUNDED = re.compile(r"(?:[+*]|\{\d+,\})[?+]?")
 _WIDE_ATOMS = (".", "\\S")  # atoms that also match most of what follows them (a class "[^..]" too)
 
 
+def _class_end(p: str, i: int) -> int:
+    """Index just after the ``[...]`` class that starts at ``p[i]``."""
+    j = i + 2 if p.startswith("^", i + 1) else i + 1
+    if p.startswith("]", j):  # a leading "]" is a literal member
+        j += 1
+    while j < len(p) and p[j] != "]":
+        j += 2 if p[j] == "\\" else 1
+    return min(j + 1, len(p))
+
+
+def _group_end(p: str, i: int) -> int:
+    """Index just after the ``(...)`` group that starts at ``p[i]``."""
+    depth, j = 0, i
+    while j < len(p):
+        if p[j] == "\\":
+            j += 1
+        elif p[j] == "[":
+            j = _class_end(p, j) - 1
+        elif p[j] == "(":
+            depth += 1
+        elif p[j] == ")":
+            depth -= 1
+            if depth == 0:
+                return j + 1
+        j += 1
+    return len(p)
+
+
 def _atom_end(p: str, i: int) -> int:
     """Index just after the atom (escape, class, group or character) that starts at ``p[i]``."""
     if p[i] == "\\":
         return min(i + 2, len(p))
     if p[i] == "[":
-        j = i + 2 if p.startswith("^", i + 1) else i + 1
-        if p.startswith("]", j):  # a leading "]" is a literal member
-            j += 1
-        while j < len(p) and p[j] != "]":
-            j += 2 if p[j] == "\\" else 1
-        return min(j + 1, len(p))
+        return _class_end(p, i)
     if p[i] == "(":
-        depth, j = 0, i
-        while j < len(p):
-            if p[j] == "\\":
-                j += 1
-            elif p[j] == "[":
-                j = _atom_end(p, j) - 1
-            elif p[j] == "(":
-                depth += 1
-            elif p[j] == ")":
-                depth -= 1
-                if depth == 0:
-                    return j + 1
-            j += 1
-        return len(p)
+        return _group_end(p, i)
     return i + 1
 
 
