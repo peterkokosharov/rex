@@ -45,7 +45,9 @@ class Session:
 
 def turn(session: Session, text: str) -> bool:
     """Send ``text`` and stream the answer; False when Ctrl-C cancelled it. A cancelled or failed turn is
-    dropped from the conversation; a finished one (also one stopped by a limit) is kept."""
+    dropped from the conversation; a finished one (also one stopped by a limit) is kept. Note: tools that ran
+    before a cancel or a failure keep their effects (a file written stays written), but the conversation no longer
+    records them, so the model does not know about them in the next turn."""
     asked = [*session.messages, {"role": "user", "content": text}]
     console = session.console
     try:
@@ -55,8 +57,11 @@ def turn(session: Session, text: str) -> bool:
         console.end_line()
         console.note(CANCELLED)
         return False
-    if not session.options.stream and result.text:
-        console.write(result.text)
+    if not session.options.stream:  # every new assistant text, also the words before a tool call
+        for message in result.messages[len(asked):]:
+            if message.get("role") == "assistant" and isinstance(message.get("content"), str):
+                console.write(message["content"])
+                console.end_line()
     console.end_line()
     _report(session, result)
     return True

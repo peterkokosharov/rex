@@ -130,3 +130,13 @@ def test_rex_rt_bad_gateway_file_is_one_line(tmp_path):
     r = subprocess.run([sys.executable, "-P", "-m", "ai_runtime_rex.rt"], input="", capture_output=True, text=True,
                        env={**_env(bad), "PYTHONPATH": str(ROOT)}, cwd=tmp_path, timeout=120)
     assert r.returncode == 2 and r.stderr.startswith("rex rt: ") and "Traceback" not in r.stderr
+
+
+def test_rex_rt_gateway_refusing_the_file_is_one_line(tmp_path):
+    """The file parses, but the Gateway refuses it at start (a capped class with an unpriced model)."""
+    capped = tmp_path / "gateway.toml"
+    capped.write_text('[models.m]\nprovider = "openai-compatible"\nbase_url = "http://127.0.0.1:9/v1"\n'
+                      '[classes.main]\nmodels = ["m"]\ndaily_cap_usd = 1.0\n', encoding="utf-8")
+    r = subprocess.run([sys.executable, "-P", "-m", "ai_runtime_rex.rt"], input="", capture_output=True, text=True,
+                       env={**_env(capped), "PYTHONPATH": str(ROOT)}, cwd=tmp_path, timeout=120)
+    assert r.returncode == 2 and "rex rt: " in r.stderr and "no price" in r.stderr and "Traceback" not in r.stderr

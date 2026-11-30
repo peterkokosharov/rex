@@ -18,10 +18,14 @@
 - Slash commands: ``/help``, ``/tools``, ``/cost`` (today per class from ``Gateway.spent_today``, and this
   session), ``/model [NAME]`` = ``/class [NAME]``, ``/reset``, ``/quit`` = ``/exit`` = ``/q``.
 - Permissions (``rexlib.cli.permissions``): the app's ``ToolPolicy.decide`` or a table ``tool -> auto | ask |
-  forbid``, every tool asks without one; outward tools always ask; "always" lasts for the session; when the
-  container is not interactive nothing is asked and an ask is denied.
-- Ctrl-C: during an answer it cancels the answer; at the prompt the first press arms, the second quits (also
-  right after a cancelled answer); any line disarms. EOF quits.
+  forbid``, every tool asks without one; outward tools always ask; "always" lasts for the session and covers
+  exactly the same arguments (never just the same summary); the question shows the whole command or text,
+  clipped; when the container is not interactive nothing is asked and an ask is denied.
+- Ctrl-C: during an answer or at a permission question it cancels the answer; at the prompt the first press
+  arms, the second quits (also right after a cancelled answer); any line disarms. EOF quits. Any other exception
+  in a turn or a command is one ``Error: <Type>`` line and the session goes on.
+- Outside text (tokens, tool summaries and details, server errors, notices) is printed without control
+  characters (``rexlib.cli.console.clean``): no escape sequence from a model or a server reaches the terminal.
 - ``container.interactive``: colours on; off: no colours, each line read is echoed (a piped transcript reads
   like a session) and permission questions are denied unasked.
 

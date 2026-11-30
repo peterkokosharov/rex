@@ -82,8 +82,11 @@ def banner(config: GatewayConfig, workspace: Path | None = None) -> str:
     import ai_runtime_rex
     from runtime.repl_helpers import needs_ascii, startup_banner
 
-    first = next(iter(config.classes.values())).models[0]
-    model = config.models[first]
+    classes = list(config.classes.values())
+    first = classes[0].models[0] if classes and classes[0].models else next(iter(config.models), "")
+    model = config.models.get(first)
+    if model is None:
+        return f"rex {ai_runtime_rex.__version__}: no models in the gateway file\n{TOOLS_LINE}"
     url = model.base_url or ""
     backend = next((name for name, p in PRESETS.items() if p.base_url == url), urlsplit(url).netloc or model.provider)
     head = startup_banner(ai_runtime_rex.__version__, first, backend, workspace or Path.cwd(),

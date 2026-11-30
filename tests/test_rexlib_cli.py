@@ -129,8 +129,8 @@ def test_tool_call_asked_and_allowed_once():
     assert "It is 3." in out
 
 
-def test_tool_call_denied_by_enter_eof_and_ctrl_c():
-    for answer in ("", EOFError, KeyboardInterrupt):
+def test_tool_call_denied_by_enter_and_eof():
+    for answer in ("", EOFError):
         CALLED.clear()
         script = [reply(tool_calls=[tool_call("add", a=1, b=2)]), "Refused, fine."]
         code, out, fakes = play(script, ["1+2?", answer, "/quit"])

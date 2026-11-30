@@ -8,6 +8,14 @@ Licensed under MIT License
 
 ## 0.9.0.dev0 (unreleased)
 
+- `rexlib.cli` security fixes (pre-release audit): "always" is keyed on the tool and its full arguments (sorted
+  JSON), never on the display summary, so `git status` approved once no longer covers `git status` plus a hidden
+  second line; control characters (C0 except TAB/LF, DEL, ESC, C1) are removed from every outside text before it
+  is printed (`rexlib.cli.console.clean`): tokens, tool summaries and details, server errors, notices; the
+  permission question shows the call's full detail (`Tool.describe(args)[1]`, 20 lines of 200 characters, then
+  "(N more lines)"); an exception in a turn or command is one `Error: <Type>` line; Ctrl-C at a permission
+  question cancels the whole turn (EOF still denies).
+
 - `rexlib.cli` (0.x, not in `__all__`; `from rexlib import cli`): a line-based prompt over a gateway.
   `workflow(config, container, *, tools=(), options=None) -> int` and `CliOptions` (policy, outward, storage,
   gateway_options, target, system, prompt, input_fn, output, limits, stream). Streams answers through

@@ -202,7 +202,8 @@ cli.workflow(config, detect_container(channel="cli"), tools=[add],
 ```
 
 `policy` is a table `tool -> auto | ask | forbid` or a `ToolPolicy` (its `decide`); without one every tool asks.
-Outward tools always ask and offer no "always". Tests pass `CliOptions(input_fn=..., output=io.StringIO(),
+Outward tools always ask and offer no "always"; "always" covers exactly the same arguments, and the question shows
+the whole command. Control characters from the model, tools or servers never reach the terminal. Tests pass `CliOptions(input_fn=..., output=io.StringIO(),
 gateway_options=GatewayOptions(providers={"m": FakeProvider([...])}))`. `rex rt` (no arguments) is this prompt.
 
 Tests live in the rex repository (`tests/test_rexlib_*.py`) and are not part of the wheel.

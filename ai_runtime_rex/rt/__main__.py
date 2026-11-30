@@ -21,7 +21,11 @@ def main() -> int:
         return 2
     print(banner(cfg))
     env = detect_container(channel="cli")
-    return cli.workflow(cfg, env, tools=default_tools(), options=options())
+    try:
+        return cli.workflow(cfg, env, tools=default_tools(), options=options())
+    except ValueError as exc:  # the gateway refused the file at start (ConfigError); turns never get here
+        print(f"rex rt: {exc}", file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":

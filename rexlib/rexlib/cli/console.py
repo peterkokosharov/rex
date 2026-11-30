@@ -2,10 +2,17 @@
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
 # AI models: claude-opus-5-5
 # Licensed under MIT License
-"""Unstable (0.x): the line console of ``rexlib.cli``: output with optional colours, input through a function."""
+"""Unstable (0.x): the line console of ``rexlib.cli``: output with optional colours, input through a function.
+
+Every text that reaches the terminal through ``write``, ``line``, ``note``, ``error`` or the echo passes ``clean``
+first: model tokens, tool summaries and details, server error texts and notices come from outside, and a control
+sequence in them could erase lines, move the cursor, retitle the window or write the clipboard (OSC 52). Only the
+console's own colour codes are written raw.
+"""
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from typing import TextIO
 
@@ -14,6 +21,15 @@ GRAY = "\033[90m"
 RED = "\033[31m"
 CYAN = "\033[36m"
 YELLOW = "\033[33m"
+
+# C0 controls except TAB and LF, DEL, ESC (in C0), C1 controls (U+0080-U+009F, e.g. the 8-bit CSI U+009B)
+_CONTROLS = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f]")
+
+
+def clean(text: str) -> str:
+    """``text`` without control characters (TAB and LF kept); each one becomes nothing, so an escape sequence
+    loses its ESC and is left as plain, harmless characters."""
+    return _CONTROLS.sub("", text)
 
 
 class Console:
@@ -25,25 +41,29 @@ class Console:
         self.output, self.input_fn, self.colour, self.echo = output, input_fn, colour, echo
         self.at_line_start = True
 
-    def write(self, text: str) -> None:
+    def _raw(self, text: str) -> None:
         if not text:
             return
         self.output.write(text)
         self.output.flush()
         self.at_line_start = text.endswith("\n")
 
+    def write(self, text: str) -> None:
+        """Outside text (a streamed token, an answer) as it is, control characters removed."""
+        self._raw(clean(text))
+
     def end_line(self) -> None:
         """Start a new line unless the cursor is already at the start of one."""
         if not self.at_line_start:
-            self.write("\n")
+            self._raw("\n")
 
     def paint(self, text: str, colour: str) -> str:
         return f"{colour}{text}{RESET}" if self.colour and colour and text else text
 
     def line(self, text: str = "", colour: str = "") -> None:
-        """One line of its own (a new line first when an answer is still open)."""
+        """One line of its own (a new line first when an answer is still open); ``text`` is cleaned."""
         self.end_line()
-        self.write(self.paint(text, colour) + "\n")
+        self._raw(self.paint(clean(text), colour) + "\n")
 
     def note(self, text: str) -> None:
         self.line(text, GRAY)

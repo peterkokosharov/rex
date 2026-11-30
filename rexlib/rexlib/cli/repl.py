@@ -73,6 +73,8 @@ def _loop(session: Session) -> int:
         except KeyboardInterrupt:  # in a slash command
             console.end_line()
             armed = True
+        except Exception as exc:  # a bug in a tool, a policy or a command must not end the session
+            console.error(f"Error: {type(exc).__name__}")
 
 
 def _gateway_options(opts: CliOptions, console: Console) -> GatewayOptions:
