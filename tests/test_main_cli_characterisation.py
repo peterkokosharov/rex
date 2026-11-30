@@ -20,6 +20,7 @@ import io
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import types
@@ -129,6 +130,8 @@ def run_main(monkeypatch, tmp_path, *argv, stdin=None, stderr=None):
     monkeypatch.setattr(sys, "stderr", err)
     monkeypatch.setattr(sys, "stdin", stdin if stdin is not None else io.StringIO(""))
     monkeypatch.setattr(sys, "argv", ["ai-rex", *argv])
+    real_which = shutil.which  # the goldens assume no `docker` command (tool mode "local"); CI runners have one
+    monkeypatch.setattr(shutil, "which", lambda name, *a, **kw: None if name == "docker" else real_which(name, *a, **kw))
     try:
         code = cli.main()
     except SystemExit as exc:

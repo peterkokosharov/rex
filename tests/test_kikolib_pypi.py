@@ -65,7 +65,7 @@ def test_other_kikolib_versions_are_refused(tmp_path, version):
 
 def test_pins_agree():
     cfg = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
-    assert cfg["project"]["dependencies"] == ["kikolib>=0.3.1,<0.4"]
+    assert cfg["project"]["dependencies"] == ["kikolib>=0.3.1,<0.4", "py-vision-free>=1.0.1,<2"]
     assert "kikolib" not in cfg["tool"]["setuptools"]["packages"]
     assert "kikolib" not in cfg["tool"]["setuptools"]["package-dir"]
     assert kikolib_wheel.VERSION == "0.3.1"

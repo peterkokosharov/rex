@@ -72,4 +72,4 @@ def test_portable_copy_does_not_import_the_repo(tmp_path):
                           text=True, timeout=60, stdin=subprocess.DEVNULL, check=False)
     assert proc.returncode == 0, proc.stderr
     loaded = [line for line in proc.stdout.splitlines() if line]
-    assert not [p for p in loaded if p.startswith(str(ROOT)) and ".venv" not in p], loaded
+    assert not [p for p in loaded if Path(p).is_relative_to(ROOT) and ".venv" not in p]  # path-wise: a sibling dir "rex-x" is not inside ROOT, loaded
