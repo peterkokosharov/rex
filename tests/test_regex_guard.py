@@ -26,12 +26,13 @@ def test_catastrophic_patterns_are_refused(pattern):
 
 @pytest.mark.parametrize("pattern", [
     r"([A-Z][a-z]+)+", r"(\s+\w+)*", r"(,\s*\w+)*", r"(\.\w+)+$", r"(/[^/]+)+", r"(foo|foobar)+",
+    r"([^,]+,)*", r"([^,]+,)*[^,]+$", r"([^/]+/)+x", r"([^;]*;)+",
 ])
 def test_ordinary_repeated_groups_are_accepted(pattern):
     assert compile_safe(pattern).pattern == pattern
 
 
-@pytest.mark.parametrize("pattern", ["((a+))+$", "(?:(?:a+))+$", "a*a*a*b", ".*.*.*x", "(a|aa)*"])
+@pytest.mark.parametrize("pattern", ["((a+))+$", "(?:(?:a+))+$", "([^,]+,?)*$", "([^,]+a)*$", "([^,]+)+$", "a*a*a*b", ".*.*.*x", "(a|aa)*"])
 def test_wrapped_and_adjacent_repeats_are_refused(pattern):
     with pytest.raises(ValueError, match="refused"):
         compile_safe(pattern)

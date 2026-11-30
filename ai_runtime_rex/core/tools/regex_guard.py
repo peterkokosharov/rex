@@ -118,6 +118,18 @@ def _same(a: str, b: str) -> bool:
     return a == b or _wide(a) or _wide(b)
 
 
+def _pinned_by_excluded(atom: str, following: list[tuple[str, str]]) -> bool:
+    """A negated class ``[^,]`` followed by the mandatory literal it excludes (``,``) cannot run past it: the
+    literal ends every run, so ``([^,]+,)*`` splits the text only one way."""
+    if not atom.startswith("[^") or not following:
+        return False
+    nxt, q = following[0]
+    lit = nxt[1:] if len(nxt) == 2 and nxt[0] == "\\" else nxt
+    members = atom[2:-1]
+    return (len(lit) == 1 and q in ("", "+") and lit.isascii() and not lit.isalnum() and lit in members
+            and "-" not in members and "\\" not in members)
+
+
 def _bad_branch(branch: str) -> bool:
     r"""Can the body of a repeated group match the same text in more than one way at its START?
 
@@ -128,6 +140,8 @@ def _bad_branch(branch: str) -> bool:
     skipped: list[str] = []  # optional items before the first mandatory one
     for k, (atom, q) in enumerate(toks):
         if _UNBOUNDED.fullmatch(q):
+            if not skipped and _pinned_by_excluded(atom, toks[k + 1:]):
+                return False
             if _wide(atom) or any(_same(atom, a) for a in skipped):
                 return True
             for atom2, q2 in toks[k + 1:]:
