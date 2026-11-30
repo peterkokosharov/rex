@@ -68,3 +68,12 @@ def test_grep_refuses_catastrophic_and_oversized_patterns(tool):
             _grep(tool, pattern=bad, path=".")
         assert time.monotonic() - t0 < 5, bad
     assert _grep(tool, pattern="a+b", path=".")[0]["path"] == "big.txt"
+
+
+def test_grep_stopped_by_deadline_says_partial(tool, monkeypatch):
+    from ai_runtime_rex.core.tools import fileops
+    monkeypatch.setattr(fileops, "DEADLINE_SECONDS", -1.0)
+    out = tool._exec_local("grep", pattern="hello")
+    assert out["partial"] is True and "partial" in out["note"]
+    monkeypatch.setattr(fileops, "DEADLINE_SECONDS", 30.0)
+    assert "partial" not in tool._exec_local("grep", pattern="hello")

@@ -356,7 +356,11 @@ class FileOpsTool(Tool):
         matches: list[dict[str, Any]] = []
         deadline = time.monotonic() + DEADLINE_SECONDS
         for fp, rel in _grep_candidates(walk, root, kwargs.get("include"), kwargs.get("exclude")):
-            if time.monotonic() > deadline or _grep_file(fp, rel, rx, matches):
+            if time.monotonic() > deadline:
+                return {"matches": matches, "partial": True,
+                        "note": f"grep stopped after {DEADLINE_SECONDS:g}s: the result is partial, "
+                                "later files were not searched; narrow the path or the pattern"}
+            if _grep_file(fp, rel, rx, matches):
                 break
         return {"matches": matches}
 
