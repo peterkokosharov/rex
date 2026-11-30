@@ -26,6 +26,25 @@ _GUARD_IMAGE = "ai-rex-guard:latest"
 OLD_IMAGES = ("rex-guard:latest", "runtime/guard:latest")
 
 
+_GIT_PROTECTED = ("hooks", "config", "config.worktree")
+
+
+def git_protect_mounts(workspace: Path) -> list[str]:
+    """``docker run`` args that mount the code-running parts of ``.git`` read-only over the rw workspace mount.
+
+    A prompt-injected command in the guard could otherwise plant ``.git/hooks/*`` or set ``core.fsmonitor`` /
+    ``core.sshCommand`` in ``.git/config``; that code would run on the HOST at the user's next git command.
+    The rest of ``.git`` stays writable, so ``git add`` / ``git commit`` in the guard keep working."""
+    git = Path(workspace) / ".git"
+    if not git.is_dir() or git.is_symlink():
+        return []
+    args: list[str] = []
+    for name in _GIT_PROTECTED:
+        if (git / name).exists():
+            args += ["-v", f"{git / name}:/workspace/.git/{name}:ro"]
+    return args
+
+
 class GuardClient(GuardMethods):
     """Client for Docker guard container."""
 
@@ -122,6 +141,7 @@ class GuardClient(GuardMethods):
             "--user", "1000:1000",
             "-v", f"{self.workspace}:/workspace:rw",
         ]
+        cmd.extend(git_protect_mounts(Path(self.workspace)))
 
         # No host config / kiko mounts: ~/.config/ai-rex holds the API key and the guard
         # (bash/fs/http tool server) needs neither; a prompt-injected command must not read them.
