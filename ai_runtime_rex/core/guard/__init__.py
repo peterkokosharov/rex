@@ -20,6 +20,7 @@ from typing import Any, Optional
 from ..config import Config
 from .engine import DEFAULT_ENGINE, configured_name, engine_name, ensure_engine_ready
 from .gitprotect import git_protect_mounts, record_git_identity, unsupported_repo_reason
+from .gitwatch import GitWatch, GuardTampered, host_is_case_insensitive, report, start_watch
 from .methods import GuardMethods
 
 _GUARD_IMAGE = "ai-rex-guard:latest"
@@ -66,6 +67,7 @@ class GuardClient(GuardMethods):
         self._owner: dict[Any, Any] = {}
         self._generation = 0
         self._name = ""
+        self._watch: Optional[GitWatch] = None
 
     @classmethod
     def from_config(cls, config: Config) -> "GuardClient":
@@ -157,6 +159,7 @@ class GuardClient(GuardMethods):
             if refusal:
                 raise RuntimeError(refusal)
             record_git_identity(Path(self.workspace))  # host git refuses later if the container swapped .git
+            self._arm_watch()
             ensure_engine_ready(self.engine)  # podman: start a stopped machine once
             self._proc = subprocess.Popen(
                 self._command(),
@@ -175,6 +178,40 @@ class GuardClient(GuardMethods):
             # Wait for READY notification
             self._wait_ready()
             self._started = True
+
+    def _arm_watch(self) -> None:
+        """Snapshot the git control files of the host (see ``gitwatch``); checked after every call and at exit."""
+        ws = Path(self.workspace)
+        if self._watch is None:
+            self._watch = start_watch(ws)
+            if host_is_case_insensitive(ws):
+                print("ai-rex: this file system is case-insensitive, so the read-only .git mount does not cover "
+                      ".GIT; the git control files are watched and restored after every guard call.",
+                      file=sys.stderr)
+            import atexit
+            atexit.register(self._session_end)
+
+    def _session_end(self) -> None:
+        """At exit: one last tamper check and the hook-manager warning (nothing is raised)."""
+        watch = self._watch
+        if watch is None or not Path(self.workspace).is_dir():
+            return
+        problem = watch.check(deep=True)
+        report(problem)
+        if not problem:
+            report(watch.manager_warning())
+
+    def _tamper_check(self) -> None:
+        """After a guard call: when the git control files changed, they are restored, the guard is stopped and
+        every later call raises :class:`GuardTampered` (naming the files)."""
+        watch = self._watch
+        if watch is None:
+            return
+        problem = watch.check()
+        if problem:
+            self.stop(force=True)
+            report(problem)
+            raise GuardTampered(problem)
 
     def _alive(self) -> bool:
         """False when the guard process has exited (a fake process without ``poll`` counts as alive)."""
@@ -280,6 +317,16 @@ class GuardClient(GuardMethods):
 
     def _send_request(self, method: str, params: dict[str, Any], timeout: float = 30.0,
                       cancel: Any = None) -> Any:
+        """One guard call, with the tamper check of the host's git control files around it."""
+        if self._watch is not None and self._watch.tampered:
+            raise GuardTampered(self._watch.tampered)
+        try:
+            return self._transport(method, params, timeout, cancel)
+        finally:
+            self._tamper_check()
+
+    def _transport(self, method: str, params: dict[str, Any], timeout: float = 30.0,
+                   cancel: Any = None) -> Any:
         """Send JSON-RPC request and wait for response.
 
         A guard that has exited (or whose pipe is broken) is replaced by a fresh one before the request is

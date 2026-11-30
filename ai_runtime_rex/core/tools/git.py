@@ -114,7 +114,9 @@ class GitTool(Tool):
         if self._config and self._config.get("cli.unsafe_local_tools"):
             if not self._was_local:  # `/local on`: an explicit user command re-arms the host .git check
                 from ..guard.gitprotect import rearm_git_identity
+                from ..guard.gitwatch import rearm_watch
                 rearm_git_identity(Path.cwd())
+                rearm_watch(Path.cwd())
                 self._was_local = True
             return self._exec_local(operation, **kwargs)
         self._was_local = False
@@ -221,7 +223,8 @@ def _run_local_git(operation: str, args: list[str], cwd: Path) -> dict[str, Any]
     if git is None:
         return {"exit_code": 127, "stdout": "", "stderr": "git not found on PATH"}
     from ..guard.gitprotect import check_git_identity
-    refusal = check_git_identity(cwd)
+    from ..guard.gitwatch import check_before_git
+    refusal = check_git_identity(cwd) or check_before_git(cwd)
     if refusal:
         return {"exit_code": 126, "stdout": "", "stderr": refusal}
     read_only = operation in READ_OPS

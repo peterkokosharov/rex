@@ -7,7 +7,12 @@
 """Keep the host's ``.git`` out of reach of the Docker guard (review 2026-11-30 #4).
 
 Guard mode does NOT support repositories with submodules or nested repositories: ``unsupported_repo_reason``
-refuses to start it (a ``.gitmodules`` file, a gitlink in the index or a nested ``.git`` file or folder).
+refuses to start it (a ``.gitmodules`` file, a gitlink in the index or a nested ``.git`` file or folder). It also
+refuses when the scan hit its directory cap (nested repositories cannot be ruled out), when ``.git`` is a symlink
+and when ``core.hooksPath`` names a folder inside the workspace that does not exist yet.
+
+Letter case: on a case-insensitive host the mounts below do NOT cover ``.GIT``; ``gitwatch`` snapshots and
+restores the control files for that (and as defence in depth everywhere).
 
 1. ``git_protect_mounts``: the WHOLE ``.git`` directory (or, for a gitfile, the gitfile and the directory it
    points to, plus a worktree's common dir) is mounted read-only over the rw workspace mount, and so is a
@@ -33,11 +38,12 @@ from typing import Any
 
 _ABSENT = "absent"
 _NESTED_WALK_LIMIT = 50000  # directories looked at when searching for submodules and nested repositories
+SCAN_CAPPED = "<scan limit reached>"  # walk_finds_nested: the cap was hit, so nested repositories are not ruled out
 _SECTION = re.compile(r'\[\s*([^\s\]"]+)')
 _HOOKS_PATH = re.compile(r"hookspath\s*=\s*(.*)$", re.IGNORECASE)
 
 
-def _gitdir_of(git: Path) -> list[Path]:
+def gitdir_of(git: Path) -> list[Path]:
     """Directories a gitfile ``git`` points to: its gitdir and, for a worktree, the common dir."""
     try:
         text = git.read_text(encoding="utf-8", errors="replace").strip()
@@ -90,23 +96,44 @@ def _config_hooks_path(config: Path) -> str | None:
     return found
 
 
-def _hooks_path_mounts(workspace: Path, config_dirs: list[Path]) -> list[str]:
-    """Read-only mount for ``core.hooksPath`` of the repo config when it points inside the workspace."""
+def hooks_path_target(workspace: Path, config_dirs: list[Path]) -> Path | None:
+    """The ``core.hooksPath`` folder of the repo config when it lies inside the workspace (outside ``.git``), as
+    a path that may not exist yet; else None."""
     for d in config_dirs:
         value = _config_hooks_path(d / "config")
         if not value:
             continue
         target = Path(value) if os.path.isabs(value) else Path(workspace) / value
         rel = _inside(workspace, target)
-        if rel is None or rel == ".git" or rel.startswith(".git/") or not target.is_dir():
+        if rel is None or rel == ".git" or rel.startswith(".git/"):
             continue
-        mounts = _ro_mount(target.resolve(), f"/workspace/{rel}")
-        if target.name == "_":  # husky v9: the stubs in ``.husky/_`` run ``.husky/<hook>``, so mount that too
-            parent = _inside(workspace, target.resolve().parent)
-            if parent is not None and not parent.startswith(".git"):
-                mounts = _ro_mount(target.resolve().parent, f"/workspace/{parent}") + mounts
-        return mounts
-    return []
+        return target
+    return None
+
+
+def _hooks_path_mounts(workspace: Path, config_dirs: list[Path]) -> list[str]:
+    """Read-only mount for ``core.hooksPath`` of the repo config when it points inside the workspace."""
+    target = hooks_path_target(workspace, config_dirs)
+    if target is None or not target.is_dir():
+        return []
+    rel = _inside(workspace, target)
+    mounts = _ro_mount(target.resolve(), f"/workspace/{rel}")
+    if target.name == "_":  # husky v9: the stubs in ``.husky/_`` run ``.husky/<hook>``, so mount that too
+        parent = _inside(workspace, target.resolve().parent)
+        if parent is not None and not parent.startswith(".git"):
+            mounts = _ro_mount(target.resolve().parent, f"/workspace/{parent}") + mounts
+    return mounts
+
+
+def repo_config_dirs(workspace: Path) -> list[Path]:
+    """Directories whose ``config`` file is the repo config: the ``.git`` folder, or for a gitfile the gitdir and
+    the common dir (the order git reads them); empty without a ``.git`` or for a symlink."""
+    git = Path(workspace) / ".git"
+    if git.is_symlink():
+        return []
+    if git.is_dir():
+        return [git]
+    return list(reversed(gitdir_of(git))) if git.is_file() else []
 
 
 def git_protect_mounts(workspace: Path) -> list[str]:
@@ -123,7 +150,7 @@ def git_protect_mounts(workspace: Path) -> list[str]:
         return _ro_mount(git, "/workspace/.git") + _hooks_path_mounts(workspace, [git])
     if git.is_file():
         args = _ro_mount(git, "/workspace/.git")
-        dirs = _gitdir_of(git)
+        dirs = gitdir_of(git)
         for d in dirs:
             if not d.is_dir():
                 continue
@@ -176,15 +203,16 @@ def git_identity(workspace: Path) -> dict[str, Any]:
     return ident
 
 
-def _walk_finds_nested(workspace: Path) -> str | None:
+def walk_finds_nested(workspace: Path) -> str | None:
     """One walk (capped at ``_NESTED_WALK_LIMIT`` directories): the first ``.gitmodules`` or nested ``.git`` (file
-    or folder) below the root, as a workspace-relative path; None when there is none."""
+    or folder) below the root, as a workspace-relative path; ``SCAN_CAPPED`` when the cap was reached before the
+    whole tree was seen; None when the whole tree holds none."""
     root = str(workspace)
     seen = 0
     for dirpath, dirs, files in os.walk(root):
         seen += 1
         if seen > _NESTED_WALK_LIMIT:
-            break
+            return SCAN_CAPPED
         top = os.path.normcase(dirpath) == os.path.normcase(root)
         here = "" if top else Path(os.path.relpath(dirpath, root)).as_posix() + "/"
         if ".gitmodules" in files:
@@ -214,22 +242,46 @@ def _has_gitlink(workspace: Path) -> bool:
 
 UNSUPPORTED_MESSAGE = ("guard mode does not support submodules or nested repositories yet; options: run in a clone "
                        "without submodules, or use local mode at your own risk")
+CAPPED_MESSAGE = (f"guard mode refuses this workspace: the scan for submodules and nested repositories stopped "
+                  f"after {_NESTED_WALK_LIMIT} directories, so a nested repository cannot be ruled out; use a "
+                  "smaller workspace (workspace_mount), or local mode at your own risk")
+SYMLINK_MESSAGE = ("guard mode refuses this workspace: .git is a symbolic link, so it cannot be mounted read-only; "
+                   "use a real .git folder, or local mode at your own risk")
+
+
+def _missing_hooks_reason(workspace: Path) -> str | None:
+    """Refusal when ``core.hooksPath`` names a folder inside the workspace that does not exist yet: the container
+    could create it and plant hooks there, which would run on the host at the user's next git command."""
+    target = hooks_path_target(workspace, repo_config_dirs(workspace))
+    if target is None or target.is_dir():
+        return None
+    return (f"guard mode refuses this workspace: core.hooksPath points to {_inside(workspace, target)}, which does "
+            "not exist yet, so it cannot be mounted read-only (a command in the container could plant a hook "
+            "there); create the folder (for husky: run the install step), unset core.hooksPath, or use local "
+            "mode at your own risk")
 
 
 def unsupported_repo_reason(workspace: Path) -> str | None:
-    """The refusal message when ``workspace`` holds submodules or nested repositories, else None."""
+    """The refusal message when the guard cannot protect ``workspace`` (submodules or nested repositories, a scan
+    that hit its cap, a symlinked ``.git``, a ``core.hooksPath`` folder that does not exist), else None."""
     workspace = Path(workspace)
-    found = _walk_finds_nested(workspace)
+    if (workspace / ".git").is_symlink():
+        return SYMLINK_MESSAGE
+    found = walk_finds_nested(workspace)
+    if found == SCAN_CAPPED:
+        return CAPPED_MESSAGE
     if found is None and _has_gitlink(workspace):
         found = "gitlink in the index"
-    return f"{UNSUPPORTED_MESSAGE} (found: {found})" if found else None
+    if found:
+        return f"{UNSUPPORTED_MESSAGE} (found: {found})"
+    return _missing_hooks_reason(workspace)
 
 
 _recorded: dict[str, dict[str, Any]] = {}
 _lock = threading.Lock()
 
 
-def _key(workspace: Path) -> str:
+def workspace_key(workspace: Path) -> str:
     return os.path.normcase(os.path.realpath(workspace))
 
 
@@ -238,19 +290,19 @@ def record_git_identity(workspace: Path) -> None:
     record wins: a guard restart must not accept a ``.git`` the container changed meanwhile."""
     snapshot = git_identity(workspace)
     with _lock:
-        _recorded.setdefault(_key(workspace), snapshot)
+        _recorded.setdefault(workspace_key(workspace), snapshot)
 
 
 def forget_git_identity(workspace: Path) -> None:
     with _lock:
-        _recorded.pop(_key(workspace), None)
+        _recorded.pop(workspace_key(workspace), None)
 
 
 def rearm_git_identity(workspace: Path) -> None:
     """Record again after an explicit user command: the user takes responsibility for the current ``.git``.
     Only for a workspace that a guard has recorded."""
     with _lock:
-        if _key(workspace) not in _recorded:
+        if workspace_key(workspace) not in _recorded:
             return
     forget_git_identity(workspace)
     record_git_identity(workspace)
