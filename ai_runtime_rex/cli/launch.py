@@ -191,7 +191,8 @@ def _run_rt(args: list[str]) -> int:
     rexlib prompt, else ai-rex."""
     import runpy
     sys.argv = [sys.argv[0], *args]
-    runpy.run_module("runtime" if args else "ai_runtime_rex.rt", run_name="__main__", alter_sys=True)
+    bare = args in ([], [""])  # `rex rt ""` = `rex rt`, as in the launchers
+    runpy.run_module("ai_runtime_rex.rt" if bare else "runtime", run_name="__main__", alter_sys=True)
     return 0
 
 

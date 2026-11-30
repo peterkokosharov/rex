@@ -21,15 +21,17 @@ import inspect
 import rexlib
 
 PROMISED: tuple[str, ...] = ("AnthropicMessages", "AuditEvent", "AuditSink", "ChatCompletion", "ChatCompletionChunk",
-                             "ChatMessage", "ChatRequest", "Container", "CostCapExceeded", "CostMeter", "Decision",
-                             "Gateway", "GatewayConfig", "GatewayOptions", "JsonlAuditSink", "Limits",
-                             "LoggingAuditSink", "LoopHooks", "ModelPrices", "OpenAIChat", "PRESETS", "Price",
-                             "Provider", "ProviderError", "RunOptions", "RunResult", "RunStatus", "SqliteStorage",
-                             "Stop", "Storage", "StorageAuditSink", "StreamInterrupted", "Tool",
-                             "ToolCall", "ToolDecision", "ToolPolicy", "ToolRegistry", "ToolResult", "ToolSchema",
-                             "Usage", "detect_container", "function_tool", "open_storage", "run")
-UNSTABLE_0X: tuple[str, ...] = ("rexlib.cli:CliOptions", "rexlib.cli:Permissions", "rexlib.cli:Session",
-                                "rexlib.cli:workflow")
+                             "ChatMessage", "ChatRequest", "ConfigError", "Container", "ContainerError",
+                             "CostCapExceeded", "CostMeter", "Decision", "Gateway", "GatewayConfig",
+                             "GatewayOptions", "JsonlAuditSink", "LedgerError", "Limits", "LoggingAuditSink",
+                             "LoopHooks", "ModelPrices", "OpenAIChat", "PRESETS", "Preset", "Price", "Provider",
+                             "ProviderError", "RunOptions", "RunResult", "RunStatus", "SqliteStorage", "Stop",
+                             "Storage", "StorageAuditSink", "StorageError", "StreamInterrupted", "Tool", "ToolCall",
+                             "ToolDecision", "ToolPolicy", "ToolRegistry", "ToolResult", "ToolSchema", "Usage",
+                             "detect_container", "function_tool", "open_storage", "run")
+UNSTABLE_0X: tuple[str, ...] = tuple(f"rexlib.cli:{name}" for name in (
+    "COMMANDS", "DEFAULT_PROMPT", "HELP", "HINT", "MODES", "CliOptions", "Console", "Permissions", "Session", "dispatch",
+    "turn", "workflow"))
 # Field names and order of every promised dataclass (positional construction depends on the order).
 FIELDS: dict[str, tuple[str, ...]] = {
     "AuditEvent": ("ts", "target", "class_name", "model", "provider", "outcome", "ms", "status", "error",
@@ -43,6 +45,7 @@ FIELDS: dict[str, tuple[str, ...]] = {
     "GatewayConfig": ("models", "classes", "timezone", "cooldown", "connect_timeout", "read_timeout"),
     "GatewayOptions": ("storage", "clock", "monotonic", "env", "providers", "http_backend", "notice", "audit",
                        "audit_extra", "stream_deadline"),
+    "Preset": ("provider", "base_url", "key_env"),
     "Price": ("input", "output", "cache_read", "cache_write"),
     "Limits": ("max_turns", "max_input_tokens", "max_output_tokens_per_call", "cost_cap_usd", "run_timeout",
                "tool_timeout", "max_tool_result_chars", "max_calls_per_tool", "max_concurrent_tools"),
@@ -235,6 +238,13 @@ def test_cli_snapshot():
     assert tuple(f.name for f in dataclasses.fields(cli.CliOptions)) == CLI_OPTIONS
     assert tuple(cli.COMMANDS) == ("help", "tools", "cost", "model", "class", "reset", "quit", "exit", "q")
     assert "cli" not in rexlib.__all__
+    assert tuple(cli.__all__) == tuple(e.split(":")[1] for e in UNSTABLE_0X if e.startswith("rexlib.cli:"))
+
+
+def test_errors_and_preset_are_promised():
+    assert issubclass(rexlib.ConfigError, ValueError) and issubclass(rexlib.ContainerError, ValueError)
+    assert issubclass(rexlib.LedgerError, rexlib.ProviderError) and issubclass(rexlib.StorageError, RuntimeError)
+    assert rexlib.PRESETS["kiko"] == rexlib.Preset("openai-compatible", "http://127.0.0.1:4000/v1")
 
 
 def test_gateway_snapshot():

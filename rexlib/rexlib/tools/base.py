@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: MIT
-
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# LLM: nvidia nemotron ultra, claude-opus-5-5
+# AI models: nvidia nemotron ultra, claude-opus-5-5
 # Licensed under MIT License
 
 """Base tool classes."""

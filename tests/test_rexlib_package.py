@@ -7,8 +7,9 @@
 
 - ``import rexlib`` adds exactly one module to ``sys.modules`` (``rexlib`` itself): no sub-module, no kikolib, no
   extra standard-library module.
-- The wheel built from ``rexlib/`` holds only the ``rexlib`` package files and metadata (no tests, no kikolib),
-  and imports under ``python -I`` with nothing but kikolib beside it.
+- The wheel built from ``rexlib/`` holds only the ``rexlib`` package files, ``py.typed`` (PEP 561) and metadata
+  (no tests, no dependencies: audit I2 dropped kikolib until a module imports it), and imports under ``python -I``
+  with nothing beside it.
 """
 
 from __future__ import annotations
@@ -42,11 +43,14 @@ def _isolated(code: str, *paths: Path) -> subprocess.CompletedProcess:
 def test_version_is_the_single_source():
     import rexlib
 
-    assert rexlib.__version__ == "0.9.0.dev0"
+    assert rexlib.__version__ == "0.9.0a1"
     cfg = tomllib.loads((PROJECT / "pyproject.toml").read_text(encoding="utf-8"))
     assert cfg["tool"]["setuptools"]["dynamic"]["version"] == {"attr": "rexlib.__version__"}
     assert DIST != "rexlib" and "version" in cfg["project"]["dynamic"]  # "rexlib" is taken on PyPI
-    assert cfg["project"]["dependencies"] == ["kikolib>=0.3.2,<0.4"]  # required, never bundled (R5)
+    assert cfg["project"]["dependencies"] == []  # stdlib only; kikolib joins when a module imports it (I2)
+    assert cfg["project"]["license"] == "MIT" and cfg["project"]["license-files"] == ["LICENSE"]
+    assert "Typing :: Typed" in cfg["project"]["classifiers"]
+    assert cfg["tool"]["setuptools"]["package-data"] == {"rexlib": ["py.typed"]}
 
 
 def test_import_loads_no_other_module():
@@ -87,22 +91,22 @@ def _build_wheel(tmp_path: Path) -> Path:
 
 def test_wheel_contents_and_isolated_import(tmp_path):
     wheel = _build_wheel(tmp_path)
-    assert wheel.name == f"{WHEEL_STEM}-0.9.0.dev0-py3-none-any.whl"
-    info = f"{WHEEL_STEM}-0.9.0.dev0.dist-info/"
+    assert wheel.name == f"{WHEEL_STEM}-0.9.0a1-py3-none-any.whl"
+    info = f"{WHEEL_STEM}-0.9.0a1.dist-info/"
     names = zipfile.ZipFile(wheel).namelist()
     package = sorted(p.relative_to(PROJECT).as_posix() for p in (PROJECT / "rexlib").rglob("*.py")
                      if "__pycache__" not in p.parts)
-    assert sorted(n for n in names if not n.startswith(info)) == package
+    assert sorted(n for n in names if not n.startswith(info)) == sorted([*package, "rexlib/py.typed"])
+    assert info + "licenses/LICENSE" in names
     metadata = zipfile.ZipFile(wheel).read(info + "METADATA").decode("utf-8")
     lines = metadata.splitlines()
-    assert "Requires-Dist: kikolib<0.4,>=0.3.2" in lines and f"Name: {DIST}" in lines
+    assert not [x for x in lines if x.startswith("Requires-Dist:")] and f"Name: {DIST}" in lines
+    assert "License-Expression: MIT" in lines and "Classifier: Typing :: Typed" in lines
     site = tmp_path / "site"
     zipfile.ZipFile(wheel).extractall(site)
-    import kikolib  # the pip-installed kikolib of the test venv (rexlib-py pins >=0.3.2)
-
-    beside = tmp_path / "beside"
-    shutil.copytree(Path(kikolib.__file__).parent, beside / "kikolib", ignore=shutil.ignore_patterns("__pycache__"))
-    out = _isolated("import rexlib, kikolib\nprint(rexlib.__version__)\nprint(rexlib.__file__)", site, beside)
+    code = ("import rexlib\nfrom rexlib import cli, container, gateway, loop, storage\n"
+            "print(rexlib.__version__)\nprint(rexlib.__file__)\nprint('kikolib' in sys.modules)")
+    out = _isolated(code, site)
     assert out.returncode == 0, out.stderr
-    version, origin = out.stdout.splitlines()
-    assert version == "0.9.0.dev0" and Path(origin).parent == site / "rexlib"
+    version, origin, kikolib_loaded = out.stdout.splitlines()
+    assert version == "0.9.0a1" and Path(origin).parent == site / "rexlib" and kikolib_loaded == "False"

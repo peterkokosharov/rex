@@ -14,7 +14,7 @@ set "PYTHONPATH=%REX_PP%"
 set "REX_PP="
 set "PY=python"
 where py >nul 2>nul && set "PY=py -3"
-if /i "%~1"=="rt" if "%~2"=="" goto rtprompt
+if /i "%~1"=="rt" if "%~2"=="" if "%~3"=="" goto rtprompt
 if /i "%~1"=="rt" goto rt
 %PY% -P -m ai_runtime_rex.cli.launch %*
 exit /b %ERRORLEVEL%

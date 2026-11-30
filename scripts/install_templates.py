@@ -36,7 +36,7 @@ set "PYTHONPATH=%REX_PP%"
 set "REX_PP="
 set "PY=python"
 where py >nul 2>nul && set "PY=py -3"
-if /i "%~1"=="rt" if "%~2"=="" goto rtprompt
+if /i "%~1"=="rt" if "%~2"=="" if "%~3"=="" goto rtprompt
 if /i "%~1"=="rt" goto rt
 %PY% -P -m ai_runtime_rex.cli.launch %*
 exit /b %ERRORLEVEL%
@@ -52,7 +52,7 @@ REX_SH = """#!/bin/sh
 # rex launcher (portable install): rex rt = the rexlib prompt, rex rt ARGS = ai-rex ARGS, rex cli, rex doctor, rex help. Same Python as ai-rex.
 here="$(cd "$(dirname "$0")" && pwd)"
 export PYTHONPATH="$here/lib${PYTHONPATH:+:$PYTHONPATH}"
-if [ "${1-}" = rt ] && [ "$#" -eq 1 ]; then exec python3 -P -m ai_runtime_rex.rt; fi
+if [ "${1-}" = rt ] && { [ "$#" -eq 1 ] || { [ "$#" -eq 2 ] && [ -z "$2" ]; }; }; then exec python3 -P -m ai_runtime_rex.rt; fi
 if [ "${1-}" = rt ]; then shift; exec python3 -P -m runtime "$@"; fi
 exec python3 -P -m ai_runtime_rex.cli.launch "$@"
 """

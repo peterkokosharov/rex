@@ -6,8 +6,35 @@ Licensed under MIT License
 
 # rexlib changelog
 
-## 0.9.0.dev0 (unreleased)
+## 0.9.0a1 (2026-11-30)
 
+First public pre-release (alpha) on PyPI as `rexlib-py`; `import rexlib`. Python >= 3.12, standard library only,
+no dependencies.
+
+**What is in.** Chat messages and tool calls (OpenAI shape), tools (`Tool`, `function_tool`, `ToolRegistry`), the
+OpenAI Chat Completions and Anthropic Messages providers (complete and stream, safe SSE parsing), the agent loop
+`run()` (hooks, limits, tool policy, streaming, cost limits), the model gateway (classes with fallback and
+cooldown, keys read from named variables at call time, daily cost caps, prices, cost meter, audit events and
+sinks, streaming with fallback before the first chunk), storage (SQLite, a contract suite for other backends), the
+container probe (`detect_container`, hints only), test doubles (`rexlib.testing`) and a line-based prompt
+(`rexlib.cli`).
+
+**What is promised.** The names in `rexlib.__all__` (core and gateway tiers) are the planned 1.0 API; until 1.0
+they may still change, after 1.0 they follow SemVer. **0.x:** `rexlib.cli` (reachable as `from rexlib import cli`,
+not in `__all__`) may change in any minor release.
+
+**Known limits.** No HTTP proxy server (the gateway is in-process), no cheapest-capable routing, no agent tier
+(context, sessions, MCP, built-in tools) yet; usage-based routing strategies are not planned for 1.0. Gemini and
+others only through their OpenAI-compatible endpoints. `detect_container` gives hints, never security decisions.
+A Ctrl-C-cancelled turn in `rexlib.cli` drops the tools that already ran from the conversation (their effects on
+disk stay).
+
+### Development log (0.9.0.dev0, before the release)
+
+- Release prep (pre-release audit B3, B4, I1-I5): `py.typed`; version 0.9.0a1; PEP 639 license metadata,
+  classifiers, project URLs, keywords; kikolib dropped from the runtime dependencies (no module imports it);
+  `ConfigError`, `LedgerError`, `StorageError`, `ContainerError` and `Preset` join `__all__`; `rexlib.cli.__all__`
+  equals its 0.x snapshot; README intro for PyPI readers; tools file headers unified.
 - `rexlib.cli` security fixes (pre-release audit): "always" is keyed on the tool and its full arguments (sorted
   JSON), never on the display summary, so `git status` approved once no longer covers `git status` plus a hidden
   second line; control characters (C0 except TAB/LF, DEL, ESC, C1) are removed from every outside text before it

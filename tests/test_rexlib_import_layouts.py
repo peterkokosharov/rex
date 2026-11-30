@@ -94,6 +94,7 @@ def test_zip_payload_lists_every_rexlib_file():
     package = ROOT / "rexlib" / "rexlib"
     wanted = {p.relative_to(ROOT).as_posix(): "rexlib/" + p.relative_to(package).as_posix()
               for p in package.rglob("*.py") if "__pycache__" not in p.parts}
+    wanted["rexlib/rexlib/py.typed"] = "rexlib/py.typed"  # PEP 561 marker
     assert listed == wanted
     assert not [i for i in app["payload"]["include"] if i.startswith("rexlib")]
 

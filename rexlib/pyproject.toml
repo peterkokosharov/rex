@@ -6,15 +6,36 @@ name = "rexlib-py"
 dynamic = ["version"]
 description = "Stdlib-only building blocks for AI apps: messages, tools, providers, loop, model gateway"
 readme = "README.md"
-license = {text = "MIT"}
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [{name = "Peter Kokosharov", email = "peter.kokosharov@gmail.com"}]
 requires-python = ">=3.12"
-# kikolib is required by the gateway and agent tiers and is NOT copied into this wheel (design R5); the core tier
-# imports only the standard library.
-dependencies = ["kikolib>=0.3.2,<0.4"]
+# No runtime dependencies: every module imports only the standard library. kikolib (design R5) joins when a module
+# actually imports it (pre-release audit I2).
+dependencies = []
+keywords = ["llm", "ai", "agent", "gateway", "openai", "anthropic", "streaming", "tools", "stdlib"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Software Development :: Libraries",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+    "Typing :: Typed",
+]
+
+[project.urls]
+Homepage = "https://github.com/peterkokosharov/rex"
+Source = "https://github.com/peterkokosharov/rex"
+Changelog = "https://github.com/peterkokosharov/rex/blob/main/rexlib/CHANGELOG.md"
 
 [build-system]
-requires = ["setuptools>=61.0"]
+# >= 77: PEP 639 license expressions (license = "MIT", license-files)
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools.dynamic]
@@ -23,3 +44,7 @@ version = {attr = "rexlib.__version__"}
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["rexlib", "rexlib.*"]
+
+[tool.setuptools.package-data]
+# PEP 561: the package ships its inline types
+rexlib = ["py.typed"]

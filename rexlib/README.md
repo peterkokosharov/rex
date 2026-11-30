@@ -6,16 +6,19 @@ Licensed under MIT License
 
 # rexlib
 
-Stdlib-only building blocks for AI apps: chat messages, tools, model providers, a small agent loop and a model
-gateway (routing, fallback, cost caps, audit). Status: **0.9.0.dev0**: messages, tools and the OpenAI Chat and
-Anthropic Messages providers are in; the other modules move in from the rex engine step by step (design: `docs/design/2026-11-29-rexlib-1.0.md` in the rex
-repository).
+Stdlib-only building blocks for Python AI apps: chat messages, tools, OpenAI-compatible and Anthropic providers
+(complete and stream), a small agent loop with limits and a tool policy, a model gateway (classes of models with
+fallback, cooldown, daily cost caps, prices, audit events), SQLite storage for costs and audit, a container probe,
+and a line-based prompt (`rexlib.cli`). No dependencies outside the Python standard library.
 
-- Install: `pip install rexlib-py` (the import name is `rexlib`).
-- Python >= 3.12, standard library only; the gateway and agent tiers also need `kikolib` >= 0.3.2, < 0.4 (not bundled).
-- `import rexlib` loads no sub-module; public names are re-exported lazily.
-- Stability: from 1.0 the names in `rexlib.__all__` (core and gateway) follow SemVer; the agent tier, app kit and
-  bridges stay 0.x and are reachable only by module name.
+- Install: `pip install --pre rexlib-py` (the import name is `rexlib`). Python >= 3.12. Status: **0.9.0a1**, an
+  alpha: names and behaviour may still change before 1.0.
+- `import rexlib` loads no sub-module; public names are re-exported lazily and typed (`py.typed`).
+- Promise: from 1.0 the names in `rexlib.__all__` (core and gateway) follow SemVer. `rexlib.cli` and the later
+  agent tier, app kit and bridges stay 0.x (reachable by module name, may change in any minor release).
+- Source, design notes, demos and tests: https://github.com/peterkokosharov/rex (folder `rexlib/`; demos in
+  `rexlib/demos/`, the design in `docs/design/2026-11-29-rexlib-1.0.md`). The rex app, an AI coding assistant in
+  the terminal, is built on it: its `rex rt` prompt is `rexlib.cli` with rex's tools and permission rules.
 
 ```python
 from rexlib import ChatMessage, ChatRequest, OpenAIChat
@@ -90,8 +93,10 @@ config = GatewayConfig.from_dict({
 print(config.targets(), config.models["sonnet"].price)  # cache prices default to 10 % / 125 % of "in"
 ```
 
-Presets (`rexlib.PRESETS`): `anthropic`, `openai`, `openrouter`, `gemini`, `nvidia`, `ollama`, `kiko`, `cgw`; an
-app adds its own by passing `presets={**PRESETS, "mine": Preset(...)}`.
+Presets (`rexlib.PRESETS`): `anthropic`, `openai`, `openrouter`, `gemini`, `nvidia`, `ollama`, `kiko`, `cgw` (the
+last two are rex's local proxies on 127.0.0.1); an app adds its own with `from rexlib import PRESETS, Preset` and
+`presets={**PRESETS, "mine": Preset("openai-compatible", "https://llm.example/v1", "MINE_KEY")}`. A bad entry raises
+`rexlib.ConfigError` (a `ValueError`; it names the place, never a key).
 
 The `Gateway` routes a call by class name (or model id): the first model of the class that is not cooling down
 serves it; on a retryable error (connect error, timeout, 408, 429, 5xx, Anthropic's 529) that model rests for
@@ -139,7 +144,7 @@ hooks=LoopHooks(on_token=...), options=RunOptions(stream=True, prices=gateway.pr
 same result, limits and audit as without streaming; a stream cut after output ends the run with `RunStatus.ERROR`
 and `result.error` = `StreamInterrupted`; Ctrl-C closes the HTTP response, the gateway records the abandoned
 attempt, and the `KeyboardInterrupt` propagates. A runnable offline example: `demos/gateway_streaming.py`
-(`PYTHONPATH=. python demos/gateway_streaming.py` in this folder).
+in the repository (`PYTHONPATH=. python demos/gateway_streaming.py` in the `rexlib/` folder).
 
 Prices, costs and audit (step G3). `gateway.prices` (a `ModelPrices`) has one price per model and one per class at
 its highest member price, so a loop's cost limit can check a conservative bound before it knows which model
@@ -203,8 +208,9 @@ cli.workflow(config, detect_container(channel="cli"), tools=[add],
 
 `policy` is a table `tool -> auto | ask | forbid` or a `ToolPolicy` (its `decide`); without one every tool asks.
 Outward tools always ask and offer no "always"; "always" covers exactly the same arguments, and the question shows
-the whole command. Control characters from the model, tools or servers never reach the terminal. Tests pass `CliOptions(input_fn=..., output=io.StringIO(),
-gateway_options=GatewayOptions(providers={"m": FakeProvider([...])}))`. `rex rt` (no arguments) is this prompt.
+the whole command. Control characters from the model, tools or servers never reach the terminal. Tests pass
+`CliOptions(input_fn=..., output=io.StringIO(), gateway_options=GatewayOptions(providers={"m": FakeProvider([...])}))`.
+In the rex app, `rex rt` (no arguments) is this prompt.
 
 Tests live in the rex repository (`tests/test_rexlib_*.py`) and are not part of the wheel.
 

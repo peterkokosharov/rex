@@ -227,6 +227,10 @@ src = "rexlib/rexlib/cli/session.py"
 dest = "rexlib/cli/session.py"
 
 [[payload.file]]
+src = "rexlib/rexlib/py.typed"
+dest = "rexlib/py.typed"
+
+[[payload.file]]
 src = "packaging/ai-rex.cmd.in"
 dest = "ai-rex.cmd"
 

@@ -107,14 +107,16 @@ def _gateway_file(tmp_path: Path) -> Path:
     return path
 
 
-@pytest.mark.parametrize("how", ["launcher", "python"])
-def test_rex_rt_with_piped_input(tmp_path, how):
+@pytest.mark.parametrize("how,extra", [("launcher", []), ("python", []), ("launcher", [""]), ("python", [""])],
+                         ids=["launcher", "python", "launcher-empty-arg", "python-empty-arg"])
+def test_rex_rt_with_piped_input(tmp_path, how, extra):
+    """``rex rt`` and ``rex rt ""`` both open the prompt (through the launcher and through ``rex`` in Python)."""
     gateway = _gateway_file(tmp_path)
     if how == "launcher":
-        argv = [str(ROOT / "rex.cmd"), "rt"] if WIN else ["sh", str(ROOT / "rex"), "rt"]
+        argv = [str(ROOT / "rex.cmd"), "rt", *extra] if WIN else ["sh", str(ROOT / "rex"), "rt", *extra]
         env = _env(gateway)
     else:
-        argv = [sys.executable, "-P", "-m", "ai_runtime_rex.cli.launch", "rt"]
+        argv = [sys.executable, "-P", "-m", "ai_runtime_rex.cli.launch", "rt", *extra]
         env = {**_env(gateway), "PYTHONPATH": str(ROOT)}
     r = subprocess.run(argv, input="hello\n/cost\n/quit\n", capture_output=True, text=True, encoding="utf-8",
                        env=env, cwd=tmp_path, timeout=120)
