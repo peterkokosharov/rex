@@ -388,7 +388,7 @@ class PermissionRules:
             return RuleVerdict(DENY, kind, "deny", None, "Permission denied (git config set from the command line)")
         for alt in real_alternatives(tool, subjects, self.workspace):  # symlinks: deny/ask see the target too
             strict_subjects = strict_subjects + _strict_subjects(tool, args, [alt], mode)[0]
-        if kind == KIND_WRITE and protected_git_path(tool, args, self.workspace):
+        if kind == KIND_WRITE and protected_git_path(tool, args, self.workspace, mode != MODE_LOCAL):
             return RuleVerdict(DENY, kind, "deny", None, GIT_PATH_MESSAGE)
         buffer_path = buffer_target(tool, args)
         if self.buffer is not None and buffer_path is not None and kind == KIND_WRITE and self.buffer.protects(buffer_path):

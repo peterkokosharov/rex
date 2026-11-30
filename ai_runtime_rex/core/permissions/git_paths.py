@@ -6,9 +6,11 @@
 
 """Write/edit tools never touch git's own control files (defence in depth next to the Docker read-only mounts).
 
-``.git`` (file or folder, at any depth, and everything below it), ``.gitmodules`` and the ``core.hooksPath`` folder
-of the repo config (plus ``.husky`` itself when that path ends in ``/_``) hold code the HOST runs at the next git
-command. Denied in every mode, whatever the rules say."""
+``.git`` (file or folder, at any depth, and everything below it) is denied in every mode. In guard mode
+(``guarded=True``) ``.gitmodules`` and the ``core.hooksPath`` folder of the repo config (plus ``.husky`` itself when
+that path ends in ``/_``) are denied too: the HOST runs that code at the next git command. In local mode those are
+ordinary project files (a false refusal otherwise). Names are compared case-folded on every platform (macOS is
+case-insensitive), so ``.Git`` counts as ``.git``."""
 
 from __future__ import annotations
 
@@ -18,11 +20,15 @@ from typing import Any
 
 _PATH_KEYS = ("path", "dest", "destination", "to", "target", "new_path")
 MESSAGE = ("Permission denied (git control files are protected: .git, .gitmodules and the git hooks folder "
-           "are changed on the host, not by a tool)")
+           "cannot be written by a tool; change them by hand in your own shell on the host)")
+
+
+def _fold(path: str) -> str:
+    return os.path.normcase(path).casefold()
 
 
 def _hooks_dirs(workspace: str) -> list[str]:
-    """Normalised absolute folders the repo's ``core.hooksPath`` makes executable (inside the workspace only)."""
+    """Case-folded absolute folders the repo's ``core.hooksPath`` makes executable."""
     from ..guard.gitprotect import _config_hooks_path  # lazy: the guard package is heavy
     value = _config_hooks_path(Path(workspace) / ".git" / "config")
     if not value:
@@ -31,22 +37,27 @@ def _hooks_dirs(workspace: str) -> list[str]:
     dirs = [target]
     if target.name == "_":  # husky v9: the stubs run ``.husky/<hook>``
         dirs.append(target.parent)
-    return [os.path.normcase(os.path.realpath(d)) for d in dirs]
+    return [_fold(os.path.realpath(d)) for d in dirs]
 
 
-def _forbidden(abs_path: str, workspace: str, hooks: list[str]) -> bool:
-    low = os.path.normcase(abs_path)
-    base = os.path.normcase(workspace).rstrip(os.sep) + os.sep
+def _forbidden(abs_path: str, workspace: str, hooks: list[str], guarded: bool) -> bool:
+    low = _fold(abs_path)
+    base = _fold(workspace).rstrip(os.sep) + os.sep
     parts = Path(low[len(base):] if low.startswith(base) else low).parts  # a ``.git`` ABOVE the workspace is not ours
     if not parts:
         return False
-    if ".git" in parts or parts[-1:] == (".gitmodules",):
+    if ".git" in parts:
+        return True
+    if not guarded:
+        return False
+    if parts[-1:] == (".gitmodules",):
         return True
     return any(low == h or low.startswith(h.rstrip(os.sep) + os.sep) for h in hooks)
 
 
-def protected_git_path(tool: str, args: dict[str, Any], workspace: str) -> bool:
-    """True when a fileops/edit WRITE call names a git control file (written path or its symlink target)."""
+def protected_git_path(tool: str, args: dict[str, Any], workspace: str, guarded: bool = True) -> bool:
+    """True when a fileops/edit WRITE call names a git control file (written path or its symlink target);
+    ``.gitmodules`` and the hooks folder only when ``guarded`` (guard mode)."""
     if tool not in ("fileops", "edit"):
         return False
     ws = os.path.realpath(workspace or ".")
@@ -57,6 +68,6 @@ def protected_git_path(tool: str, args: dict[str, Any], workspace: str) -> bool:
             continue
         joined = raw if os.path.isabs(raw) else os.path.join(ws, raw)
         for cand in (os.path.normpath(joined), os.path.realpath(joined)):
-            if _forbidden(cand, ws, hooks):
+            if _forbidden(cand, ws, hooks, guarded):
                 return True
     return False

@@ -220,7 +220,7 @@ class TestBashDecisions:
         assert make().evaluate("bash", {"command": command}, mode).decision == PR.DENY
 
     @pytest.mark.parametrize("command", ["git push", "git push origin main", "sudo git push", "ls && git push",
-                                         "bash -c 'git push'", "env GIT_DIR=x git push"])
+                                         "bash -c 'git push'", "env GIT_AUTHOR_NAME=x git push"])
     @pytest.mark.parametrize("mode", MODES)
     def test_git_push_asks_through_bash(self, command, mode):
         v = make().evaluate("bash", {"command": command}, mode)

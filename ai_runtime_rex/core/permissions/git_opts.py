@@ -18,15 +18,14 @@ _WITH_VALUE = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-pa
                "--config-env", "--attr-source"}
 _FLAGS = {"-p", "-P", "--paginate", "--no-pager", "--bare", "--no-replace-objects", "--literal-pathspecs",
           "--glob-pathspecs", "--noglob-pathspecs", "--icase-pathspecs", "--no-optional-locks", "--no-lazy-fetch",
-          "--html-path", "--man-path", "--info-path", "--version", "--help", "--no-advice", 
-          "--no-optional-locks", "--no-lazy-fetch"}
+          "--html-path", "--man-path", "--info-path", "--version", "--help", "--no-advice"}
 
 
 DENIED_WORD = "rex-denied-git-config"  # command word that rules.py turns into an outright DENY
 MAX_ALIAS_DEPTH = 10
 _FORBIDDEN_KEY = re.compile(r"^(include\.path|includeif\..*|core\.(?:sshcommand|fsmonitor|hookspath))$",
                             re.IGNORECASE)
-_GC = r"GIT_CONFIG_(?:COUNT|KEY_\d+|VALUE_\d+|PARAMETERS|GLOBAL|SYSTEM)"
+_GC = r"GIT_(?:CONFIG_(?:COUNT|KEY_\d+|VALUE_\d+|PARAMETERS|GLOBAL|SYSTEM)|DIR|WORK_TREE|COMMON_DIR)"
 GIT_CONFIG_ENV = re.compile(r"\b" + _GC + r"\b")  # a bare name, used for the names of the ``env`` argument
 # In a command line only an env ASSIGNMENT (``GIT_CONFIG_COUNT=1 git ...``, ``export`` / ``env`` forms) counts; the
 # name as text (``grep -r GIT_CONFIG_COUNT src/``) does not.
@@ -114,7 +113,7 @@ def _expand_alias(value: str, args: list[str]) -> list[str]:
 
 
 def config_injection(args: dict, subjects: list[str]) -> bool:
-    """Always denied: GIT_CONFIG_* assignments in the command or ``env`` argument, ``-c include.path``,
+    """Always denied: GIT_CONFIG_* / GIT_DIR / GIT_WORK_TREE / GIT_COMMON_DIR assignments in the command or ``env`` argument, ``-c include.path``,
     ``-c core.sshCommand`` / ``core.fsmonitor`` / ``core.hooksPath``, ``--config-env=alias.*``
     (``subjects`` carry the marker word those leave behind)."""
     env = args.get("env")
