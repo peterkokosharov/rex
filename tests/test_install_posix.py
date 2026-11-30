@@ -304,6 +304,21 @@ def test_guard_status():
     assert "permission denied" in ir.guard_status(docker, run_with(set(), "permission denied while trying"))
 
 
+def test_guard_status_follows_the_configured_engine():
+    """podman-only machine: the check asks podman, never says "docker not found" (review 2026-11-30)."""
+    seen = []
+
+    def run(cmd, **kw):
+        seen.append(cmd[0])
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    which = lambda n: "/usr/bin/podman" if n == "podman" else None  # noqa: E731
+    assert "podman image ai-rex-guard:latest found" in ir.guard_status(which, run, engine="podman")
+    assert seen == ["podman"]
+    assert "podman not found" in ir.guard_status(lambda n: None, run, engine="podman")
+    assert "docker not found" in ir.guard_status(which, run, engine="docker")
+
+
 # ------------------------------------------------------------------ shell record (Linux / macOS / BSD)
 
 def test_posix_tools_uses_shell_then_os_default():

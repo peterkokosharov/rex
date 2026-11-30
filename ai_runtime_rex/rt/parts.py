@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# AI models: claude-opus-5-5
+# AI models: claude-opus-5-5, claude-sonnet-5-5
 # Licensed under MIT License
 """The rex parts of ``rex rt``: banner, gateway file, tools, permission rules. The prompt itself is ``rexlib.cli``.
 
@@ -29,7 +29,8 @@ from rexlib.gateway import PRESETS
 GATEWAY_ENV = "AI_REX_GATEWAY"
 BUILT_IN = Path(__file__).with_name("gateway.toml")
 OUTWARD = frozenset({"webfetch", "websearch"})
-TOOLS_LINE = "tools: local - reads allowed, every write or command asks first"
+TOOLS_LINE = ("tools: LOCAL on this machine, no Docker guard in this prompt (docker_guard.* is not used) - "
+              "reads allowed, every write or command asks first")
 SYSTEM = ("You are rex, a coding assistant in a terminal. The workspace is {cwd} on {os}. Read files with the tools "
           "before you answer questions about them; keep answers short and plain.")
 

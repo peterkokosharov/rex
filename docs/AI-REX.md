@@ -52,7 +52,7 @@ Portable install into ONE folder (no shortcut; the user PATH entry only with `--
 python scripts\install_ai_rex.py C:\Users\<you>\apps\ai-rex --path
 ```
 
-It writes `ai-rex.cmd` and `rex.cmd` (`rex rt` = ai-rex, `rex cli`, `rex doctor`, `rex help`) and prints the full
+It writes `ai-rex.cmd` and `rex.cmd` (`rex rt ARGS` = ai-rex; a bare `rex rt` is the smaller rexlib prompt, which always runs its tools LOCALLY, never in the guard; `rex cli`, `rex doctor`, `rex help`) and prints the full
 launcher path, e.g. `C:\Users\<you>\apps\ai-rex\ai-rex.cmd`. `--path` adds the folder to the user PATH (HKCU
 `Environment`, only if missing), `--no-path` never; restart IntelliJ or VS Code once so their terminals see it.
 Uninstall: run `uninstall.cmd` in the folder (it also removes the PATH entry it added) (`python scripts\install_ai_rex.py --uninstall <folder>` also works). `uninstall.cmd` in the
@@ -112,7 +112,8 @@ render_diagram, skills); `--no-tools` turns them off. With a `docker` command on
 (see `docs/guard-docker.md`). **Without Docker** (the usual Windows desktop) they run on the host in the workspace
 behind the permission gate: reads are allowed, every write or command asks first. The REPL banner says
 `tools: local (Docker not found) ...` when this happens. `--local-tools` forces local mode;
-`AI_REX_CLI__UNSAFE_LOCAL_TOOLS=false` forces the guard (tool calls then fail without Docker). Do not point it at
+`AI_REX_CLI__UNSAFE_LOCAL_TOOLS=false` forces the guard (tool calls then fail without Docker). The guard engine is `docker_guard.engine` (`docker`, `podman` or a full path); the fallback to local tools applies only when
+that setting is NOT set. If you set it and the engine is missing, ai-rex stops with an error and never runs the tools locally. Do not point it at
 an untrusted repository in local mode.
 
 **Which shell runs commands.** The tool is called `bash`, but `--shell` / `AI_REX_SHELL` / config `tools.shell`

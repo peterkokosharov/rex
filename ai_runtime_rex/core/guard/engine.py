@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 from typing import Any
@@ -34,6 +35,26 @@ def configured_engine() -> str:
         value = get_config().get("docker_guard", {}).get("engine", DEFAULT_ENGINE)
     except Exception:
         return DEFAULT_ENGINE
+    return value if isinstance(value, str) and value.strip() else DEFAULT_ENGINE
+
+
+def engine_available(engine: str) -> bool:
+    """True when ``engine`` (a command name or a full path to the executable) can be run."""
+    if os.sep in engine or "/" in engine:
+        return os.path.isfile(engine)
+    return shutil.which(engine) is not None
+
+
+def engine_explicit(config: Any) -> bool:
+    """True when the user set ``docker_guard.engine`` (config file or ``AI_REX_DOCKER_GUARD__ENGINE``): the guard
+    was asked for by name, so a missing engine is an error and never a reason to run the tools locally."""
+    value = config.get("docker_guard.engine")
+    return isinstance(value, str) and bool(value.strip())
+
+
+def engine_of(config: Any) -> str:
+    """``docker_guard.engine`` of ``config`` (``docker`` when unset)."""
+    value = config.get("docker_guard.engine")
     return value if isinstance(value, str) and value.strip() else DEFAULT_ENGINE
 
 

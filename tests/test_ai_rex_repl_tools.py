@@ -88,6 +88,24 @@ def test_tool_mode_keeps_guard_with_docker_or_explicit_choice(monkeypatch):
     assert cli.apply_tool_mode(cfg, flag=False, env_only=False, docker=False) is None
 
 
+def test_missing_configured_engine_refuses_instead_of_falling_back_to_local(monkeypatch):
+    """docker_guard.engine set but not installed (podman-only machine): a usage error, never local tools."""
+    monkeypatch.setenv("AI_REX_DOCKER_GUARD__ENGINE", "podman")
+    cfg = env_config(port=1)
+    with pytest.raises(cli.UsageError, match="podman"):
+        cli.apply_tool_mode(cfg, flag=False, env_only=True, docker=False)
+    assert not cfg.get("cli.unsafe_local_tools")
+    assert cli.apply_tool_mode(cfg, flag=False, env_only=True, docker=True) is None
+    assert cli.apply_tool_mode(cfg, flag=True, env_only=True, docker=False) is None  # --local-tools is explicit
+
+
+def test_engine_is_looked_up_by_the_configured_name(monkeypatch):
+    from ai_runtime_rex.core.guard import engine
+    monkeypatch.setattr("shutil.which", lambda n: "/x/podman" if n == "podman" else None)
+    assert engine.engine_available("podman") and not engine.engine_available("docker")
+    assert not engine.engine_available("/nope/podman")
+
+
 def test_plain_repl_chat_sends_coding_tools_and_runs_them(stub, monkeypatch):
     port, bodies = stub
     cfg = env_config(port=port)

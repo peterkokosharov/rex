@@ -59,14 +59,34 @@ def probe(base_url: str, timeout: float = 3.0) -> tuple[bool, str]:
 _BASE_URL_ROW = re.compile(r"^\s*base_url\s+(\S+)", re.MULTILINE)
 
 
-def guard_status(which: Callable[[str], Any] = shutil.which, run: Callable[..., Any] = subprocess.run) -> str:
-    """One or two lines about the Docker guard image. Docker is optional."""
-    if not which("docker"):
-        return "guard:     docker not found (optional; only the guard sandbox needs it, see docs/guard-docker.md)"
+def guard_engine() -> str:
+    """The configured guard engine (``docker_guard.engine``: docker, podman or a path); ``docker`` when unset.
+    Uses the shared helper of the guard package, so this check and the guard agree."""
+    added = str(ROOT) not in sys.path
+    if added:
+        sys.path.insert(0, str(ROOT))
+    try:
+        from ai_runtime_rex.core.guard.engine import configured_engine
+        return configured_engine()
+    except Exception:
+        return "docker"
+    finally:
+        if added:
+            sys.path.remove(str(ROOT))
 
-    def inspect(name: str) -> tuple[bool, str]:
+
+def guard_status(which: Callable[[str], Any] = shutil.which, run: Callable[..., Any] = subprocess.run,
+                 engine: Optional[str] = None) -> str:
+    """One or two lines about the guard image. The engine (docker, podman, a path) is optional."""
+    engine = engine or guard_engine()
+    name = os.path.basename(engine.replace("\\", "/")).lower().removesuffix(".exe") or "docker"
+    found = os.path.isfile(engine) if ("/" in engine or "\\" in engine) else which(engine)
+    if not found:
+        return (f"guard:     {name} not found (optional; only the guard sandbox needs it, see docs/guard-docker.md)")
+
+    def inspect(image: str) -> tuple[bool, str]:
         try:
-            r = run(["docker", "image", "inspect", name], stdin=subprocess.DEVNULL, capture_output=True,
+            r = run([engine, "image", "inspect", image], stdin=subprocess.DEVNULL, capture_output=True,
                     text=True, timeout=30)
         except (OSError, subprocess.SubprocessError) as exc:
             return False, str(exc)
@@ -74,16 +94,16 @@ def guard_status(which: Callable[[str], Any] = shutil.which, run: Callable[..., 
 
     ok, err = inspect(GUARD_IMAGE)
     if ok:
-        return f"guard:     docker image {GUARD_IMAGE} found"
+        return f"guard:     {name} image {GUARD_IMAGE} found"
     if "permission denied" in err.lower():
-        return ("guard:     docker is installed but this user may not use it (permission denied); "
+        return (f"guard:     {name} is installed but this user may not use it (permission denied); "
                 "see docs/guard-docker.md step 2")
-    build = f"docker build -t {GUARD_IMAGE} {shlex.quote(str(ROOT))}"
+    build = f"{name} build -t {GUARD_IMAGE} {shlex.quote(str(ROOT))}"
     for old in OLD_GUARD_IMAGES:
         if inspect(old)[0]:
             return (f"guard:     only the older image {old} found; ai-rex uses it until {GUARD_IMAGE} is built:\n"
                     f"             {build}")
-    return f"guard:     docker image {GUARD_IMAGE} not built (optional). Build it with:\n             {build}"
+    return f"guard:     {name} image {GUARD_IMAGE} not built (optional). Build it with:\n             {build}"
 
 
 def post_check(launcher: Path, out: Any = None, run: Callable[..., Any] = subprocess.run,

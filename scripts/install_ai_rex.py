@@ -318,8 +318,9 @@ def find_legacy(home: Optional[Path] = None, current: Optional[Path] = None, *, 
     found += [Trace(home / rel, "older config folder name; may belong to another program, check by hand", False)
               for rel in LIST_ONLY_DIRS if (home / rel).is_dir()]
     found += _legacy_wrapper_traces(home, current)
-    if images and which("docker"):
-        found += _image_traces(((GUARD_IMAGE,) if current_image else ()) + OLD_GUARD_IMAGES, run)
+    engine = _check.guard_engine()
+    if images and which(engine):
+        found += _image_traces(((GUARD_IMAGE,) if current_image else ()) + OLD_GUARD_IMAGES, run, engine)
     return found
 
 
@@ -357,17 +358,17 @@ def _legacy_wrapper_traces(home: Path, current: Optional[Path]) -> list[Trace]:
     return found
 
 
-def _image_traces(names: tuple[str, ...], run: Callable[..., Any]) -> list[Trace]:
-    """Docker images that exist locally (only listed; the first docker failure ends the check)."""
+def _image_traces(names: tuple[str, ...], run: Callable[..., Any], engine: str = "docker") -> list[Trace]:
+    """Guard images that exist locally in ``engine`` (only listed; the first engine failure ends the check)."""
     found: list[Trace] = []
     for name in names:
         try:
-            r = run(["docker", "image", "inspect", name], stdin=subprocess.DEVNULL, capture_output=True,
+            r = run([engine, "image", "inspect", name], stdin=subprocess.DEVNULL, capture_output=True,
                     text=True, timeout=30)
         except (OSError, subprocess.SubprocessError):
             break
         if r.returncode == 0:
-            found.append(Trace(name, f"docker image (never removed automatically: docker image rm {name})",
+            found.append(Trace(name, f"{engine} image (never removed automatically: {engine} image rm {name})",
                                False, "image"))
     return found
 

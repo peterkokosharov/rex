@@ -185,7 +185,8 @@ def apply_shell_choice(config: Config, flag: Optional[str] = None, seams: Option
 def apply_tool_mode(config: Config, flag: bool, env_only: bool, docker: Optional[bool] = None) -> Optional[str]:
     """Decide where tools run; returns a one-line note when the Docker-less fallback was taken.
 
-    ``--local-tools`` -> local. An explicit ``cli.unsafe_local_tools`` (env ``AI_REX_CLI__UNSAFE_LOCAL_TOOLS``) or
+    ``--local-tools`` -> local. A ``docker_guard.engine`` that is set but missing is a usage error (no silent local
+    fallback). An explicit ``cli.unsafe_local_tools`` (env ``AI_REX_CLI__UNSAFE_LOCAL_TOOLS``) or
     ``permissions.mode`` is kept. Otherwise, in the env-only modes (plain REPL, one-shot) without a ``docker``
     command, tools run locally behind the permission gate: reads are allowed, every write or command asks
     (and is denied when nobody can answer). Without this fallback every tool call failed on the missing guard.
@@ -200,11 +201,14 @@ def apply_tool_mode(config: Config, flag: bool, env_only: bool, docker: Optional
     config.set(KEY_LOCAL_TOOLS, False)
     if not env_only or config.get("permissions.mode"):
         return None
+    from ai_runtime_rex.core.guard.engine import engine_available, engine_explicit, engine_of
     if docker is None:
-        import shutil
-        docker = shutil.which("docker") is not None
+        docker = engine_available(engine_of(config))
     if docker:
         return None
+    if engine_explicit(config):  # the guard was asked for by name: never fall back to local tools silently
+        raise UsageError(f"the Docker guard engine {engine_of(config)!r} (docker_guard.engine) was not found; "
+                         "install it, fix docker_guard.engine, or choose local tools explicitly with --local-tools")
     config.set(KEY_LOCAL_TOOLS, True)
     return "tools: local (Docker not found) - reads allowed, every write or command asks first"
 
