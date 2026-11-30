@@ -78,7 +78,7 @@ Linux/macOS and the optional user PATH entry on Windows: `uninstall.cmd` / `unin
 | Wrappers (Linux/macOS) | `~/.local/bin/ai-rex`, `~/.local/bin/rex` (removed by `uninstall.sh`) | - |
 | User PATH entry (Windows, `--path`) | HKCU `Environment` `Path` (removed by `uninstall.cmd`) | - |
 
-Upgrade: installing again into the same folder keeps `state/` (remembered permissions, history, sessions), `rex.config` and `ai-rex.json`; installing into a NEW folder starts without them (copy `state/` and those files over by hand if you want them).
+Upgrade: installing again into the same folder keeps `state/` (remembered permissions, history, sessions) and `rex.config` (older installs: `ai-rex.json`); installing into a NEW folder starts without them (copy `state/` and those files over by hand if you want them).
 
 The Windows zip (`install.cmd`, or run unzipped from `payload\rex\`) is a portable install too since cleanup
 step 5: it ships `rex\.ai-rex-install`, so `<install>` is the `rex\` folder (`%USERPROFILE%\apps\ai-rex\rex\`):
@@ -134,7 +134,7 @@ pick the shell (flag beats environment, environment beats the config file): `aut
 `%LOCALAPPDATA%\Programs\Git\bin\bash.exe`, then `%ProgramFiles%\Git\bin\bash.exe`). Found: it records it with its
 full path without asking. Not found: it asks once, `1) PowerShell` (pwsh if present, else Windows PowerShell 5.1)
 or `2) cmd`. `--shell git-bash|powershell|cmd` answers for a non-interactive install; with nobody to answer it takes
-PowerShell. The choice is written to `<install>\ai-rex.json` (`tools.shell`, `tools.shell_path`); `install.cmd`
+PowerShell. The choice is written to `<install>\rex.config`, section `[tools]` (`shell`, `shell_path`; older installs: `ai-rex.json`, read only as a fallback); `install.cmd`
 in the install folder redoes just this step (also with `--shell`). At run time the order is `--shell` >
 `AI_REX_SHELL` > config `tools.shell` > the recorded shell > automatic detection. If the recorded shell is gone,
 ai-rex prints one line (`recorded shell C:\...\bash.exe not found; run install again or use --shell`) and uses
@@ -220,7 +220,7 @@ always beats the environment, so `--port 4001` wins over `AI_REX_BASE_URL`.
 | `--temperature X` | sampling temperature | | provider default |
 | `--timeout S` | HTTP timeout in seconds (per read; one agent step through a gateway can take minutes) | `AI_REX_TIMEOUT` | `600` |
 | `--no-tools` | plain chat, the model gets no tools | | tools on |
-| `--shell S` | shell for the `bash` tool and `!` commands: `auto`, `bash`, `powershell`, `cmd`. `auto` = Windows: the shell recorded at install, else Git Bash, PowerShell, `cmd.exe`; Linux/macOS/BSD: the login shell (`SHELL`), else BSD `/bin/sh`, Linux `bash`/`sh`, macOS `zsh`/`bash`/`sh` (see "Which shell runs commands"). The banner, `/context`, the tool description and every result name the shell and its syntax | `AI_REX_SHELL`, config `tools.shell`, then `<install>\ai-rex.json` | `auto` |
+| `--shell S` | shell for the `bash` tool and `!` commands: `auto`, `bash`, `powershell`, `cmd`. `auto` = Windows: the shell recorded at install, else Git Bash, PowerShell, `cmd.exe`; Linux/macOS/BSD: the login shell (`SHELL`), else BSD `/bin/sh`, Linux `bash`/`sh`, macOS `zsh`/`bash`/`sh` (see "Which shell runs commands"). The banner, `/context`, the tool description and every result name the shell and its syntax | `AI_REX_SHELL`, config `tools.shell` (`rex.config` `[tools]`), then legacy `<install>\ai-rex.json` | `auto` |
 | `--mcp-config PATH` | MCP servers from a JSON file (repeatable), see "MCP: using other tools" | `AI_REX_MCP_CONFIG` (paths, separated by `;` on Windows, `:` elsewhere) | |
 | `--mcp NAME=COMMAND` | one inline MCP server (repeatable) | | |
 | `--no-mcp` | ignore every MCP server, also those from the environment or `--config` | | |

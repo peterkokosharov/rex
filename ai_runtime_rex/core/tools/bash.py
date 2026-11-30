@@ -69,7 +69,7 @@ BASH_DESCRIPTION = (
 #
 # The tool keeps its public name "bash", but the shell that runs the command is chosen explicitly:
 # config tools.shell / env AI_REX_SHELL / flag --shell = auto | bash | powershell | cmd.
-# auto on Windows: the shell recorded at install time (ai-rex.json in the install folder, applied by the CLI),
+# auto on Windows: the shell recorded at install time (`[tools]` in <install>\rex.config; older installs: ai-rex.json, read only; applied by the CLI),
 #   else SHELL when it is an existing bash.exe (Git Bash sets it), else Git Bash, else PowerShell (pwsh, then
 #   Windows PowerShell 5.1), else cmd.exe.
 # auto on Linux / macOS / BSD: the login shell from SHELL (absolute and executable), else per OS:
