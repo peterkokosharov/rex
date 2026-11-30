@@ -3,7 +3,11 @@
 # AI models: claude-opus-5-5
 # Licensed under MIT License
 """A scripted HTTP server on 127.0.0.1 for provider tests (no network): ``Answer`` scripts one reply, the
-``server`` fixture records each request's path, lower-cased headers and JSON body."""
+``server`` fixture records each request's path, lower-cased headers and JSON body.
+
+``Answer(lines=[...])`` streams a body: a ``str`` item is sent with a newline after it, a ``bytes`` item is sent
+as is (an event split across reads, CRLF line ends), a ``float`` item pauses that many seconds (a stalled server).
+"""
 
 from __future__ import annotations
 
@@ -53,7 +57,10 @@ class Server:
                 self.send_header("Content-Type", "text/event-stream")
                 self.end_headers()  # HTTP/1.0: the body ends when the connection closes
                 for line in answer.lines:
-                    self.wfile.write(line.encode("utf-8") + b"\n")
+                    if isinstance(line, float):
+                        time.sleep(line)
+                        continue
+                    self.wfile.write(line if isinstance(line, bytes) else line.encode("utf-8") + b"\n")
                     self.wfile.flush()
 
             def log_message(self, *args):

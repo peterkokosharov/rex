@@ -187,6 +187,10 @@ src = "rexlib/rexlib/wire/anthropic_messages.py"
 dest = "rexlib/wire/anthropic_messages.py"
 
 [[payload.file]]
+src = "rexlib/rexlib/wire/sse.py"
+dest = "rexlib/wire/sse.py"
+
+[[payload.file]]
 src = "packaging/ai-rex.cmd.in"
 dest = "ai-rex.cmd"
 

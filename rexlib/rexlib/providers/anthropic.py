@@ -65,13 +65,18 @@ class AnthropicMessages:
             raise ep.bad_response(exc, getattr(resp, "status", None)) from exc
 
     def stream(self, request: ChatRequest) -> Iterator[ChatCompletionChunk]:
-        """Chunks as they arrive; the last one carries the finish reason and usage. An ``error`` event raises."""
+        """Chunks as they arrive; the last one carries the finish reason and the usage (input and cache tokens from
+        ``message_start``, output tokens from ``message_delta``; no usage when the stream sent none). An ``error``
+        event raises; a body that ends before ``message_stop`` (and without a stop reason) raises
+        ``ProviderError`` (``network``). The response is closed when the stream ends or the generator is closed
+        (also on ``KeyboardInterrupt``)."""
         ep = self._endpoint
         key = ep.resolve_key()
         resp = ep.post(self._payload(request, stream=True), self._headers(True, key), stream=True, key=key)
         try:
             ep.raise_for_status(resp, key)
-            chunks = wire.events_to_chunks(wire.sse_events(ep.lines(resp, key)), request.model or self.model)
+            chunks = wire.events_to_chunks(wire.sse_events(ep.lines(resp, key)), request.model or self.model,
+                                           strict=True)
             while True:
                 try:
                     chunk = next(chunks)

@@ -18,6 +18,7 @@ from typing import Any
 
 from ..messages import ChatCompletion, ChatCompletionChunk
 from ..wire import openai_chat as wire
+from ..wire import sse
 from .base import ChatRequest
 from .errors import ProviderError, clip_detail, display_url, kind_for_error
 from .http import CONNECT_TIMEOUT, StdlibHttp
@@ -68,20 +69,29 @@ class OpenAIChat:
             raise ep.bad_response(exc, getattr(resp, "status", None)) from exc
 
     def stream(self, request: ChatRequest) -> Iterator[ChatCompletionChunk]:
-        """Chunks as they arrive; the last one carries ``usage`` when the server sends it. The connection opens on
-        the first ``next()`` and closes when the stream ends or the generator is closed. An endpoint that rejects
-        ``stream_options`` is asked once more without it (no usage then). An error event in the stream raises."""
+        """Chunks as they arrive; the last one carries ``usage`` when the server sends it (OpenAI sends it only
+        for ``stream_options.include_usage``, which is asked for; without it the caller estimates). The connection
+        opens on the first ``next()`` and closes when the stream ends or the generator is closed (also on
+        ``KeyboardInterrupt``). An endpoint that rejects ``stream_options`` is asked once more without it. An error
+        event raises; a body that ends with neither ``data: [DONE]`` nor a finish reason was cut off and raises
+        ``ProviderError`` (``network``). Event parsing: ``rexlib.wire.sse`` (size limits, multi-line data)."""
         key = self._endpoint.resolve_key()
         resp = self._open_stream(wire.build_payload(request, self.model, stream=True, deny=self.deny), key)
+        finished = False
         try:
-            for line in self._endpoint.lines(resp, key):
-                event = wire.parse_sse_line(line)
+            for _name, data in sse.sse_events(self._endpoint.lines(resp, key)):
+                event = wire.decode_sse_data(data)
                 if event == wire.STREAM_DONE:
                     return
                 if isinstance(event, dict):
                     if event.get("error") and not event.get("choices"):
                         raise self._stream_error(event["error"], key)
-                    yield wire.parse_chunk(event)
+                    chunk = wire.parse_chunk(event)
+                    finished = finished or chunk.finish_reason is not None
+                    yield chunk
+            if not finished:
+                raise ProviderError(f"the stream from {self._endpoint.shown_url} ended before [DONE] "
+                                    "(connection cut)", kind=ProviderError.NETWORK)
         finally:
             close_quietly(resp)
 

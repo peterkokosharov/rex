@@ -13,7 +13,9 @@ an exception (raised by the call), or a list of ``ChatCompletionChunk`` objects 
 chunk by chunk; an exception in it is raised at that point, as a mid-stream failure). ``stream()`` turns a text
 or ``ChatCompletion`` item into chunks with ``chunks_of`` (text and tool call arguments split into ``chunk_size``
 pieces, a last chunk with the finish reason and usage); ``complete()`` folds a chunk list into one completion.
-Every request is kept in ``requests``. A call after the end of the script raises ``AssertionError``.
+Every request is kept in ``requests``. A call after the end of the script raises ``AssertionError``. ``abandoned``
+counts the streams closed by their consumer before their last chunk (an interrupted or abandoned stream must be
+closed: that is what releases a real connection).
 
 ``FakeClock(now)`` is a callable returning ``now`` (POSIX seconds) until ``advance(seconds)`` or ``set(now)``
 moves it: pass it wherever rexlib takes a ``clock`` (``RunOptions``, ``GatewayOptions``, ``SqliteStorage``).
@@ -97,6 +99,7 @@ class FakeProvider:
         self.script: list[ScriptItem] = list(script)
         self.requests: list[ChatRequest] = []
         self.chunk_size = chunk_size
+        self.abandoned = 0
 
     def _next(self, request: ChatRequest) -> ScriptItem:
         self.requests.append(request)
@@ -118,12 +121,18 @@ class FakeProvider:
         chunks = chunks_of(item, self.chunk_size) if isinstance(item, ChatCompletion) else item
         return self._play(chunks)
 
-    @staticmethod
-    def _play(chunks: Any) -> Iterator[ChatCompletionChunk]:
-        for chunk in chunks:
-            if isinstance(chunk, BaseException):
-                raise chunk
-            yield chunk
+    def _play(self, chunks: Any) -> Iterator[ChatCompletionChunk]:
+        done = False
+        try:
+            for chunk in chunks:
+                if isinstance(chunk, BaseException):
+                    done = True  # a scripted failure ends the stream; it is not abandoned
+                    raise chunk
+                yield chunk
+            done = True
+        finally:
+            if not done:
+                self.abandoned += 1
 
 
 def _fold(chunks: list[ChatCompletionChunk]) -> ChatCompletion:

@@ -8,6 +8,18 @@ Licensed under MIT License
 
 ## 0.9.0.dev0 (unreleased)
 
+- Streaming in the core (step ST1): `rexlib.wire.sse.sse_events(lines, *, max_event_bytes, max_total_bytes)`
+  (WHATWG event-stream rules: CRLF and CR-only line ends, comments, multi-line data, `id`/`retry` ignored, one
+  space after the colon dropped; 4 MiB per event and 64 MiB per body, else `ProviderError` `bad_response`), used by
+  both wires; `OpenAIChat.stream` now joins multi-line data. Anthropic usage fixed: the last chunk carries a usage
+  only when the stream sent one (before, a stream without usage reported 0 input and 0 output tokens, so nothing
+  was estimated), and each usage field keeps the highest value seen in `message_start` and `message_delta`
+  (newer API versions send cumulative input and cache counts in `message_delta`; an empty `message_delta` usage
+  used to reset the output count to 0). A body that ends with neither `[DONE]`/`message_stop` nor a finish
+  reason raises `ProviderError` (`network`, retryable) instead of looking like a complete short answer
+  (`events_to_chunks(..., strict=True)`; the pure function stays lenient by default). `FakeProvider.abandoned`
+  counts streams closed before their end. The test server streams raw bytes and pauses (split events, read
+  timeouts).
 - `rexlib.gateway` (step G3): `ModelPrices(models, classes=None, *, aliases=None)` with `from_config(config)`,
   `price(name)`, `cost(usage, model)`, `for_target(target) -> TargetPrice`, `names()`: one price per model id and
   one per class at its highest member price field by field (None when a member is unpriced), upstream model

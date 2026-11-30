@@ -41,6 +41,23 @@ result = run(fake, [ChatMessage.user("1+2?")], [add], options=options)
 print(result.status.value, result.text)  # complete 3
 ```
 
+Streaming (step ST1): `provider.stream(request)` yields `ChatCompletionChunk`s for both wires; the last chunk
+carries the finish reason and the usage when the server sends it (OpenAI only with `stream_options.include_usage`,
+which is asked for; Anthropic input and cache tokens from `message_start`, output tokens from `message_delta`). A
+stream without usage gives none, and `run()` then estimates (about 4 characters per token, `result.estimated`).
+A body that ends before `[DONE]` / `message_stop` (and without a finish reason) is a `ProviderError` (`network`),
+never a short answer. Event parsing (`rexlib.wire.sse`) handles CRLF, comments, multi-line data and events split
+across reads, with a 4 MiB event and a 64 MiB body limit; the read timeout bounds every wait for the next bytes.
+Closing the generator (or Ctrl-C while reading) closes the HTTP response.
+
+```python
+from rexlib import LoopHooks, RunOptions
+
+result = run(chat, [ChatMessage.user("Tell a short story")],
+             hooks=LoopHooks(on_token=lambda text: print(text, end="", flush=True)),
+             options=RunOptions(stream=True))
+```
+
 Costs, audit events and sessions go through a small `Storage` protocol; SQLite (stdlib) is built in, other
 backends plug in through a `name -> factory` table and must pass `rexlib.storage.contract.run_contract`:
 

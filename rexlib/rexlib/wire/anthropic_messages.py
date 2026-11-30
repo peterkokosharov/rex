@@ -28,6 +28,7 @@ from typing import Any
 from ..messages import ChatCompletion, ChatMessage
 from ..providers.base import ChatRequest
 from ..providers.errors import ProviderError
+from . import sse
 
 ANTHROPIC_VERSION = "2023-06-01"
 DEFAULT_MAX_TOKENS = 8192  # output limit for models not listed below
@@ -40,6 +41,7 @@ _ERROR_KINDS: Mapping[str, str] = MappingProxyType({
     "rate_limit_error": ProviderError.RATE_LIMIT, "invalid_request_error": ProviderError.BAD_REQUEST,
     "not_found_error": ProviderError.BAD_REQUEST, "request_too_large": ProviderError.BAD_REQUEST,
 })
+_USAGE_FIELDS = ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")
 
 
 def model_max_tokens(model: str) -> int:
@@ -186,30 +188,42 @@ def stream_error(error: Any) -> ProviderError:
 
 
 class AnthropicStream:
-    """State of one Anthropic event stream turned into OpenAI chunk dicts (tool indexes, usage, stop reason)."""
+    """State of one Anthropic event stream turned into OpenAI chunk dicts (tool indexes, usage, stop reason).
+
+    Usage: ``message_start`` carries ``message.usage`` (input and cache tokens, a first output count),
+    ``message_delta`` carries ``usage.output_tokens`` and, in newer API versions, cumulative input and cache counts
+    too; each field keeps the highest value seen. The last chunk has a ``usage`` only when the stream sent one (a
+    stream without usage must not report 0 tokens as if they were counted: the loop and the gateway estimate)."""
 
     def __init__(self, model: str) -> None:
         self.model = model
         self.tool_index: dict[int, int] = {}
-        self.usage = {"prompt_tokens": 0, "completion_tokens": 0}
-        self.cache = {"read": 0, "write": 0}
+        self.tokens = dict.fromkeys(_USAGE_FIELDS, 0)
+        self.has_usage = False
         self.stop: str | None = None
+        self.stopped = False  # message_stop seen
 
     def chunks(self, kind: str, obj: dict) -> Iterator[dict]:
         if kind == "message_start":
-            u = (obj.get("message") or {}).get("usage") or {}
-            self.usage["prompt_tokens"] = _int(u.get("input_tokens"))
-            self.cache = {"read": _int(u.get("cache_read_input_tokens")),
-                          "write": _int(u.get("cache_creation_input_tokens"))}
+            self._usage((obj.get("message") or {}).get("usage"))
         elif kind == "content_block_start":
             yield from self._block_start(obj)
         elif kind == "content_block_delta":
             yield from self._block_delta(obj)
         elif kind == "message_delta":
             self.stop = (obj.get("delta") or {}).get("stop_reason") or self.stop
-            self.usage["completion_tokens"] = _int((obj.get("usage") or {}).get("output_tokens"))
+            self._usage(obj.get("usage"))
+        elif kind == "message_stop":
+            self.stopped = True
         elif kind == "error":
             raise stream_error(obj.get("error"))
+
+    def _usage(self, usage: Any) -> None:
+        if not isinstance(usage, Mapping):
+            return
+        self.has_usage = True
+        for name in _USAGE_FIELDS:
+            self.tokens[name] = max(self.tokens[name], _int(usage.get(name)))
 
     def _block_start(self, obj: dict) -> Iterator[dict]:
         block = obj.get("content_block") or {}
@@ -229,37 +243,34 @@ class AnthropicStream:
                                           "function": {"arguments": d.get("partial_json", "")}}]}, model=self.model)
 
     def last(self) -> dict:
-        usage = usage_dict(self.usage["prompt_tokens"], self.usage["completion_tokens"], self.cache["read"],
-                           self.cache["write"])
+        t = self.tokens
+        usage = usage_dict(t["input_tokens"], t["output_tokens"], t["cache_read_input_tokens"],
+                           t["cache_creation_input_tokens"]) if self.has_usage else None
         return _chunk({}, finish=finish_reason(self.stop), usage=usage, model=self.model)
 
 
-def events_to_chunks(events: Iterable[tuple[str, str]], model: str = "") -> Iterator[dict]:
-    """OpenAI chunk dicts for (event, data) pairs; the last chunk carries the finish reason and usage."""
+def events_to_chunks(events: Iterable[tuple[str, str]], model: str = "", *, strict: bool = False) -> Iterator[dict]:
+    """OpenAI chunk dicts for (event, data) pairs; the last chunk carries the finish reason and the usage (when
+    the stream sent any). ``strict``: a stream that ends with neither ``message_stop`` nor a stop reason was cut
+    off (connection lost, proxy gave up) and raises ``ProviderError`` (``network``) instead of looking complete."""
     stream = AnthropicStream(model)
     for event, data in events:
         if not data or data == "[DONE]":
             continue
         obj = json.loads(data)
+        if not isinstance(obj, dict):
+            raise json.JSONDecodeError("event data is not a JSON object", data, 0)
         yield from stream.chunks(obj.get("type") or event, obj)
+    if strict and not (stream.stopped or stream.stop):
+        raise ProviderError("anthropic: the stream ended before message_stop (connection cut)",
+                            kind=ProviderError.NETWORK)
     yield stream.last()
 
 
 def sse_events(lines: Iterable[str]) -> Iterator[tuple[str, str]]:
-    """(event, data) pairs from decoded event-stream lines (multi-line data joined with newlines)."""
-    event, data = "", list[str]()
-    for raw in lines:
-        line = raw.rstrip("\r\n")
-        if not line:
-            if data:
-                yield event, "\n".join(data)
-            event, data = "", []
-        elif line.startswith("event:"):
-            event = line[6:].strip()
-        elif line.startswith("data:"):
-            data.append(line[5:].lstrip())
-    if data:
-        yield event, "\n".join(data)
+    """(event, data) pairs from decoded event-stream lines (``rexlib.wire.sse.sse_events``: comments skipped,
+    multi-line data joined with newlines, size limits)."""
+    return sse.sse_events(lines)
 
 
 def parse_message(data: Any) -> ChatCompletion:
