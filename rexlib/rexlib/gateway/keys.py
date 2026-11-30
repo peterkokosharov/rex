@@ -20,14 +20,15 @@ KeyLookup = Callable[[str], str | None]
 
 def key_lookup(env: Mapping[str, str] | None) -> KeyLookup:
     """A function ``name -> key or None`` over ``env`` (a test's dict), or over the live process environment
-    when ``env`` is None (read on every call, so a key set or rotated later is seen; a blank value counts as
-    missing)."""
+    when ``env`` is None (read on every call, so a key set or rotated later is seen; a blank or non-string value
+    counts as missing)."""
     if env is None:
         return _from_process
     table = env
 
     def lookup(name: str) -> str | None:
-        return (table.get(name) or "").strip() or None
+        value = table.get(name)
+        return value.strip() or None if isinstance(value, str) else None  # a non-str value counts as missing
 
     return lookup
 

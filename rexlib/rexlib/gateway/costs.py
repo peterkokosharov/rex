@@ -13,6 +13,9 @@
   in the ``GatewayConfig.timezone`` zone (``None`` = the system's local time).
 - ``CostCapExceeded``: a ``ProviderError`` of kind ``cost_cap`` (never retryable): the class's soft daily cap is
   spent; it holds until ``resets_at``.
+- ``LedgerError``: a ``ProviderError`` of kind ``storage`` (never retryable): the cost ledger failed. Before
+  dispatch (reading what was spent) nothing was sent and ``completion`` is None; after dispatch (recording the
+  cost) the paid answer is kept in ``completion``. The ``StorageError`` is the ``__cause__``.
 
 The cap is soft: it is checked before each call against what the storage has recorded, so calls running in
 parallel can overshoot it by their own cost.
@@ -48,6 +51,15 @@ class CostCapExceeded(ProviderError):
         self.spent = spent
         self.cap = cap
         self.resets_at = resets_at
+
+
+class LedgerError(ProviderError):
+    """The cost ledger (``Storage``) failed; ``completion`` is the answer already received (after dispatch) or
+    None (before dispatch, nothing was sent). ``rexlib.run`` returns a partial result whose ``error`` is this."""
+
+    def __init__(self, message: str, completion: ChatCompletion | None = None) -> None:
+        super().__init__(message, kind=ProviderError.STORAGE)
+        self.completion = completion
 
 
 def cost_usd(price: Price, usage: Usage) -> float:

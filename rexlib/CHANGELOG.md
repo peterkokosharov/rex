@@ -25,9 +25,19 @@ Licensed under MIT License
   tokens) x usage, usage estimated at 4 characters per token when the answer has none; unpriced models cost 0
   (`priced: false`), and a class with `daily_cap_usd` must price every model (`ConfigError`). The soft daily cap is
   checked before dispatch against `Storage.spent(class, local midnight)` in `GatewayConfig.timezone`; without a
-  storage the gateway keeps its own in-memory SQLite ledger. `Gateway.provider(target).stream` raises
-  `NotImplementedError` until step ST2. `Gateway`, `GatewayOptions`, `CostCapExceeded` and `Price` join
+  storage the gateway keeps its own in-memory SQLite ledger. `Gateway.provider(target).stream` is not
+  available until step ST2. `Gateway`, `GatewayOptions`, `CostCapExceeded` and `Price` join
   `rexlib.__all__`. `rexlib.testing.FakeClock` (callable, `advance`, `set`).
+- G2 review fixes (independent Opus review): a model-id target is refused when ANY capped class listing it is
+  spent and is charged to the first capped class listing it, else to the first class; `GatewayOptions.env` is
+  left out of the `repr`; cooldowns run on a separate `GatewayOptions.monotonic` clock (`time.monotonic`; costs
+  and the day boundary stay on the wall `clock`) and a shorter cooldown never cuts a longer one; a `StorageError`
+  becomes `LedgerError` (a `ProviderError` of the new kind `storage`, not retryable, cause kept): before dispatch
+  nothing is sent, after dispatch the paid answer is kept in `.completion` (so `rexlib.run`'s partial result
+  still holds it in `result.error.completion`); `Gateway.provider(target).stream` raises a `ProviderError` of the
+  new kind `unsupported` until ST2; `Retry-After` is also read on 529; `notice` warns when a capped class runs on
+  the in-memory ledger; non-string `env` values count as missing. `ProviderError` gains `STORAGE` and
+  `UNSUPPORTED`.
 - `rexlib.container` review nit: an unknown key name in `REX_CONTAINER` or the config file is never echoed (it may
   be a pasted secret); the message gives its position (`unknown key at REX_CONTAINER entry 2 (not shown)`,
   `unknown key at config key 1 (not shown)`); the duplicate check runs after the key check, so only known names

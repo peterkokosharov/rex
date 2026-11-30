@@ -14,11 +14,13 @@ model ids, primary first. A call tries the models of the class that are not cool
 usable model is cooling down, all of them are tried in order. A model whose ``key_env`` variable is not set at
 call time is skipped (no cooldown; set the variable and the next call uses it); when no model of the target has
 its key, the call fails with a ``ProviderError`` of kind ``auth`` naming the models and the variables (never a
-value). A target that is a model id uses that model alone and is charged to the first class listing it.
+value). A target that is a model id uses that model alone: it is refused when ANY capped class listing it has
+spent its cap, and charged to the first capped class listing it, else to the first class listing it.
 
 Fallback on retryable errors only (``ProviderError.retryable``: connect errors, timeouts, 408, 429, 5xx including
 Anthropic's 529): the model cools down for ``GatewayConfig.cooldown`` seconds (or the server's ``Retry-After``
-when longer) and the next model is tried, each model at most once per call. No fallback on 400, 401/403, TLS
+when longer; a shorter later cooldown never cuts an earlier longer one) on the monotonic clock, and the next model
+is tried, each model at most once per call. No fallback on 400, 401/403, TLS
 failures or an unparsable answer: they surface at once. When every model failed, the ``ProviderError`` names each
 model with its error kind and keeps the last error's kind, status and ``Retry-After``.
 
@@ -29,12 +31,17 @@ output_tokens, cache_read_tokens, cache_write_tokens, estimated, priced}``, the 
 (USD per million tokens) and the answer's usage (estimated from the characters when the answer has none). A
 model without a price is charged 0 USD (``priced: false``); a class with a daily cap must price all its models.
 Without ``GatewayOptions.storage`` the gateway keeps an in-memory SQLite ledger of its own (gone at exit; closed
-by ``close()``). A storage failure raises ``StorageError`` (accounting fails closed).
+by ``close()``; ``notice`` warns when a capped class runs on it). Accounting fails closed: a ``StorageError``
+while reading what was spent (before dispatch, nothing sent) or while recording the cost (after dispatch) becomes
+a ``LedgerError`` (a ``ProviderError`` of kind ``storage``, not retryable, ``__cause__`` = the ``StorageError``);
+after dispatch it carries the paid answer in ``completion``, so ``rexlib.run`` returns a partial result whose
+``error.completion`` still holds it. ``spent_today`` raises ``StorageError`` as is.
 
 Requests: ``model`` becomes the entry's upstream name; ``max_tokens`` is clamped to ``max_output`` (and set to it
 when the request gives none). Streaming through the gateway is step ST2: ``Gateway.provider(target).stream``
-raises ``NotImplementedError`` until then. Test with ``GatewayOptions(providers={id: FakeProvider(...)},
-env={...}, clock=FakeClock())``: no network.
+raises a ``ProviderError`` of kind ``unsupported`` (not retryable) until then. Test with
+``GatewayOptions(providers={id: FakeProvider(...)}, env={...}, clock=FakeClock(), monotonic=FakeClock())``: no
+network, no waiting.
 """
 
 from __future__ import annotations
@@ -51,10 +58,10 @@ from rexlib.providers.anthropic import AnthropicMessages
 from rexlib.providers.base import ChatRequest, Provider
 from rexlib.providers.errors import ProviderError
 from rexlib.providers.openai import OpenAIChat
-from rexlib.storage import SqliteStorage, Storage
+from rexlib.storage import SqliteStorage, Storage, StorageError
 
 from .config import ConfigError, GatewayConfig, ModelConfig, resolve_timezone
-from .costs import CostCapExceeded, cost_usd, day_bounds, estimate_usage
+from .costs import CostCapExceeded, LedgerError, cost_usd, day_bounds, estimate_usage
 from .keys import key_lookup, key_resolver
 from .presets import ANTHROPIC, FAKE
 
@@ -63,17 +70,19 @@ from .presets import ANTHROPIC, FAKE
 class GatewayOptions:
     """Run-time parts of a ``Gateway`` (the ``GatewayConfig`` holds the configuration).
 
-    ``storage``: where costs go (``None`` = an in-memory SQLite ledger owned by the gateway). ``clock``: POSIX
-    seconds (``time.time``), used for cooldowns, cost timestamps and the day boundary; tests pass a fake clock.
-    ``env``: where ``key_env`` variables are looked up (``None`` = the process environment, read at call time).
+    ``storage``: where costs go (``None`` = an in-memory SQLite ledger owned by the gateway). ``clock``: wall
+    POSIX seconds (``time.time``) for cost timestamps and the day boundary; ``monotonic``: seconds for cooldowns
+    (``time.monotonic``); tests pass a ``FakeClock`` to each. ``env``: where ``key_env`` variables are looked up
+    (``None`` = the process environment, read at call time; never shown in the ``repr``).
     ``providers``: ready ``Provider`` objects by model id, used instead of building one (required for
     ``provider = "fake"`` entries; tests put ``FakeProvider`` objects here). ``http_backend``: passed to the
     providers the gateway builds. ``notice``: called with a plain sentence when a model's key variable is
-    missing at start (never the value)."""
+    missing at start (never the value) and when a capped class runs on the in-memory ledger."""
 
     storage: Storage | None = None
     clock: Callable[[], float] = time.time
-    env: Mapping[str, str] | None = None
+    monotonic: Callable[[], float] = time.monotonic
+    env: Mapping[str, str] | None = field(default=None, repr=False)
     providers: Mapping[str, Provider] = field(default_factory=dict)
     http_backend: Any = None
     notice: Callable[[str], None] | None = None
@@ -96,7 +105,7 @@ class Gateway:
         self._storage: Storage = self.options.storage or SqliteStorage(":memory:", clock=self.options.clock)
         self._cool_until: dict[str, float] = {}
         self._lock = threading.Lock()
-        self._announce_missing_keys()
+        self._announce()
 
     def __repr__(self) -> str:
         return f"Gateway(targets={list(self.targets())!r})"
@@ -121,7 +130,7 @@ class Gateway:
         """True when ``model_id`` has its key (or needs none) and is not cooling down."""
         if model_id not in self.config.models:
             raise ValueError(f"unknown model id {_show(model_id)}; known: {', '.join(self.config.models)}")
-        return self._has_key(model_id) and not self._cooling(model_id, self.options.clock())
+        return self._has_key(model_id) and not self._cooling(model_id, self.options.monotonic())
 
     def spent_today(self, class_name: str) -> float:
         """USD recorded for ``class_name`` since the last local midnight (``GatewayConfig.timezone``)."""
@@ -138,10 +147,11 @@ class Gateway:
     def complete(self, target: str, request: ChatRequest) -> ChatCompletion:
         """One answer from the first model of ``target`` that serves it (see the module docstring).
 
-        Raises ``ValueError`` for an unknown target, ``CostCapExceeded`` when the class's daily cap is spent,
-        ``ProviderError`` when no model has its key, on a non-retryable error, or when every model failed."""
+        Raises ``ValueError`` for an unknown target, ``CostCapExceeded`` when a daily cap is spent,
+        ``LedgerError`` when the cost ledger fails, ``ProviderError`` when no model has its key, on a
+        non-retryable error, or when every model failed."""
         scope, members = self._route(target)
-        self._check_cap(scope)
+        self._check_caps(target)
         failures: list[tuple[str, ProviderError]] = []
         for model_id in self._order(members):
             model = self.config.models[model_id]
@@ -160,13 +170,21 @@ class Gateway:
     # --- routing ---------------------------------------------------------------------------------------------
 
     def _route(self, target: str) -> tuple[str, tuple[str, ...]]:
-        """(class charged, model ids to try) of a class name or a model id."""
+        """(class charged, model ids to try) of a class name or a model id; a model id is charged to the first
+        capped class listing it, else to the first class listing it."""
         config = self.config
         if isinstance(target, str) and target in config.classes:
             return target, config.classes[target].models
         if isinstance(target, str) and target in config.models:
-            return next(c.name for c in config.classes.values() if target in c.models), (target,)
+            capped = self._capped_classes(target)
+            return (capped[0] if capped else self._classes_of(target)[0]), (target,)
         raise ValueError(f"unknown target {_show(target)}; known: {', '.join(config.targets())}")
+
+    def _classes_of(self, model_id: str) -> list[str]:
+        return [c.name for c in self.config.classes.values() if model_id in c.models]
+
+    def _capped_classes(self, model_id: str) -> list[str]:
+        return [n for n in self._classes_of(model_id) if self.config.classes[n].daily_cap_usd is not None]
 
     def _order(self, members: tuple[str, ...]) -> list[str]:
         """Members with their key, those not cooling down first; all of them when every one is cooling."""
@@ -174,7 +192,7 @@ class Gateway:
         if not usable:
             missing = ", ".join(f"{m} ({self.config.models[m].key_env} not set)" for m in members)
             raise ProviderError(f"no usable model: {missing}", kind=ProviderError.AUTH)
-        now = self.options.clock()
+        now = self.options.monotonic()
         ready = [m for m in usable if not self._cooling(m, now)]
         return ready or usable
 
@@ -187,28 +205,40 @@ class Gateway:
             return self._cool_until.get(model_id, 0.0) > now
 
     def _cool_down(self, model_id: str, error: ProviderError) -> None:
-        rest = max(self.config.cooldown, error.retry_after or 0.0)
-        with self._lock:
-            self._cool_until[model_id] = self.options.clock() + rest
+        until = self.options.monotonic() + max(self.config.cooldown, error.retry_after or 0.0)
+        with self._lock:  # a shorter cooldown never cuts a longer one already running
+            self._cool_until[model_id] = max(self._cool_until.get(model_id, until), until)
 
-    def _announce_missing_keys(self) -> None:
+    def _announce(self) -> None:
         notice = self.options.notice
         if notice is None:
             return
         for model_id, model in self.config.models.items():
             if not self._has_key(model_id):
                 notice(f"model {model_id!r} is skipped while the environment variable {model.key_env} is not set")
+        capped = [n for n, c in self.config.classes.items() if c.daily_cap_usd is not None]
+        if capped and self._owned:
+            notice(f"classes {', '.join(capped)} have a daily cap but no storage: what they spend is kept in memory "
+                   "only and forgotten at exit (pass GatewayOptions.storage)")
 
     # --- costs -----------------------------------------------------------------------------------------------
 
-    def _check_cap(self, scope: str) -> None:
-        cap = self.config.classes[scope].daily_cap_usd
-        if cap is None:
-            return
+    def _check_caps(self, target: str) -> None:
+        """Every capped class the call could spend for (the class itself, or each capped class listing a model
+        id) must have cap left; ``CostCapExceeded`` names the first one that has none."""
+        scopes = [target] if target in self.config.classes else self._capped_classes(target)
         start, end = day_bounds(self.options.clock(), self._tz)
-        spent = self._storage.spent(scope, start)
-        if spent >= cap:
-            raise CostCapExceeded(scope, spent, cap, end)
+        for scope in scopes:
+            cap = self.config.classes[scope].daily_cap_usd
+            if cap is None:
+                continue
+            try:
+                spent = self._storage.spent(scope, start)
+            except StorageError as exc:
+                raise LedgerError(f"the cost ledger failed before the call ({type(exc).__name__}); nothing was "
+                                  "sent") from exc
+            if spent >= cap:
+                raise CostCapExceeded(scope, spent, cap, end)
 
     def _charge(self, scope: str, target: str, model: ModelConfig, request: ChatRequest,
                 completion: ChatCompletion) -> None:
@@ -217,11 +247,16 @@ class Gateway:
         if usage is None:
             usage = estimate_usage(request, completion)
         usd = cost_usd(model.price, usage) if model.price is not None else 0.0
-        self._storage.record_cost({
+        entry = {
             "scope": scope, "usd": usd, "ts": self.options.clock(), "model": model.id, "target": target,
             "input_tokens": usage.input_tokens, "output_tokens": usage.output_tokens,
             "cache_read_tokens": usage.cache_read_tokens, "cache_write_tokens": usage.cache_write_tokens,
-            "estimated": estimated, "priced": model.price is not None})
+            "estimated": estimated, "priced": model.price is not None}
+        try:
+            self._storage.record_cost(entry)
+        except StorageError as exc:
+            raise LedgerError(f"the answer of {model.id!r} arrived but its cost could not be recorded "
+                              f"({type(exc).__name__}); the answer is in .completion", completion) from exc
 
 
 class _TargetProvider:
@@ -238,7 +273,8 @@ class _TargetProvider:
         return self.gateway.complete(self.target, request)
 
     def stream(self, request: ChatRequest) -> Iterator[ChatCompletionChunk]:
-        raise NotImplementedError("streaming through the gateway arrives in rexlib step ST2; use complete()")
+        raise ProviderError("streaming through the gateway arrives in rexlib step ST2; use complete()",
+                            kind=ProviderError.UNSUPPORTED)
 
 
 def _check_caps(config: GatewayConfig) -> None:

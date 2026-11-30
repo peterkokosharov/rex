@@ -12,6 +12,7 @@ time is a ``FakeClock``: no network, no waiting.
 from __future__ import annotations
 
 import datetime
+import zoneinfo
 
 import pytest
 from fakes.http_server import Answer, server  # noqa: F401 - server is a fixture
@@ -20,7 +21,9 @@ import rexlib
 from rexlib import ChatMessage, ChatRequest, Provider, ProviderError, Usage
 from rexlib.gateway import (ConfigError, CostCapExceeded, Gateway, GatewayConfig, GatewayOptions, Price, cost_usd,
                             day_bounds)
-from rexlib.storage import SqliteStorage
+from rexlib.gateway import LedgerError
+from rexlib.providers.errors import http_error
+from rexlib.storage import SqliteStorage, StorageError
 from rexlib.testing import FakeClock, FakeProvider, reply
 
 SECRET = "sk-ant-api03-SECRETSECRETSECRET"
@@ -42,7 +45,8 @@ def _gateway(scripts, config=None, clock=None, **options):
     fakes = {mid: FakeProvider(script) for mid, script in scripts.items()}
     config = config or _config()
     fakes |= {mid: FakeProvider([]) for mid in config.models if mid not in fakes}
-    gateway = Gateway(config, GatewayOptions(providers=fakes, clock=clock or FakeClock(NOON), **options))
+    clock = clock or FakeClock(NOON)  # one fake clock serves as wall clock and as monotonic clock here
+    gateway = Gateway(config, GatewayOptions(providers=fakes, clock=clock, monotonic=clock, **options))
     return gateway, fakes
 
 
@@ -328,8 +332,9 @@ def test_provider_binding_satisfies_the_protocol_and_runs_the_loop():
     assert isinstance(bound, Provider) and "large" in repr(bound)
     result = rexlib.run(bound, [ChatMessage.user("hi")])
     assert result.text == "through the gateway" and result.status.value == "complete"
-    with pytest.raises(NotImplementedError, match="ST2"):
+    with pytest.raises(ProviderError, match="ST2") as info:
         bound.stream(_req())
+    assert info.value.kind == "unsupported" and not info.value.retryable
 
 
 def test_owned_ledger_is_closed_by_close_and_by_with():
@@ -338,3 +343,131 @@ def test_owned_ledger_is_closed_by_close_and_by_with():
         assert gateway.spent_today("large") > 0
     with pytest.raises(Exception):
         gateway.spent_today("large")  # the in-memory ledger is closed
+
+
+# --- review fixes (Opus review of a983bb0) ------------------------------------------------------------------------
+
+def test_a_model_id_target_honours_every_capped_class_listing_it():
+    models = {"x": {"provider": "fake", "price": {"in": 1000.0, "out": 0}}}
+    classes = {"free": ["x"], "capped": {"models": ["x"], "daily_cap_usd": 1.0}}  # free listed first
+    store = SqliteStorage()
+    gateway, fakes = _gateway({"x": [reply("one", usage=Usage(input_tokens=1000)), "never"]},
+                              config=_config(models, classes), storage=store)
+    gateway.complete("x", _req())  # 1 USD: charged to the capped class, not to "free"
+    assert gateway.spent_today("capped") == pytest.approx(1.0) and gateway.spent_today("free") == 0.0
+    with pytest.raises(CostCapExceeded) as info:
+        gateway.complete("x", _req())
+    assert info.value.class_name == "capped" and len(fakes["x"].requests) == 1
+    store.close()
+
+
+def test_options_repr_never_shows_the_environment():
+    options = GatewayOptions(env={"ANTHROPIC_API_KEY": SECRET})
+    assert SECRET not in repr(options) and "env" not in repr(options)
+    gateway, _ = _gateway({}, env={"K": SECRET})
+    assert SECRET not in repr(gateway) and SECRET not in repr(gateway.options)
+
+
+def test_a_shorter_cooldown_never_cuts_a_longer_one():
+    clock = FakeClock(NOON)
+    script = {"a": [_err("rate_limit", 429, retry_after=600.0), _err("timeout")], "b": ["b1"]}
+    gateway, fakes = _gateway(script, clock=clock)
+    gateway.complete("large", _req())  # a: 600 s
+    with pytest.raises(ProviderError, match="timeout"):
+        gateway.complete("a", _req())  # a alone, cooling -> tried anyway, times out (would be 30 s)
+    assert len(fakes["a"].requests) == 2
+    clock.advance(31)
+    assert not gateway.healthy("a")  # still inside the 600 s
+    clock.advance(600 - 31)
+    assert gateway.healthy("a")
+
+
+def test_cooldowns_use_the_monotonic_clock_and_costs_the_wall_clock():
+    wall, mono = FakeClock(NOON), FakeClock(5.0)
+    fakes = {"a": FakeProvider([_err("server", 500)]), "b": FakeProvider(["b"]), "c": FakeProvider([])}
+    store = SqliteStorage()
+    gateway = Gateway(_config(), GatewayOptions(providers=fakes, clock=wall, monotonic=mono, storage=store))
+    gateway.complete("large", _req())
+    wall.advance(3600)  # wall time jumps: the cooldown does not move
+    assert not gateway.healthy("a")
+    mono.advance(30)
+    assert gateway.healthy("a")
+    assert store.spent("large", NOON) > 0 and store.spent("large", NOON + 1) == 0.0  # cost ts = wall clock
+    store.close()
+
+
+class _BrokenStore(SqliteStorage):
+    def __init__(self, fail):
+        super().__init__()
+        self.fail = fail
+
+    def spent(self, scope, since):
+        if self.fail == "spent":
+            raise StorageError("database is locked")
+        return super().spent(scope, since)
+
+    def record_cost(self, entry):
+        if self.fail == "record":
+            raise StorageError("disk full")
+        super().record_cost(entry)
+
+
+def test_a_ledger_failure_before_dispatch_sends_nothing():
+    classes = {"large": {"models": ["a", "b"], "daily_cap_usd": 5.0}, "small": ["c", "b"]}
+    store = _BrokenStore("spent")
+    gateway, fakes = _gateway({"a": ["never"]}, config=_config(classes=classes), storage=store)
+    with pytest.raises(LedgerError) as info:
+        gateway.complete("large", _req())
+    error = info.value
+    assert error.kind == "storage" and not error.retryable and error.completion is None
+    assert isinstance(error.__cause__, StorageError) and fakes["a"].requests == []
+    store.close()
+
+
+def test_a_ledger_failure_after_dispatch_keeps_the_paid_answer():
+    store = _BrokenStore("record")
+    gateway, _ = _gateway({"a": ["paid answer", "again"]}, storage=store)
+    with pytest.raises(LedgerError) as info:
+        gateway.complete("large", _req())
+    error = info.value
+    assert error.kind == "storage" and isinstance(error.__cause__, StorageError)
+    assert error.completion is not None and _text(error.completion) == "paid answer"
+    result = rexlib.run(gateway.provider("large"), [ChatMessage.user("hi")])
+    assert result.status.value == "error" and isinstance(result.error, LedgerError)
+    assert _text(result.error.completion) == "again"  # the loop's partial result still holds the paid answer
+    store.close()
+
+
+def test_day_bounds_across_a_daylight_saving_change():
+    try:
+        sofia = zoneinfo.ZoneInfo("Europe/Sofia")
+    except zoneinfo.ZoneInfoNotFoundError:
+        pytest.skip("no time zone database (pip install tzdata on Windows)")
+    autumn = datetime.datetime(2026, 10, 25, 12, 0, tzinfo=sofia).timestamp()  # clocks go back at 04:00
+    start, end = day_bounds(autumn, sofia)
+    assert end - start == 25 * 3600
+    spring = datetime.datetime(2026, 3, 29, 12, 0, tzinfo=sofia).timestamp()  # clocks go forward at 03:00
+    start, end = day_bounds(spring, sofia)
+    assert end - start == 23 * 3600
+
+
+def test_retry_after_is_read_on_529():
+    error = http_error(529, "https://api.anthropic.com/v1/messages", b"overloaded", {"Retry-After": "45"})
+    assert (error.kind, error.retry_after) == ("server", 45.0)
+
+
+def test_notice_when_a_capped_class_has_no_persistent_storage():
+    classes = {"large": {"models": ["a", "b"], "daily_cap_usd": 5.0}, "small": ["c", "b"]}
+    notices: list[str] = []
+    _gateway({}, config=_config(classes=classes), notice=notices.append)
+    assert notices == ["classes large have a daily cap but no storage: what they spend is kept in memory only and "
+                       "forgotten at exit (pass GatewayOptions.storage)"]
+    notices.clear()
+    with SqliteStorage() as store:
+        _gateway({}, config=_config(classes=classes), notice=notices.append, storage=store)
+    assert notices == []
+
+
+def test_non_string_environment_values_count_as_missing():
+    gateway, _ = _gateway({}, config=_keyed_config(), env={"K1_KEY": 123, "K2_KEY": None})  # type: ignore[dict-item]
+    assert not gateway.healthy("k1") and not gateway.healthy("k2")

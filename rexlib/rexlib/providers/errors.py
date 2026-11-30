@@ -10,8 +10,9 @@ Anthropic error-code pages): ``auth`` (401, 403: fix the key, do not retry), ``r
 "overloaded"), ``timeout`` (408, or no answer in time), ``network`` (connect refused, connection lost),
 ``bad_request`` (any other 4xx: the request itself is wrong, every model would refuse it), ``bad_response`` (the
 server answered with something that is not the expected JSON, or a line longer than the limit) and ``tls`` (the
-server's certificate failed verification: a configuration or interception problem, never retried). ``retryable``
-is true for ``rate_limit``, ``server``, ``timeout`` and ``network``.
+server's certificate failed verification: a configuration or interception problem, never retried); the gateway
+adds ``storage`` (its cost ledger failed) and ``unsupported`` (the call is not available, e.g. streaming through
+the gateway before step ST2). ``retryable`` is true for ``rate_limit``, ``server``, ``timeout`` and ``network``.
 
 The message never contains a credential: the URL is shown without user info and with credential-like query
 values (``key``, ``token``, ``sig`` ...) replaced by ``***``, and a server that echoes the key or such a value in
@@ -46,6 +47,8 @@ class ProviderError(RuntimeError):
     BAD_REQUEST = "bad_request"
     BAD_RESPONSE = "bad_response"
     TLS = "tls"
+    STORAGE = "storage"
+    UNSUPPORTED = "unsupported"
     RETRYABLE_KINDS = frozenset({RATE_LIMIT, SERVER, TIMEOUT, NETWORK})
 
     def __init__(self, message: str, *, kind: str, status: int | None = None, retry_after: float | None = None,
@@ -162,11 +165,11 @@ def retry_after_seconds(value: str | None, now: float | None = None) -> float | 
 def http_error(status: int, url: str, body: Any = b"", headers: Any = None,
                secret: str | Iterable[str] | None = None) -> ProviderError:
     """``ProviderError`` for an HTTP error answer: ``HTTP <status> from <display url>[: <detail>]``.
-    ``retry_after`` is read on 429 and 503 (both may carry ``Retry-After``)."""
+    ``retry_after`` is read on 429, 503 and Anthropic's 529 "overloaded" (each may carry ``Retry-After``)."""
     detail = clip_detail(body, _secret_list(secret) + url_secrets(url))
     retry_after = None
     getter = getattr(headers, "get", None)
-    if status in (429, 503) and callable(getter):
+    if status in (429, 503, 529) and callable(getter):
         retry_after = retry_after_seconds(getter("Retry-After"))
     message = f"HTTP {status} from {display_url(url)}" + (f": {detail}" if detail else "")
     return ProviderError(message, kind=kind_for_status(status), status=status, retry_after=retry_after, detail=detail)

@@ -36,7 +36,7 @@ FIELDS: dict[str, tuple[str, ...]] = {
     "ChatRequest": ("messages", "model", "tools", "tool_choice", "temperature", "max_tokens", "extra"),
     "Container": ("os", "host_app", "mode", "hints", "channel", "interactive", "evidence"),
     "GatewayConfig": ("models", "classes", "timezone", "cooldown", "connect_timeout", "read_timeout"),
-    "GatewayOptions": ("storage", "clock", "env", "providers", "http_backend", "notice"),
+    "GatewayOptions": ("storage", "clock", "monotonic", "env", "providers", "http_backend", "notice"),
     "Price": ("input", "output", "cache_read", "cache_write"),
     "Limits": ("max_turns", "max_input_tokens", "max_output_tokens_per_call", "cost_cap_usd", "run_timeout",
                "tool_timeout", "max_tool_result_chars", "max_calls_per_tool", "max_concurrent_tools"),
@@ -115,7 +115,8 @@ METHODS: dict[str, tuple[str, ...]] = dict.fromkeys(("AnthropicMessages", "OpenA
 STORAGE_METHODS = ("append_audit", "query_audit", "record_cost", "spent", "save_session", "load_session",
                    "delete_session", "migrate", "close", "__enter__", "__exit__")
 METHODS |= dict.fromkeys(("SqliteStorage", "Storage"), STORAGE_METHODS)
-ERROR_KINDS = ("auth", "bad_request", "bad_response", "network", "rate_limit", "server", "timeout", "tls")
+ERROR_KINDS = ("auth", "bad_request", "bad_response", "network", "rate_limit", "server", "storage", "timeout",
+               "tls", "unsupported")
 
 
 def test_promised_signatures_snapshot():
