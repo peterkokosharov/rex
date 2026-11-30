@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# LLM: Nemotron 3 Ultra, nemotron-super, claude-opus-5-5
+# LLM: Nemotron 3 Ultra, nemotron-super, claude-opus-5-5, claude-sonnet-5-5
 # Licensed under MIT License
 
 """Orchestrator — multi-agent orchestration layer for ai-rex.
@@ -27,6 +27,7 @@ import shutil
 from datetime import datetime
 from contextlib import asynccontextmanager
 
+from ai_runtime_rex.core.procutil import SAFE_GIT_FLAGS
 from .policy import RolePolicy, get_role_policy
 
 DEFAULT_LITELLM_URL = "http://127.0.0.1:4000"  # NOSONAR S5332 - loopback gateway default
@@ -456,12 +457,8 @@ class Orchestrator:
 
     def run_git(self, args: list[str], cwd: str | None = None) -> subprocess.CompletedProcess:
         """Run git command in project root or worktree."""
-        return subprocess.run(
-            ["git"] + args,
-            cwd=cwd or self.project_root,
-            capture_output=True,
-            text=True,
-        )
+        return subprocess.run(["git", *SAFE_GIT_FLAGS] + args, cwd=cwd or self.project_root, capture_output=True,
+                              text=True)
 
     async def _git(
         self,
@@ -474,7 +471,7 @@ class Orchestrator:
         callers that need the message catch it and read stderr."""
         return await asyncio.to_thread(
             subprocess.run,
-            ["git", *args],
+            ["git", *SAFE_GIT_FLAGS, *args],
             cwd=cwd,
             check=True,
             capture_output=True,

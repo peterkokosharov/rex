@@ -40,7 +40,7 @@ ALLOWED: dict[tuple[str, str], int] = {
     ("file-lines", "ai_runtime_rex/core/permissions/rules.py"): 513,
     ("file-lines", "ai_runtime_rex/core/tools/bash.py"): 603,
     ("function-params", "ai_runtime_rex/core/tools/bash.py::resolve_shell"): 11,
-    ("file-lines", "ai_runtime_rex/extras/orchestrator/orchestrator.py"): 535,
+    ("file-lines", "ai_runtime_rex/extras/orchestrator/orchestrator.py"): 532,
     ("function-params", "ai_runtime_rex/runtime/embed.py::Session.__init__"): 11,
     ("function-params", "ai_runtime_rex/runtime/embed.py::serve_acp"): 9,
     ("function-params", "ai_runtime_rex/runtime/envconfig.py::env_config"): 10,

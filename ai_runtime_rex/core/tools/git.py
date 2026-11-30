@@ -243,10 +243,10 @@ GIT_TIMEOUT = 120.0
 GUARD_DENIED_OPS = frozenset({"add", "commit", "checkout"})  # write to .git, read-only in the guard
 READ_OPS = frozenset({"status", "diff", "log", "branch"})
 # Every git call: no fsmonitor hook (core.fsmonitor can name any command).
-ALWAYS_CONFIG: tuple[tuple[str, str], ...] = (("core.fsmonitor", "false"),)
+# and no hooks from the repository (rex's own git calls never run them; commits in your own shell still do).
+ALWAYS_CONFIG: tuple[tuple[str, str], ...] = (("core.fsmonitor", "false"), ("core.hooksPath", os.devnull))
 # Read operations are auto-allowed: nothing they do may run a command configured by the repository.
 READ_CONFIG: tuple[tuple[str, str], ...] = (
-    ("core.hooksPath", "/dev/null"),
     ("diff.external", ""),
     ("log.showSignature", "false"),
     ("core.pager", "cat"),

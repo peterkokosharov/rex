@@ -12,6 +12,11 @@ import subprocess
 from pathlib import Path
 
 
+# Host-side git safety net for rex's own git calls: no fsmonitor command, no hooks from the repository.
+# (The user's own shell is left alone: commits made there still run the repository's hooks.)
+SAFE_GIT_FLAGS: tuple[str, ...] = ("-c", "core.fsmonitor=false", "-c", f"core.hooksPath={os.devnull}")
+
+
 def popen_group_kwargs() -> dict:
     """Popen kwargs that put the child in its own process group/session, so kill_tree can reach its children."""
     if os.name == "nt":

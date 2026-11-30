@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# LLM: nvidia nemotron ultra, claude-opus-5-5
+# LLM: nvidia nemotron ultra, claude-opus-5-5, claude-sonnet-5-5
 # Licensed under MIT License
 
 """SandboxManager - git worktrees, Docker mounts, merge locks."""
@@ -19,6 +19,7 @@ from typing import Any, Optional
 
 from . import GuardClient, get_guard_client
 from ..config import Config
+from ..procutil import SAFE_GIT_FLAGS
 
 
 # ASCII only, max 128 chars, no leading dot/dash, no trailing dot (Windows drops it: "abc." == "abc").
@@ -221,7 +222,7 @@ class SandboxManager:
             import subprocess
             # git worktree add -b {agent_id}-branch {worktree_path} {base_branch}
             subprocess.run([
-                "git", "worktree", "add",
+                "git", *SAFE_GIT_FLAGS, "worktree", "add",
                 "-b", f"{agent_id}-branch",
                 str(worktree_path),
                 base_branch
@@ -285,8 +286,8 @@ class SandboxManager:
         import subprocess
         worktree = self.worktrees_dir / agent_id
         # git -C {worktree} add -A && git -C {worktree} commit -m "{message}"
-        subprocess.run(["git", "add", "-A"], cwd=worktree, check=True)
-        subprocess.run(["git", "commit", "-m", message], cwd=worktree, check=True)
+        subprocess.run(["git", *SAFE_GIT_FLAGS, "add", "-A"], cwd=worktree, check=True)
+        subprocess.run(["git", *SAFE_GIT_FLAGS, "commit", "-m", message], cwd=worktree, check=True)
 
     def _git_merge_to_main(self, agent_id: str) -> dict:
         import subprocess
@@ -294,16 +295,16 @@ class SandboxManager:
         branch = f"{agent_id}-branch"
         # git -C {worktree} merge main --no-ff -m "Merge {agent_id}"
         # git -C {project_root} merge {agent_id}-branch
-        subprocess.run(["git", "merge", "main", "--no-ff", "-m", f"Merge {agent_id}"], cwd=worktree, check=True)
-        result = subprocess.run(["git", "merge", branch], cwd=self.project_root, check=True, capture_output=True, text=True)
+        subprocess.run(["git", *SAFE_GIT_FLAGS, "merge", "main", "--no-ff", "-m", f"Merge {agent_id}"], cwd=worktree, check=True)
+        result = subprocess.run(["git", *SAFE_GIT_FLAGS, "merge", branch], cwd=self.project_root, check=True, capture_output=True, text=True)
         return {"merged": True, "branch": branch, "output": result.stdout}
 
     def _cleanup_worktree(self, agent_id: str):
         import subprocess
         worktree = self.worktrees_dir / agent_id
         branch = f"{agent_id}-branch"
-        subprocess.run(["git", "worktree", "remove", str(worktree)], cwd=self.project_root, check=True)
-        subprocess.run(["git", "branch", "-D", branch], cwd=self.project_root, check=True)
+        subprocess.run(["git", *SAFE_GIT_FLAGS, "worktree", "remove", str(worktree)], cwd=self.project_root, check=True)
+        subprocess.run(["git", *SAFE_GIT_FLAGS, "branch", "-D", branch], cwd=self.project_root, check=True)
 
 
 def get_sandbox_manager(config: Config | None = None, project_root: Path | None = None, redis_url: str | None = None) -> SandboxManager:
