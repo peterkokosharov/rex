@@ -151,7 +151,17 @@ class ChatCompletionChunk:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> ChatCompletionChunk:
-        """Build from API JSON, ignoring fields this class does not know."""
+        """Build from API JSON, ignoring fields this class does not know. ``ValueError`` for a shape no server
+        sends: ``choices`` not a list of objects, a ``delta`` that is not an object, ``usage`` not an object."""
+        if not isinstance(data, dict):
+            raise ValueError("a stream chunk must be a JSON object")
+        choices = data.get("choices") or []
+        if not isinstance(choices, list) or not all(isinstance(c, dict) for c in choices):
+            raise ValueError("chunk 'choices' must be a list of objects")
+        if not all(isinstance(c.get("delta") or {}, dict) for c in choices):
+            raise ValueError("chunk 'delta' must be an object")
+        if data.get("usage") is not None and not isinstance(data["usage"], dict):
+            raise ValueError("chunk 'usage' must be an object")
         return cls(**_known_fields(cls, data))
 
     @property

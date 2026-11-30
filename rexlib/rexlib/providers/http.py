@@ -5,7 +5,7 @@
 """A minimal HTTP backend on ``http.client`` (stdlib) for the core tier's providers.
 
 One connection per request, separate connect and read timeouts, TLS with the system's default certificate store,
-no proxy support (the core reads no environment), lines capped at 1 MiB. There is no overall deadline: the read
+no proxy support (the core reads no environment), lines (LF, CRLF or CR) capped at 1 MiB. There is no overall deadline: the read
 timeout bounds each wait for data, not the whole answer. Any object with the same ``request`` method can replace it, for
 example ``kikolib.http.client()`` (connection reuse, proxies, the Windows certificate store):
 
@@ -18,6 +18,7 @@ and ``close()``.
 from __future__ import annotations
 
 import http.client
+import re
 import ssl
 from collections.abc import Iterator, Mapping
 from urllib.parse import urlsplit
@@ -26,6 +27,9 @@ from .errors import ProviderError
 
 CONNECT_TIMEOUT = 10.0
 MAX_LINE_BYTES = 1024 * 1024  # one streamed line (one event's data)
+READ_SIZE = 64 * 1024  # at most this much per read; whatever has arrived is passed on at once
+CR, LF = b"\r", b"\n"
+_LINE_END = re.compile(rb"\r\n|\r|\n")
 
 
 class StdlibResponse:
@@ -44,16 +48,37 @@ class StdlibResponse:
             self.close()
 
     def iter_lines(self) -> Iterator[str]:
-        """Lines without their line ending, decoded as UTF-8. A line over ``MAX_LINE_BYTES`` raises
+        """Lines without their line ending, decoded as UTF-8 (invalid bytes become U+FFFD). LF, CRLF and a lone CR
+        each end a line (the event-stream format allows all three); a line is passed on as soon as its end has
+        arrived, so a CR-only stream is read incrementally too (a CR at the end of a read ends the line, and an LF
+        at the start of the next read is then the second half of a CRLF). A line over ``MAX_LINE_BYTES`` raises
         ``ProviderError`` (``bad_response``): no endpoint sends such lines, a broken or hostile one might."""
+        buf, skip_lf = b"", False
         while True:
-            raw = self._resp.readline(MAX_LINE_BYTES + 1)
-            if not raw:
+            data = self._resp.read1(READ_SIZE)
+            if not data:
+                if buf:
+                    yield self._decode(buf)
                 return
-            if len(raw) > MAX_LINE_BYTES:
-                raise ProviderError(f"response line longer than {MAX_LINE_BYTES} bytes",
-                                    kind=ProviderError.BAD_RESPONSE, status=self.status)
-            yield raw.decode("utf-8", "replace").rstrip("\r\n")
+            if skip_lf and data.startswith(LF):
+                data = data[1:]
+            buf += data
+            skip_lf = buf.endswith(CR)
+            lines = _LINE_END.split(buf)
+            buf = lines.pop()
+            for line in lines:
+                yield self._decode(line)
+            if len(buf) > MAX_LINE_BYTES:
+                raise self._too_long()
+
+    def _decode(self, raw: bytes) -> str:
+        if len(raw) > MAX_LINE_BYTES:
+            raise self._too_long()
+        return raw.decode("utf-8", "replace")
+
+    def _too_long(self) -> ProviderError:
+        return ProviderError(f"response line longer than {MAX_LINE_BYTES} bytes", kind=ProviderError.BAD_RESPONSE,
+                             status=self.status)
 
     def close(self) -> None:
         self._resp.close()

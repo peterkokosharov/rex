@@ -42,7 +42,9 @@ calls and repeats until the model answers without tool calls or a limit stops th
   limits, tool turns and the result do not change. Through ``gateway.provider(target)`` the gateway's rules
   hold (fallback only before the first chunk, cost and audit per attempt): a stream that breaks after output
   ends the run with ``RunStatus.ERROR`` and ``RunResult.error`` = ``StreamInterrupted`` (its ``partial`` is the
-  text ``on_token`` already got). An exception from ``on_token`` (Ctrl-C, ``KeyboardInterrupt``) or arriving
+  text ``on_token`` already got). A stream that breaks after output is counted in ``RunResult.usage`` and
+  ``cost_usd``: with the usage the error carries (the gateway's charge), else estimated from the partial text
+  (``RunResult.estimated``); one that fails before any text costs nothing. An exception from ``on_token`` (Ctrl-C, ``KeyboardInterrupt``) or arriving
   while the stream is read closes the stream (the HTTP response is released, the gateway records the
   abandoned attempt) and propagates.
 

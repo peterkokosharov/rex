@@ -18,11 +18,10 @@ from typing import Any
 
 from ..messages import ChatCompletion, ChatCompletionChunk
 from ..wire import openai_chat as wire
-from ..wire import sse
 from .base import ChatRequest
 from .errors import ProviderError, clip_detail, display_url, kind_for_error
 from .http import CONNECT_TIMEOUT, StdlibHttp
-from .transport import ApiKey, JsonEndpoint, check_endpoint, close_quietly
+from .transport import CHUNK_ERRORS, ApiKey, JsonEndpoint, check_endpoint, close_quietly
 
 READ_TIMEOUT = 300.0  # seconds per read: long generations need a long read timeout
 
@@ -37,13 +36,16 @@ class OpenAIChat:
     ``kikolib.http.client()``, uses its own). ``deny``: request keys never sent to this provider (top-level fields,
     message keys, tool call keys; see ``rexlib.wire.openai_chat.DENY_LISTS``); None picks the list for the host
     (``DENY_LISTS["openai"]`` for api.openai.com, none otherwise). There is no overall deadline per call: a server
-    that keeps sending is read until it stops (the read timeout bounds each silence).
+    that keeps sending is read until it stops (the read timeout bounds each silence), unless the attribute
+    ``stream_deadline`` (seconds, default None = no limit; set it after construction) bounds a whole stream; a stream also fails when no data event (only keep-alive
+    comments) arrives within the read timeout.
     """
 
     def __init__(self, base_url: str, api_key: ApiKey, model: str, *, timeout: float = READ_TIMEOUT,
                  connect_timeout: float = CONNECT_TIMEOUT, http_backend: Any = None,
                  deny: Iterable[str] | None = None) -> None:
         self.api_base, query = wire.api_root(base_url)
+        self.stream_deadline: float | None = None  # seconds for a whole stream; set after construction
         check_endpoint(base_url.strip(), api_key)  # the full URL: credentials in the query count too
         self.model = model
         self.timeout = timeout
@@ -74,19 +76,22 @@ class OpenAIChat:
         opens on the first ``next()`` and closes when the stream ends or the generator is closed (also on
         ``KeyboardInterrupt``). An endpoint that rejects ``stream_options`` is asked once more without it. An error
         event raises; a body that ends with neither ``data: [DONE]`` nor a finish reason was cut off and raises
-        ``ProviderError`` (``network``). Event parsing: ``rexlib.wire.sse`` (size limits, multi-line data)."""
+        ``ProviderError`` (``network``); event data that is not a JSON object, or a chunk of a shape no server sends,
+        raises ``ProviderError`` (``bad_response``). Event parsing: ``rexlib.wire.sse`` (size limits, multi-line
+        data); no data event within the read timeout (only keep-alives) or a stream longer than
+        ``stream_deadline`` raises ``ProviderError`` (``timeout``)."""
         key = self._endpoint.resolve_key()
         resp = self._open_stream(wire.build_payload(request, self.model, stream=True, deny=self.deny), key)
         finished = False
         try:
-            for _name, data in sse.sse_events(self._endpoint.lines(resp, key)):
-                event = wire.decode_sse_data(data)
+            for _name, data in self._endpoint.events(resp, key, self.stream_deadline):
+                event = self._event(data)
                 if event == wire.STREAM_DONE:
                     return
                 if isinstance(event, dict):
                     if event.get("error") and not event.get("choices"):
                         raise self._stream_error(event["error"], key)
-                    chunk = wire.parse_chunk(event)
+                    chunk = self._chunk(event)
                     finished = finished or chunk.finish_reason is not None
                     yield chunk
             if not finished:
@@ -94,6 +99,24 @@ class OpenAIChat:
                                     "(connection cut)", kind=ProviderError.NETWORK)
         finally:
             close_quietly(resp)
+
+    def _event(self, data: str) -> dict[str, Any] | str | None:
+        """The decoded data of one event (None for empty data); not JSON, or JSON that is no object (a NUL byte,
+        a cut-off object) raises ``ProviderError`` (``bad_response``)."""
+        if not data.strip():
+            return None
+        event = wire.decode_sse_data(data)
+        if event is None:
+            raise self._endpoint.bad_response(ValueError("event data is not a JSON object"))
+        return event
+
+    def _chunk(self, event: dict[str, Any]) -> ChatCompletionChunk:
+        try:
+            chunk = wire.parse_chunk(event)
+            _ = chunk.finish_reason, chunk.content
+        except CHUNK_ERRORS as exc:
+            raise self._endpoint.bad_response(exc) from exc
+        return chunk
 
     @staticmethod
     def _headers(stream: bool, key: str | None) -> dict[str, str]:

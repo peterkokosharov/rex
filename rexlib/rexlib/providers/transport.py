@@ -14,7 +14,8 @@ from __future__ import annotations
 
 import ipaddress
 import json
-from collections.abc import Callable, Iterator
+import time
+from collections.abc import Callable, Iterable, Iterator
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -119,6 +120,13 @@ class JsonEndpoint:
         return ProviderError(f"unexpected answer from {self.shown_url}: {exc}", kind=ProviderError.BAD_RESPONSE,
                              status=status, detail=str(exc)[:300])
 
+    def events(self, resp: Any, key: str | None, deadline: float | None) -> Iterator[tuple[str, str]]:
+        """(event, data) pairs of an event-stream body: ``lines`` under ``guard_lines`` (the read timeout as the
+        idle limit for data, ``deadline`` for the whole stream), parsed by ``rexlib.wire.sse``."""
+        from ..wire.sse import sse_events  # local: rexlib.wire imports this package
+
+        return sse_events(guard_lines(self.lines(resp, key), self.timeout, deadline, self.shown_url))
+
     def lines(self, resp: Any, key: str | None) -> Iterator[str]:
         """The response lines; a transport failure while reading becomes a ``ProviderError``."""
         lines = resp.iter_lines()
@@ -130,3 +138,26 @@ class JsonEndpoint:
             except Exception as exc:
                 raise transport_error(exc, self.url, key) from exc
             yield line
+
+
+CHUNK_ERRORS = (ValueError, TypeError, KeyError, AttributeError)  # a JSON shape no server sends
+
+
+def guard_lines(lines: Iterable[str], idle: float | None, deadline: float | None, shown_url: str,
+                clock: Callable[[], float] = time.monotonic) -> Iterator[str]:
+    """``lines`` of an event stream with two time rules, checked as each line arrives: no ``data:`` line for
+    ``idle`` seconds (the read timeout) raises ``ProviderError`` (``timeout``) even when comment keep-alives keep
+    the connection busy, and the whole stream taking longer than ``deadline`` seconds (None: no limit) raises
+    too. A read that blocks is bounded by the socket's read timeout, so each rule fires at most that late."""
+    start = last_data = clock()
+    for line in lines:
+        now = clock()
+        if deadline is not None and now - start > deadline:
+            raise ProviderError(f"the stream from {shown_url} took longer than {deadline:g} s",
+                                kind=ProviderError.TIMEOUT)
+        if line.startswith("data"):
+            last_data = now
+        elif idle is not None and now - last_data > idle:
+            raise ProviderError(f"no data from {shown_url} for {idle:g} s (only keep-alives)",
+                                kind=ProviderError.TIMEOUT)
+        yield line

@@ -95,7 +95,8 @@ class GatewayOptions:
     fails. ``audit``: where one ``AuditEvent`` per attempt goes (``None`` = ``StorageAuditSink(storage)`` when a
     ``storage`` is given, else nowhere; ``lambda event: None`` switches it off). ``audit_extra(request) ->
     mapping``: fields the app adds to each event on purpose (a session, a user; message bodies only if the app
-    chooses to); they never override a standard field."""
+    chooses to); they never override a standard field. ``stream_deadline``: seconds a whole stream of a provider
+    the gateway builds may take (None = no limit; each read is bounded by the read timeout anyway)."""
 
     storage: Storage | None = None
     clock: Callable[[], float] = time.time
@@ -106,6 +107,7 @@ class GatewayOptions:
     notice: Callable[[str], None] | None = None
     audit: AuditSink | None = None
     audit_extra: Callable[[ChatRequest], Mapping[str, Any]] | None = None
+    stream_deadline: float | None = None
 
 
 class Gateway:
@@ -198,11 +200,12 @@ class Gateway:
         the first chunk with output, ``StreamInterrupted`` (with the ``partial`` text) after it; cost and audit at
         the end, also for a broken or abandoned stream (``rexlib.gateway.stream``).
 
-        The target, the cap (``CostCapExceeded``) and the keys are checked now; the first model is called on the
-        first ``next()``. Close the generator (or let it end) to release the connection."""
+        The target, the cap (``CostCapExceeded``) and the keys are checked now and again on the first ``next()``
+        (when the first model is called), so a generator kept for a while still honours the cap and cooldowns. Close the generator (or let it end) to release the connection."""
         scope, members = self._route(target)
         self._check_caps(target, request)
-        return stream_target(self, target, scope, self._order(members), request)
+        self._order(members)
+        return stream_target(self, target, scope, members, request)
 
     # --- routing ---------------------------------------------------------------------------------------------
 
@@ -373,14 +376,16 @@ def _build_providers(config: GatewayConfig, options: GatewayOptions,
         elif model.provider == FAKE:
             raise ConfigError(f"models.{model_id}: provider 'fake' needs GatewayOptions.providers[{model_id!r}]")
         else:
-            built[model_id] = _make_provider(config, model, options.http_backend, lookup)
+            built[model_id] = _make_provider(config, model, options, lookup)
     return built
 
 
-def _make_provider(config: GatewayConfig, model: ModelConfig, http_backend: Any,
+def _make_provider(config: GatewayConfig, model: ModelConfig, options: GatewayOptions,
                    lookup: Callable[[str], str | None]) -> Provider:
     key = key_resolver(lookup, model.key_env) if model.key_env is not None else None
     client = AnthropicMessages if model.provider == ANTHROPIC else OpenAIChat
     assert model.base_url is not None  # ModelConfig guarantees a base_url for every provider but 'fake'
-    return client(model.base_url, key, model.model, timeout=config.read_timeout,
-                  connect_timeout=config.connect_timeout, http_backend=http_backend)
+    provider = client(model.base_url, key, model.model, timeout=config.read_timeout,
+                      connect_timeout=config.connect_timeout, http_backend=options.http_backend)
+    provider.stream_deadline = options.stream_deadline
+    return provider

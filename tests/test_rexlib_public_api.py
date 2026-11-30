@@ -41,7 +41,7 @@ FIELDS: dict[str, tuple[str, ...]] = {
     "Container": ("os", "host_app", "mode", "hints", "channel", "interactive", "evidence"),
     "GatewayConfig": ("models", "classes", "timezone", "cooldown", "connect_timeout", "read_timeout"),
     "GatewayOptions": ("storage", "clock", "monotonic", "env", "providers", "http_backend", "notice", "audit",
-                       "audit_extra"),
+                       "audit_extra", "stream_deadline"),
     "Price": ("input", "output", "cache_read", "cache_write"),
     "Limits": ("max_turns", "max_input_tokens", "max_output_tokens_per_call", "cost_cap_usd", "run_timeout",
                "tool_timeout", "max_tool_result_chars", "max_calls_per_tool", "max_concurrent_tools"),
@@ -103,7 +103,8 @@ SIGNATURES: dict[str, str] = {
     "JsonlAuditSink": "(path: 'str | os.PathLike[str]') -> 'None'",
     "LoggingAuditSink": "(logger: 'logging.Logger | str' = 'rexlib.audit', level: 'int' = 20) -> 'None'",
     "StorageAuditSink": "(storage: 'Storage') -> 'None'",
-    "StreamInterrupted": "(error: 'ProviderError', partial: 'str', model: 'str') -> 'None'",
+    "StreamInterrupted": ("(error: 'ProviderError', partial: 'str', model: 'str', *, usage: 'Usage | None' = None, "
+                          "estimated: 'bool' = False) -> 'None'"),
 }
 # G3: the price table, the cost meter and the audit sinks.
 PRICES_SIGNATURES: dict[str, str] = {

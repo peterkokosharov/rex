@@ -8,6 +8,21 @@ Licensed under MIT License
 
 ## 0.9.0.dev0 (unreleased)
 
+- ST1-ST3 review fixes (independent Opus review): both providers turn a stream chunk of a shape no server sends
+  (`usage` not an object, a `delta` list, `choices` not a list of objects, an Anthropic `message` string, a
+  block without `index`) and event data that is not a JSON object (a NUL byte, a cut object; OpenAI used to skip
+  it silently) into `ProviderError` `bad_response`; `ChatCompletionChunk.from_dict` validates `choices`, `delta`
+  and `usage`. The gateway counts an unreadable chunk as an `error` (fallback before output), never as
+  `abandoned`. `StreamInterrupted` gains `usage` and `estimated` (what the gateway charged), and `run()` adds the
+  usage of a stream broken after output to `RunResult.usage` / `cost_usd` (`estimated` set); for a direct
+  provider stream it estimates from the partial text; a failure before any text still costs nothing.
+  `StdlibHttp` splits lines on LF, CRLF and a lone CR as data arrives (`read1`), so CR-only streams are
+  incremental and a CRLF split across reads is one line end. Time rules for streams (`guard_lines`): no data
+  event within the read timeout raises `timeout` even while comment keep-alives arrive, and the provider
+  attribute `stream_deadline` (seconds, default None; `GatewayOptions.stream_deadline` sets it on the providers
+  the gateway builds) bounds a whole stream. `Gateway.stream` checks the cap and takes the model order again on
+  the first `next()`. An interrupt before any chunk arrived is charged 0 (`estimated: false`). Documented: a
+  consumer that breaks at the finish reason without draining the stream abandons it.
 - Loop streaming through a gateway (step ST3): `run(gateway.provider(target), ..., options=RunOptions(stream=True))`
   works end to end (fallback before the first chunk, `on_token`, tool turns, the cost limit and the audit as
   without streaming; tested side by side). A stream cut after output ends the run with `RunStatus.ERROR` and

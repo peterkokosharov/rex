@@ -15,12 +15,13 @@ reference (``chat.completion.chunk`` objects, a last usage-only chunk for ``stre
 from __future__ import annotations
 
 import json
+import time
 
 import pytest
 from fakes.http_server import Answer, RecordingHttp, server  # noqa: F401 - server is a fixture
 
-from rexlib import AnthropicMessages, ChatCompletionChunk, ChatMessage, ChatRequest, LoopHooks, OpenAIChat, ProviderError, RunOptions
-from rexlib import Usage, run
+from rexlib import AnthropicMessages, ChatCompletionChunk, ChatMessage, ChatRequest, LoopHooks, OpenAIChat
+from rexlib import ProviderError, RunOptions, RunStatus, Usage, run
 from rexlib.providers.http import MAX_LINE_BYTES
 from rexlib.testing import FakeProvider, reply
 from rexlib.wire import anthropic_messages as anthropic_wire
@@ -236,3 +237,123 @@ def test_fake_provider_scripts_streams_mid_stream_failures_and_counts_abandoned(
     next(late)
     late.close()
     assert fake.abandoned == 1
+
+
+# --- review fixes (Opus review of ST1-ST3) --------------------------------------------------------------------------
+
+HOSTILE_ANTHROPIC = [
+    ("message as a string", {"type": "message_start", "message": "x"}),
+    ("delta as a list", {"type": "content_block_delta", "index": 0, "delta": ["text_delta"]}),
+    ("block without index", {"type": "content_block_start", "content_block": {"type": "tool_use", "id": "t"}}),
+    ("data not an object", [1, 2]),
+]
+
+
+@pytest.mark.parametrize("name, event", HOSTILE_ANTHROPIC, ids=[h[0] for h in HOSTILE_ANTHROPIC])
+def test_hostile_anthropic_shapes_are_bad_responses(server, name, event):
+    server.answers.append(Answer(lines=["event: x", "data: " + json.dumps(event), ""]))
+    with pytest.raises(ProviderError) as err:
+        list(AnthropicMessages(server.url, None, "m").stream(REQUEST))
+    assert err.value.kind == "bad_response"
+
+
+def test_anthropic_usage_that_is_no_object_is_ignored(server):
+    start = {"type": "message_start", "message": {"usage": "many"}}
+    server.answers.append(Answer(lines=_sse(start, *DOCS_TRANSCRIPT[1:])))
+    assert list(AnthropicMessages(server.url, None, "m").stream(REQUEST))[-1].token_usage == Usage(output_tokens=15)
+
+
+HOSTILE_OPENAI = [
+    ("usage many", {"choices": [], "usage": "many"}),
+    ("delta as a list", {"choices": [{"index": 0, "delta": ["x"]}]}),
+    ("choices a string", {"choices": "abc"}),
+    ("choice a string (no message object)", {"choices": ["x"]}),
+]
+
+
+@pytest.mark.parametrize("name, event", HOSTILE_OPENAI, ids=[h[0] for h in HOSTILE_OPENAI])
+def test_hostile_openai_shapes_are_bad_responses(server, name, event):
+    server.answers.append(Answer(lines=["data: " + json.dumps(event), ""]))
+    with pytest.raises(ProviderError) as err:
+        list(OpenAIChat(server.url, None, "m").stream(REQUEST))
+    assert err.value.kind == "bad_response"
+
+
+def test_openai_tool_call_delta_without_index_is_folded_by_position(server):
+    call = {"id": "c1", "type": "function", "function": {"name": "f", "arguments": "{}"}}
+    server.answers.append(Answer(lines=_openai({"choices": [{"index": 0, "delta": {"tool_calls": [call]}}]},
+                                               _delta(finish="tool_calls"))))
+    result = run(OpenAIChat(server.url, None, "m"), [ChatMessage.user("x")], options=RunOptions(stream=True))
+    assert result.messages[1]["tool_calls"][0]["function"]["name"] == "f"
+
+
+@pytest.mark.parametrize("client", [AnthropicMessages, OpenAIChat])
+def test_nul_byte_and_broken_json_are_bad_responses(server, client):
+    for body in (b'data: {"choices": [\x00]}\n\n', b'data: {"choices": [{"ind\n\n'):
+        server.answers.append(Answer(lines=[body]))
+        with pytest.raises(ProviderError) as err:
+            list(client(server.url, None, "m").stream(REQUEST))
+        assert err.value.kind == "bad_response"
+
+
+def test_invalid_utf8_in_text_becomes_replacement_characters(server):
+    head = b'data: {"choices": [{"index": 0, "delta": {"content": "ok '
+    server.answers.append(Answer(lines=[head + b'\xff\xfe"}, "finish_reason": "stop"}]}\n\n', b"data: [DONE]\n\n"]))
+    chunks = list(OpenAIChat(server.url, None, "m").stream(REQUEST))
+    assert chunks[0].content == "ok ��"
+
+
+def test_a_cr_only_stream_is_read_incrementally(server):
+    first = json.dumps({"choices": [{"index": 0, "delta": {"content": "now"}}]})
+    rest = json.dumps({"choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]})
+    server.answers.append(Answer(lines=[f"data: {first}\r\r".encode(), 1.5,
+                                        f"data: {rest}\r\rdata: [DONE]\r\r".encode()]))
+    started = time.monotonic()
+    stream = OpenAIChat(server.url, None, "m").stream(REQUEST)
+    assert next(stream).content == "now" and time.monotonic() - started < 1.2  # before the pause ends
+    assert [c.finish_reason for c in stream] == ["stop"]
+
+
+def test_crlf_split_between_reads_is_one_line_end(server):
+    data = json.dumps({"choices": [{"index": 0, "delta": {"content": "x"}, "finish_reason": "stop"}]})
+    server.answers.append(Answer(lines=[f"data: {data}\r".encode(), 0.05, b"\n\r", 0.05, b"\ndata: [DONE]\r\n\r\n"]))
+    assert [c.content for c in OpenAIChat(server.url, None, "m").stream(REQUEST)] == ["x"]
+
+
+def test_keep_alive_comments_cannot_hold_a_stream_beyond_the_read_timeout(server):
+    pings = [": ping", 0.15] * 8
+    server.answers.append(Answer(lines=_openai(_delta("Hi"))[:2] + pings + _openai(_delta(finish="stop"))))
+    seen = []
+    with pytest.raises(ProviderError, match="only keep-alives") as err:
+        for chunk in OpenAIChat(server.url, None, "m", timeout=0.5).stream(REQUEST):
+            seen.append(chunk.content)
+    assert seen == ["Hi"] and err.value.kind == "timeout"
+
+
+def test_stream_deadline_bounds_the_whole_stream(server):
+    lines = []
+    for n in range(10):
+        lines += _openai(_delta(str(n)), done=False) + [0.1]
+    server.answers.append(Answer(lines=lines + _openai(_delta(finish="stop"))))
+    seen = []
+    with pytest.raises(ProviderError, match="took longer") as err:
+        chat = OpenAIChat(server.url, None, "m")
+        chat.stream_deadline = 0.35
+        for chunk in chat.stream(REQUEST):
+            seen.append(chunk.content)
+    assert err.value.kind == "timeout" and 2 <= len(seen) < 10
+
+
+def test_a_direct_stream_broken_after_text_is_counted_estimated(server):
+    server.answers.append(Answer(lines=_openai(_delta("x" * 40), done=False)))
+    result = run(OpenAIChat(server.url, None, "m"), [ChatMessage.user("y" * 400)],
+                 options=RunOptions(stream=True, cost_fn=lambda usage, model: usage.total_tokens / 1e6))
+    assert result.status == RunStatus.ERROR and result.error.kind == "network"
+    assert result.estimated and result.usage.output_tokens == 10 and result.usage.input_tokens > 100
+    assert result.cost_usd == pytest.approx(result.usage.total_tokens / 1e6)
+
+
+def test_a_direct_stream_failing_before_text_costs_nothing():
+    fake = FakeProvider([[ProviderError("reset", kind="network")]])
+    result = run(fake, [ChatMessage.user("hi")], options=RunOptions(stream=True))
+    assert result.status == RunStatus.ERROR and result.usage == Usage() and not result.estimated

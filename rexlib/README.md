@@ -119,7 +119,10 @@ routes like `complete`, with fallback and cooldown only **before** the first chu
 gets two half answers. After it, a failure ends the stream with `StreamInterrupted` (a `ProviderError` with the
 upstream kind, the text passed on in `partial`, the model in `model`). The cap is checked before dispatch; cost
 and the audit event (`streamed: true`) come at the end, from the stream's usage or estimated (`estimated: true`),
-also for a stream that breaks or that the caller abandons (outcome `abandoned`, e.g. Ctrl-C):
+also for a stream that breaks or that the caller abandons (outcome `abandoned`, e.g. Ctrl-C, or a `break` at the
+finish reason before the stream ended: read to the end to get `ok`). `StreamInterrupted.usage` is what was
+charged, and `run()` counts it. `GatewayOptions(stream_deadline=600)` bounds a whole stream (default: no limit);
+a stream that sends only keep-alive comments for longer than the read timeout fails with `timeout`:
 
 ```python
 from rexlib import StreamInterrupted
@@ -128,8 +131,7 @@ try:
     for chunk in gateway.stream("large", ChatRequest([ChatMessage.user("Write a haiku")])):
         print(chunk.content or "", end="", flush=True)
 except StreamInterrupted as broken:
-    print(f"
-[cut after {len(broken.partial)} characters: {broken.kind}]")
+    print(f"\n[cut after {len(broken.partial)} characters: {broken.kind}]")
 ```
 
 The loop streams through a gateway the same way (step ST3): `run(gateway.provider("large"), messages,

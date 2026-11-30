@@ -197,11 +197,39 @@ class _Run:
         except ProviderError as exc:
             raise _ProviderFailed(exc) from exc
         close = getattr(stream, "close", None)
+        seen: list[str] = []
+
+        def on_token(text: str) -> None:
+            seen.append(text)
+            if self.hooks.on_token is not None:
+                self.hooks.on_token(text)
+
         try:
-            return fold_stream(_provider_chunks(stream), self.hooks.on_token)
+            return fold_stream(_provider_chunks(stream), on_token)
+        except _ProviderFailed as failed:
+            self._count_broken(failed.error, "".join(seen))
+            raise
         finally:  # an abandoned stream releases its connection
             if callable(close):
                 close()
+
+    def _count_broken(self, error: ProviderError, partial: str) -> None:
+        """Count a stream that broke after output: the usage the error carries (a gateway's
+        ``StreamInterrupted`` says what it charged), else an estimate from the partial text; nothing when no text
+        came (a failure before output costs nothing). A pricing failure here is ignored: the run already ends with
+        the provider error."""
+        usage = getattr(error, "usage", None)
+        if isinstance(usage, Usage):
+            estimated = bool(getattr(error, "estimated", False))
+        elif partial:
+            usage, estimated = estimate_usage(self.messages, {"content": partial}), True
+        else:
+            return
+        self.estimated = self.estimated or estimated
+        try:
+            self._count(usage, None)
+        except _PricingFailed:
+            pass
 
     def _count(self, usage: Usage, answered: str | None) -> None:
         """Add the call's usage and cost; ``answered`` = the model the answer names (may be empty)."""

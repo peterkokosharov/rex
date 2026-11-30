@@ -11,7 +11,6 @@ mapping is ``rexlib.wire.anthropic_messages``. One HTTP attempt per call; failur
 
 from __future__ import annotations
 
-import json
 from collections.abc import Iterable, Iterator
 from typing import Any
 from urllib.parse import urlsplit, urlunsplit
@@ -22,7 +21,7 @@ from .base import ChatRequest
 from .errors import display_url
 from .http import CONNECT_TIMEOUT, StdlibHttp
 from .openai import READ_TIMEOUT
-from .transport import ApiKey, JsonEndpoint, check_endpoint, close_quietly
+from .transport import CHUNK_ERRORS, ApiKey, JsonEndpoint, check_endpoint, close_quietly
 
 _ALWAYS_SENT = frozenset({"model", "messages", "max_tokens", "stream"})
 
@@ -32,7 +31,8 @@ class AnthropicMessages:
 
     ``base_url``: the API host, with or without ``/v1``. ``api_key``, ``timeout``, ``connect_timeout`` and
     ``http_backend`` work as for ``OpenAIChat``. ``max_tokens`` (required by Anthropic) comes from the request,
-    else from the model name (``rexlib.wire.anthropic_messages.model_max_tokens``). ``request.extra`` fields
+    else from the model name (``rexlib.wire.anthropic_messages.model_max_tokens``). The attribute
+    ``stream_deadline``: as for ``OpenAIChat`` (seconds for a whole stream, None = no limit). ``request.extra`` fields
     (``thinking``, ``metadata``, ``top_k`` ...) are added to the request unless ``deny`` names them.
     """
 
@@ -40,6 +40,7 @@ class AnthropicMessages:
                  connect_timeout: float = CONNECT_TIMEOUT, http_backend: Any = None,
                  deny: Iterable[str] | None = None) -> None:
         parts = urlsplit(base_url.strip())
+        self.stream_deadline: float | None = None  # seconds for a whole stream; set after construction
         self.api_base = urlunsplit((parts.scheme, parts.netloc, parts.path.rstrip("/").removesuffix("/v1"), "", ""))
         check_endpoint(base_url.strip(), api_key)
         self.model = model
@@ -69,22 +70,25 @@ class AnthropicMessages:
         ``message_start``, output tokens from ``message_delta``; no usage when the stream sent none). An ``error``
         event raises; a body that ends before ``message_stop`` (and without a stop reason) raises
         ``ProviderError`` (``network``). The response is closed when the stream ends or the generator is closed
-        (also on ``KeyboardInterrupt``)."""
+        (also on ``KeyboardInterrupt``). Event data that is not JSON, or an event of a shape no server sends (a
+        ``message`` that is no object, a ``delta`` list, a block without ``index``), raises ``ProviderError``
+        (``bad_response``); no data event within the read timeout or a stream longer than ``stream_deadline``
+        raises ``ProviderError`` (``timeout``)."""
         ep = self._endpoint
         key = ep.resolve_key()
         resp = ep.post(self._payload(request, stream=True), self._headers(True, key), stream=True, key=key)
         try:
             ep.raise_for_status(resp, key)
-            chunks = wire.events_to_chunks(wire.sse_events(ep.lines(resp, key)), request.model or self.model,
+            chunks = wire.events_to_chunks(ep.events(resp, key, self.stream_deadline), request.model or self.model,
                                            strict=True)
             while True:
                 try:
-                    chunk = next(chunks)
+                    chunk = ChatCompletionChunk.from_dict(next(chunks))
                 except StopIteration:
                     return
-                except json.JSONDecodeError as exc:
+                except CHUNK_ERRORS as exc:  # broken JSON (a NUL byte, a cut object) or a shape no server sends
                     raise ep.bad_response(exc) from exc
-                yield ChatCompletionChunk.from_dict(chunk)
+                yield chunk
         finally:
             close_quietly(resp)
 

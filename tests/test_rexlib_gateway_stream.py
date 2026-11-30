@@ -215,3 +215,75 @@ def test_http_fallback_before_output_and_interruption_after_it(server):
         list(gateway.stream("c", _req()))
     assert info.value.partial == "Hal" and info.value.kind == "network" and info.value.model == "m2"
     assert events[-1].outcome == "error" and events[-1].estimated
+
+
+# --- review fixes (Opus review of ST1-ST3) --------------------------------------------------------------------------
+
+class _Odd:
+    """A chunk a provider should never yield: reading its delta raises."""
+
+    error = None
+
+    @property
+    def delta(self):
+        raise TypeError("delta is a list")
+
+
+def test_an_unreadable_chunk_is_an_error_with_fallback_before_output():
+    gateway, fakes, events = _gateway({"a": [[_Odd()]], "b": ["from b"]})
+    with pytest.raises(ProviderError) as info:  # bad_response is not retryable: it surfaces, audited as error
+        list(gateway.stream("large", _req()))
+    assert info.value.kind == "bad_response" and [e.outcome for e in events] == ["error"]
+
+
+def test_an_unreadable_chunk_after_output_is_a_stream_interruption_not_abandoned():
+    gateway, _, events = _gateway({"a": [[_chunk("par"), _Odd()]]})
+    with pytest.raises(StreamInterrupted) as info:
+        list(gateway.stream("large", _req()))
+    assert info.value.kind == "bad_response" and [e.outcome for e in events] == ["error"]
+
+
+def test_stream_interrupted_carries_what_was_charged():
+    gateway, _, events = _gateway({"a": [[_chunk("x" * 40), _err("network")]]})
+    with pytest.raises(StreamInterrupted) as info:
+        list(gateway.stream("large", _req()))
+    (event,) = events
+    assert info.value.estimated and info.value.usage == Usage(event.input_tokens, event.output_tokens)
+    assert info.value.usage.output_tokens >= 10
+
+
+def test_the_cap_and_the_order_are_checked_again_on_the_first_next():
+    gateway, fakes, events = _gateway({"a": [reply("x", usage=Usage(1_000_000, 0))], "b": ["y"]}, cap=1.0)
+    kept = gateway.stream("large", _req())  # checked now: nothing spent yet
+    list(gateway.stream("large", _req()))   # another call spends 3 USD meanwhile
+    with pytest.raises(CostCapExceeded):
+        next(kept)
+    assert fakes["b"].requests == [] and events[-1].outcome == "refused"
+    gateway2, fakes2, _ = _gateway({"a": ["late a"], "b": ["b serves"]})
+    kept2 = gateway2.stream("large", _req())
+    gateway2._cool_down("a", _err("server", 500))  # a starts cooling after stream() but before next()
+    assert _text(kept2) == "b serves" and fakes2["a"].requests == []
+
+
+def test_an_interrupt_before_any_chunk_is_charged_zero():
+    gateway, _, events = _gateway({"a": [[KeyboardInterrupt()]]})
+    with pytest.raises(KeyboardInterrupt):
+        list(gateway.stream("large", _req("y" * 400)))
+    (event,) = events
+    assert (event.outcome, event.estimated, event.input_tokens, event.usd) == ("abandoned", False, 0, 0.0)
+
+
+def test_stopping_at_the_finish_reason_without_draining_is_abandoned():
+    gateway, _, events = _gateway({"a": [[_chunk("done"), _chunk(finish="stop"), _chunk(usage={
+        "prompt_tokens": 5, "completion_tokens": 1})]]})
+    for chunk in gateway.stream("large", _req()):
+        if chunk.finish_reason:
+            break
+    assert [e.outcome for e in events] == ["abandoned"]
+
+
+def test_gateway_stream_deadline_reaches_the_providers_it_builds(server):
+    models = {"m": {"provider": "openai-compatible", "base_url": server.url}}
+    config = GatewayConfig.from_dict({"models": models, "classes": {"c": ["m"]}})
+    gateway = Gateway(config, GatewayOptions(stream_deadline=12.5))
+    assert gateway._providers["m"].stream_deadline == 12.5

@@ -90,6 +90,10 @@ def test_a_broken_stream_ends_the_run_with_the_partial_text_in_the_error():
     assert result.status == RunStatus.ERROR and isinstance(result.error, StreamInterrupted)
     assert result.error.partial == "Once upon" == "".join(tokens) and fakes["b"].requests == []
     assert [(e.outcome, e.estimated) for e in events] == [("error", True)]
+    (event,) = events  # the run counts what the gateway charged for the broken attempt
+    assert result.usage == Usage(event.input_tokens, event.output_tokens) == result.error.usage
+    assert result.estimated and result.cost_usd == pytest.approx((event.input_tokens * 3.0
+                                                                  + event.output_tokens * 15.0) / 1e6)
 
 
 def _http_gateway(server, backend):
