@@ -67,7 +67,8 @@ def test_command_includes_git_protection_after_workspace_mount(tmp_path):
     assert joined.index(":/workspace:rw") < joined.index("/workspace/.git:ro")
 
 
-def test_host_git_refused_when_git_changed_since_guard_start(tmp_path):
+def test_host_git_actions_do_not_block_a_real_git_dir(tmp_path):
+    """Review round 2 #4: config / hook changes on the host (remote add, push -u, new hook) are normal."""
     from ai_runtime_rex.core.guard import gitprotect as gp
     git = tmp_path / ".git"
     git.mkdir()
@@ -76,15 +77,104 @@ def test_host_git_refused_when_git_changed_since_guard_start(tmp_path):
     gp.record_git_identity(tmp_path)
     try:
         assert gp.check_git_identity(tmp_path) is None
-        (git / "config").write_text("[core]\n\tfsmonitor = evil\n", encoding="utf-8")
-        assert "changed" in gp.check_git_identity(tmp_path)
-        (git / "config").write_text("[core]\n", encoding="utf-8")
-        assert gp.check_git_identity(tmp_path / ".") is None
+        (git / "config").write_text("[remote origin]\n\turl = x\n", encoding="utf-8")
         (git / "hooks").mkdir()
         (git / "hooks" / "pre-commit").write_text("x", encoding="utf-8")
-        assert gp.check_git_identity(tmp_path) is not None
+        assert gp.check_git_identity(tmp_path / ".") is None
     finally:
         gp.forget_git_identity(tmp_path)
+
+
+def test_host_git_refused_when_git_dir_is_replaced(tmp_path):
+    import shutil
+    from ai_runtime_rex.core.guard import gitprotect as gp
+    git = tmp_path / ".git"
+    git.mkdir()
+    gp.forget_git_identity(tmp_path)
+    gp.record_git_identity(tmp_path)
+    try:
+        before = gp.git_identity(tmp_path)
+        shutil.rmtree(git)
+        other = tmp_path / "other"
+        other.mkdir()
+        (tmp_path / "pad").mkdir()
+        git.mkdir()
+        if gp.git_identity(tmp_path) != before:  # inode reuse can make the two equal on some file systems
+            assert "changed" in gp.check_git_identity(tmp_path)
+    finally:
+        gp.forget_git_identity(tmp_path)
+
+
+def test_symlink_git_compares_hook_contents(tmp_path):
+    import os
+    import pytest
+    from ai_runtime_rex.core.guard import gitprotect as gp
+    real = tmp_path / "real.git"
+    (real / "hooks").mkdir(parents=True)
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    try:
+        os.symlink(real, ws / ".git", target_is_directory=True)
+    except (OSError, NotImplementedError):
+        pytest.skip("no symlinks")
+    gp.forget_git_identity(ws)
+    gp.record_git_identity(ws)
+    try:
+        assert gp.check_git_identity(ws) is None
+        (real / "hooks" / "pre-commit").write_text("a", encoding="utf-8")
+        assert gp.check_git_identity(ws) is not None
+        gp.rearm_git_identity(ws)  # explicit user command accepts the current state
+        assert gp.check_git_identity(ws) is None
+        (real / "hooks" / "pre-commit").write_text("b", encoding="utf-8")  # same name, other content
+        assert gp.check_git_identity(ws) is not None
+    finally:
+        gp.forget_git_identity(ws)
+
+
+def test_nested_repo_created_after_start_is_refused(tmp_path):
+    from ai_runtime_rex.core.guard import gitprotect as gp
+    (tmp_path / ".git").mkdir()
+    (tmp_path / "old" / ".git").mkdir(parents=True)
+    (tmp_path / "new" / "deep").mkdir(parents=True)
+    gp.forget_git_identity(tmp_path)
+    gp.record_git_identity(tmp_path)
+    try:
+        assert gp.check_git_identity(tmp_path / "old") is None
+        assert gp.check_git_identity(tmp_path / "new" / "deep") is None
+        (tmp_path / "new" / ".git").mkdir()
+        assert "nested" in gp.check_git_identity(tmp_path / "new" / "deep")
+        assert gp.check_git_identity(tmp_path) is None
+        gp.rearm_git_identity(tmp_path)
+        assert gp.check_git_identity(tmp_path / "new" / "deep") is None
+    finally:
+        gp.forget_git_identity(tmp_path)
+
+
+def test_hooks_path_inside_workspace_is_mounted_read_only(tmp_path):
+    from ai_runtime_rex.core.guard import git_protect_mounts
+    (tmp_path / ".git").mkdir()
+    (tmp_path / ".git" / "config").write_text("[core]\n\thooksPath = .husky/_\n", encoding="utf-8")
+    (tmp_path / ".husky" / "_").mkdir(parents=True)
+    mounts = _mounts(git_protect_mounts(tmp_path))
+    assert f"{(tmp_path / '.husky' / '_').resolve()}:/workspace/.husky/_:ro" in mounts
+    (tmp_path / ".git" / "config").write_text("[core]\n\thooksPath = /elsewhere/hooks\n", encoding="utf-8")
+    assert len(_mounts(git_protect_mounts(tmp_path))) == 1
+
+
+def test_gitfile_with_relative_gitdir_inside_workspace_is_mounted(tmp_path):
+    from ai_runtime_rex.core.guard import git_protect_mounts
+    (tmp_path / "meta" / "gd").mkdir(parents=True)
+    (tmp_path / ".git").write_text("gitdir: meta/gd\n", encoding="utf-8")
+    assert f"{(tmp_path / 'meta' / 'gd').resolve()}:/workspace/meta/gd:ro" in _mounts(git_protect_mounts(tmp_path))
+
+
+def test_guard_mode_schema_hides_write_operations():
+    from ai_runtime_rex.core.config import Config
+    from ai_runtime_rex.core.tools.git import GitTool
+    guard = GitTool(Config({"cli": {"unsafe_local_tools": False}})).schema.parameters
+    assert guard["properties"]["operation"]["enum"] == ["status", "diff", "log", "branch"]
+    local = GitTool(Config({"cli": {"unsafe_local_tools": True}})).schema.parameters
+    assert "commit" in local["properties"]["operation"]["enum"]
 
 
 def test_host_git_refused_when_git_appears_or_is_swapped(tmp_path):
@@ -110,13 +200,13 @@ def test_guard_git_writes_are_denied_with_host_message():
             GitTool._exec_guard(MagicMock(), op, {})
 
 
-def test_local_git_runs_refuse_changed_git(tmp_path):
+def test_local_git_runs_refuse_a_git_created_after_start(tmp_path):
     from ai_runtime_rex.core.guard import gitprotect as gp
     from ai_runtime_rex.core.tools.git import _run_local_git
-    (tmp_path / ".git").mkdir()
-    gp.record_git_identity(tmp_path)
+    gp.forget_git_identity(tmp_path)
+    gp.record_git_identity(tmp_path)  # no .git at start
     try:
-        (tmp_path / ".git" / "config").write_text("[core]\n\tfsmonitor = x\n", encoding="utf-8")
+        (tmp_path / ".git").mkdir()
         r = _run_local_git("status", ["git", "status"], tmp_path)
         assert r["exit_code"] == 126 and "changed" in r["stderr"]
     finally:

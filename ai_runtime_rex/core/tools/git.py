@@ -84,19 +84,25 @@ class GitTool(Tool):
     """Git operations tool (via guard)."""
 
     def __init__(self, config: Config | None = None) -> None:
+        local = bool(config and config.get("cli.unsafe_local_tools"))
+        params = copy.deepcopy(_PARAMETERS)
+        if not local:  # .git is read-only in the guard: do not offer what cannot work there
+            params["properties"]["operation"]["enum"] = ["status", "diff", "log", "branch"]
         schema = ToolSchema(
             name="git",
             description=(
                 "Repository state and history: status, diff (files, staged), log (max_count, oneline), branch.\n"
                 "Use log and diff to learn what changed recently and why.\n"
-                "add, commit and checkout change the repository: only when the user asked for it.\n"
-                'Example: {"operation": "log", "max_count": 15, "oneline": true}'
+                + ("add, commit and checkout change the repository: only when the user asked for it.\n" if local
+                   else "add, commit and checkout are not available here: .git is read-only, the user commits.\n")
+                + 'Example: {"operation": "log", "max_count": 15, "oneline": true}'
             ),
-            parameters=copy.deepcopy(_PARAMETERS),
+            parameters=params,
         )
         super().__init__("git", "Git operations via guard", schema)
         self._config = config
         self._guard: Any = None
+        self._was_local = local
 
     def _get_guard(self) -> Any:
         if self._guard is None:
@@ -106,7 +112,12 @@ class GitTool(Tool):
     def execute(self, **kwargs: Any) -> Any:
         operation = kwargs.pop("operation")
         if self._config and self._config.get("cli.unsafe_local_tools"):
+            if not self._was_local:  # `/local on`: an explicit user command re-arms the host .git check
+                from ..guard.gitprotect import rearm_git_identity
+                rearm_git_identity(Path.cwd())
+                self._was_local = True
             return self._exec_local(operation, **kwargs)
+        self._was_local = False
         try:
             return self._exec_guard(self._get_guard(), operation, kwargs)
         except RuntimeError as e:
