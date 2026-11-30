@@ -35,7 +35,15 @@ by ``close()``; ``notice`` warns when a capped class runs on it). Accounting fai
 while reading what was spent (before dispatch, nothing sent) or while recording the cost (after dispatch) becomes
 a ``LedgerError`` (a ``ProviderError`` of kind ``storage``, not retryable, ``__cause__`` = the ``StorageError``);
 after dispatch it carries the paid answer in ``completion``, so ``rexlib.run`` returns a partial result whose
-``error.completion`` still holds it. ``spent_today`` raises ``StorageError`` as is.
+``error.completion`` still holds it. ``spent_today`` raises ``StorageError`` as is. The prices come from
+``Gateway.prices`` (a ``ModelPrices`` built from the configuration: the same table a loop's cost limit reads
+through ``prices.for_target(target)``); the ledger is ``Gateway.meter`` (a ``CostMeter`` on the storage).
+
+Audit (step G3): one ``AuditEvent`` per attempt (each model tried) to ``GatewayOptions.audit``, by default to the
+storage's ``append_audit`` when a storage is given: target, class, model id, provider, outcome, tokens, USD,
+duration, error kind and status; never a prompt, an answer or a key (``GatewayOptions.audit_extra`` is the app's
+explicit way to add fields). A failing sink never fails the call (``notice`` is told, else a warning is logged);
+a model skipped for a missing key is not an attempt and leaves no event.
 
 Requests: ``model`` becomes the entry's upstream name; ``max_tokens`` is clamped to ``max_output`` (and set to it
 when the request gives none). Streaming through the gateway is step ST2: ``Gateway.provider(target).stream``
@@ -47,6 +55,7 @@ network, no waiting.
 from __future__ import annotations
 
 import dataclasses
+import logging
 import threading
 import time
 from collections.abc import Callable, Iterator, Mapping
@@ -60,10 +69,12 @@ from rexlib.providers.errors import ProviderError
 from rexlib.providers.openai import OpenAIChat
 from rexlib.storage import SqliteStorage, Storage, StorageError
 
+from .audit import ERROR, OK, AuditEvent, AuditSink, StorageAuditSink
 from .config import ConfigError, GatewayConfig, ModelConfig, resolve_timezone
-from .costs import CostCapExceeded, LedgerError, cost_usd, day_bounds, estimate_usage
+from .costs import CostMeter, LedgerError, cost_usd, estimate_usage
 from .keys import key_lookup, key_resolver
 from .presets import ANTHROPIC, FAKE
+from .prices import ModelPrices
 
 
 @dataclass(frozen=True)
@@ -77,7 +88,11 @@ class GatewayOptions:
     ``providers``: ready ``Provider`` objects by model id, used instead of building one (required for
     ``provider = "fake"`` entries; tests put ``FakeProvider`` objects here). ``http_backend``: passed to the
     providers the gateway builds. ``notice``: called with a plain sentence when a model's key variable is
-    missing at start (never the value) and when a capped class runs on the in-memory ledger."""
+    missing at start (never the value), when a capped class runs on the in-memory ledger and when an audit sink
+    fails. ``audit``: where one ``AuditEvent`` per attempt goes (``None`` = ``StorageAuditSink(storage)`` when a
+    ``storage`` is given, else nowhere; ``lambda event: None`` switches it off). ``audit_extra(request) ->
+    mapping``: fields the app adds to each event on purpose (a session, a user; message bodies only if the app
+    chooses to); they never override a standard field."""
 
     storage: Storage | None = None
     clock: Callable[[], float] = time.time
@@ -86,6 +101,8 @@ class GatewayOptions:
     providers: Mapping[str, Provider] = field(default_factory=dict)
     http_backend: Any = None
     notice: Callable[[str], None] | None = None
+    audit: AuditSink | None = None
+    audit_extra: Callable[[ChatRequest], Mapping[str, Any]] | None = None
 
 
 class Gateway:
@@ -103,6 +120,10 @@ class Gateway:
         self._providers = _build_providers(config, self.options, self._lookup)
         self._owned = self.options.storage is None
         self._storage: Storage = self.options.storage or SqliteStorage(":memory:", clock=self.options.clock)
+        self.prices = ModelPrices.from_config(config)
+        self.meter = CostMeter(self._storage, clock=self.options.clock, timezone=self._tz)
+        storage = self.options.storage
+        self._audit_sink = self.options.audit or (StorageAuditSink(storage) if storage is not None else None)
         self._cool_until: dict[str, float] = {}
         self._lock = threading.Lock()
         self._announce()
@@ -136,8 +157,7 @@ class Gateway:
         """USD recorded for ``class_name`` since the last local midnight (``GatewayConfig.timezone``)."""
         if class_name not in self.config.classes:
             raise ValueError(f"unknown class {_show(class_name)}; known: {', '.join(self.config.classes)}")
-        start, _ = day_bounds(self.options.clock(), self._tz)
-        return self._storage.spent(class_name, start)
+        return self.meter.spent(class_name)
 
     def provider(self, target: str) -> Provider:
         """A ``Provider`` whose ``complete`` routes through this gateway to ``target`` (checked now)."""
@@ -155,15 +175,17 @@ class Gateway:
         failures: list[tuple[str, ProviderError]] = []
         for model_id in self._order(members):
             model = self.config.models[model_id]
+            attempt = _Attempt(target, scope, model, request, self.options.monotonic())
             try:
                 completion = self._providers[model_id].complete(_prepare(model, request))
             except ProviderError as exc:
+                self._audit(attempt, ERROR, status=exc.status, error=exc.kind)
                 if not exc.retryable:
                     raise
                 self._cool_down(model_id, exc)
                 failures.append((model_id, exc))
                 continue
-            self._charge(scope, target, model, request, completion)
+            self._charge(attempt, completion)
             return completion
         raise _exhausted(target, failures)
 
@@ -227,36 +249,65 @@ class Gateway:
         """Every capped class the call could spend for (the class itself, or each capped class listing a model
         id) must have cap left; ``CostCapExceeded`` names the first one that has none."""
         scopes = [target] if target in self.config.classes else self._capped_classes(target)
-        start, end = day_bounds(self.options.clock(), self._tz)
         for scope in scopes:
-            cap = self.config.classes[scope].daily_cap_usd
-            if cap is None:
-                continue
             try:
-                spent = self._storage.spent(scope, start)
+                self.meter.check(scope, self.config.classes[scope].daily_cap_usd)
             except StorageError as exc:
                 raise LedgerError(f"the cost ledger failed before the call ({type(exc).__name__}); nothing was "
                                   "sent") from exc
-            if spent >= cap:
-                raise CostCapExceeded(scope, spent, cap, end)
 
-    def _charge(self, scope: str, target: str, model: ModelConfig, request: ChatRequest,
-                completion: ChatCompletion) -> None:
+    def _charge(self, attempt: _Attempt, completion: ChatCompletion) -> None:
+        """Record the cost of an answer (``LedgerError`` when the ledger fails) and audit the attempt."""
+        model = attempt.model
         usage = Usage.from_dict(completion.usage)
         estimated = usage is None
         if usage is None:
-            usage = estimate_usage(request, completion)
-        usd = cost_usd(model.price, usage) if model.price is not None else 0.0
-        entry = {
-            "scope": scope, "usd": usd, "ts": self.options.clock(), "model": model.id, "target": target,
-            "input_tokens": usage.input_tokens, "output_tokens": usage.output_tokens,
-            "cache_read_tokens": usage.cache_read_tokens, "cache_write_tokens": usage.cache_write_tokens,
-            "estimated": estimated, "priced": model.price is not None}
+            usage = estimate_usage(attempt.request, completion)
+        price = self.prices.price(model.id)
+        usd = cost_usd(price, usage) if price is not None else 0.0
+        audit = {"usd": usd, "estimated": estimated, "priced": price is not None,
+                 "input_tokens": usage.input_tokens, "output_tokens": usage.output_tokens,
+                 "cache_read_tokens": usage.cache_read_tokens, "cache_write_tokens": usage.cache_write_tokens}
         try:
-            self._storage.record_cost(entry)
+            self.meter.charge(attempt.scope, usage, price, model=model.id, target=attempt.target,
+                              estimated=estimated)
         except StorageError as exc:
+            self._audit(attempt, OK, error=ProviderError.STORAGE, **audit)
             raise LedgerError(f"the answer of {model.id!r} arrived but its cost could not be recorded "
                               f"({type(exc).__name__}); the answer is in .completion", completion) from exc
+        self._audit(attempt, OK, **audit)
+
+    # --- audit -----------------------------------------------------------------------------------------------
+
+    def _audit(self, attempt: _Attempt, outcome: str, **fields: Any) -> None:
+        """One ``AuditEvent`` to the sink. A failing sink (or ``audit_extra``) never fails the call: the cost
+        ledger is the record of money and fails closed; an audit failure goes to ``notice`` (or is logged)."""
+        sink = self._audit_sink
+        if sink is None:
+            return
+        options = self.options
+        try:
+            extra = dict(options.audit_extra(attempt.request)) if options.audit_extra is not None else {}
+            sink(AuditEvent(ts=options.clock(), target=attempt.target, class_name=attempt.scope,
+                            model=attempt.model.id, provider=attempt.model.provider, outcome=outcome,
+                            ms=round((options.monotonic() - attempt.started) * 1000.0, 3), extra=extra, **fields))
+        except Exception as exc:  # noqa: BLE001 - any sink failure; the call itself already succeeded or failed
+            message = f"audit event of {attempt.model.id!r} lost: the audit sink failed ({type(exc).__name__})"
+            if options.notice is not None:
+                options.notice(message)
+            else:
+                logging.getLogger(__name__).warning("%s", message)
+
+
+@dataclass(frozen=True)
+class _Attempt:
+    """One model tried for one call: what its audit event and its cost record need."""
+
+    target: str
+    scope: str
+    model: ModelConfig
+    request: ChatRequest
+    started: float
 
 
 class _TargetProvider:

@@ -2,7 +2,7 @@
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
 # AI models: claude-opus-5-5
 # Licensed under MIT License
-"""Cost math and the daily cap: ``Price`` x ``Usage``, the start of the day, ``CostCapExceeded``.
+"""Cost math, the cost ledger and the daily cap: ``Price`` x ``Usage``, ``CostMeter``, ``CostCapExceeded``.
 
 - ``cost_usd(price, usage)``: USD of one call; ``Price`` is USD per million tokens (the unit providers publish),
   the four token counts of ``Usage`` each have their own price (input without cache, output, cache read, cache
@@ -11,6 +11,11 @@
   rule as ``rexlib.loop``); the cost record then says ``estimated: true``.
 - ``day_bounds(now, tz)``: POSIX seconds of the local midnight that starts the day of ``now`` and of the next one,
   in the ``GatewayConfig.timezone`` zone (``None`` = the system's local time).
+- ``CostMeter(storage, *, clock, timezone)``: the cost records of a ``Storage`` (written by the ``Gateway`` after
+  each answer, readable by any app): ``charge(scope, usage, price, **fields)`` records one call,
+  ``record(entry)`` any entry (a per-user budget, ``scope = "user:ann"``), ``spent(scope, since=None)`` sums
+  (``None`` = since the last local midnight), ``day()`` gives the bounds of today, ``check(scope, cap)`` raises
+  ``CostCapExceeded``. A ``StorageError`` passes through as is (the ``Gateway`` turns it into ``LedgerError``).
 - ``CostCapExceeded``: a ``ProviderError`` of kind ``cost_cap`` (never retryable): the class's soft daily cap is
   spent; it holds until ``resets_at``.
 - ``LedgerError``: a ``ProviderError`` of kind ``storage`` (never retryable): the cost ledger failed. Before
@@ -25,14 +30,16 @@ from __future__ import annotations
 
 import datetime
 import json
-from collections.abc import Mapping
+import time
+from collections.abc import Callable, Mapping
 from typing import Any
 
 from rexlib.messages import ChatCompletion, ChatMessage, Usage
 from rexlib.providers.base import ChatRequest
 from rexlib.providers.errors import ProviderError
+from rexlib.storage import Storage
 
-from .config import Price
+from .config import Price, resolve_timezone
 
 CHARS_PER_TOKEN = 4
 PER_MILLION = 1_000_000
@@ -100,3 +107,51 @@ def day_bounds(now: float, tz: datetime.tzinfo | None) -> tuple[float, float]:
         start = datetime.datetime.combine(today, datetime.time(), tzinfo=tz)
         end = datetime.datetime.combine(today + datetime.timedelta(days=1), datetime.time(), tzinfo=tz)
     return start.timestamp(), end.timestamp()
+
+
+class CostMeter:
+    """The cost records of ``storage`` (rexlib design 2.1, "Costs"): what was spent per scope (a class, a user, a
+    project ...) and since when. The day starts at local midnight of ``timezone`` (a ``tzinfo``, an IANA name,
+    ``"UTC"``, or ``None`` = the system's local time) on the wall ``clock`` (POSIX seconds). Holds no totals of
+    its own: every answer comes from the storage, so it survives a restart and is shared by every meter and
+    gateway on the same storage. Safe to share between threads when the storage is."""
+
+    def __init__(self, storage: Storage, *, clock: Callable[[], float] = time.time,
+                 timezone: datetime.tzinfo | str | None = None) -> None:
+        self.storage = storage
+        self.clock = clock
+        self.timezone = resolve_timezone(timezone) if isinstance(timezone, str) or timezone is None else timezone
+
+    def __repr__(self) -> str:
+        return f"CostMeter(storage={type(self.storage).__name__}, timezone={self.timezone!r})"
+
+    def day(self) -> tuple[float, float]:
+        """POSIX seconds of the last local midnight and of the next one."""
+        return day_bounds(self.clock(), self.timezone)
+
+    def spent(self, scope: str, since: float | None = None) -> float:
+        """USD recorded for ``scope`` since ``since`` (POSIX seconds; ``None`` = the last local midnight)."""
+        return self.storage.spent(scope, self.day()[0] if since is None else since)
+
+    def check(self, scope: str, cap: float | None) -> None:
+        """``CostCapExceeded`` when ``scope`` has spent ``cap`` USD or more today (``None`` = no cap)."""
+        if cap is None:
+            return
+        start, end = self.day()
+        spent = self.storage.spent(scope, start)
+        if spent >= cap:
+            raise CostCapExceeded(scope, spent, cap, end)
+
+    def record(self, entry: Mapping[str, Any]) -> None:
+        """Record one cost entry (``scope``, ``usd``, any further plain fields); ``ts`` defaults to ``clock()``."""
+        self.storage.record_cost({"ts": self.clock(), **entry})
+
+    def charge(self, scope: str, usage: Usage, price: Price | None, **fields: Any) -> dict[str, Any]:
+        """Record one call: ``usd`` = ``price`` x ``usage`` (0 when ``price`` is None: ``priced: false``), the
+        four token counts, ``ts``, plus ``fields`` (``model``, ``target``, ``estimated`` ...). Returns the entry."""
+        entry = {**fields, "scope": scope, "usd": cost_usd(price, usage) if price is not None else 0.0,
+                 "ts": self.clock(), "input_tokens": usage.input_tokens, "output_tokens": usage.output_tokens,
+                 "cache_read_tokens": usage.cache_read_tokens, "cache_write_tokens": usage.cache_write_tokens,
+                 "priced": price is not None}
+        self.storage.record_cost(entry)
+        return entry

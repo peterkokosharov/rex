@@ -12,7 +12,8 @@ calls and repeats until the model answers without tool calls or a limit stops th
   log, change arguments, refuse or replace the result. ``on_usage(usage)`` gets the ``Usage`` of every model
   call, ``on_token(text)`` streamed text. Hooks get copies of calls and arguments, never the history's objects.
 - **Limits** are checked before every model call (never in the middle of one): turns, input tokens, cost
-  (``Limits.cost_cap_usd`` needs ``RunOptions.cost_fn``, a callable ``(usage, model) -> USD``; without it
+  (``Limits.cost_cap_usd`` needs ``RunOptions.cost_fn``, a callable ``(usage, model) -> USD``, or
+  ``RunOptions.prices``, a ``PriceTable`` such as the gateway's ``ModelPrices.for_target(target)``; without one
   ``run`` raises ``ValueError``), wall time (``run_timeout``; each tool timeout is cut to the time left). A call
   that reports no usage (some streams) is estimated at characters / 4 and ``RunResult.estimated`` is set, so
   token and cost limits still hold. Per call: output tokens, tool timeout, result size, calls per tool,
@@ -38,8 +39,10 @@ result turn shape, finish and stop reasons).
 
 from .calls import execute_tool, format_result, parse_arguments
 from .core import run
-from .options import Decision, Limits, LoopHooks, RunOptions, RunResult, RunStatus, Stop, ToolDecision, ToolPolicy
+from .options import (Decision, Limits, LoopHooks, PriceTable, RunOptions, RunResult, RunStatus, Stop,
+                      ToolDecision, ToolPolicy)
 from .stream import estimate_usage, fold_stream
 
-__all__ = ["Decision", "Limits", "LoopHooks", "RunOptions", "RunResult", "RunStatus", "Stop", "ToolDecision",
-           "ToolPolicy", "estimate_usage", "execute_tool", "fold_stream", "format_result", "parse_arguments", "run"]
+__all__ = ["Decision", "Limits", "LoopHooks", "PriceTable", "RunOptions", "RunResult", "RunStatus", "Stop",
+           "ToolDecision", "ToolPolicy", "estimate_usage", "execute_tool", "fold_stream", "format_result",
+           "parse_arguments", "run"]

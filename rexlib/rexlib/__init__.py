@@ -21,6 +21,9 @@ if TYPE_CHECKING:  # static types for the lazy names below; never runs (tests/te
     from rexlib.container import Container as Container, detect_container as detect_container
     from rexlib.gateway import PRESETS as PRESETS, CostCapExceeded as CostCapExceeded, Gateway as Gateway
     from rexlib.gateway import GatewayConfig as GatewayConfig, GatewayOptions as GatewayOptions, Price as Price
+    from rexlib.gateway import AuditEvent as AuditEvent, AuditSink as AuditSink, CostMeter as CostMeter
+    from rexlib.gateway import JsonlAuditSink as JsonlAuditSink, LoggingAuditSink as LoggingAuditSink
+    from rexlib.gateway import ModelPrices as ModelPrices, StorageAuditSink as StorageAuditSink
     from rexlib.loop import Decision as Decision, Limits as Limits, LoopHooks as LoopHooks
     from rexlib.loop import RunOptions as RunOptions, RunResult as RunResult, RunStatus as RunStatus, Stop as Stop
     from rexlib.loop import ToolDecision as ToolDecision, ToolPolicy as ToolPolicy, run as run
@@ -46,8 +49,9 @@ _EXPORTS: MappingProxyType[str, str] = MappingProxyType({
                      "ToolPolicy", "run"), "rexlib.loop"),
     **dict.fromkeys(("SqliteStorage", "Storage", "open_storage"), "rexlib.storage"),
     **dict.fromkeys(("Container", "detect_container"), "rexlib.container"),
-    **dict.fromkeys(("CostCapExceeded", "Gateway", "GatewayConfig", "GatewayOptions", "PRESETS", "Price"),
-                    "rexlib.gateway"),
+    **dict.fromkeys(("AuditEvent", "AuditSink", "CostCapExceeded", "CostMeter", "Gateway", "GatewayConfig",
+                     "GatewayOptions", "JsonlAuditSink", "LoggingAuditSink", "ModelPrices", "PRESETS", "Price",
+                     "StorageAuditSink"), "rexlib.gateway"),
 })
 
 __all__ = sorted(_EXPORTS)

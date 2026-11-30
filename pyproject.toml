@@ -9,7 +9,7 @@ requires-python = ">=3.12"
 dependencies = ["kikolib>=0.3.1,<0.4"]  # from PyPI; never carried inside this wheel
 
 [project.optional-dependencies]
-dev = ["pytest", "ruff", "mypy"]
+dev = ["pytest", "ruff", "mypy", "tzdata"]  # tzdata: test-only (IANA zones on Windows), never a runtime dep
 
 [project.scripts]
 ai-rex = "runtime.__main__:main"

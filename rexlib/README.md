@@ -95,7 +95,27 @@ with Gateway(config, GatewayOptions(storage=store)) as gateway:
 ```
 
 Tests pass `GatewayOptions(providers={"sonnet": FakeProvider([...])}, env={...}, clock=FakeClock(...))`: no
-network, no waiting. Streaming through the gateway (step ST2) and audit events (G3) follow.
+network, no waiting. Streaming through the gateway (step ST2) follows.
+
+Prices, costs and audit (step G3). `gateway.prices` (a `ModelPrices`) has one price per model and one per class at
+its highest member price, so a loop's cost limit can check a conservative bound before it knows which model
+serves; `gateway.meter` (a `CostMeter`) reads and writes the cost records, also for budgets of your own. Every
+attempt (each model tried) leaves one `gateway.call` `AuditEvent`: target, class, model, provider, outcome,
+tokens, USD, duration, error kind and status, never a prompt, an answer or a key. With a storage the events go to
+`append_audit`; `JsonlAuditSink`, `LoggingAuditSink` or any callable can be passed instead:
+
+```python
+from rexlib import CostMeter, JsonlAuditSink, Limits, RunOptions
+
+gateway = Gateway(config, GatewayOptions(storage=store, audit_extra=lambda request: {"user": "ann"}))
+options = RunOptions(limits=Limits(cost_cap_usd=0.50), prices=gateway.prices.for_target("large"))
+result = run(gateway.provider("large"), [ChatMessage.user("plan my week")], options=options)
+print(store.query_audit(kind="gateway.call", user="ann", limit=10))
+CostMeter(store).record({"scope": "user:ann", "usd": 0.02})          # a budget of your own
+```
+
+`audit_extra` is the app's explicit opt-in for further fields (a session, a user); a failing audit sink never
+fails a call (the cost ledger does: it is the record of money).
 
 Where does the runtime live? `detect_container()` answers like an old CGI User-Agent (Lynx or Netscape): the app
 picks its renderer from the result and keeps one logic. Each value comes with its source; per field, arguments in

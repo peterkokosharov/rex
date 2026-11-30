@@ -20,28 +20,33 @@ import inspect
 
 import rexlib
 
-PROMISED: tuple[str, ...] = ("AnthropicMessages", "ChatCompletion", "ChatCompletionChunk", "ChatMessage",
-                             "ChatRequest", "Container", "CostCapExceeded", "Decision", "Gateway", "GatewayConfig",
-                             "GatewayOptions", "Limits", "LoopHooks", "OpenAIChat", "PRESETS", "Price", "Provider",
-                             "ProviderError",
-                             "RunOptions", "RunResult", "RunStatus", "SqliteStorage", "Stop", "Storage", "Tool",
+PROMISED: tuple[str, ...] = ("AnthropicMessages", "AuditEvent", "AuditSink", "ChatCompletion", "ChatCompletionChunk",
+                             "ChatMessage", "ChatRequest", "Container", "CostCapExceeded", "CostMeter", "Decision",
+                             "Gateway", "GatewayConfig", "GatewayOptions", "JsonlAuditSink", "Limits",
+                             "LoggingAuditSink", "LoopHooks", "ModelPrices", "OpenAIChat", "PRESETS", "Price",
+                             "Provider", "ProviderError", "RunOptions", "RunResult", "RunStatus", "SqliteStorage",
+                             "Stop", "Storage", "StorageAuditSink", "Tool",
                              "ToolCall", "ToolDecision", "ToolPolicy", "ToolRegistry", "ToolResult", "ToolSchema",
                              "Usage", "detect_container", "function_tool", "open_storage", "run")
 UNSTABLE_0X: tuple[str, ...] = ()
 # Field names and order of every promised dataclass (positional construction depends on the order).
 FIELDS: dict[str, tuple[str, ...]] = {
+    "AuditEvent": ("ts", "target", "class_name", "model", "provider", "outcome", "ms", "status", "error",
+                   "input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens", "usd", "streamed",
+                   "estimated", "priced", "extra", "kind"),
     "ChatCompletion": ("id", "model", "choices", "created", "object", "usage"),
     "ChatCompletionChunk": ("id", "model", "choices", "created", "object", "error", "usage"),
     "ChatMessage": ("role", "content", "tool_calls", "tool_call_id"),
     "ChatRequest": ("messages", "model", "tools", "tool_choice", "temperature", "max_tokens", "extra"),
     "Container": ("os", "host_app", "mode", "hints", "channel", "interactive", "evidence"),
     "GatewayConfig": ("models", "classes", "timezone", "cooldown", "connect_timeout", "read_timeout"),
-    "GatewayOptions": ("storage", "clock", "monotonic", "env", "providers", "http_backend", "notice"),
+    "GatewayOptions": ("storage", "clock", "monotonic", "env", "providers", "http_backend", "notice", "audit",
+                       "audit_extra"),
     "Price": ("input", "output", "cache_read", "cache_write"),
     "Limits": ("max_turns", "max_input_tokens", "max_output_tokens_per_call", "cost_cap_usd", "run_timeout",
                "tool_timeout", "max_tool_result_chars", "max_calls_per_tool", "max_concurrent_tools"),
     "LoopHooks": ("before_model", "around_tool", "on_usage", "on_token"),
-    "RunOptions": ("model", "limits", "tool_policy", "cost_fn", "clock", "stream"),
+    "RunOptions": ("model", "limits", "tool_policy", "cost_fn", "clock", "stream", "prices"),
     "RunResult": ("text", "status", "messages", "usage", "cost_usd", "turns", "tool_decisions", "reason",
                   "error", "estimated"),
     "Stop": ("status", "reason"),
@@ -91,6 +96,28 @@ SIGNATURES: dict[str, str] = {
     "GatewayConfig": ("(models: 'Mapping[str, ModelConfig]', classes: 'Mapping[str, ClassConfig]', "
                       "timezone: 'str | None' = None, cooldown: 'float' = 30.0, connect_timeout: 'float' = 10.0, "
                       "read_timeout: 'float' = 300.0) -> None"),
+    "CostMeter": ("(storage: 'Storage', *, clock: 'Callable[[], float]' = <built-in function time>, "
+                  "timezone: 'datetime.tzinfo | str | None' = None) -> 'None'"),
+    "ModelPrices": ("(models: 'Mapping[str, Price | None]', classes: 'Mapping[str, Sequence[str]] | None' = None, "
+                    "*, aliases: 'Mapping[str, Sequence[str]] | None' = None) -> 'None'"),
+    "JsonlAuditSink": "(path: 'str | os.PathLike[str]') -> 'None'",
+    "LoggingAuditSink": "(logger: 'logging.Logger | str' = 'rexlib.audit', level: 'int' = 20) -> 'None'",
+    "StorageAuditSink": "(storage: 'Storage') -> 'None'",
+}
+# G3: the price table, the cost meter and the audit sinks.
+PRICES_SIGNATURES: dict[str, str] = {
+    "from_config": "(config: 'GatewayConfig') -> 'ModelPrices'",
+    "price": "(self, name: 'str') -> 'Price | None'",
+    "cost": "(self, usage: 'Usage', model: 'str | None') -> 'float'",
+    "for_target": "(self, target: 'str') -> 'TargetPrice'",
+    "names": "(self) -> 'tuple[str, ...]'",
+}
+METER_SIGNATURES: dict[str, str] = {
+    "charge": "(self, scope: 'str', usage: 'Usage', price: 'Price | None', **fields: 'Any') -> 'dict[str, Any]'",
+    "record": "(self, entry: 'Mapping[str, Any]') -> 'None'",
+    "spent": "(self, scope: 'str', since: 'float | None' = None) -> 'float'",
+    "check": "(self, scope: 'str', cap: 'float | None') -> 'None'",
+    "day": "(self) -> 'tuple[float, float]'",
 }
 CONFIG_SIGNATURES: dict[str, str] = {
     "from_dict": "(data: 'Mapping[str, Any]', *, presets: 'Mapping[str, Preset] | None' = None) -> 'GatewayConfig'",
@@ -198,3 +225,15 @@ def test_gateway_snapshot():
     assert callable(gateway.__enter__) and callable(gateway.__exit__)
     assert issubclass(rexlib.CostCapExceeded, rexlib.ProviderError) and rexlib.CostCapExceeded.COST_CAP == "cost_cap"
     assert "cost_cap" not in ERROR_KINDS  # the kind lives on the subclass; ProviderError's kinds stay as they are
+
+
+def test_prices_meter_and_audit_snapshot():
+    for cls, expected in ((rexlib.ModelPrices, PRICES_SIGNATURES), (rexlib.CostMeter, METER_SIGNATURES)):
+        found = {name: str(inspect.signature(getattr(cls, name))) for name in expected}
+        assert found == expected, f"{cls.__name__} methods changed: update on purpose (SemVer!)"
+    gateway = importlib.import_module("rexlib.gateway")
+    assert gateway.GATEWAY_CALL == "gateway.call" and rexlib.AuditEvent.__dataclass_params__.frozen
+    assert tuple(f.name for f in dataclasses.fields(gateway.TargetPrice)) == ("target", "price")
+    for sink in (rexlib.JsonlAuditSink, rexlib.LoggingAuditSink, rexlib.StorageAuditSink):
+        assert callable(sink.__call__)
+    assert "PriceTable" in importlib.import_module("rexlib.loop").__all__

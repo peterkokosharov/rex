@@ -4,7 +4,8 @@
 # Licensed under MIT License
 """The model gateway tier (rexlib design 2.1): model classes with free names, fallback, costs, audit.
 
-Steps G1 (configuration, presets) and G2 (router, fallback, cooldown, daily caps, cost records).
+Steps G1 (configuration, presets), G2 (router, fallback, cooldown, daily caps, cost records) and G3 (price
+table, cost meter, audit events and sinks).
 
     config = GatewayConfig.from_toml("gateway.toml")        # or GatewayConfig.from_dict({...})
     config.classes["large"].models                           # ("sonnet", "gpt"): primary first
@@ -23,17 +24,27 @@ Steps G1 (configuration, presets) and G2 (router, fallback, cooldown, daily caps
   ``CostCapExceeded`` (a ``ProviderError`` of kind ``cost_cap``); ``LedgerError`` (kind ``storage``, the paid
   answer in ``completion``); ``cost_usd(price, usage)``, ``day_bounds(now, tz)``.
 
-The ``CostMeter``, price table per class and audit events (G3) and streaming (ST2) follow. This tier imports the
-core tier (and later ``kikolib``), never the agent tier.
+- ``ModelPrices`` (``from_config``, ``price(name)``, ``cost(usage, model)``, ``for_target(target) ->
+  TargetPrice``): one price per model id and one per class at its highest member price, for the loop's cost
+  limit (``RunOptions.prices``); ``Gateway.prices`` is the gateway's own table.
+- ``CostMeter(storage, *, clock, timezone)``: ``charge``, ``record``, ``spent``, ``day``, ``check``;
+  ``Gateway.meter`` is the gateway's own meter.
+- ``AuditEvent`` (one per attempt, kind ``gateway.call``, never prompts, answers or keys), ``AuditSink`` (any
+  callable taking an event), ``StorageAuditSink``, ``JsonlAuditSink``, ``LoggingAuditSink``;
+  ``GatewayOptions.audit`` and ``audit_extra``.
+
+Streaming (ST2) follows. This tier imports the core tier (and later ``kikolib``), never the agent tier.
 """
 
+from .audit import GATEWAY_CALL, AuditEvent, AuditSink, JsonlAuditSink, LoggingAuditSink, StorageAuditSink
 from .config import (CACHE_READ_FACTOR, CACHE_WRITE_FACTOR, ClassConfig, ConfigError, GatewayConfig, ModelConfig,
                      Price, resolve_timezone)
-from .costs import CostCapExceeded, LedgerError, cost_usd, day_bounds
+from .costs import CostCapExceeded, CostMeter, LedgerError, cost_usd, day_bounds
 from .presets import PRESETS, PROVIDERS, Preset
+from .prices import ModelPrices, TargetPrice
 from .router import Gateway, GatewayOptions
 
-__all__ = ["CACHE_READ_FACTOR", "CACHE_WRITE_FACTOR", "PRESETS", "PROVIDERS", "ClassConfig", "ConfigError",
-           "CostCapExceeded", "Gateway", "GatewayConfig", "GatewayOptions", "LedgerError", "ModelConfig", "Preset",
-           "Price",
-           "cost_usd", "day_bounds", "resolve_timezone"]
+__all__ = ["CACHE_READ_FACTOR", "CACHE_WRITE_FACTOR", "GATEWAY_CALL", "PRESETS", "PROVIDERS", "AuditEvent",
+           "AuditSink", "ClassConfig", "ConfigError", "CostCapExceeded", "CostMeter", "Gateway", "GatewayConfig",
+           "GatewayOptions", "JsonlAuditSink", "LedgerError", "LoggingAuditSink", "ModelConfig", "ModelPrices",
+           "Preset", "Price", "StorageAuditSink", "TargetPrice", "cost_usd", "day_bounds", "resolve_timezone"]

@@ -10,7 +10,7 @@ import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Any
+from typing import Any, Protocol
 
 from ..messages import ToolCall, Usage
 from ..providers.errors import ProviderError
@@ -51,7 +51,7 @@ class Stop:
 class Limits:
     """Run limits; ``None`` means no limit. ``max_input_tokens`` counts the whole prompt of every call (input +
     cache reads + cache writes). Timeouts are seconds; each tool timeout is cut to the time left of
-    ``run_timeout``. ``cost_cap_usd`` needs ``RunOptions.cost_fn``."""
+    ``run_timeout``. ``cost_cap_usd`` needs ``RunOptions.cost_fn`` or ``RunOptions.prices``."""
 
     max_turns: int | None = 50
     max_input_tokens: int | None = None
@@ -92,10 +92,20 @@ class LoopHooks:
     on_token: Callable[[str], None] | None = None
 
 
+class PriceTable(Protocol):
+    """A price table for ``RunOptions.prices``: ``cost(usage, model) -> USD`` of one call. ``rexlib.gateway``
+    provides ``ModelPrices`` and ``ModelPrices.for_target(target)`` (a class at its highest member price)."""
+
+    def cost(self, usage: Usage, model: str | None, /) -> float: ...
+
+
 @dataclass(frozen=True)
 class RunOptions:
-    """``model`` None = the provider's default; ``cost_fn(usage, model) -> USD`` prices each call (required by
-    ``Limits.cost_cap_usd``); ``clock`` returns seconds (monotonic); ``stream`` uses ``provider.stream``."""
+    """``model`` None = the provider's default; ``cost_fn(usage, model) -> USD`` or ``prices`` (a ``PriceTable``,
+    e.g. the gateway's price table) prices each call, one of them is required by ``Limits.cost_cap_usd`` and
+    giving both is a ``ValueError``. ``cost_fn`` gets the model the answer names (else ``model``); ``prices`` gets
+    ``model`` when it is set (the name the caller asked for: a class gives its conservative bound), else the
+    answer's model. ``clock`` returns seconds (monotonic); ``stream`` uses ``provider.stream``."""
 
     model: str | None = None
     limits: Limits = field(default_factory=Limits)
@@ -103,6 +113,7 @@ class RunOptions:
     cost_fn: Callable[[Usage, str | None], float] | None = None
     clock: Callable[[], float] = time.monotonic
     stream: bool = False
+    prices: PriceTable | None = None
 
 
 @dataclass(frozen=True)

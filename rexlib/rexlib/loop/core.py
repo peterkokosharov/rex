@@ -37,8 +37,11 @@ def run(provider: Provider, messages: Sequence[ChatMessage | Mapping[str, Any]],
     """Run the model with tools until it answers or a limit stops it. ``tools`` is a ``ToolRegistry`` or any
     iterable of ``Tool`` objects; ``options`` None means ``RunOptions()``."""
     options = options or _DEFAULT_OPTIONS
-    if options.limits.cost_cap_usd is not None and options.cost_fn is None:
-        raise ValueError("Limits.cost_cap_usd needs RunOptions.cost_fn, a callable (usage, model) -> USD")
+    if options.cost_fn is not None and options.prices is not None:
+        raise ValueError("give RunOptions.cost_fn or RunOptions.prices, not both")
+    if options.limits.cost_cap_usd is not None and options.cost_fn is None and options.prices is None:
+        raise ValueError("Limits.cost_cap_usd needs RunOptions.cost_fn (a callable (usage, model) -> USD) or "
+                         "RunOptions.prices (a price table)")
     state = _Run(provider, messages, _tool_table(tools), hooks or LoopHooks(), options)
     while True:
         stop = state.check_limits()
@@ -143,7 +146,7 @@ class _Run:
         message, finish, usage, model = self._streamed(request) if self.options.stream else self._completed(request)
         if usage is None:
             usage, self.estimated = estimate_usage(self.messages, message), True
-        self._count(usage, model or self.options.model)
+        self._count(usage, model or None)
         return message, finish
 
     def _completed(self, request: ChatRequest) -> tuple[dict[str, Any], str | None, Usage | None, str]:
@@ -170,12 +173,16 @@ class _Run:
             if callable(close):
                 close()
 
-    def _count(self, usage: Usage, model: str | None) -> None:
+    def _count(self, usage: Usage, answered: str | None) -> None:
+        """Add the call's usage and cost; ``answered`` = the model the answer names (may be empty)."""
         u = self.usage
         self.usage = Usage(u.input_tokens + usage.input_tokens, u.output_tokens + usage.output_tokens,
                            u.cache_read_tokens + usage.cache_read_tokens,
                            u.cache_write_tokens + usage.cache_write_tokens)
+        asked = self.options.model
         if self.options.cost_fn is not None:
-            self.cost += float(self.options.cost_fn(usage, model))
+            self.cost += float(self.options.cost_fn(usage, answered or asked))
+        elif self.options.prices is not None:
+            self.cost += float(self.options.prices.cost(usage, asked or answered))
         if self.hooks.on_usage is not None:
             self.hooks.on_usage(usage)

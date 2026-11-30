@@ -8,6 +8,25 @@ Licensed under MIT License
 
 ## 0.9.0.dev0 (unreleased)
 
+- `rexlib.gateway` (step G3): `ModelPrices(models, classes=None, *, aliases=None)` with `from_config(config)`,
+  `price(name)`, `cost(usage, model)`, `for_target(target) -> TargetPrice`, `names()`: one price per model id and
+  one per class at its highest member price field by field (None when a member is unpriced), upstream model
+  names as aliases (highest price when shared); unknown or unpriced names are a `ValueError` in `cost` and
+  `for_target`. `CostMeter(storage, *, clock, timezone)` with `charge`, `record`, `spent(scope, since=None)`,
+  `day()`, `check(scope, cap)`: the G2 cost records, now also readable and writable by apps; the `Gateway`
+  charges and checks caps through `Gateway.meter` with the prices of `Gateway.prices`. Audit: `AuditEvent`
+  (frozen; kind `gateway.call`; `ts, target, class_name, model, provider, outcome, ms, status, error`, four token
+  counts, `usd, streamed, estimated, priced, extra`; `to_dict()`), `AuditSink` (any callable taking an event),
+  `StorageAuditSink`, `JsonlAuditSink`, `LoggingAuditSink`. The gateway sends one event per attempt to
+  `GatewayOptions.audit` (default: `StorageAuditSink(storage)` when a storage is given, else none);
+  `GatewayOptions.audit_extra(request) -> mapping` is the app's explicit opt-in for further fields (never over a
+  standard field). Events never hold prompts, answers or keys. A failing sink never fails a call (`notice`, else
+  a logged warning); a ledger failure after dispatch is audited (`outcome: ok`, `error: storage`) before the
+  `LedgerError`. Loop: `RunOptions.prices` (a `rexlib.loop.PriceTable`, `cost(usage, model) -> USD`) as an
+  alternative to `cost_fn` for `Limits.cost_cap_usd` (both = `ValueError`); it gets `RunOptions.model` first (a
+  class name gives its bound), else the answer's model. `ModelPrices`, `CostMeter`, `AuditEvent`, `AuditSink`,
+  `StorageAuditSink`, `JsonlAuditSink`, `LoggingAuditSink` join `rexlib.__all__`. Tests: `tzdata` joins the
+  test requirements, so the daylight-saving day-boundary test runs on Windows.
 - `rexlib.gateway` (step G2): `Gateway(config, options=None)` with `complete(target, request)`,
   `provider(target) -> Provider`, `targets()`, `healthy(model_id)`, `spent_today(class_name)`, `close()` and a
   context manager; `GatewayOptions(storage, clock, env, providers, http_backend, notice)`; `CostCapExceeded` (a
