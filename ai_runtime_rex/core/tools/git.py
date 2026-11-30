@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# AI models: nvidia nemotron ultra, claude-opus-5-5
+# AI models: nvidia nemotron ultra, claude-opus-5-5, claude-sonnet-5-5
 # Licensed under MIT License
 
 """Git tool using guard client."""
@@ -117,6 +117,9 @@ class GitTool(Tool):
 
     @staticmethod
     def _exec_guard(guard: Any, operation: str, kwargs: dict[str, Any]) -> Any:
+        if operation in GUARD_DENIED_OPS:
+            raise RuntimeError(f"git {operation} is not done in the Docker guard: .git is mounted read-only there. "
+                               "Ask the user to run it on the host (commits happen on the host).")
         if operation == "status":
             return guard.git_status(kwargs.pop("cwd", "."))
         elif operation == "diff":
@@ -206,6 +209,10 @@ def _run_local_git(operation: str, args: list[str], cwd: Path) -> dict[str, Any]
     git = safe_which("git", exclude=(cwd,))
     if git is None:
         return {"exit_code": 127, "stdout": "", "stderr": "git not found on PATH"}
+    from ..guard.gitprotect import check_git_identity
+    refusal = check_git_identity(cwd)
+    if refusal:
+        return {"exit_code": 126, "stdout": "", "stderr": refusal}
     read_only = operation in READ_OPS
     pairs = list(ALWAYS_CONFIG)
     if read_only:
@@ -222,6 +229,7 @@ def _run_local_git(operation: str, args: list[str], cwd: Path) -> dict[str, Any]
 
 
 GIT_TIMEOUT = 120.0
+GUARD_DENIED_OPS = frozenset({"add", "commit", "checkout"})  # write to .git, read-only in the guard
 READ_OPS = frozenset({"status", "diff", "log", "branch"})
 # Every git call: no fsmonitor hook (core.fsmonitor can name any command).
 ALWAYS_CONFIG: tuple[tuple[str, str], ...] = (("core.fsmonitor", "false"),)

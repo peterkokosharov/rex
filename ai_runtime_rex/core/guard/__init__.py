@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# LLM: nvidia nemotron ultra, claude-opus-5-5
+# LLM: nvidia nemotron ultra, claude-opus-5-5, claude-sonnet-5-5
 # Licensed under MIT License
 
 """Guard client - communicates with Docker guard container via JSON-RPC over stdio."""
@@ -18,31 +18,13 @@ from pathlib import Path
 from typing import Any, Optional
 
 from ..config import Config
+from .gitprotect import git_protect_mounts, record_git_identity
 from .methods import GuardMethods
 
 _GUARD_IMAGE = "ai-rex-guard:latest"
 
 # Tags that older checkouts built (rex-guard before the rename; runtime/guard from an early compose layout).
 OLD_IMAGES = ("rex-guard:latest", "runtime/guard:latest")
-
-
-_GIT_PROTECTED = ("hooks", "config", "config.worktree")
-
-
-def git_protect_mounts(workspace: Path) -> list[str]:
-    """``docker run`` args that mount the code-running parts of ``.git`` read-only over the rw workspace mount.
-
-    A prompt-injected command in the guard could otherwise plant ``.git/hooks/*`` or set ``core.fsmonitor`` /
-    ``core.sshCommand`` in ``.git/config``; that code would run on the HOST at the user's next git command.
-    The rest of ``.git`` stays writable, so ``git add`` / ``git commit`` in the guard keep working."""
-    git = Path(workspace) / ".git"
-    if not git.is_dir() or git.is_symlink():
-        return []
-    args: list[str] = []
-    for name in _GIT_PROTECTED:
-        if (git / name).exists():
-            args += ["-v", f"{git / name}:/workspace/.git/{name}:ro"]
-    return args
 
 
 class GuardClient(GuardMethods):
@@ -166,6 +148,7 @@ class GuardClient(GuardMethods):
             if self._started:
                 return
 
+            record_git_identity(Path(self.workspace))  # host git refuses later if the container swapped .git
             self._proc = subprocess.Popen(
                 self._command(),
                 stdin=subprocess.PIPE,

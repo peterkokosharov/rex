@@ -6,7 +6,7 @@
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-from runtimelib.guard import GuardClient
+from ai_runtime_rex.core.guard import GuardClient
 
 
 def test_start_mounts_no_secret_dirs(tmp_path, monkeypatch):
@@ -32,22 +32,92 @@ def test_compose_has_no_secret_mounts():
     assert ".config/ai-rex" not in text and "~/.kiko" not in text
 
 
-def test_git_hooks_and_config_are_mounted_read_only(tmp_path):
-    """Review 2026-11-30 #4: the guard must not be able to plant host-executed git code."""
+def _mounts(args):
+    return [args[i + 1] for i in range(0, len(args), 2) if args[i] == "-v"]
+
+
+def test_whole_git_dir_is_mounted_read_only(tmp_path):
+    """Review 2026-11-30 #4: hooks, config, submodule modules and a missing hooks dir are all covered."""
     from ai_runtime_rex.core.guard import git_protect_mounts
-    assert git_protect_mounts(tmp_path) == []  # no .git: nothing to protect
+    assert git_protect_mounts(tmp_path) == []  # no .git: nothing to mount
     git = tmp_path / ".git"
-    (git / "hooks").mkdir(parents=True)
-    (git / "config").write_text("[core]\n", encoding="utf-8")
-    args = git_protect_mounts(tmp_path)
-    mounts = [args[i + 1] for i in range(0, len(args), 2) if args[i] == "-v"]
-    assert f"{git / 'hooks'}:/workspace/.git/hooks:ro" in mounts
-    assert f"{git / 'config'}:/workspace/.git/config:ro" in mounts
-    assert all(m.endswith(":ro") for m in mounts) and len(mounts) == 2  # absent config.worktree not mounted
+    (git / "modules" / "sub" / "hooks").mkdir(parents=True)  # no top-level hooks dir at all
+    assert _mounts(git_protect_mounts(tmp_path)) == [f"{git}:/workspace/.git:ro"]
+
+
+def test_gitfile_is_mounted_read_only_with_its_gitdir(tmp_path):
+    from ai_runtime_rex.core.guard import git_protect_mounts
+    gitdir = tmp_path / "main" / ".git" / "worktrees" / "w"
+    gitdir.mkdir(parents=True)
+    (gitdir / "commondir").write_text("../..\n", encoding="utf-8")
+    ws = tmp_path / "w"
+    ws.mkdir()
+    (ws / ".git").write_text(f"gitdir: {gitdir}\n", encoding="utf-8")
+    mounts = _mounts(git_protect_mounts(ws))
+    assert f"{ws / '.git'}:/workspace/.git:ro" in mounts
+    assert all(m.endswith(":ro") for m in mounts)
+    if str(gitdir).startswith("/"):
+        assert f"{gitdir}:{gitdir}:ro" in mounts and f"{gitdir.parent.parent}:{gitdir.parent.parent}:ro" in mounts
 
 
 def test_command_includes_git_protection_after_workspace_mount(tmp_path):
     (tmp_path / ".git" / "hooks").mkdir(parents=True)
     cmd = GuardClient(image="test:latest", workspace=tmp_path)._command()
     joined = " ".join(cmd)
-    assert joined.index(":/workspace:rw") < joined.index("/workspace/.git/hooks:ro")
+    assert joined.index(":/workspace:rw") < joined.index("/workspace/.git:ro")
+
+
+def test_host_git_refused_when_git_changed_since_guard_start(tmp_path):
+    from ai_runtime_rex.core.guard import gitprotect as gp
+    git = tmp_path / ".git"
+    git.mkdir()
+    (git / "config").write_text("[core]\n", encoding="utf-8")
+    gp.forget_git_identity(tmp_path)
+    gp.record_git_identity(tmp_path)
+    try:
+        assert gp.check_git_identity(tmp_path) is None
+        (git / "config").write_text("[core]\n\tfsmonitor = evil\n", encoding="utf-8")
+        assert "changed" in gp.check_git_identity(tmp_path)
+        (git / "config").write_text("[core]\n", encoding="utf-8")
+        assert gp.check_git_identity(tmp_path / ".") is None
+        (git / "hooks").mkdir()
+        (git / "hooks" / "pre-commit").write_text("x", encoding="utf-8")
+        assert gp.check_git_identity(tmp_path) is not None
+    finally:
+        gp.forget_git_identity(tmp_path)
+
+
+def test_host_git_refused_when_git_appears_or_is_swapped(tmp_path):
+    from ai_runtime_rex.core.guard import gitprotect as gp
+    gp.forget_git_identity(tmp_path)
+    gp.record_git_identity(tmp_path)  # no .git at start
+    try:
+        assert gp.check_git_identity(tmp_path) is None
+        (tmp_path / ".git").mkdir()
+        assert gp.check_git_identity(tmp_path) is not None
+        gp.record_git_identity(tmp_path)  # first record wins (a guard restart must not re-accept)
+        assert gp.check_git_identity(tmp_path) is not None
+    finally:
+        gp.forget_git_identity(tmp_path)
+    assert gp.check_git_identity(tmp_path) is None  # unrecorded workspace: not checked
+
+
+def test_guard_git_writes_are_denied_with_host_message():
+    import pytest
+    from ai_runtime_rex.core.tools.git import GitTool
+    for op in ("add", "commit", "checkout"):
+        with pytest.raises(RuntimeError, match="on the host"):
+            GitTool._exec_guard(MagicMock(), op, {})
+
+
+def test_local_git_runs_refuse_changed_git(tmp_path):
+    from ai_runtime_rex.core.guard import gitprotect as gp
+    from ai_runtime_rex.core.tools.git import _run_local_git
+    (tmp_path / ".git").mkdir()
+    gp.record_git_identity(tmp_path)
+    try:
+        (tmp_path / ".git" / "config").write_text("[core]\n\tfsmonitor = x\n", encoding="utf-8")
+        r = _run_local_git("status", ["git", "status"], tmp_path)
+        assert r["exit_code"] == 126 and "changed" in r["stderr"]
+    finally:
+        gp.forget_git_identity(tmp_path)
