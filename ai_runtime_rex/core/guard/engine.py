@@ -45,17 +45,18 @@ def engine_available(engine: str) -> bool:
     return shutil.which(engine) is not None
 
 
-def engine_explicit(config: Any) -> bool:
-    """True when the user set ``docker_guard.engine`` (config file or ``AI_REX_DOCKER_GUARD__ENGINE``): the guard
-    was asked for by name, so a missing engine is an error and never a reason to run the tools locally."""
+def engine_problem(config: Any, available: bool | None = None) -> tuple[str | None, bool]:
+    """``(message, explicit)``: ``message`` is None when the engine of ``config`` can be run (``available`` forces
+    the answer, for tests), else why not. ``explicit`` is True when the user set ``docker_guard.engine`` (config
+    file or ``AI_REX_DOCKER_GUARD__ENGINE``): the guard was asked for by name, so a missing engine is an error and
+    never a reason to run the tools locally."""
     value = config.get("docker_guard.engine")
-    return isinstance(value, str) and bool(value.strip())
-
-
-def engine_of(config: Any) -> str:
-    """``docker_guard.engine`` of ``config`` (``docker`` when unset)."""
-    value = config.get("docker_guard.engine")
-    return value if isinstance(value, str) and value.strip() else DEFAULT_ENGINE
+    explicit = isinstance(value, str) and bool(value.strip())
+    engine = value if explicit else DEFAULT_ENGINE
+    if engine_available(engine) if available is None else available:
+        return None, explicit
+    return (f"the Docker guard engine {engine!r} (docker_guard.engine) was not found; install it, fix "
+            "docker_guard.engine, or choose local tools explicitly with --local-tools"), explicit
 
 
 def configured_name() -> str:

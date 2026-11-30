@@ -262,3 +262,15 @@ def report(message: str | None) -> None:
     if message:
         sys.stderr.write(f"\nai-rex: {message}\n")
         sys.stderr.flush()
+
+
+def session_end_report() -> None:
+    """At the end of a session (called by the app, never by an exit hook of this library): one last deep check of
+    every watched workspace, then the warning about changed hook-manager files. Prints on stderr; raises nothing."""
+    with _registry_lock:
+        watches = list(_watches.values())
+    for watch in watches:
+        if watch.tampered or not watch.workspace.is_dir():
+            continue  # a tamper was already reported loudly when it happened
+        problem = watch.check(deep=True)
+        report(problem or watch.manager_warning())

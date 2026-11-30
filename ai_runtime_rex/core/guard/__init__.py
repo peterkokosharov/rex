@@ -182,26 +182,15 @@ class GuardClient(GuardMethods):
             self._started = True
 
     def _arm_watch(self) -> None:
-        """Snapshot the git control files of the host (see ``gitwatch``); checked after every call and at exit."""
-        ws = Path(self.workspace)
+        """Snapshot the git control files of the host (see ``gitwatch``); checked after every call, before every
+        git command of rex and, from the app, at session end (``gitwatch.session_end_report``)."""
         if self._watch is None:
+            ws = Path(self.workspace)
             self._watch = start_watch(ws)
             if host_is_case_insensitive(ws):
-                print("ai-rex: this file system is case-insensitive, so the read-only .git mount does not cover "
-                      ".GIT; the git control files are watched and restored after every guard call.",
-                      file=sys.stderr)
-            import atexit
-            atexit.register(self._session_end)
-
-    def _session_end(self) -> None:
-        """At exit: one last tamper check and the hook-manager warning (nothing is raised)."""
-        watch = self._watch
-        if watch is None or not Path(self.workspace).is_dir():
-            return
-        problem = watch.check(deep=True)
-        report(problem)
-        if not problem:
-            report(watch.manager_warning())
+                sys.stderr.write("ai-rex: this file system is case-insensitive, so the read-only .git mount does "
+                                 "not cover .GIT; the git control files are watched and restored after every "
+                                 "guard call.\n")
 
     def _tamper_check(self) -> None:
         """After a guard call: when the git control files changed, they are restored, the guard is stopped and

@@ -134,6 +134,9 @@ def _main() -> int:
     except UsageError as exc:
         print(f"ai-rex: {exc}", file=sys.stderr)
         return 2
+    finally:
+        from ai_runtime_rex.core.guard.gitwatch import session_end_report
+        session_end_report()  # last tamper check of the git control files, hook-manager warning
 
 
 def _env_only_mode(argv: list[str]) -> bool:

@@ -96,32 +96,6 @@ class ConfigSchema:
         return result
 
 
-def _section(fields: tuple[tuple[str, Field], ...]) -> ConfigSchema:
-    """A schema section holding ``fields`` in order."""
-    section = ConfigSchema()
-    for name, spec in fields:
-        section.add_field(name, spec)
-    return section
-
-
-# Same names and defaults as GuardClient.from_config (guard/__init__.py): a documented key must have an effect.
-_DOCKER_GUARD_FIELDS: tuple[tuple[str, Field], ...] = (
-    ("image", Field(type=str, default="ai-rex-guard:latest", description="Guard container image")),
-    ("memory", Field(type=str, default="4G", description="Container memory limit (docker --memory)")),
-    ("cpus", Field(type=float, default=2.0, description="Container CPU limit (docker --cpus)")),
-    ("pids_limit", Field(type=int, default=100, description="Container process limit")),
-    ("allowed_domains", Field(type=str, default="", description="net.fetch domain policy inside the guard")),
-    ("workspace_mount", Field(type=str, default="", description="Workspace folder to mount (default: cwd)")),
-    ("network_mode", Field(type=str, default="none", choices=["none", "bridge", "host"],
-                           description="Network mode")),
-    ("engine", Field(type=str, default="docker",
-                     description="Container engine: docker, podman or a full path to the executable")),
-    ("network", Field(type=bool, default=False,
-                      description="True: the guard container gets default networking (else network_mode)")),
-    ("timeout", Field(type=int, default=30, description="Command timeout seconds")),
-)
-
-
 # Default runtime schema
 def create_runtime_schema() -> ConfigSchema:
     """Create the default runtime configuration schema."""
@@ -134,8 +108,8 @@ def create_runtime_schema() -> ConfigSchema:
     lite_llm.add_field("max_retries", Field(type=int, default=3, description="Max retry attempts"))
     schema.add_nested("liteLLM", lite_llm)
 
-    # docker_guard section: one field per line in _DOCKER_GUARD_FIELDS (names are the ones GuardClient.from_config reads)
-    schema.add_nested("docker_guard", _section(_DOCKER_GUARD_FIELDS))
+    from .guardfields import docker_guard_schema  # the guard's own settings, next to the code that reads them
+    schema.add_nested("docker_guard", docker_guard_schema())
 
     # agent section
     agent = ConfigSchema()

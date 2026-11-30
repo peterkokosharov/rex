@@ -187,3 +187,29 @@ def test_scan_cap_refuses_instead_of_accepting(tmp_path):
         reason = gp.unsupported_repo_reason(tmp_path)
     assert reason and "stopped" in reason and "cannot be ruled out" in reason
     assert gp.unsupported_repo_reason(tmp_path) is None  # under the real cap the same tree is fine
+
+
+def test_session_end_reports_a_nested_repo_and_changed_hook_manager_files(tmp_path, capsys):
+    ws = _repo(tmp_path)
+    gp.forget_git_identity(ws)
+    gp.record_git_identity(ws)
+    gw.stop_watch(ws)
+    try:
+        gw.start_watch(ws)
+        (ws / "package.json").write_text("{}", encoding="utf-8")
+        gw.session_end_report()
+        assert "package.json" in capsys.readouterr().err
+        (ws / "sub" / ".git").mkdir(parents=True)
+        gw.session_end_report()
+        assert "appeared below" in capsys.readouterr().err
+        gw.session_end_report()  # already reported: not repeated
+        assert capsys.readouterr().err == ""
+    finally:
+        gw.stop_watch(ws)
+        gp.forget_git_identity(ws)
+
+
+def test_the_app_calls_the_session_end_report():
+    from pathlib import Path
+    text = (Path(__file__).resolve().parent.parent / "runtime" / "__main__.py").read_text(encoding="utf-8")
+    assert "session_end_report()" in text
