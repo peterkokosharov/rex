@@ -108,3 +108,29 @@ def test_flags_have_no_duplicates():
     block = src[src.index("_FLAGS = {"):src.index("}", src.index("_FLAGS = {"))]
     names = [w.strip(",") for w in block.split() if w.strip(",").startswith('"--')]
     assert names and len(names) == len(set(names))
+
+
+@pytest.mark.parametrize("cmd", [
+    "git.exe push", "GIT push", "Git.EXE push", "git.exe -C . push", r'"C:\Program Files\Git\cmd\git.exe" push',
+    "C:/Git/bin/GIT.exe --no-advice push", "/usr/bin/git push", "env GIT.EXE push", "cmd.exe /c git.exe push",
+    "git.exe -c alias.x=push x",
+])
+def test_git_by_any_name_is_still_git_for_the_push_deny(cmd):
+    r = PermissionRules({"deny": ["bash(git push*)"]}, "/ws", persist=False)
+    assert r.evaluate("bash", {"command": cmd}, "guard").decision == R.DENY
+
+
+@pytest.mark.parametrize("cmd", [
+    "git.exe -c core.hooksPath=x status", "GIT -c core.fsmonitor=x status", "git.exe --config-env=alias.p=X p",
+    "git --git-dir=/tmp/x status", "git --git-dir /tmp/x status", "git.exe --work-tree=/tmp status",
+    "git --work-tree /tmp status", "GIT --git-dir=. log",
+])
+def test_config_injection_and_redirect_options_are_denied_for_any_git_name(cmd):
+    r = PermissionRules({}, "/ws", persist=False)
+    assert r.evaluate("bash", {"command": cmd}, "guard").decision == R.DENY
+
+
+def test_other_programs_named_like_git_are_not_git():
+    r = PermissionRules({"deny": ["bash(git push*)"]}, "/ws", persist=False)
+    for cmd in ("gitk push", "git-lfs push", "mygit.exe push", "git.exe status"):
+        assert r.evaluate("bash", {"command": cmd}, "guard").decision != R.DENY

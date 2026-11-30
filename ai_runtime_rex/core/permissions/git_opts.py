@@ -21,6 +21,7 @@ _FLAGS = {"-p", "-P", "--paginate", "--no-pager", "--bare", "--no-replace-object
           "--html-path", "--man-path", "--info-path", "--version", "--help", "--no-advice"}
 
 
+_REDIRECT_OPTIONS = ("--git-dir", "--work-tree")  # denied, like the GIT_DIR / GIT_WORK_TREE assignments
 DENIED_WORD = "rex-denied-git-config"  # command word that rules.py turns into an outright DENY
 MAX_ALIAS_DEPTH = 10
 _FORBIDDEN_KEY = re.compile(r"^(include\.path|includeif\..*|core\.(?:sshcommand|fsmonitor|hookspath))$",
@@ -31,6 +32,12 @@ GIT_CONFIG_ENV = re.compile(r"\b" + _GC + r"\b")  # a bare name, used for the na
 # name as text (``grep -r GIT_CONFIG_COUNT src/``) does not.
 GIT_CONFIG_ASSIGN = re.compile(r"(?<![\w./-])" + _GC + r"\s*=|\b(?:export|env|declare|typeset)\s+(?:[^;&|\n]*\s)?"
                                + _GC + r"\b")
+
+
+def _is_git(word: str) -> bool:
+    """``git``, ``git.exe``, ``GIT`` and a full path to either (Windows runs them all as git)."""
+    name = word.replace("\\", "/").rsplit("/", 1)[-1].lower()
+    return name in ("git", "git.exe")
 
 
 def _alias(option: str) -> tuple[str, str] | None:
@@ -50,10 +57,11 @@ def strip_git_options(words: list[str], aliases: dict[str, str] | None = None, d
 
     ``git -c alias.x=push x`` is ``git push``: aliases set on the command line are resolved (chained ones too, up
     to ``MAX_ALIAS_DEPTH``; a ``!`` shell alias becomes the command it runs), so a ``git push*`` deny rule still
-    matches. ``--config-env=alias.*``, ``-c include.path`` / ``includeIf.*`` and a too deep alias chain come back
+    matches. ``--config-env=alias.*``, ``--git-dir`` / ``--work-tree``, ``-c include.path`` / ``includeIf.*`` and a too deep alias chain come back
     as ``[DENIED_WORD, ...]``, which the rules deny whatever they say."""
-    if not words or words[0] != "git":
+    if not words or not _is_git(words[0]):
         return words
+    words = ["git"] + words[1:]
     if depth > MAX_ALIAS_DEPTH:
         return [DENIED_WORD, "alias-chain-too-deep"]
     table = dict(aliases or {})
@@ -81,6 +89,8 @@ def _skip_options(words: list[str], table: dict[str, str]) -> tuple[int, str]:
         w = words[i]
         opt, eq, inline = w.partition("=")
         if w in _WITH_VALUE or (eq and opt in _WITH_VALUE):
+            if opt in _REDIRECT_OPTIONS:  # like GIT_DIR= / GIT_WORK_TREE=: points git at another repository
+                return i, opt
             if opt in ("-c", "--config-env"):
                 value = _option_value(words, i, inline, eq)
                 if _denied_option(opt, value):

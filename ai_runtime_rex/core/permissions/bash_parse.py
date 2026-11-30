@@ -365,8 +365,15 @@ _SHELL_ARG_OPTS = {"-o", "+o", "-O", "+O", "--rcfile", "--init-file"}
 
 
 def _basename(word: str) -> str:
+    """The program name of a command word: the last path part; ``git.exe``, ``GIT`` and ``C:/Git/cmd/Git.EXE``
+    come back as ``git`` (Windows runs them all as git) for every program the rules know (git, shells,
+    interpreters, wrappers); other names are left as they are."""
     word = word.replace("\\", "/")
-    return word.rsplit("/", 1)[-1] if "/" in word.rstrip("/") else word
+    name = word.rsplit("/", 1)[-1] if "/" in word.rstrip("/") else word
+    canon = name.lower()
+    for ext in _PROGRAM_EXTENSIONS:
+        canon = canon.removesuffix(ext)
+    return _KNOWN_PROGRAMS.get(canon, name)
 
 
 def _words(part: str) -> list[str]:
@@ -434,6 +441,10 @@ def _strip_wrappers(words: list[str]) -> list[str]:
 
 
 _DYNAMIC_WORDS = ("eval", "xargs")
+_PROGRAM_EXTENSIONS = (".exe", ".cmd", ".bat", ".com")
+# lower-case, extension-less name -> the name the rules use (``GIT`` and ``git.exe`` are ``git``)
+_KNOWN_PROGRAMS = {n.removesuffix(".exe").lower(): n.removesuffix(".exe")
+                   for n in {"git", *_INTERPRETERS, *_WRAPPERS, *_DASH_C, *_DYNAMIC_WORDS}}
 _REDIRECT_WORD = re.compile(r"^\d*[<>]|^&>")
 
 
