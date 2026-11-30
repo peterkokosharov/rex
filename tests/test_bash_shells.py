@@ -119,7 +119,9 @@ def test_live_powershell(tmp_path, monkeypatch):
     out = tool.execute(command="Write-Output hi; Write-Output 'ä €'", description="t", timeout=60)
     assert out["exit_code"] == 0 and out["stdout"].splitlines() == ["hi", "ä €"], out
     assert "PowerShell" in out["shell"]
-    assert tool.execute(command="cmd /c exit 3", description="t", timeout=60)["exit_code"] == 3
+    # cmd.exe exists only on Windows; "exit 3" is the same in every PowerShell
+    exit3 = "cmd /c exit 3" if NT else "exit 3"
+    assert tool.execute(command=exit3, description="t", timeout=60)["exit_code"] == 3
 
 
 @pytest.mark.skipif(not NT, reason="cmd.exe only on Windows")

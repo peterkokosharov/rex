@@ -59,6 +59,9 @@ def test_version_is_the_single_source():
 # already loaded at interpreter start differs per Python version (3.14 loads them lazily). Exact names, no prefixes.
 OWN_STDLIB_IMPORTS = {"__future__", "_types", "importlib", "importlib._bootstrap", "importlib._bootstrap_external",
                       "types"}
+# Python 3.12's importlib/__init__.py does `import warnings` at top level (3.14 defers it); rexlib itself never imports it.
+if sys.version_info < (3, 14):
+    OWN_STDLIB_IMPORTS = OWN_STDLIB_IMPORTS | {"warnings"}
 
 
 def test_import_loads_no_other_module():

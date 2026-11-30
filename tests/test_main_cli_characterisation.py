@@ -68,17 +68,29 @@ def _golden() -> dict:
     return {}
 
 
+# argparse prints differently before Python 3.13 (option lines "-m MODEL, --model MODEL", unquoted "choose from"
+# values). Those few entries have a second golden "<name>@py<3.13", recorded under 3.12 and only where it differs.
+OLD_ARGPARSE = sys.version_info < (3, 13)
+
+
+def expected(name: str):
+    data = _golden()
+    return data.get(name + "@py<3.13", data[name]) if OLD_ARGPARSE else data[name]
+
+
 def check(name: str, value) -> None:
     """Compare ``value`` with the golden entry ``name`` (or record it when REX_WRITE_GOLDEN=1)."""
     value = json.loads(json.dumps(value, default=str))
     if WRITE:
         data = _golden()
+        if OLD_ARGPARSE and name in data and data[name] != value:
+            name += "@py<3.13"  # only differences from the 3.13+ golden are stored
         data[name] = value
         GOLDEN.parent.mkdir(parents=True, exist_ok=True)
         GOLDEN.write_text(json.dumps(data, indent=1, sort_keys=True, ensure_ascii=False) + "\n", encoding="utf-8")
         return
     assert name in _golden(), f"golden entry {name} missing"
-    assert value == _golden()[name]
+    assert value == expected(name)
 
 
 @pytest.fixture(autouse=True)
@@ -157,7 +169,7 @@ def test_help_from_python_m_runtime(tmp_path):
     r = subprocess.run([sys.executable, "-P", "-m", "runtime", "--help"], capture_output=True, env=env,
                        cwd=tmp_path, timeout=60, stdin=subprocess.DEVNULL)
     assert r.returncode == 0
-    assert r.stdout.decode("utf-8").replace("\r\n", "\n") == _golden().get("help", r.stdout.decode()) or WRITE
+    assert r.stdout.decode("utf-8").replace("\r\n", "\n") == expected("help") or WRITE
 
 
 def test_version(monkeypatch, tmp_path):

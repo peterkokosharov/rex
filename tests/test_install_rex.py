@@ -162,8 +162,13 @@ def test_add_appends_once_keeps_type_and_records(tmp_path):
     assert winpath.add(tmp_path, env) is False and env.writes == 1
 
 
+def _recased(folder):
+    """Entry comparison follows os.path.normcase: case-insensitive on Windows only, so only there is re-casing a no-op."""
+    return folder.upper() if os.name == "nt" else folder
+
+
 def test_present_entry_is_left_alone_and_not_recorded(tmp_path):
-    env = FakeEnv(f"C:\\Windows;{str(tmp_path.resolve()).upper()}\\")
+    env = FakeEnv(f"C:\\Windows;{_recased(str(tmp_path.resolve()))}\\")
     out = io.StringIO()
     assert winpath.setup(tmp_path, "yes", env, out=out) is False
     assert env.writes == 0 and not (tmp_path / winpath.RECORD).exists()
@@ -227,7 +232,7 @@ def test_re_cased_entry_with_trailing_slash_is_still_removed(tmp_path):
     env = FakeEnv("C:\\Windows")
     winpath.add(tmp_path, env)
     folder = str(tmp_path.resolve())
-    env.value = env.value.replace(folder, folder.upper() + "\\")  # the user edited the entry meanwhile
+    env.value = env.value.replace(folder, _recased(folder) + "\\")  # the user edited the entry meanwhile
     assert winpath.remove(tmp_path, env) == folder
     assert env.value == "C:\\Windows" and not (tmp_path / winpath.RECORD).exists()
 
