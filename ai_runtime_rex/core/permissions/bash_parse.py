@@ -24,7 +24,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
-from .git_opts import strip_git_options
+from .git_opts import config_injection, strip_git_options  # noqa: F401
 
 
 @dataclass

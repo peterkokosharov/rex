@@ -78,3 +78,12 @@ def strip_git_options(words: list[str], aliases: dict[str, str] | None = None, d
         shell = value.startswith("!")  # a shell alias runs its own command line, not a git subcommand
         return strip_git_options(expanded + rest[1:] if shell else ["git"] + expanded + rest[1:], table, depth + 1)
     return [words[0]] + rest
+
+
+def config_injection(args: dict, subjects: list[str]) -> bool:
+    """Always denied: GIT_CONFIG_* variables in the command or ``env`` argument, ``-c include.path``,
+    ``--config-env=alias.*`` (``subjects`` carry the marker word those leave behind)."""
+    env = args.get("env")
+    names = " ".join(str(k) for k in env) if isinstance(env, dict) else ""
+    return bool(GIT_CONFIG_ENV.search(str(args.get("command", ""))) or GIT_CONFIG_ENV.search(names)
+                or any(DENIED_WORD in s for s in subjects))
