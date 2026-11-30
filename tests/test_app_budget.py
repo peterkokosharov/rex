@@ -74,7 +74,7 @@ ENGINE = {
              "instructions", "llm_turn", "loop", "markup", "policy", "prompt", "sigint", "state",
              "tool_calls"),
     *_files("ai_runtime_rex/core/cli", "jsonl_bridge"),
-    *_files("ai_runtime_rex/core/guard", "__init__", "methods", "sandbox"),
+    *_files("ai_runtime_rex/core/guard", "__init__", "gitprotect", "methods", "sandbox"),
     *_files("ai_runtime_rex/core/hooks", "__init__", "commands"),
     *_files("ai_runtime_rex/core/llm", "__init__", "client", "models"),
     *_files("ai_runtime_rex/core/logging", "__init__"),
