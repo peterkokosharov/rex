@@ -14,6 +14,7 @@
 
 from __future__ import annotations
 
+import ast
 import re
 import shutil
 import subprocess
@@ -53,13 +54,19 @@ def test_version_is_the_single_source():
     assert cfg["tool"]["setuptools"]["package-data"] == {"rexlib": ["py.typed"]}
 
 
+# rexlib/__init__.py itself imports only these standard-library modules (`from __future__ import annotations`,
+# `import importlib`, `from types import MappingProxyType`); which of them (and their private helpers) are
+# already loaded at interpreter start differs per Python version (3.14 loads them lazily). Exact names, no prefixes.
+OWN_STDLIB_IMPORTS = {"__future__", "_types", "importlib", "importlib._bootstrap", "importlib._bootstrap_external",
+                      "types"}
+
+
 def test_import_loads_no_other_module():
-    out = _isolated("before = set(sys.modules)\nimport rexlib\n"
-                    "print(sorted(m for m in set(sys.modules) - before if m.split('.')[0] not in sys.stdlib_module_names\n"
-                    "             and not m.startswith('_')))  # 3.14 also loads importlib, types\nprint(rexlib.__file__)", PROJECT)
+    out = _isolated("before = set(sys.modules)\nimport rexlib\nprint(sorted(set(sys.modules) - before))\n"
+                    "print(rexlib.__file__)", PROJECT)
     assert out.returncode == 0, out.stderr
     added, origin = out.stdout.splitlines()
-    assert added == "['rexlib']"
+    assert sorted(set(ast.literal_eval(added)) - OWN_STDLIB_IMPORTS) == ["rexlib"]  # nothing but rexlib and its own imports
     assert Path(origin) == PROJECT / "rexlib" / "__init__.py"
 
 

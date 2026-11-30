@@ -30,8 +30,8 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
 
-      - name: Install pytest and kikolib (from PyPI; no vendored copy)
-        run: python -m pip install pytest==9.0.2 setuptools kikolib==0.3.2
+      - name: Install pytest, kikolib and py-vision-free (from PyPI; no vendored copy)
+        run: python -m pip install pytest==9.0.2 setuptools kikolib==0.3.2 py-vision-free==1.0.1
 
       - name: Install C++ compiler (Linux)
         if: runner.os == 'Linux'

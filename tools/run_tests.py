@@ -37,13 +37,14 @@ def counts(text: str) -> dict[str, int]:
 
 
 def suite_pytest() -> dict:
-    cmd = [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider"]
+    cmd = [sys.executable, "-m", "pytest", "-q", "-rfE", "-p", "no:cacheprovider"]
     shown = "python -m pytest -q"
     if subprocess.run([sys.executable, "-c", "import pytest"], capture_output=True).returncode:
         return {"name": "python (pytest)", "cmd": shown, "skip": "pytest is not installed in this Python (see TESTING.md)"}
     rc, out = run(cmd)
     c = counts(out)
-    return {"name": "python (pytest)", "cmd": shown, "rc": rc, "tail": out[-1500:], **c}
+    failing = [ln for ln in out.splitlines() if ln.startswith(("FAILED ", "ERROR "))]  # every id, never cut by the tail
+    return {"name": "python (pytest)", "cmd": shown, "rc": rc, "tail": out[-1500:], "failing": failing, **c}
 
 
 def suite_header() -> dict:
@@ -93,6 +94,9 @@ def main(argv: list[str]) -> int:
             lines.append(f"  passed: {r['passed']}  failed: {r['failed']}  skipped: {r['skipped']}")
             lines.append(f"  result: {'PASS' if r['rc'] == 0 else 'FAIL'}")
             if r["rc"]:
+                if r.get("failing"):
+                    lines.append("  failing tests:")
+                    lines += ["    " + ln for ln in r["failing"]]
                 lines.append("  output tail:")
                 lines += ["    " + ln for ln in r["tail"].splitlines()[-30:]]
         lines.append("")

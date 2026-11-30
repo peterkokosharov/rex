@@ -23,11 +23,11 @@ CFG = {"liteLLM": {"base_url": "http://x", "api_key": "k", "model": "m"}}
 
 
 def test_star_import_of_core_loads_no_extras():
-    code = ("import sys\nfrom ai_runtime_rex.core import *\n"
+    code = (f"import sys\nsys.path.insert(0, {str(ROOT)!r})\nfrom ai_runtime_rex.core import *\n"
             "bad = sorted(m for m in sys.modules if m.startswith('ai_runtime_rex.extras'))\n"
             "assert not bad, bad\nassert 'REX' not in globals()\n")
-    r = subprocess.run([sys.executable, "-s", "-c", code], cwd=ROOT, capture_output=True, text=True, timeout=60,
-                       env={**os.environ, "PYTHONPATH": str(ROOT)})
+    r = subprocess.run([sys.executable, "-I", "-c", code], cwd=ROOT, capture_output=True, text=True, timeout=60,
+                       stdin=subprocess.DEVNULL)
     assert r.returncode == 0, r.stderr
 
 
@@ -68,8 +68,10 @@ def test_bad_tool_choice_in_config_is_a_usage_error():
 
 def test_bad_tool_choice_from_env_prints_ai_rex_error_not_a_traceback(tmp_path):
     env = {k: v for k, v in os.environ.items() if not k.startswith("AI_REX")}
-    env.update({"AI_REX_AGENT__TOOL_CHOICE": "often", "PYTHONPATH": str(ROOT), "AI_REX_BASE_URL": "http://127.0.0.1:9"})
-    r = subprocess.run([sys.executable, "-s", "-m", "runtime", "--show-config"], cwd=tmp_path, env=env,
+    env.update({"AI_REX_AGENT__TOOL_CHOICE": "often", "AI_REX_BASE_URL": "http://127.0.0.1:9"})
+    code = (f"import sys, runpy; sys.path.insert(0, {str(ROOT)!r}); sys.argv = ['runtime', '--show-config']\n"
+            "runpy.run_module('runtime', run_name='__main__', alter_sys=True)")
+    r = subprocess.run([sys.executable, "-I", "-c", code], cwd=tmp_path, env=env,
                        capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
     assert r.returncode == 2, (r.stdout, r.stderr)
     assert r.stderr.startswith("ai-rex: ") and "tool_choice" in r.stderr and "Traceback" not in r.stderr
