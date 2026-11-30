@@ -36,7 +36,7 @@ from ..loop import Decision, ToolPolicy
 from ..messages import ToolCall
 from ..tools.base import Tool, default_describe
 from .console import YELLOW, Console
-from .render import DETAIL_LINES, DETAIL_WIDTH, Detail, render_detail, visible
+from .render import DETAIL_LINES, DETAIL_WIDTH, Detail, render_detail, visible_line
 
 __all__ = ["DETAIL_LINES", "DETAIL_WIDTH", "MODES", "NOBODY", "Permissions", "always_key", "mode_table", "question"]
 
@@ -105,7 +105,7 @@ class Permissions:
 
     def summary(self, call: ToolCall, args: dict[str, Any]) -> str:
         """The summary made visible (``<U+XXXX>`` markers, blank runs collapsed)."""
-        return visible(self.describe(call, args)[0])
+        return visible_line(self.describe(call, args)[0])
 
     def decide(self, call: ToolCall, args: dict[str, Any]) -> tuple[Decision, str]:
         name = str(call.function.get("name") or "")
@@ -134,7 +134,7 @@ class Permissions:
         (``KeyboardInterrupt``: the turn is cancelled)."""
         name = str(call.function.get("name") or "")
         raw_summary, raw_detail = self.describe(call, args)
-        summary, detail = visible(raw_summary), render_detail(raw_detail, raw_summary)
+        summary, detail = visible_line(raw_summary), render_detail(raw_detail, raw_summary)
         always_ok = name not in self.outward and not detail.hidden_lines
         self._show(summary, detail)
         answer = self._answer(question(always=always_ok, view=bool(detail.hidden_lines)), detail)

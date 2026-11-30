@@ -8,6 +8,7 @@
   controls, the BOM ...), U+2028 / U+2029 and the tag characters U+E0000-U+E007F become a visible ``<U+XXXX>``.
 - ``visible(text)``: ``mark_invisible`` plus runs of more than ``MAX_BLANKS`` spaces or tabs shown as one marker
   (``<300 spaces>``), so a command cannot push its tail out of sight with blanks.
+- ``visible_line(text)``: ``visible`` plus every line break as a marker (for the one-line summary).
 - ``render_detail(detail, summary)``: the detail lines of a call, long lines wrapped (never cut), at most
   ``DETAIL_LINES`` lines shown; ``Detail.hidden_lines`` / ``hidden_chars`` say what is left out (the question then
   warns, offers ``[v] view all`` and no "always").
@@ -22,6 +23,7 @@ from dataclasses import dataclass
 DETAIL_LINES = 20
 DETAIL_WIDTH = 200
 MAX_BLANKS = 8
+_BREAKS = "\n\r\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029"
 _BLANK_RUN = re.compile("[ \t]{%d,}" % (MAX_BLANKS + 1))
 
 
@@ -44,6 +46,12 @@ def _blanks(match: re.Match[str]) -> str:
 def visible(text: str) -> str:
     """``mark_invisible`` plus long runs of blanks as one marker."""
     return _BLANK_RUN.sub(_blanks, mark_invisible(text))
+
+
+def visible_line(text: str) -> str:
+    """``visible`` for a one-line text: every line break (LF, CR, VT, FF, FS/GS/RS, NEL, U+2028/U+2029) too is
+    shown as ``<U+XXXX>``, so the text can never look like extra lines."""
+    return "".join(f"<U+{ord(c):04X}>" if c in _BREAKS else c for c in visible(text))
 
 
 @dataclass(frozen=True)
