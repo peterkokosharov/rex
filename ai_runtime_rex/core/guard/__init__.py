@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from ..config import Config
-from .engine import DEFAULT_ENGINE, engine_name, ensure_engine_ready
+from .engine import DEFAULT_ENGINE, configured_name, engine_name, ensure_engine_ready
 from .gitprotect import git_protect_mounts, record_git_identity, unsupported_repo_reason
 from .methods import GuardMethods
 
@@ -40,8 +40,6 @@ class GuardClient(GuardMethods):
         pids_limit: int = 100,
         allowed_domains: str = "",
         network_mode: str = "none",
-        engine: str = DEFAULT_ENGINE,
-        network: bool = False,
     ) -> None:
         self.image = image
         self.workspace = workspace or Path.cwd()
@@ -50,8 +48,7 @@ class GuardClient(GuardMethods):
         self.pids_limit = pids_limit
         self.allowed_domains = allowed_domains
         self.network_mode = network_mode
-        self.engine = engine or DEFAULT_ENGINE  # "docker", "podman" or a full path to the executable
-        self.network = network  # True: the container gets default networking instead of network_mode
+        self.engine = DEFAULT_ENGINE  # set by from_config: "docker", "podman" or a full path to the executable
 
         self._proc: Optional[subprocess.Popen] = None
         self._lock = threading.Lock()
@@ -73,7 +70,7 @@ class GuardClient(GuardMethods):
     @classmethod
     def from_config(cls, config: Config) -> "GuardClient":
         guard_cfg = config.get("docker_guard", {})
-        return cls(
+        client = cls(
             image=guard_cfg.get("image", _GUARD_IMAGE),
             workspace=Path(guard_cfg.get("workspace_mount", "/workspace")).resolve()
                 if guard_cfg.get("workspace_mount") else Path.cwd(),
@@ -81,10 +78,11 @@ class GuardClient(GuardMethods):
             memory=guard_cfg.get("memory", "4G"),
             pids_limit=guard_cfg.get("pids_limit", 100),
             allowed_domains=guard_cfg.get("allowed_domains", ""),
-            network_mode=guard_cfg.get("network_mode", "none"),
-            engine=guard_cfg.get("engine", DEFAULT_ENGINE),
-            network=bool(guard_cfg.get("network", False)),
+            # docker_guard.network true: network_mode "" = no --network flag (the engine's default networking)
+            network_mode="" if guard_cfg.get("network") else guard_cfg.get("network_mode", "none"),
         )
+        client.engine = str(guard_cfg.get("engine") or DEFAULT_ENGINE)
+        return client
 
     def _resolve_image(self) -> str:
         """Use an older image (``rex-guard:latest``, ``runtime/guard:latest``) when ``ai-rex-guard:latest`` is not
@@ -119,7 +117,7 @@ class GuardClient(GuardMethods):
             "--cpus", self.cpus,
             "--memory", self.memory,
             "--pids-limit", str(self.pids_limit),
-            *([] if self.network else ["--network", self.network_mode]),
+            *(["--network", self.network_mode] if self.network_mode else []),  # "" = default networking
             "--read-only",
             # Paths inside the guard container, not the host's /tmp: each container gets its own empty
             # in-memory tmpfs that disappears when it stops; nothing is shared with the host or other users.

@@ -37,6 +37,11 @@ def configured_engine() -> str:
     return value if isinstance(value, str) and value.strip() else DEFAULT_ENGINE
 
 
+def configured_name() -> str:
+    """Short name of the configured engine, for hints and messages."""
+    return engine_name(configured_engine())
+
+
 def _machines(engine: str) -> list[dict[str, Any]]:
     try:
         r = subprocess.run([engine, "machine", "list", "--format", "json"], capture_output=True, text=True,
@@ -58,8 +63,7 @@ def ensure_engine_ready(engine: str) -> None:
     machines = _machines(engine)
     if not machines or any(m.get("Running") or m.get("Starting") for m in machines):
         return
-    print("ai-rex: the podman machine is stopped; starting it with `podman machine start` (one moment)...",
-          file=sys.stderr)
+    sys.stderr.write("ai-rex: the podman machine is stopped; starting it with `podman machine start` (one moment)...\n")
     try:
         r = subprocess.run([engine, "machine", "start"], capture_output=True, text=True,
                            stdin=subprocess.DEVNULL, timeout=300)

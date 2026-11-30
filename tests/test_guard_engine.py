@@ -21,8 +21,9 @@ def _fresh_machine_cache():
     engine._machine_checked.clear()
 
 
-def _cmd(**kw):
+def _cmd(engine_=None, **kw):
     c = GuardClient(image="x:1", workspace="/tmp/w", **kw)
+    c.engine = engine_ or c.engine
     with patch("ai_runtime_rex.core.guard.git_protect_mounts", return_value=[]):
         return c._command()
 
@@ -34,14 +35,14 @@ def test_default_engine_is_docker_and_network_none():
 
 def test_engine_name_and_full_path():
     path = "C:/Users/x/Podman/podman.exe"
-    assert _cmd(engine=path)[0] == path
+    assert _cmd(path)[0] == path
     assert [engine.engine_name(e) for e in ("docker", "podman", path, r"C:\a\Docker.EXE")] == \
         ["docker", "podman", "podman", "docker"]
 
 
 def test_network_true_omits_the_network_flag_false_keeps_it():
-    assert "--network" not in _cmd(network=True)
-    assert "--network" in _cmd(network=False)
+    assert "--network" not in _cmd(network_mode="")  # what from_config passes for docker_guard.network: true
+    assert "--network" in _cmd()
     assert _cmd(network_mode="bridge")[_cmd(network_mode="bridge").index("--network") + 1] == "bridge"
 
 
@@ -49,14 +50,17 @@ def test_from_config_reads_engine_and_network():
     cfg = MagicMock()
     cfg.get.side_effect = lambda k, d=None: {"docker_guard": {"engine": "podman", "network": True}}.get(k, d)
     c = GuardClient.from_config(cfg)
-    assert (c.engine, c.network) == ("podman", True)
+    assert (c.engine, c.network_mode) == ("podman", "")
     cfg.get.side_effect = lambda k, d=None: d
     c = GuardClient.from_config(cfg)
-    assert (c.engine, c.network) == ("docker", False)
+    assert (c.engine, c.network_mode) == ("docker", "none")
+    cfg.get.side_effect = lambda k, d=None: {"docker_guard": {"network": True, "network_mode": "bridge"}}.get(k, d)
+    assert GuardClient.from_config(cfg).network_mode == ""  # network true wins over network_mode
 
 
 def test_resolve_image_and_rm_use_the_engine():
-    c = GuardClient(workspace="/tmp/w", engine="podman")
+    c = GuardClient(workspace="/tmp/w")
+    c.engine = "podman"
     with patch("subprocess.run", return_value=MagicMock(returncode=0)) as run:
         assert c._resolve_image() == "ai-rex-guard:latest"
         c._docker_rm("n1")
@@ -102,7 +106,8 @@ def test_failed_machine_start_is_a_clear_error():
 
 def test_start_runs_ensure_ready_for_the_configured_engine(tmp_path):
     (tmp_path / ".git").mkdir()
-    c = GuardClient(image="x:1", workspace=tmp_path, engine="podman")
+    c = GuardClient(image="x:1", workspace=tmp_path)
+    c.engine = "podman"
     proc = MagicMock()
     proc.poll.return_value = None
     with patch("subprocess.Popen", return_value=proc) as popen, \
@@ -116,5 +121,6 @@ def test_start_runs_ensure_ready_for_the_configured_engine(tmp_path):
 
 
 def test_hints_name_the_configured_engine():
-    from ai_runtime_rex.core.cli.render import engine_name as _n  # imported there for the hints
-    assert _n("C:/p/podman.exe") == "podman"
+    from ai_runtime_rex.core.guard import configured_name
+    with patch("ai_runtime_rex.core.guard.engine.configured_engine", return_value="C:/p/podman.exe"):
+        assert configured_name() == "podman"

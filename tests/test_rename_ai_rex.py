@@ -6,7 +6,8 @@
 
 Since TUI plan step T1 `rex` is the name of the terminal UI: the checkout launchers ``rex`` / ``rex.cmd`` at the
 repository root run ``ai_runtime_rex.cli.launch`` (``rex rt`` = ai-rex, ``rex cli`` = the TUI) and the ``rex`` entry
-point runs ``ai_runtime_rex.cli.main``. Packaging still installs no plain `rex` until the TUI's packaging step.
+point runs ``ai_runtime_rex.cli.main``. Packaging installs the same launcher as `rex` (zip: payload rex.cmd, deb: /usr/bin/rex) so `rex cli` works after
+install; nothing else may be named plain `rex`.
 """
 
 from __future__ import annotations
@@ -56,6 +57,8 @@ def test_packaging_scripts_never_install_plain_rex():
                 # allow only prose-free structural hits; any hit in a path/package context is a failure
                 if name == "build-win-zip.sh" and "$STAGE/rex" in line:
                     continue  # the zip's inner folder stays `rex`: external front-ends look for that name
+                if name == "build-deb.sh" and '"$STAGE/usr/bin/rex"' in line:
+                    continue  # the deb's `rex` launcher (same as ai-rex, plus rex cli / doctor / rt)
                 if re.search(r"(usr/bin/|doc/|Package: |dist/|\$STAGE/|\.cmd|\.deb|\.zip)", line):
                     raise AssertionError(f"{name}: plain `rex` in: {line.strip()}")
 

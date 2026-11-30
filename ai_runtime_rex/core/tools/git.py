@@ -15,8 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from .base import Tool, ToolSchema
-from ..guard import get_guard_client
-from ..guard.engine import configured_engine, engine_name
+from ..guard import get_guard_client, configured_name
 from ..config import Config
 from ..procutil import safe_which
 
@@ -124,7 +123,7 @@ class GitTool(Tool):
         except RuntimeError as e:
             if "No such file or directory: 'git'" in str(e):
                 raise RuntimeError(f"{e} - the Docker guard image has no git (built before git was added); "
-                                   f"rebuild it: {engine_name(configured_engine())} build -t ai-rex-guard:latest .") from None
+                                   f"rebuild it: {configured_name()} build -t ai-rex-guard:latest .") from None
             raise
 
     @staticmethod
