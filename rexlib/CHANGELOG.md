@@ -8,6 +8,13 @@ Licensed under MIT License
 
 ## 0.9.0.dev0 (unreleased)
 
+- Loop streaming through a gateway (step ST3): `run(gateway.provider(target), ..., options=RunOptions(stream=True))`
+  works end to end (fallback before the first chunk, `on_token`, tool turns, the cost limit and the audit as
+  without streaming; tested side by side). A stream cut after output ends the run with `RunStatus.ERROR` and
+  `RunResult.error` = `StreamInterrupted`; Ctrl-C in `on_token` or while reading closes the stream and the HTTP
+  response, the gateway records an `abandoned` attempt, and `KeyboardInterrupt` propagates. No loop code change
+  was needed; the contract is documented in `rexlib.loop`. Demo 17 `demos/gateway_streaming.py` (offline, run by a
+  test). The test server's recording HTTP backend moved to `tests/fakes/http_server.py` (`RecordingHttp`).
 - Gateway streaming (step ST2): `Gateway.stream(target, request) -> Iterator[ChatCompletionChunk]`, and
   `Gateway.provider(target).stream` now routes instead of raising `unsupported`. Target, cap
   (`CostCapExceeded`, one `refused` event) and keys are checked at the call; the first model is called on the

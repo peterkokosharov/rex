@@ -18,6 +18,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
+from rexlib.providers.http import StdlibHttp
+
 
 class Answer:
     def __init__(self, status=200, body=b"", headers=None, lines=None, delay=0.0):
@@ -82,3 +84,30 @@ def server():
     srv = Server()
     yield srv
     srv.close()
+
+
+class RecordingHttp:
+    """An HTTP backend over ``StdlibHttp`` that remembers every response and whether it was closed; it raises
+    ``KeyboardInterrupt`` (Ctrl-C) while reading after ``interrupt_after`` lines."""
+
+    def __init__(self, interrupt_after=None):
+        self.inner, self.responses, self.interrupt_after = StdlibHttp(), [], interrupt_after
+
+    def request(self, *args, **kwargs):
+        resp = self.inner.request(*args, **kwargs)
+        self.responses.append(resp)
+        resp.closed = False
+        lines, close, limit = resp.iter_lines, resp.close, self.interrupt_after
+
+        def iter_lines():
+            for n, line in enumerate(lines()):
+                if limit is not None and n >= limit:
+                    raise KeyboardInterrupt
+                yield line
+
+        def closing():
+            resp.closed = True
+            close()
+
+        resp.iter_lines, resp.close = iter_lines, closing
+        return resp

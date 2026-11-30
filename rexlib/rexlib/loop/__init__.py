@@ -37,6 +37,14 @@ calls and repeats until the model answers without tool calls or a limit stops th
   stream) ends the run with ``RunStatus.ERROR`` and ``RunResult.error``; messages, usage and cost so far are
   kept. Exceptions from hooks propagate. An exception inside a tool becomes a failed ``ToolResult`` the model
   sees.
+- **Streaming** (``RunOptions.stream``): each model call uses ``provider.stream``; text goes to ``on_token`` as it
+  arrives and the chunks are folded into the same assistant message, usage and cost as ``complete`` gives, so
+  limits, tool turns and the result do not change. Through ``gateway.provider(target)`` the gateway's rules
+  hold (fallback only before the first chunk, cost and audit per attempt): a stream that breaks after output
+  ends the run with ``RunStatus.ERROR`` and ``RunResult.error`` = ``StreamInterrupted`` (its ``partial`` is the
+  text ``on_token`` already got). An exception from ``on_token`` (Ctrl-C, ``KeyboardInterrupt``) or arriving
+  while the stream is read closes the stream (the HTTP response is released, the gateway records the
+  abandoned attempt) and propagates.
 
 Public sources: the OpenAI Chat Completions and Anthropic Messages tool-use documentation (tool call / tool
 result turn shape, finish and stop reasons).

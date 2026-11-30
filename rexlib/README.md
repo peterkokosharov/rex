@@ -132,6 +132,13 @@ except StreamInterrupted as broken:
 [cut after {len(broken.partial)} characters: {broken.kind}]")
 ```
 
+The loop streams through a gateway the same way (step ST3): `run(gateway.provider("large"), messages,
+hooks=LoopHooks(on_token=...), options=RunOptions(stream=True, prices=gateway.prices.for_target("large")))` gives the
+same result, limits and audit as without streaming; a stream cut after output ends the run with `RunStatus.ERROR`
+and `result.error` = `StreamInterrupted`; Ctrl-C closes the HTTP response, the gateway records the abandoned
+attempt, and the `KeyboardInterrupt` propagates. A runnable offline example: `demos/gateway_streaming.py`
+(`PYTHONPATH=. python demos/gateway_streaming.py` in this folder).
+
 Prices, costs and audit (step G3). `gateway.prices` (a `ModelPrices`) has one price per model and one per class at
 its highest member price, so a loop's cost limit can check a conservative bound before it knows which model
 serves; `gateway.meter` (a `CostMeter`) reads and writes the cost records, also for budgets of your own. Every

@@ -17,11 +17,11 @@ from __future__ import annotations
 import json
 
 import pytest
-from fakes.http_server import Answer, server  # noqa: F401 - server is a fixture
+from fakes.http_server import Answer, RecordingHttp, server  # noqa: F401 - server is a fixture
 
 from rexlib import AnthropicMessages, ChatCompletionChunk, ChatMessage, ChatRequest, LoopHooks, OpenAIChat, ProviderError, RunOptions
 from rexlib import Usage, run
-from rexlib.providers.http import MAX_LINE_BYTES, StdlibHttp
+from rexlib.providers.http import MAX_LINE_BYTES
 from rexlib.testing import FakeProvider, reply
 from rexlib.wire import anthropic_messages as anthropic_wire
 from rexlib.wire.sse import sse_events
@@ -199,38 +199,11 @@ def test_line_length_limit(server):
 
 # --- interruption releases the connection ---------------------------------------------------------------------------
 
-class _Recorder:
-    """An HTTP backend over ``StdlibHttp`` that remembers every response and whether it was closed; it raises
-    ``KeyboardInterrupt`` (Ctrl-C) while reading after ``interrupt_after`` lines."""
-
-    def __init__(self, interrupt_after=None):
-        self.inner, self.responses, self.interrupt_after = StdlibHttp(), [], interrupt_after
-
-    def request(self, *args, **kwargs):
-        resp = self.inner.request(*args, **kwargs)
-        self.responses.append(resp)
-        resp.closed = False
-        lines, close, limit = resp.iter_lines, resp.close, self.interrupt_after
-
-        def iter_lines():
-            for n, line in enumerate(lines()):
-                if limit is not None and n >= limit:
-                    raise KeyboardInterrupt
-                yield line
-
-        def closing():
-            resp.closed = True
-            close()
-
-        resp.iter_lines, resp.close = iter_lines, closing
-        return resp
-
-
 @pytest.mark.parametrize("client", [AnthropicMessages, OpenAIChat])
 def test_ctrl_c_while_reading_closes_the_response(server, client):
     lines = _sse(*DOCS_TRANSCRIPT) if client is AnthropicMessages else _openai(_delta("Hi"), _delta(finish="stop"))
     server.answers.append(Answer(lines=lines))
-    backend = _Recorder(interrupt_after=5)
+    backend = RecordingHttp(interrupt_after=5)
     with pytest.raises(KeyboardInterrupt):
         list(client(server.url, None, "m", http_backend=backend).stream(REQUEST))
     assert backend.responses[0].closed
@@ -238,7 +211,7 @@ def test_ctrl_c_while_reading_closes_the_response(server, client):
 
 def test_an_abandoned_stream_closes_the_response(server):
     server.answers.append(Answer(lines=_sse(*DOCS_TRANSCRIPT)))
-    backend = _Recorder()
+    backend = RecordingHttp()
     stream = AnthropicMessages(server.url, None, "m", http_backend=backend).stream(REQUEST)
     assert next(stream).content == "Hello"
     stream.close()
