@@ -56,7 +56,7 @@ with open_storage("sqlite:///~/.rex/rex.db") as store:      # or "sqlite://:memo
 Audit events come back in append (insertion) order, never sorted by their `ts`; `limit=N` gives the newest N,
 still in append order.
 
-The gateway starts with its configuration (step G1; the router follows): model entries from presets or spelled
+The gateway starts with its configuration (step G1): model entries from presets or spelled
 out, classes with free names whose order is the fallback order, prices in USD per million tokens. Every unknown key
 is refused by name; `key_env` names the variable that holds a key and is read only by the router:
 
@@ -66,7 +66,7 @@ from rexlib import GatewayConfig
 config = GatewayConfig.from_dict({
     "models": {
         "sonnet": {"preset": "anthropic", "model": "claude-sonnet-4-5", "price": {"in": 3.0, "out": 15.0}},
-        "local": {"preset": "ollama", "model": "llama3.1"},
+        "local": {"preset": "ollama", "model": "llama3.1", "price": {"in": 0, "out": 0}},  # a capped class prices all
     },
     "classes": {"large": ["sonnet", "local"], "small": {"models": ["local"], "daily_cap_usd": 1.0}},
 })                                       # or GatewayConfig.from_toml("gateway.toml")
@@ -75,6 +75,27 @@ print(config.targets(), config.models["sonnet"].price)  # cache prices default t
 
 Presets (`rexlib.PRESETS`): `anthropic`, `openai`, `openrouter`, `gemini`, `nvidia`, `ollama`, `kiko`, `cgw`; an
 app adds its own by passing `presets={**PRESETS, "mine": Preset(...)}`.
+
+The `Gateway` routes a call by class name (or model id): the first model of the class that is not cooling down
+serves it; on a retryable error (connect error, timeout, 408, 429, 5xx, Anthropic's 529) that model rests for
+`cooldown` seconds (or the server's `Retry-After`) and the next one is tried; 400, 401/403 and broken answers
+surface at once. A model whose `key_env` variable is not set at call time is skipped (the error names the
+variable, never a value). Each successful call is charged to its class through a `Storage` (`record_cost`, USD
+from `Price` x usage); a class's soft `daily_cap_usd` is checked before each call against what was spent since
+local midnight in the configured `timezone`, and survives a restart when the storage is a file:
+
+```python
+from rexlib import ChatMessage, ChatRequest, CostCapExceeded, Gateway, GatewayOptions, open_storage, run
+
+store = open_storage("sqlite:///~/.rex/rex.db")
+with Gateway(config, GatewayOptions(storage=store)) as gateway:
+    answer = gateway.complete("large", ChatRequest([ChatMessage.user("hi")]))
+    result = run(gateway.provider("large"), [ChatMessage.user("1+2?")])   # any Provider consumer
+    print(gateway.spent_today("small"), gateway.healthy("sonnet"))
+```
+
+Tests pass `GatewayOptions(providers={"sonnet": FakeProvider([...])}, env={...}, clock=FakeClock(...))`: no
+network, no waiting. Streaming through the gateway (step ST2) and audit events (G3) follow.
 
 Where does the runtime live? `detect_container()` answers like an old CGI User-Agent (Lynx or Netscape): the app
 picks its renderer from the result and keeps one logic. Each value comes with its source; per field, arguments in

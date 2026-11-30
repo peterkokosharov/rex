@@ -150,6 +150,9 @@ def test_every_sys_path_edit():
 def test_env_and_cwd_allowed_in_their_modules():
     assert scan_source("settings/resolver.py", "import os\nfrom os import getenv\nos.environ.get('K')\n") == []
     assert scan_source("api.py", "from pathlib import Path\ndef f(ws=None):\n    return ws or Path.cwd()\n") == []
+    assert scan_source("gateway/keys.py", "import os\nos.environ.get('K')\n") == []  # the router's key lookup
+    assert scan_source("gateway/router.py", "import os\nos.environ.get('K')\n") == \
+        ["gateway/router.py:os.environ outside settings/"]
 
 
 def test_sqlite_only_in_storage():

@@ -21,8 +21,9 @@ import inspect
 import rexlib
 
 PROMISED: tuple[str, ...] = ("AnthropicMessages", "ChatCompletion", "ChatCompletionChunk", "ChatMessage",
-                             "ChatRequest", "Container", "Decision", "GatewayConfig", "Limits", "LoopHooks", "OpenAIChat",
-                             "PRESETS", "Provider", "ProviderError",
+                             "ChatRequest", "Container", "CostCapExceeded", "Decision", "Gateway", "GatewayConfig",
+                             "GatewayOptions", "Limits", "LoopHooks", "OpenAIChat", "PRESETS", "Price", "Provider",
+                             "ProviderError",
                              "RunOptions", "RunResult", "RunStatus", "SqliteStorage", "Stop", "Storage", "Tool",
                              "ToolCall", "ToolDecision", "ToolPolicy", "ToolRegistry", "ToolResult", "ToolSchema",
                              "Usage", "detect_container", "function_tool", "open_storage", "run")
@@ -35,6 +36,8 @@ FIELDS: dict[str, tuple[str, ...]] = {
     "ChatRequest": ("messages", "model", "tools", "tool_choice", "temperature", "max_tokens", "extra"),
     "Container": ("os", "host_app", "mode", "hints", "channel", "interactive", "evidence"),
     "GatewayConfig": ("models", "classes", "timezone", "cooldown", "connect_timeout", "read_timeout"),
+    "GatewayOptions": ("storage", "clock", "env", "providers", "http_backend", "notice"),
+    "Price": ("input", "output", "cache_read", "cache_write"),
     "Limits": ("max_turns", "max_input_tokens", "max_output_tokens_per_call", "cost_cap_usd", "run_timeout",
                "tool_timeout", "max_tool_result_chars", "max_calls_per_tool", "max_concurrent_tools"),
     "LoopHooks": ("before_model", "around_tool", "on_usage", "on_token"),
@@ -68,7 +71,7 @@ def test_promised_dataclass_fields_snapshot():
 
 
 # Signatures of the promised callables (S4 OpenAIChat, S5 AnthropicMessages, S6 run, DB1 storage, G1 gateway
-# configuration; Gateway joins in G2).
+# configuration, G2 Gateway).
 _PROVIDER_SIGNATURE = ("(base_url: 'str', api_key: 'ApiKey', model: 'str', *, timeout: 'float' = 300.0, "
                        "connect_timeout: 'float' = 10.0, http_backend: 'Any' = None, "
                        "deny: 'Iterable[str] | None' = None) -> 'None'")
@@ -83,6 +86,8 @@ SIGNATURES: dict[str, str] = {
     "detect_container": ("(*, channel: 'str | None' = None, mode: 'str | None' = None, host_app: 'str | None' = "
                          "None, interactive: 'bool | None' = None, config: 'str | os.PathLike[str] | None' = None, "
                          "probe: 'Probe | None' = None) -> 'Container'"),
+    "Gateway": "(config: 'GatewayConfig', options: 'GatewayOptions | None' = None) -> 'None'",
+    "CostCapExceeded": ("(class_name: 'str', spent: 'float', cap: 'float', resets_at: 'float') -> 'None'"),
     "GatewayConfig": ("(models: 'Mapping[str, ModelConfig]', classes: 'Mapping[str, ClassConfig]', "
                       "timezone: 'str | None' = None, cooldown: 'float' = 30.0, connect_timeout: 'float' = 10.0, "
                       "read_timeout: 'float' = 300.0) -> None"),
@@ -92,6 +97,14 @@ CONFIG_SIGNATURES: dict[str, str] = {
     "from_toml": ("(path: 'str | PathLike[str]', *, presets: 'Mapping[str, Preset] | None' = None) -> "
                   "'GatewayConfig'"),
     "targets": "(self) -> 'tuple[str, ...]'",
+}
+GATEWAY_SIGNATURES: dict[str, str] = {
+    "complete": "(self, target: 'str', request: 'ChatRequest') -> 'ChatCompletion'",
+    "provider": "(self, target: 'str') -> 'Provider'",
+    "targets": "(self) -> 'tuple[str, ...]'",
+    "healthy": "(self, model_id: 'str') -> 'bool'",
+    "spent_today": "(self, class_name: 'str') -> 'float'",
+    "close": "(self) -> 'None'",
 }
 PRESET_NAMES = ("anthropic", "openai", "openrouter", "gemini", "nvidia", "ollama", "kiko", "cgw")
 RUN_STATUSES = ("complete", "max_tokens", "turn_limit", "token_limit", "cost_limit", "time_limit", "refused",
@@ -175,3 +188,12 @@ def test_unstable_names_resolve_by_module_and_are_not_reexported():
         assert name not in rexlib.__all__, f"0.x name {name} re-exported from rexlib (R10)"
         doc = importlib.import_module(module).__doc__ or ""
         assert doc.startswith("Unstable (0.x)"), f"{module} docstring must start 'Unstable (0.x)'"
+
+
+def test_gateway_snapshot():
+    gateway = rexlib.Gateway
+    found = {name: str(inspect.signature(getattr(gateway, name))) for name in GATEWAY_SIGNATURES}
+    assert found == GATEWAY_SIGNATURES, "Gateway methods changed: update on purpose (SemVer!)"
+    assert callable(gateway.__enter__) and callable(gateway.__exit__)
+    assert issubclass(rexlib.CostCapExceeded, rexlib.ProviderError) and rexlib.CostCapExceeded.COST_CAP == "cost_cap"
+    assert "cost_cap" not in ERROR_KINDS  # the kind lives on the subclass; ProviderError's kinds stay as they are

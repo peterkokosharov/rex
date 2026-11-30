@@ -103,8 +103,20 @@ src = "rexlib/rexlib/gateway/config.py"
 dest = "rexlib/gateway/config.py"
 
 [[payload.file]]
+src = "rexlib/rexlib/gateway/costs.py"
+dest = "rexlib/gateway/costs.py"
+
+[[payload.file]]
+src = "rexlib/rexlib/gateway/keys.py"
+dest = "rexlib/gateway/keys.py"
+
+[[payload.file]]
 src = "rexlib/rexlib/gateway/presets.py"
 dest = "rexlib/gateway/presets.py"
+
+[[payload.file]]
+src = "rexlib/rexlib/gateway/router.py"
+dest = "rexlib/gateway/router.py"
 
 [[payload.file]]
 src = "rexlib/rexlib/providers/__init__.py"

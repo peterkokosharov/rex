@@ -49,7 +49,8 @@ def test_a_broken_environment_is_shown_as_refused(capsys, monkeypatch):
     monkeypatch.setenv("REX_CONTAINER", "colour=red")
     assert launch.main(["sysinfo"]) == 0
     refused = [line for line in capsys.readouterr().out.splitlines() if line.split()[0] == "refused"]
-    assert len(refused) == 1 and "colour" in refused[0] and refused[0].endswith("env REX_CONTAINER")
+    assert len(refused) == 1 and "entry 1" in refused[0] and refused[0].endswith("env REX_CONTAINER")
+    assert "colour" not in refused[0]  # an unknown key name is never echoed (it may be a pasted secret)
 
 
 def test_a_deeply_nested_container_toml_does_not_crash_sysinfo(capsys, monkeypatch, tmp_path):

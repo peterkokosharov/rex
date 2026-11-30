@@ -2,7 +2,7 @@
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
 # AI models: claude-opus-5-5
 # Licensed under MIT License
-"""Test doubles: ``FakeProvider`` answers from a script, no network.
+"""Test doubles: ``FakeProvider`` answers from a script, ``FakeClock`` stands still until moved; no network.
 
     fake = FakeProvider([reply(tool_calls=[tool_call("add", a=1, b=2)]), "3"])
     result = rexlib.run(fake, [ChatMessage.user("1+2?")], [add_tool])
@@ -14,6 +14,9 @@ chunk by chunk; an exception in it is raised at that point, as a mid-stream fail
 or ``ChatCompletion`` item into chunks with ``chunks_of`` (text and tool call arguments split into ``chunk_size``
 pieces, a last chunk with the finish reason and usage); ``complete()`` folds a chunk list into one completion.
 Every request is kept in ``requests``. A call after the end of the script raises ``AssertionError``.
+
+``FakeClock(now)`` is a callable returning ``now`` (POSIX seconds) until ``advance(seconds)`` or ``set(now)``
+moves it: pass it wherever rexlib takes a ``clock`` (``RunOptions``, ``GatewayOptions``, ``SqliteStorage``).
 """
 
 from __future__ import annotations
@@ -130,3 +133,19 @@ def _fold(chunks: list[ChatCompletionChunk]) -> ChatCompletion:
     usage = next((c.usage for c in reversed(chunks) if c.usage), None)
     return ChatCompletion(id="fake", model=model or "fake-model", created=0, usage=usage,
                           choices=[{"index": 0, "message": message, "finish_reason": finish or "stop"}])
+
+
+class FakeClock:
+    """A clock for tests: ``clock()`` returns ``now`` until ``advance`` or ``set`` moves it."""
+
+    def __init__(self, now: float = 0.0) -> None:
+        self.now = float(now)
+
+    def __call__(self) -> float:
+        return self.now
+
+    def advance(self, seconds: float) -> None:
+        self.now += seconds
+
+    def set(self, now: float) -> None:
+        self.now = float(now)

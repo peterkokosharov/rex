@@ -8,6 +8,31 @@ Licensed under MIT License
 
 ## 0.9.0.dev0 (unreleased)
 
+- `rexlib.gateway` (step G2): `Gateway(config, options=None)` with `complete(target, request)`,
+  `provider(target) -> Provider`, `targets()`, `healthy(model_id)`, `spent_today(class_name)`, `close()` and a
+  context manager; `GatewayOptions(storage, clock, env, providers, http_backend, notice)`; `CostCapExceeded` (a
+  `ProviderError` of kind `cost_cap`, never retryable, with `class_name`, `spent`, `cap`, `resets_at`);
+  `cost_usd(price, usage)`, `day_bounds(now, tz)`. Routing: the models of the class that are not cooling down, in
+  order; all of them in order when every one is cooling; a model id is served alone and charged to the first
+  class listing it. Fallback only on retryable errors (each model at most once per call), cooldown =
+  `max(cooldown, Retry-After)`; 400, 401/403, TLS and unparsable answers surface at once and cool nothing down;
+  when every model failed the error names each model with its kind and keeps the last error's kind and status.
+  Keys: `key_env` is read at call time (`gateway/keys.py` is the only gateway module that reads the environment;
+  the rules test allows it); a model without its key is skipped, none left = `ProviderError` kind `auth` naming
+  the variables, never a value; `notice` is told about missing keys at start. Requests get the upstream model
+  name and `max_tokens` clamped to (or set to) `max_output`. Costs: `Storage.record_cost({scope: class, usd, ts,
+  model, target, input/output/cache tokens, estimated, priced})` after each success, USD = `Price` (per million
+  tokens) x usage, usage estimated at 4 characters per token when the answer has none; unpriced models cost 0
+  (`priced: false`), and a class with `daily_cap_usd` must price every model (`ConfigError`). The soft daily cap is
+  checked before dispatch against `Storage.spent(class, local midnight)` in `GatewayConfig.timezone`; without a
+  storage the gateway keeps its own in-memory SQLite ledger. `Gateway.provider(target).stream` raises
+  `NotImplementedError` until step ST2. `Gateway`, `GatewayOptions`, `CostCapExceeded` and `Price` join
+  `rexlib.__all__`. `rexlib.testing.FakeClock` (callable, `advance`, `set`).
+- `rexlib.container` review nit: an unknown key name in `REX_CONTAINER` or the config file is never echoed (it may
+  be a pasted secret); the message gives its position (`unknown key at REX_CONTAINER entry 2 (not shown)`,
+  `unknown key at config key 1 (not shown)`); the duplicate check runs after the key check, so only known names
+  are ever shown.
+
 - `rexlib.container` (core tier, stdlib + `ctypes`): `detect_container(*, channel=None, mode=None, host_app=None,
   interactive=None, config=None, probe=None) -> Container`, where the runtime lives. `Container` (frozen: `os`
   = `OsInfo(system, release, distro, machine)`, `host_app`, `mode`, `hints`, `channel`, `interactive`, `evidence`

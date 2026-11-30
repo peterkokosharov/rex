@@ -89,16 +89,18 @@ class Container:
                 "interactive": self.interactive, "evidence": [e._asdict() for e in self.evidence]}
 
 
-def check_value(field: str, value: object) -> None:
-    """Raise ``ContainerError`` unless ``value`` is allowed for the declarable ``field``. Messages name the key, never
-    the value (a refused value may be a secret pasted into the wrong place; messages end up in ``evidence``)."""
+def check_value(field: str, value: object, position: str = "") -> None:
+    """Raise ``ContainerError`` unless ``value`` is allowed for the declarable ``field``. Messages name a known key,
+    never a value and never an unknown key (either may be a secret pasted into the wrong place; messages end up in
+    ``evidence``): an unknown key is reported by ``position`` (``"REX_CONTAINER entry 2"``)."""
     allowed = {"host_app": HOST_APPS, "mode": MODES, "channel": CHANNELS}.get(field)
     if field == "interactive":
         if not isinstance(value, bool):
             raise ContainerError("interactive must be true or false")
         return
     if allowed is None:
-        raise ContainerError(f"unknown key {shown(field)}; allowed: {', '.join(DECLARABLE)}")
+        where = f" at {position}" if position else ""
+        raise ContainerError(f"unknown key{where} (not shown); allowed: {', '.join(DECLARABLE)}")
     if value not in allowed:
         raise ContainerError(f"{field}: value not allowed; allowed: {', '.join(allowed)}")
 

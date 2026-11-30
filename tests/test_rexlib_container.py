@@ -235,7 +235,8 @@ def test_parse_env_accepts_the_documented_form():
 
 
 @pytest.mark.parametrize("text, message", [
-    ("colour=red", "unknown key 'colour'"), ("channel=desktop", "channel: value not allowed"),
+    ("colour=red", r"unknown key at REX_CONTAINER entry 1 \(not shown\)"),
+    ("channel=desktop", "channel: value not allowed"),
     ("channel=gui;channel=tui", "names 'channel' twice"), ("channel", "is not key=value"),
     ("channel=gui;", "is not key=value"), (";channel=gui", "is not key=value"), ("=gui", "is not key=value"),
     ("interactive=yes", "interactive must be true or false"), ("interactive=True", "interactive must be true"),
@@ -253,11 +254,13 @@ def test_load_config_reads_the_documented_keys(tmp_path):
 
 
 @pytest.mark.parametrize("content, message", [
-    ('colour = "red"\n', "unknown key 'colour'"), ('channel = 1\n', "channel: value not allowed"),
+    ('colour = "red"\n', r"unknown key at config key 1 \(not shown\)"),
+    ('channel = 1\n', "channel: value not allowed"),
     ('interactive = "false"\n', "interactive must be true or false"), ('[container]\nchannel = "gui"\n',
-                                                                       "unknown key 'container'"),
+                                                                       "unknown key at config key 1"),
     ('channel = "gui\n', "not valid TOML"), (b"\xff\xfe", "not valid TOML"), ("x" * 70000, "larger than"),
-])
+], ids=lambda value: f"{value[:20]}..." if isinstance(value, str) and len(value) > 60 else None)
+# (short ids: Windows caps PYTEST_CURRENT_TEST at 32767 characters, a 70000-character id broke the setup)
 def test_load_config_is_strict(tmp_path, content, message):
     path = tmp_path / "container.toml"
     (path.write_bytes if isinstance(content, bytes) else path.write_text)(content)
@@ -316,6 +319,21 @@ def test_refused_values_and_raw_env_values_never_reach_the_evidence(tmp_path):
         assert "SECRET" not in str(info.value)
 
 
+@pytest.mark.parametrize("text", [f"{SECRET}=gui", f"channel=gui;{SECRET}=1", f"{SECRET}=a;{SECRET}=b"])
+def test_an_unknown_key_name_is_never_echoed(text, tmp_path):
+    """Review nit (container step): an unknown key NAME may be a pasted key; only its position is shown."""
+    with pytest.raises(ContainerError) as info:
+        parse_env(text)
+    assert "SECRET" not in str(info.value) and "sk-" not in str(info.value) and "entry" in str(info.value)
+    config = tmp_path / "container.toml"
+    config.write_text(f'channel = "gui"\n"{SECRET}" = "x"\n', encoding="utf-8")
+    with pytest.raises(ContainerError) as info:
+        load_config(config)
+    assert "SECRET" not in str(info.value) and "config key 2" in str(info.value)
+    found = detect_container(config=config, probe=make({"REX_CONTAINER": text}))
+    assert "SECRET" not in json.dumps(found.to_dict())
+
+
 @pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="POSIX FIFO")
 def test_a_fifo_never_blocks(tmp_path):
     fifo = tmp_path / "fifo"
@@ -340,7 +358,8 @@ def test_a_broken_source_is_refused_whole_and_recorded(tmp_path):
     assert found.channel == "cli" and found.host_app == "iterm"  # neither source used, not even its good keys
     refused = [e for e in found.evidence if e.field == "refused"]
     assert [e.source for e in refused] == ["config file", "env REX_CONTAINER"]
-    assert "colour" in refused[0].value and "entry 2" in refused[1].value and "oops" not in refused[1].value
+    assert "config key 2" in refused[0].value and "colour" not in refused[0].value
+    assert "entry 2" in refused[1].value and "oops" not in refused[1].value
 
 
 # --- never raises -------------------------------------------------------------------------------------------------

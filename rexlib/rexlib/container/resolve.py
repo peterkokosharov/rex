@@ -37,12 +37,12 @@ def parse_env(text: str) -> dict[str, Any]:
         key, sep, raw = (part.strip() for part in entry.partition("="))
         if not sep or not key:
             raise ContainerError(f"{ENV_VAR} entry {number} is not key=value")
-        if key in found:
-            raise ContainerError(f"{ENV_VAR} names {shown(key)} twice")
         value: Any = raw
         if key == "interactive":
             value = {"true": True, "false": False}.get(raw, raw)
-        check_value(key, value)
+        check_value(key, value, f"{ENV_VAR} entry {number}")  # first: only a known key may be named below
+        if key in found:
+            raise ContainerError(f"{ENV_VAR} names {shown(key)} twice")
         found[key] = value
     return found
 
@@ -69,8 +69,8 @@ def _load_config(path: str | os.PathLike[str]) -> dict[str, Any]:
         table = tomllib.loads(data.decode("utf-8"))
     except (UnicodeDecodeError, tomllib.TOMLDecodeError) as exc:
         raise ContainerError(f"the container config is not valid TOML: {exc}") from None
-    for key, value in table.items():
-        check_value(key, value)
+    for number, (key, value) in enumerate(table.items(), start=1):
+        check_value(key, value, f"config key {number}")
     return dict(table)
 
 

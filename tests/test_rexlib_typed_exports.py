@@ -58,6 +58,13 @@ promised: list[Callable[..., object]] = [{values}]
 config = GatewayConfig.from_dict({{"models": {{"m": {{"provider": "fake"}}}}, "classes": {{"c": ["m"]}}}})
 first: str = config.classes["c"].models[0]
 targets: tuple[str, ...] = config.targets()
+with Gateway(config, GatewayOptions(providers={{}})) as gateway:
+    bound: Provider = gateway.provider("c")
+    answer: ChatCompletion = gateway.complete("c", ChatRequest([ChatMessage.user("hi")]))
+    spent: float = gateway.spent_today("c")
+    well: bool = gateway.healthy("m")
+cap_error: ProviderError = CostCapExceeded("c", 1.0, 1.0, 0.0)
+price: Price = Price(1.0, 2.0, 0.1, 1.25)
 preset_url: str = PRESETS["anthropic"].base_url
 here: Container = detect_container(channel="tui")
 host: str = here.host_app
