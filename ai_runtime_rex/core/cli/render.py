@@ -17,6 +17,7 @@ import textwrap  # noqa: F401 - kept for callers that import it from here
 from typing import Any
 
 from . import ansi
+from ..guard.engine import configured_engine, engine_name
 
 ESC = "\x1b"
 BEL = "\x07"
@@ -200,10 +201,11 @@ class Renderer:
             msg = terminal_safe(err) if err else "failed"
             hint = ""
             low = msg.lower()
+            eng = engine_name(configured_engine())
             if "permission denied while trying to connect to the docker api" in low:
-                hint = " (hint: docker group/newgrp, then restart rex; /local on is unguarded mode (no container))"
+                hint = f" (hint: {eng} group/newgrp, then restart rex; /local on is unguarded mode (no container))"
             elif "unable to find image 'ai-rex-guard:latest'" in low:
-                hint = " (hint: docker build -t ai-rex-guard:latest <ai-rex checkout>, then restart rex; /local on is unguarded mode (no container))"
+                hint = f" (hint: {eng} build -t ai-rex-guard:latest <ai-rex checkout>, then restart rex; /local on is unguarded mode (no container))"
             elif "path traversal attempt" in low:
                 hint = " (hint: guard path policy; use a workspace path; /local on is unguarded mode (no container))"
             msg = msg[:300] + ("..." if len(msg) > 300 else "")

@@ -112,6 +112,8 @@ def create_runtime_schema() -> ConfigSchema:
     docker_guard.add_field("memory_limit", Field(type=str, default="512m", description="Memory limit"))
     docker_guard.add_field("cpu_limit", Field(type=float, default=1.0, description="CPU limit"))
     docker_guard.add_field("network_mode", Field(type=str, default="none", choices=["none", "bridge", "host"], description="Network mode"))
+    docker_guard.add_field("engine", Field(type=str, default="docker", description="Container engine: docker, podman or a full path to the executable"))
+    docker_guard.add_field("network", Field(type=bool, default=False, description="True: the guard container gets default networking (otherwise network_mode, default none)"))
     docker_guard.add_field("timeout", Field(type=int, default=30, description="Command timeout seconds"))
     schema.add_nested("docker_guard", docker_guard)
 

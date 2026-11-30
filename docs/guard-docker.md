@@ -21,8 +21,12 @@ rex itself runs on the host; only the tool-execution guard runs in a container (
    not 1000 (`id -u`), files cannot be written. Either change `--user "1000:1000"` in `runtimelib/guard/__init__.py`
    and `user:` in `docker-compose.yml` to your `id -u`:`id -g`, or give uid 1000 write access to the workspace.
 
-4. Network: `none` by default (`docker_guard.network_mode`). `GUARD_ALLOWED_DOMAINS` is only a policy inside the
+4. Network: `none` by default (`docker_guard.network_mode`). `docker_guard.network: true` drops the `--network` flag
+   so the container gets the engine's default networking. `GUARD_ALLOWED_DOMAINS` is only a policy inside the
    guard; it needs a network mode other than `none` to have any effect.
+
+   Engine: `docker_guard.engine` is `docker` (default), `podman` or a full path to the executable (env
+   `AI_REX_DOCKER_GUARD__ENGINE`). With podman, a stopped `podman machine` is started once before the container.
 
 5. Optional LiteLLM proxy (compose profile `proxy`): copy `litellm_config.yaml.example` to `litellm_config.yaml`.
 

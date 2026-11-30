@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from ..config import Config
+from .engine import DEFAULT_ENGINE, engine_name, ensure_engine_ready
 from .gitprotect import git_protect_mounts, record_git_identity, unsupported_repo_reason
 from .methods import GuardMethods
 
@@ -39,6 +40,8 @@ class GuardClient(GuardMethods):
         pids_limit: int = 100,
         allowed_domains: str = "",
         network_mode: str = "none",
+        engine: str = DEFAULT_ENGINE,
+        network: bool = False,
     ) -> None:
         self.image = image
         self.workspace = workspace or Path.cwd()
@@ -47,6 +50,8 @@ class GuardClient(GuardMethods):
         self.pids_limit = pids_limit
         self.allowed_domains = allowed_domains
         self.network_mode = network_mode
+        self.engine = engine or DEFAULT_ENGINE  # "docker", "podman" or a full path to the executable
+        self.network = network  # True: the container gets default networking instead of network_mode
 
         self._proc: Optional[subprocess.Popen] = None
         self._lock = threading.Lock()
@@ -77,6 +82,8 @@ class GuardClient(GuardMethods):
             pids_limit=guard_cfg.get("pids_limit", 100),
             allowed_domains=guard_cfg.get("allowed_domains", ""),
             network_mode=guard_cfg.get("network_mode", "none"),
+            engine=guard_cfg.get("engine", DEFAULT_ENGINE),
+            network=bool(guard_cfg.get("network", False)),
         )
 
     def _resolve_image(self) -> str:
@@ -87,7 +94,7 @@ class GuardClient(GuardMethods):
 
         def exists(name: str) -> bool:
             try:
-                return subprocess.run(["docker", "image", "inspect", name], capture_output=True,
+                return subprocess.run([self.engine, "image", "inspect", name], capture_output=True,
                                       timeout=30).returncode == 0
             except (OSError, subprocess.SubprocessError):
                 return False
@@ -97,7 +104,7 @@ class GuardClient(GuardMethods):
         for old in OLD_IMAGES:
             if exists(old):
                 print(f"ai-rex: image ai-rex-guard:latest not found, using the old {old} "
-                      "(rebuild with: docker build -t ai-rex-guard:latest .)", file=sys.stderr)
+                      f"(rebuild with: {engine_name(self.engine)} build -t ai-rex-guard:latest .)", file=sys.stderr)
                 return old
         return self.image
 
@@ -107,12 +114,12 @@ class GuardClient(GuardMethods):
         self._generation += 1
         self._name = f"runtime-guard-{os.getpid()}-{self._generation}"
         cmd = [
-            "docker", "run", "--rm", "-i",
+            self.engine, "run", "--rm", "-i",
             "--name", self._name,
             "--cpus", self.cpus,
             "--memory", self.memory,
             "--pids-limit", str(self.pids_limit),
-            "--network", self.network_mode,
+            *([] if self.network else ["--network", self.network_mode]),
             "--read-only",
             # Paths inside the guard container, not the host's /tmp: each container gets its own empty
             # in-memory tmpfs that disappears when it stops; nothing is shared with the host or other users.
@@ -152,6 +159,7 @@ class GuardClient(GuardMethods):
             if refusal:
                 raise RuntimeError(refusal)
             record_git_identity(Path(self.workspace))  # host git refuses later if the container swapped .git
+            ensure_engine_ready(self.engine)  # podman: start a stopped machine once
             self._proc = subprocess.Popen(
                 self._command(),
                 stdin=subprocess.PIPE,
@@ -389,10 +397,9 @@ class GuardClient(GuardMethods):
             if name:  # a killed `docker run` client can leave its container running the command
                 self._docker_rm(name)
 
-    @staticmethod
-    def _docker_rm(name: str) -> None:
+    def _docker_rm(self, name: str) -> None:
         try:
-            subprocess.run(["docker", "rm", "-f", name], stdin=subprocess.DEVNULL, capture_output=True,
+            subprocess.run([self.engine, "rm", "-f", name], stdin=subprocess.DEVNULL, capture_output=True,
                            timeout=15)
         except (OSError, subprocess.SubprocessError):
             pass
