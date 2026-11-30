@@ -34,7 +34,7 @@ GIT_CONFIG_ASSIGN = re.compile(r"(?<![\w./-])" + _GC + r"\s*=|\b(?:export|env|de
                                + _GC + r"\b")
 
 
-def _is_git(word: str) -> bool:
+def is_git(word: str) -> bool:
     """``git``, ``git.exe``, ``GIT`` and a full path to either (Windows runs them all as git)."""
     name = word.replace("\\", "/").rsplit("/", 1)[-1].lower()
     return name in ("git", "git.exe")
@@ -59,7 +59,7 @@ def strip_git_options(words: list[str], aliases: dict[str, str] | None = None, d
     to ``MAX_ALIAS_DEPTH``; a ``!`` shell alias becomes the command it runs), so a ``git push*`` deny rule still
     matches. ``--config-env=alias.*``, ``--git-dir`` / ``--work-tree``, ``-c include.path`` / ``includeIf.*`` and a too deep alias chain come back
     as ``[DENIED_WORD, ...]``, which the rules deny whatever they say."""
-    if not words or not _is_git(words[0]):
+    if not words or not is_git(words[0]):
         return words
     words = ["git"] + words[1:]
     if depth > MAX_ALIAS_DEPTH:

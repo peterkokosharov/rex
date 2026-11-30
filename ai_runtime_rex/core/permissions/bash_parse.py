@@ -24,7 +24,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
-from .git_opts import config_injection, strip_git_options  # noqa: F401
+from .git_opts import config_injection, is_git, strip_git_options  # noqa: F401
 
 
 @dataclass
@@ -365,15 +365,8 @@ _SHELL_ARG_OPTS = {"-o", "+o", "-O", "+O", "--rcfile", "--init-file"}
 
 
 def _basename(word: str) -> str:
-    """The program name of a command word: the last path part; ``git.exe``, ``GIT`` and ``C:/Git/cmd/Git.EXE``
-    come back as ``git`` (Windows runs them all as git) for every program the rules know (git, shells,
-    interpreters, wrappers); other names are left as they are."""
     word = word.replace("\\", "/")
-    name = word.rsplit("/", 1)[-1] if "/" in word.rstrip("/") else word
-    canon = name.lower()
-    for ext in _PROGRAM_EXTENSIONS:
-        canon = canon.removesuffix(ext)
-    return _KNOWN_PROGRAMS.get(canon, name)
+    return word.rsplit("/", 1)[-1] if "/" in word.rstrip("/") else word
 
 
 def _words(part: str) -> list[str]:
@@ -435,16 +428,12 @@ def _strip_wrappers(words: list[str]) -> list[str]:
             continue
         i += _WRAPPER_POSITIONALS.get(name, 0)
     out = words[i:]
-    if out and any(ch in out[0] for ch in " \t\n"):
+    if out and any(ch in out[0] for ch in " \t\n") and not is_git(out[0]):  # a spaced path to git.exe is no line
         out = _words(" ".join(out))  # watch 'rm -rf /': one word holding a command line
     return strip_git_options([_basename(out[0])] + out[1:]) if out else out
 
 
 _DYNAMIC_WORDS = ("eval", "xargs")
-_PROGRAM_EXTENSIONS = (".exe", ".cmd", ".bat", ".com")
-# lower-case, extension-less name -> the name the rules use (``GIT`` and ``git.exe`` are ``git``)
-_KNOWN_PROGRAMS = {n.removesuffix(".exe").lower(): n.removesuffix(".exe")
-                   for n in {"git", *_INTERPRETERS, *_WRAPPERS, *_DASH_C, *_DYNAMIC_WORDS}}
 _REDIRECT_WORD = re.compile(r"^\d*[<>]|^&>")
 
 

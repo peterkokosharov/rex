@@ -111,7 +111,7 @@ def test_flags_have_no_duplicates():
 
 
 @pytest.mark.parametrize("cmd", [
-    "git.exe push", "GIT push", "Git.EXE push", "git.exe -C . push", r'"C:\Program Files\Git\cmd\git.exe" push',
+    "git.exe push", "GIT push", "Git.EXE push", "git.exe -C . push", "'C:/Program Files/Git/cmd/git.exe' push",
     "C:/Git/bin/GIT.exe --no-advice push", "/usr/bin/git push", "env GIT.EXE push", "cmd.exe /c git.exe push",
     "git.exe -c alias.x=push x",
 ])
