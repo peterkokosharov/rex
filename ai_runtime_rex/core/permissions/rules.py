@@ -57,6 +57,7 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 from .base import PermissionResult
 # Re-exports: these names lived here before cleanup step 9; rules.X imports keep working.
@@ -220,8 +221,12 @@ def classify(tool: str, args: dict[str, Any]) -> str:
 
 
 def _host(url: str) -> str:
-    m = re.match(r"^[A-Za-z][A-Za-z0-9+.-]*://(?:[^/@?#]*@)?(\[[^\]]*\]|[^/:?#]*)", url.strip())
-    return (m.group(1) if m else "").lower().strip("[]")
+    """Host exactly as ``urlsplit`` (what webfetch connects with) sees it: lowercase, no trailing dot."""
+    try:
+        host = urlsplit(url.strip()).hostname or ""
+    except ValueError:
+        return ""
+    return host.lower().rstrip(".")
 
 
 def _subjects(tool: str, args: dict[str, Any], workspace: str) -> list[str]:
