@@ -46,6 +46,18 @@ exec python3 -P -m runtime "$@"
 EOF
 chmod 0755 "$STAGE/usr/bin/ai-rex"
 
+# rex: "rex cli", "rex doctor", "rex rt" (same mechanism as ai-rex)
+cat > "$STAGE/usr/bin/rex" <<'EOF'
+#!/bin/sh
+# rex launcher: rex rt = the rexlib prompt, rex rt ARGS = ai-rex ARGS, rex cli, rex doctor, rex help.
+PYTHONPATH=/usr/lib/python3/dist-packages${PYTHONPATH:+:$PYTHONPATH}
+export PYTHONPATH
+if [ "${1-}" = rt ] && { [ "$#" -eq 1 ] || { [ "$#" -eq 2 ] && [ -z "$2" ]; }; }; then exec python3 -P -m ai_runtime_rex.rt; fi
+if [ "${1-}" = rt ]; then shift; exec python3 -P -m runtime "$@"; fi
+exec python3 -P -m ai_runtime_rex.cli.launch "$@"
+EOF
+chmod 0755 "$STAGE/usr/bin/rex"
+
 install -m 0644 "$ROOT/README.md"  "$STAGE/usr/share/doc/ai-rex/README.md"
 install -m 0644 "$ROOT/LICENSE"    "$STAGE/usr/share/doc/ai-rex/copyright"
 install -m 0644 "$ROOT/native/README.md" "$STAGE/usr/share/doc/ai-rex/native.md"
@@ -63,7 +75,7 @@ Replaces: rex (<< 0.4~)
 Breaks: rex (<< 0.4~)
 Description: AI agent runtime with a JSON-lines bridge
  ai-rex is the Python runtime driven by the C++ TUI and other front-ends over stdin/stdout.
- This package installs the 'ai-rex' command, the runtime/runtimelib/ai_runtime_rex modules, the pinned kikolib 0.3.1, py_vision_free (the toolkit of rex cli) and the
+ This package installs the 'ai-rex' and 'rex' commands, the runtime/runtimelib/ai_runtime_rex modules, the pinned kikolib 0.3.1, py_vision_free (the toolkit of rex cli) and the
  optional native helper as /usr/lib/python3/dist-packages/ai_runtime_rex/core/native/librex_native.so.
 EOF
 

@@ -98,3 +98,28 @@ def test_wheel_depends_on_the_toolkit():
 @pytest.mark.skipif(not (ROOT / "install.sh").is_file(), reason="no install.sh")
 def test_install_sh_uses_the_python_installer():
     assert "scripts/install_ai_rex.py" in (ROOT / "install.sh").read_text(encoding="utf-8")
+
+
+def test_zip_and_deb_ship_a_rex_launcher(tmp_path):
+    """``rex cli`` must work after an install, next to ai-rex (zip: rex.cmd in payload/rex; deb: /usr/bin/rex)."""
+    app = tomllib.loads((ROOT / "packaging" / "app.toml").read_text(encoding="utf-8"))
+    files = {f["dest"]: f["src"] for f in app["payload"]["file"]}
+    assert files["rex.cmd"] == "packaging/rex.cmd.in" and files["ai-rex.cmd"] == "packaging/ai-rex.cmd.in"
+    text = (ROOT / "packaging" / "rex.cmd.in").read_text(encoding="utf-8")
+    assert "ai_runtime_rex.cli.launch" in text and '%~dp0' in text
+    deb = (ROOT / "packaging" / "build-deb.sh").read_text(encoding="utf-8")
+    assert '> "$STAGE/usr/bin/rex"' in deb and 'chmod 0755 "$STAGE/usr/bin/rex"' in deb
+    assert "ai_runtime_rex.cli.launch" in deb and "PYTHONPATH=/usr/lib/python3/dist-packages" in deb
+    # the zip really contains it, built like test_zip_ships_toolkit_and_runs_extracted
+    extras = [a for ex in pyvision_local.pkgkit_extras(tmp_path / "pv-stage") for a in ("--extra", ex)]
+    out = subprocess.run([sys.executable, "-I", str(ROOT / "packaging/vendor/pkgkit/build.py"), "--root", str(ROOT),
+                          "--app", str(ROOT / "packaging/app.toml"), "--out", str(tmp_path / "dist"),
+                          *zip_kikolib_extras(tmp_path), *extras],
+                         capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=300)
+    assert out.returncode == 0, out.stdout + out.stderr
+    (zpath,) = (tmp_path / "dist").glob("ai-rex-*-win-x64.zip")
+    with zipfile.ZipFile(zpath) as z:
+        names = z.namelist()
+        assert any(n.endswith("/rex/rex.cmd") for n in names) and any(n.endswith("/rex/ai-rex.cmd") for n in names)
+        rex_cmd = next(n for n in names if n.endswith("/rex/rex.cmd"))
+        assert b"\r\n" in z.read(rex_cmd)

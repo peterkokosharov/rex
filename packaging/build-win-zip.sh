@@ -31,6 +31,7 @@ fi
 echo "==> Unpacking the pinned kikolib wheel"
 rm -rf "$DIST/kikolib-stage"
 while IFS= read -r ex; do
+    ex="${ex//[[:cntrl:]]/}"  # Windows python prints CRLF
     [ -n "$ex" ] && EXTRA+=(--extra "$ex")
 done < <("$PYTHON" -I "$ROOT/scripts/kikolib_wheel.py" extras "$DIST/kikolib-stage")
 
@@ -38,6 +39,7 @@ done < <("$PYTHON" -I "$ROOT/scripts/kikolib_wheel.py" extras "$DIST/kikolib-sta
 echo "==> Unpacking py_vision_free"
 rm -rf "$DIST/pyvision-stage"
 while IFS= read -r ex; do
+    ex="${ex//[[:cntrl:]]/}"  # Windows python prints CRLF
     [ -n "$ex" ] && EXTRA+=(--extra "$ex")
 done < <("$PYTHON" -I "$ROOT/scripts/pyvision_local.py" extras "$DIST/pyvision-stage")
 

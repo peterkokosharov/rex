@@ -238,6 +238,11 @@ dest = "rexlib/py.typed"
 src = "packaging/ai-rex.cmd.in"
 dest = "ai-rex.cmd"
 
+# "rex cli", "rex doctor", "rex rt" after the install: same mechanism as ai-rex.cmd (PYTHONPATH = this folder).
+[[payload.file]]
+src = "packaging/rex.cmd.in"
+dest = "rex.cmd"
+
 [[payload.file]]
 src = "rex.config.example"
 dest = "rex.config.example"
