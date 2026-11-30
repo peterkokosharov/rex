@@ -16,7 +16,9 @@ from pathlib import Path
 import pytest
 
 _REXLIB_PROJECT = str(Path(__file__).resolve().parent.parent / "rexlib")
-if _REXLIB_PROJECT not in sys.path:
+# REXLIB_TEST_INSTALLED=1 (the rexlib-wheel CI job): test the installed rexlib, never the checkout copy
+# (tests/test_rexlib_installed.py checks where it came from).
+if os.environ.get("REXLIB_TEST_INSTALLED") != "1" and _REXLIB_PROJECT not in sys.path:
     sys.path.insert(0, _REXLIB_PROJECT)
 
 

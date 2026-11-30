@@ -80,6 +80,7 @@ def options(workspace: Path | None = None) -> CliOptions:
 def banner(config: GatewayConfig, workspace: Path | None = None) -> str:
     """The ai-rex start banner for the first class's primary model, plus the tools line."""
     import ai_runtime_rex
+    from rexlib.cli.console import clean  # names from the gateway file reach the terminal: no control characters
     from runtime.repl_helpers import needs_ascii, startup_banner
 
     classes = list(config.classes.values())
@@ -89,6 +90,6 @@ def banner(config: GatewayConfig, workspace: Path | None = None) -> str:
         return f"rex {ai_runtime_rex.__version__}: no models in the gateway file\n{TOOLS_LINE}"
     url = model.base_url or ""
     backend = next((name for name, p in PRESETS.items() if p.base_url == url), urlsplit(url).netloc or model.provider)
-    head = startup_banner(ai_runtime_rex.__version__, first, backend, workspace or Path.cwd(),
+    head = startup_banner(ai_runtime_rex.__version__, clean(first), clean(backend), workspace or Path.cwd(),
                           ascii_only=needs_ascii(sys.stdout))
     return f"{head}\n{TOOLS_LINE}"

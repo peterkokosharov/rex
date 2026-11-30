@@ -88,9 +88,11 @@ terminal.
 
 **`rex rt` (no arguments)** is the smaller prompt built on rexlib (`rexlib.cli`). Same banner, same tools (fileops,
 edit, bash, git, webfetch, websearch; always local, no Docker guard) and the same rule: reads are allowed, every
-write or command asks (`[y] once  [a] always  [N] deny`; the question shows the whole command; "always" covers
-exactly the same call until you leave); webfetch and websearch ask every time. Ctrl+C at the question cancels the
-answer. Its commands: `/help`, `/tools` (each tool and whether it runs, asks or is forbidden), `/cost` (today's
+write or command asks (`[y] once  [a] always  [N] deny`; "always" covers exactly the same call until you leave);
+webfetch and websearch ask every time and never offer "always". The question shows the whole command: long lines
+are wrapped, a long run of blanks shows as `<300 spaces>` and invisible characters as `<U+200B>`. A command longer
+than 20 lines shows a warning with how much is hidden, an extra answer `[v] view all` (prints everything, then asks
+again) and no "always". Ctrl+C at the question cancels the answer. Its commands: `/help`, `/tools` (each tool and whether it runs, asks or is forbidden), `/cost` (today's
 spend per model class and this session's), `/model [NAME]` or `/class [NAME]` (show the targets or switch),
 `/reset`, `/quit` (`/exit`, `/q`). Ctrl+C stops the answer; Ctrl+C again at the prompt, or Ctrl+D, leaves. In a
 pipe (`type questions.txt | rex rt`) each line is one question, the lines are echoed, and anything that would ask

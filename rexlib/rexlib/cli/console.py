@@ -22,13 +22,15 @@ RED = "\033[31m"
 CYAN = "\033[36m"
 YELLOW = "\033[33m"
 
-# C0 controls except TAB and LF, DEL, ESC (in C0), C1 controls (U+0080-U+009F, e.g. the 8-bit CSI U+009B)
-_CONTROLS = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f]")
+# C0 controls except TAB and LF, DEL, ESC (in C0), C1 controls (U+0080-U+009F, e.g. the 8-bit CSI U+009B), and the
+# bidi embedding, override and isolate controls (U+202A-U+202E, U+2066-U+2069) that reorder what is shown
+_CONTROLS = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f‪-‮⁦-⁩]")
 
 
 def clean(text: str) -> str:
-    """``text`` without control characters (TAB and LF kept); each one becomes nothing, so an escape sequence
-    loses its ESC and is left as plain, harmless characters."""
+    """``text`` without control characters and bidi controls (TAB and LF kept); each one becomes nothing, so an
+    escape sequence loses its ESC and is left as plain, harmless characters. Permission texts are first made
+    visible (``rexlib.cli.render.visible``), so there a bidi control shows as ``<U+202E>`` instead."""
     return _CONTROLS.sub("", text)
 
 

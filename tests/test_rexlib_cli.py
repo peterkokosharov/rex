@@ -175,8 +175,8 @@ def test_outward_attribute_and_always_is_refused_for_outward():
                          policy={"*": "auto"})
     finally:
         del fetch.outward  # type: ignore[attr-defined]
-    # "a" counts as once for an outward tool: the second call asks again
-    assert out.count("Permission needed") == 2 and CALLED == [{"fetch": "https://example.org"}] * 2
+    # "a" is not offered for an outward tool and denies; the second call asks again and "y" allows it once
+    assert out.count("Permission needed") == 2 and CALLED == [{"fetch": "https://example.org"}]
 
 
 def test_not_interactive_denies_asks_without_a_question():

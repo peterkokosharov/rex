@@ -18,11 +18,22 @@ def _clip(text: Any, limit: int = 200) -> str:
     return s if len(s) <= limit else s[:limit] + "..."
 
 
+def _leftovers(args: dict[str, Any], used: set[str]) -> str:
+    """The arguments a summary did not show, one ``name=value`` line each (values clipped), so nothing the tool
+    receives is invisible in the question."""
+    rest = [(k, v) for k, v in args.items() if k not in used]
+    if not rest:
+        return ""
+    lines = "".join(f"\n  {k}={_clip(json.dumps(v, ensure_ascii=False, default=str), 80)}" for k, v in rest)
+    return "\n\nother arguments:" + lines
+
+
 def default_describe(name: str, args: dict[str, Any]) -> tuple[str, str]:
     """Default (summary, detail) of a call for permission prompts.
 
     bash shows the command, fileops ``op path`` with the text to write or the
-    replacement, other tools their arguments as JSON. Internal ``_`` keys are left out.
+    replacement, other tools their arguments as JSON; for bash and fileops every other
+    argument is listed under "other arguments". Internal ``_`` keys (set by the app) are left out.
     """
     args = {k: v for k, v in args.items() if not str(k).startswith("_")}
     if name == "bash":
@@ -38,16 +49,17 @@ def default_describe(name: str, args: dict[str, Any]) -> tuple[str, str]:
             items = list(env.items()) if isinstance(env, dict) else [("?", env)]
             summary += " (env: " + _clip(", ".join(str(k) for k, _ in items), 60) + ")"
             detail += "\n\nenv:" + "".join(f"\n  {k}={v}" for k, v in items)
-        return summary, detail
+        return summary, detail + _leftovers(args, {"command", "cwd", "env"})
     if name == "fileops":
         op = str(args.get("operation") or args.get("op") or "read")
         path = str(args.get("path", ""))
-        detail = ""
+        detail, used = "", {"operation", "op", "path"}
         if "content" in args:
-            detail = str(args["content"])
+            detail, used = str(args["content"]), used | {"content"}
         elif "old_str" in args or "new_str" in args:
             detail = "--- old\n" + str(args.get("old_str", "")) + "\n+++ new\n" + str(args.get("new_str", ""))
-        return f"fileops {op} {path}".strip(), detail
+            used |= {"old_str", "new_str"}
+        return f"fileops {op} {path}".strip(), detail + _leftovers(args, used)
     try:
         detail = json.dumps(args, indent=2, ensure_ascii=False, default=str)
     except (TypeError, ValueError):

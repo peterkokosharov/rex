@@ -76,7 +76,11 @@ jobs:
         run: /tmp/wheelenv/bin/python -c "import sys; sys.path.insert(0, '.'); import rexlib; print(rexlib.__file__); assert '/tmp/wheelenv/' in rexlib.__file__"
 
       - name: Run tests/test_rexlib_* against the installed wheel
-        # test_rexlib_package and test_rexlib_import_layouts test the checkout and its builds, not an install
+        # REXLIB_TEST_INSTALLED=1: conftest leaves the checkout copy off sys.path and tests/test_rexlib_installed.py
+        # fails unless rexlib comes from site-packages. test_rexlib_package and test_rexlib_import_layouts test the
+        # checkout and its builds, not an install.
+        env:
+          REXLIB_TEST_INSTALLED: "1"
         run: |
           tests=$(ls tests/test_rexlib_*.py | grep -v -e test_rexlib_package.py -e test_rexlib_import_layouts.py)
           /tmp/wheelenv/bin/python -m pytest -q $tests

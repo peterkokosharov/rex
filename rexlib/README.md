@@ -207,11 +207,19 @@ cli.workflow(config, detect_container(channel="cli"), tools=[add],
 ```
 
 `policy` is a table `tool -> auto | ask | forbid` or a `ToolPolicy` (its `decide`); without one every tool asks.
-Outward tools always ask and offer no "always"; "always" covers exactly the same arguments, and the question shows
-the whole command. Control characters from the model, tools or servers never reach the terminal. Tests pass
+Outward tools always ask and offer no "always"; "always" covers exactly the same arguments. The question shows the
+whole call: long lines wrapped, runs of more than 8 blanks as `<N spaces>`, invisible Unicode characters as
+`<U+XXXX>`; a call longer than 20 lines gets a warning with what is hidden, a `[v] view all` answer and no
+"always". Control characters from the model, tools or servers never reach the terminal. Tests pass
 `CliOptions(input_fn=..., output=io.StringIO(), gateway_options=GatewayOptions(providers={"m": FakeProvider([...])}))`.
 In the rex app, `rex rt` (no arguments) is this prompt.
 
-Tests live in the rex repository (`tests/test_rexlib_*.py`) and are not part of the wheel.
+Tests live in the rex repository (`tests/test_rexlib_*.py`) and are not part of the wheel. `REXLIB_TEST_INSTALLED=1` runs them against an installed
+rexlib instead of the checkout copy (CI does this with the built wheel).
+
+Publishing notes (maintainers): a tag `rexlib-vX.Y.Z` starts `.github/workflows/publish-rexlib.yml`, which checks
+the tag against `__version__`, builds, runs `twine check --strict`, a fresh-venv smoke test and the rexlib tests
+against the built wheel, then publishes by PyPI trusted publishing (no stored token). The GitHub environment
+`pypi` should list the owner as required reviewer, so every upload waits for one approval.
 
 License: MIT (see `LICENSE`).

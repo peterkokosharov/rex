@@ -31,7 +31,7 @@ jobs:
       - name: Tag matches rexlib.__version__
         run: |
           want="${GITHUB_REF_NAME#rexlib-v}"
-          grep -qx "__version__ = \"${want}\"" rexlib/rexlib/__init__.py || {
+          grep -qxF "__version__ = \"${want}\"" rexlib/rexlib/__init__.py || {
             echo "tag ${GITHUB_REF_NAME} does not match rexlib/rexlib/__init__.py:"
             grep -n "^__version__" rexlib/rexlib/__init__.py
             exit 1
@@ -62,6 +62,18 @@ jobs:
           assert rexlib.__file__.startswith("/tmp/smoke/"), rexlib.__file__
           print("rexlib", rexlib.__version__, "smoke test passed")
           PY
+
+      - name: Run tests/test_rexlib_* against the built wheel
+        # REXLIB_TEST_INSTALLED=1: conftest leaves the checkout copy off sys.path, and
+        # tests/test_rexlib_installed.py fails unless rexlib comes from site-packages. test_rexlib_package and
+        # test_rexlib_import_layouts test the checkout and its builds, not an install.
+        env:
+          REXLIB_TEST_INSTALLED: "1"
+        run: |
+          python -m venv /tmp/wheeltests
+          /tmp/wheeltests/bin/python -m pip install dist/*.whl pytest==9.0.2 kikolib==0.3.2 tzdata
+          tests=$(ls tests/test_rexlib_*.py | grep -v -e test_rexlib_package.py -e test_rexlib_import_layouts.py)
+          /tmp/wheeltests/bin/python -m pytest -q $tests
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

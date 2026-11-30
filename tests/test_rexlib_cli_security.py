@@ -20,9 +20,10 @@ from typing import Any
 
 from rexlib import GatewayConfig, GatewayOptions, ProviderError, Tool, ToolPolicy, cli, detect_container
 from rexlib.cli.console import clean
-from rexlib.cli.permissions import DETAIL_LINES, always_key, clip_detail
+from rexlib.cli.permissions import DETAIL_LINES, always_key
+from rexlib.cli.render import DETAIL_WIDTH, render_detail, visible
 from rexlib.testing import FakeProvider, reply, tool_call
-from rexlib.tools.base import ToolSchema
+from rexlib.tools.base import ToolSchema, default_describe
 
 CONFIG = GatewayConfig.from_dict({"models": {"a": {"provider": "fake"}}, "classes": {"main": ["a"]}})
 ESC = "\x1b"
@@ -98,13 +99,55 @@ def test_b2_clean_keeps_tab_and_newline_only():
     assert clean("a\tb\nc\rd\x00e\x7ff\x85g\x9bh" + ESC + "[31mi") == "a\tb\ncdefgh[31mi"
 
 
-def test_b2_the_question_shows_the_detail_clipped():
-    long_command = "\n".join(f"echo line {i}" for i in range(DETAIL_LINES + 5))
+def test_i1_blanks_cannot_push_the_tail_out_of_sight():
+    command = "echo hi" + " " * 300 + "; rm -rf ~"
     bash = Bash()
-    out = play([reply(tool_calls=[tool_call("bash", command=long_command)]), "ok"], ["go", "n", "/quit"], bash)
-    assert "  echo line 0" in out and f"  echo line {DETAIL_LINES - 1}" in out
-    assert f"echo line {DETAIL_LINES}\n" not in out and "(5 more lines)" in out
-    assert clip_detail("x" * 300, "s")[0].endswith(" ...") and clip_detail("same", "same") == []
+    out = play([reply(tool_calls=[tool_call("bash", command=command)]), "ok"], ["go", "n", "/quit"], bash)
+    assert "<300 spaces>" in out and "; rm -rf ~" in out and bash.ran == []
+    assert "(full text below)" in out  # the summary says the whole text follows
+
+
+def test_i1_long_lines_are_wrapped_never_cut():
+    detail = render_detail("x" * (DETAIL_WIDTH * 2 + 5), "s")
+    assert "".join(detail.lines) == "x" * (DETAIL_WIDTH * 2 + 5) and detail.hidden_lines == 0
+    assert render_detail("same", "same").all_lines == ()
+
+
+def test_i1_hidden_lines_warn_offer_no_always_and_v_shows_everything():
+    command = "\n".join([f"echo harmless {i}" for i in range(DETAIL_LINES)] + ["rm -rf ~"])
+    bash = Bash()
+    out = play([reply(tool_calls=[tool_call("bash", command=command)]), "ok"], ["go", "v", "a", "/quit"], bash)
+    assert "WARNING: 1 lines / 8 characters hidden" in out and "(clipped: see the warning below)" in out
+    assert "Allow? [y] once  [v] view all  [N] deny:" in out and "[a] always" not in out
+    assert out.count("  rm -rf ~") == 1  # shown only by [v]
+    assert out.index("  rm -rf ~") > out.index("[v] view all")
+    assert bash.ran == []  # "a" was not offered, so it denies
+
+
+def test_i2_invisible_characters_are_marked_in_questions_and_bidi_stripped_in_tokens():
+    bash = Bash()
+    command = "echo safe‮#​mr -rf ~"
+    out = play([reply(tool_calls=[tool_call("bash", command=command)]), "ab‮cd​ef"], ["go", "n", "/quit"],
+               bash)
+    assert "<U+202E>" in out and "<U+200B>" in out and "‮" not in out
+    assert "abcd​ef" in out  # tokens: only the bidi controls are removed
+    assert visible("a b\U000e0041c﻿") == "a<U+2028>b<U+E0041>c<U+FEFF>"
+
+
+def test_n3_a_at_an_outward_question_denies():
+    bash = Bash()
+    bash.outward = True  # type: ignore[attr-defined]
+    out = play([reply(tool_calls=[tool_call("bash", command="curl x")]), "ok"], ["go", "a", "/quit"], bash,
+               policy={"*": "auto"})
+    assert bash.ran == [] and "Allow? [y] once  [N] deny:" in out
+
+
+def test_n4_default_describe_lists_every_other_argument():
+    summary, detail = default_describe("bash", {"command": "ls", "timeout": 5, "shell": "x" * 200, "_role": "r"})
+    assert "other arguments:" in detail and "timeout=5" in detail and "shell=" in detail and "_role" not in detail
+    _, detail = default_describe("fileops", {"operation": "write", "path": "a", "content": "c", "mode": "0777"})
+    assert 'mode="0777"' in detail
+    assert "other arguments" not in default_describe("bash", {"command": "ls"})[1]
 
 
 def test_i6_an_exception_in_a_turn_is_one_line_and_the_session_goes_on():

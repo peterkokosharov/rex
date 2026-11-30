@@ -17,9 +17,13 @@ OpenAI Chat Completions and Anthropic Messages providers (complete and stream, s
 cooldown, keys read from named variables at call time, daily cost caps, prices, cost meter, audit events and
 sinks, streaming with fallback before the first chunk), storage (SQLite, a contract suite for other backends), the
 container probe (`detect_container`, hints only), test doubles (`rexlib.testing`) and a line-based prompt
-(`rexlib.cli`).
+(`rexlib.cli`). The prompt asks before a tool runs and shows the whole call: long lines wrapped, long runs of
+blanks and invisible Unicode characters shown as markers, and when a call is too long to show, a warning, a
+`[v] view all` answer and no "always". Text from models, tools and servers is printed without terminal control
+sequences.
 
-**What is promised.** The names in `rexlib.__all__` (core and gateway tiers) are the planned 1.0 API; until 1.0
+**What is promised.** The names in `rexlib.__all__` (everything above except `rexlib.cli`, `rexlib.testing` and
+the sub-module helpers) are the planned 1.0 API; until 1.0
 they may still change, after 1.0 they follow SemVer. **0.x:** `rexlib.cli` (reachable as `from rexlib import cli`,
 not in `__all__`) may change in any minor release.
 
@@ -30,6 +34,15 @@ A Ctrl-C-cancelled turn in `rexlib.cli` drops the tools that already ran from th
 disk stay).
 
 ### Development log (0.9.0.dev0, before the release)
+
+- Permission question hardening (re-audit I1, I2, N3, N4, N6): long lines are wrapped, runs of more than 8
+  blanks shown as `<N spaces>`; when lines are still hidden a warning gives the hidden lines and characters,
+  `[v] view all` prints everything and asks again, and "always" is not offered (an "a" where it is not offered
+  denies, also for outward tools); the summary says when the full text follows or was clipped. Format characters
+  (Unicode Cf), U+2028/U+2029 and tag characters show as `<U+XXXX>` in summaries and details
+  (`rexlib.cli.render`); tokens lose only the bidi controls. `default_describe` lists every other argument of
+  bash and fileops calls. The rex rt banner cleans model names. Tests can run against an installed wheel
+  (`REXLIB_TEST_INSTALLED=1`), the publish workflow runs the rexlib tests on the built wheel before uploading.
 
 - Release prep (pre-release audit B3, B4, I1-I5): `py.typed`; version 0.9.0a1; PEP 639 license metadata,
   classifiers, project URLs, keywords; kikolib dropped from the runtime dependencies (no module imports it);
