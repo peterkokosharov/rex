@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from ..config import Config
-from .gitprotect import git_protect_mounts, record_git_identity
+from .gitprotect import git_protect_mounts, record_git_identity, unsupported_repo_reason
 from .methods import GuardMethods
 
 _GUARD_IMAGE = "ai-rex-guard:latest"
@@ -148,6 +148,9 @@ class GuardClient(GuardMethods):
             if self._started:
                 return
 
+            refusal = unsupported_repo_reason(Path(self.workspace))  # before any container exists
+            if refusal:
+                raise RuntimeError(refusal)
             record_git_identity(Path(self.workspace))  # host git refuses later if the container swapped .git
             self._proc = subprocess.Popen(
                 self._command(),

@@ -19,6 +19,7 @@ def test_start_mounts_no_secret_dirs(tmp_path, monkeypatch):
     proc = MagicMock()
     proc.poll.return_value = None
     with patch("subprocess.Popen", return_value=proc) as popen, \
+            patch("ai_runtime_rex.core.guard.unsupported_repo_reason", return_value=None), \
             patch.object(GuardClient, "_wait_ready"), \
             patch.object(GuardClient, "_resolve_image", return_value="test:latest"):
         client.start()
@@ -132,25 +133,6 @@ def test_symlink_git_compares_hook_contents(tmp_path):
         gp.forget_git_identity(ws)
 
 
-def test_nested_repo_created_after_start_is_refused(tmp_path):
-    from ai_runtime_rex.core.guard import gitprotect as gp
-    (tmp_path / ".git").mkdir()
-    (tmp_path / "old" / ".git").mkdir(parents=True)
-    (tmp_path / "new" / "deep").mkdir(parents=True)
-    gp.forget_git_identity(tmp_path)
-    gp.record_git_identity(tmp_path)
-    try:
-        assert gp.check_git_identity(tmp_path / "old") is None
-        assert gp.check_git_identity(tmp_path / "new" / "deep") is None
-        (tmp_path / "new" / ".git").mkdir()
-        assert "nested" in gp.check_git_identity(tmp_path / "new" / "deep")
-        assert gp.check_git_identity(tmp_path) is None
-        gp.rearm_git_identity(tmp_path)
-        assert gp.check_git_identity(tmp_path / "new" / "deep") is None
-    finally:
-        gp.forget_git_identity(tmp_path)
-
-
 def test_hooks_path_inside_workspace_is_mounted_read_only(tmp_path):
     from ai_runtime_rex.core.guard import git_protect_mounts
     (tmp_path / ".git").mkdir()
@@ -239,60 +221,85 @@ def _superproject(tmp_path):
     return ws
 
 
-def test_submodule_gitfile_and_gitmodules_are_mounted_read_only(tmp_path):
-    from ai_runtime_rex.core.guard import git_protect_mounts
+def _start_client(ws):
+    """Start a guard on ``ws`` with docker mocked; the real repository scan runs BEFORE Popen is mocked."""
+    from ai_runtime_rex.core.guard import unsupported_repo_reason
+    reason = unsupported_repo_reason(ws)
+    client = GuardClient(image="test:latest", workspace=ws)
+    proc = MagicMock()
+    proc.poll.return_value = None
+    with patch("subprocess.Popen", return_value=proc) as popen,             patch("ai_runtime_rex.core.guard.unsupported_repo_reason", return_value=reason),             patch.object(GuardClient, "_wait_ready"),             patch.object(GuardClient, "_resolve_image", return_value="test:latest"):
+        client.start()
+    return popen
+
+
+def _refused(ws):
+    import pytest
+    from ai_runtime_rex.core.guard import gitprotect as gp
+    gp.forget_git_identity(ws)
+    with pytest.raises(RuntimeError, match="submodules or nested repositories") as e:
+        _start_client(ws)
+    assert "/local on" not in str(e.value) and "local mode" in str(e.value)
+
+
+def test_guard_refuses_a_workspace_with_submodules(tmp_path):
     ws = _superproject(tmp_path)
-    mounts = _mounts(git_protect_mounts(ws))
-    assert f"{ws / 'sub' / '.git'}:/workspace/sub/.git:ro" in mounts
-    assert f"{ws / '.gitmodules'}:/workspace/.gitmodules:ro" in mounts
-    assert f"{ws / '.git'}:/workspace/.git:ro" in mounts
+    _refused(ws)
 
 
-def test_gitfile_found_at_any_depth_and_its_workspace_gitdir_is_mounted(tmp_path):
-    from ai_runtime_rex.core.guard import git_protect_mounts
+def test_guard_refuses_gitmodules_alone(tmp_path):
     (tmp_path / ".git").mkdir()
-    (tmp_path / "a" / "b" / "c").mkdir(parents=True)
-    (tmp_path / "x" / "gd").mkdir(parents=True)
-    (tmp_path / "a" / "b" / "c" / ".git").write_text("gitdir: ../../../x/gd\n", encoding="utf-8")
+    (tmp_path / "a").mkdir()
     (tmp_path / "a" / ".gitmodules").write_text("", encoding="utf-8")
-    mounts = _mounts(git_protect_mounts(tmp_path))
-    assert f"{tmp_path / 'a' / 'b' / 'c' / '.git'}:/workspace/a/b/c/.git:ro" in mounts
-    assert f"{(tmp_path / 'x' / 'gd').resolve()}:/workspace/x/gd:ro" in mounts
-    assert f"{tmp_path / 'a' / '.gitmodules'}:/workspace/a/.gitmodules:ro" in mounts
-    assert all(m.endswith(":ro") for m in mounts)
+    _refused(tmp_path)
 
 
-def test_repointed_or_new_submodule_gitfile_refuses_host_git(tmp_path):
-    from ai_runtime_rex.core.guard import gitprotect as gp
+def test_guard_refuses_a_gitlink_in_the_index(tmp_path):
     ws = _superproject(tmp_path)
-    gp.forget_git_identity(ws)
-    gp.record_git_identity(ws)
-    try:
-        assert gp.check_git_identity(ws) is None
-        assert gp.check_git_identity(ws / "sub") is None
-        os.remove(ws / "sub" / ".git")  # git marks it hidden on Windows: replace instead of rewrite
-        (ws / "sub" / ".git").write_text("gitdir: ../planted\n", encoding="utf-8")
-        msg = gp.check_git_identity(ws)
-        assert msg and "sub/.git" in msg and "changed" in msg
-        gp.rearm_git_identity(ws)  # the user accepts it
-        assert gp.check_git_identity(ws) is None
-        (ws / "other").mkdir()
-        (ws / "other" / ".git").write_text("gitdir: ../.git/modules/sub\n", encoding="utf-8")
-        msg = gp.check_git_identity(ws)
-        assert msg and "other/.git" in msg and "new gitfile" in msg
-    finally:
-        gp.forget_git_identity(ws)
+    os.remove(ws / ".gitmodules")  # the index still holds mode 160000 for ``sub``
+    import shutil
+    shutil.rmtree(ws / "sub")
+    _git(ws, "update-index", "--add", "--cacheinfo", "160000,1111111111111111111111111111111111111111,g")
+    _refused(ws)
 
 
-def test_host_submodule_removal_and_plain_git_work_does_not_refuse(tmp_path):
+def test_guard_refuses_a_nested_git_dir_and_a_nested_git_file(tmp_path):
+    (tmp_path / "d" / "x").mkdir(parents=True)
+    (tmp_path / "d" / "x" / ".git").mkdir()
+    _refused(tmp_path)
+    (tmp_path / "d" / "x" / ".git").rmdir()
+    (tmp_path / "d" / "x" / ".git").write_text("gitdir: ../elsewhere\n", encoding="utf-8")
+    _refused(tmp_path)
+
+
+def test_guard_starts_on_a_plain_repo_and_on_a_worktree(tmp_path):
     from ai_runtime_rex.core.guard import gitprotect as gp
-    ws = _superproject(tmp_path)
-    gp.forget_git_identity(ws)
-    gp.record_git_identity(ws)
-    try:
-        (ws / "new.txt").write_text("n", encoding="utf-8")
-        _git(ws, "add", "new.txt")
-        os.remove(ws / "sub" / ".git")  # a removed gitfile cannot repoint anything
-        assert gp.check_git_identity(ws) is None
-    finally:
-        gp.forget_git_identity(ws)
+    ws = tmp_path / "plain"
+    ws.mkdir()
+    _git(ws, "init", "-q")
+    (ws / "f").write_text("x", encoding="utf-8")
+    _git(ws, "add", "f")
+    _git(ws, "commit", "-q", "-m", "i")
+    wt = tmp_path / "wt"
+    _git(ws, "worktree", "add", "-q", str(wt))
+    assert (wt / ".git").is_file()
+    for w in (ws, wt):
+        gp.forget_git_identity(w)
+        assert gp.unsupported_repo_reason(w) is None
+        assert _start_client(w).called
+        gp.forget_git_identity(w)
+
+
+def test_host_git_calls_of_rex_carry_the_safety_flags(tmp_path):
+    import subprocess
+    from ai_runtime_rex.core.procutil import SAFE_GIT_FLAGS
+    from ai_runtime_rex.core.tools.git import ALWAYS_CONFIG, _local_git_args
+    assert SAFE_GIT_FLAGS == ("-c", "core.fsmonitor=false", "-c", f"core.hooksPath={os.devnull}")
+    assert dict(ALWAYS_CONFIG) == {"core.fsmonitor": "false", "core.hooksPath": os.devnull}
+    for op in ("status", "diff"):
+        assert "--ignore-submodules=all" in _local_git_args(op, {})
+    from ai_runtime_rex.extras.orchestrator.orchestrator import Orchestrator
+    with patch("subprocess.run", return_value=subprocess.CompletedProcess([], 0, "", "")) as run:
+        Orchestrator.run_git(MagicMock(project_root=str(tmp_path)), ["status"])
+    argv = run.call_args[0][0]
+    assert argv[:5] == ["git", *SAFE_GIT_FLAGS] and argv[-1] == "status"

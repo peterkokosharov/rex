@@ -80,7 +80,8 @@ def test_guard_runs_in_its_own_process_group(tmp_path):
     proc = MagicMock()
     proc.poll.return_value = None
     with patch.object(client, "_resolve_image", return_value="x:latest"), \
-            patch("subprocess.Popen", return_value=proc) as popen, patch.object(client, "_wait_ready"):
+            patch("subprocess.Popen", return_value=proc) as popen, patch.object(client, "_wait_ready"), \
+            patch("ai_runtime_rex.core.guard.unsupported_repo_reason", return_value=None):
         client.start()
     kwargs = popen.call_args.kwargs
     for key, value in popen_group_kwargs().items():

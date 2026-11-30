@@ -6,23 +6,19 @@
 
 """Keep the host's ``.git`` out of reach of the Docker guard (review 2026-11-30 #4).
 
-Three layers:
+Guard mode does NOT support repositories with submodules or nested repositories: ``unsupported_repo_reason``
+refuses to start it (a ``.gitmodules`` file, a gitlink in the index or a nested ``.git`` file or folder).
 
 1. ``git_protect_mounts``: the WHOLE ``.git`` directory (or, for a gitfile, the gitfile and the directory it
    points to, plus a worktree's common dir) is mounted read-only over the rw workspace mount, and so is a
-   ``core.hooksPath`` that points inside the workspace (husky: ``.husky/_``). Hooks, config, submodule hooks
-   (``.git/modules/*``) and a missing ``hooks`` folder are all covered; git writes (add, commit, checkout) are
-   therefore not done in the container but on the host.
+   ``core.hooksPath`` that points inside the workspace (husky: ``.husky/_``). Git writes (add, commit, checkout)
+   are therefore not done in the container but on the host.
 2. ``record_git_identity`` / ``check_git_identity``: a mount point cannot be renamed on Linux (EBUSY), but if there
    was no ``.git`` at session start the container could create one, and a symlinked ``.git`` is not mounted. The
    host records the identity of ``.git`` when the guard starts and refuses to run a host git command when it
    changed. A real ``.git`` directory is mounted read-only, so only its real path and device/inode are compared
    (a host-side ``git config``, ``git remote add`` or a new hook must not block the tool). The symlink case also
-   compares config and hook CONTENTS. The host git tool also refuses to run inside a nested repository
-   (``sub/.git``) that did not exist at guard start. ``rearm_git_identity`` records again after an explicit user
-   command (``/local on``).
-3. Submodule gitfiles (``sub/.git``) and ``.gitmodules`` found at any depth are mounted read-only too, and the host
-   refuses git when a gitfile changed or a new one appeared since guard start (review 2026-11-30 round 2).
+   compares config and hook CONTENTS. ``rearm_git_identity`` records again after an explicit user command.
 """
 
 from __future__ import annotations
@@ -30,12 +26,13 @@ from __future__ import annotations
 import hashlib
 import os
 import re
+import subprocess
 import threading
 from pathlib import Path
 from typing import Any
 
 _ABSENT = "absent"
-_NESTED_WALK_LIMIT = 50000  # directories looked at when recording nested repositories
+_NESTED_WALK_LIMIT = 50000  # directories looked at when searching for submodules and nested repositories
 _SECTION = re.compile(r'\[\s*([^\s\]"]+)')
 _HOOKS_PATH = re.compile(r"hookspath\s*=\s*(.*)$", re.IGNORECASE)
 
@@ -113,36 +110,9 @@ def _hooks_path_mounts(workspace: Path, config_dirs: list[Path]) -> list[str]:
 
 
 def git_protect_mounts(workspace: Path) -> list[str]:
-    """``_root_mounts`` plus read-only mounts of every submodule gitfile and ``.gitmodules`` below the root."""
-    return _root_mounts(workspace) + _nested_mounts(Path(workspace))
-
-
-def _nested_mounts(workspace: Path) -> list[str]:
-    """A submodule's ``sub/.git`` gitfile is a plain file in the rw workspace: the container could repoint it at a
-    planted directory with ``core.fsmonitor`` and the host ``git status`` would run it. Mount every gitfile found
-    at any depth (and ``.gitmodules``, which names the submodule paths) read-only; also a gitdir they name that
-    lies inside the workspace outside the root ``.git`` (that one is already read-only)."""
-    _repos, gitfiles, modules = _scan(workspace)
-    args: list[str] = []
-    done: set[Path] = set()
-    for rel in sorted(gitfiles) + sorted(modules):
-        host = workspace / rel
-        args += _ro_mount(host, f"/workspace/{rel}")
-        if rel.endswith(".gitmodules"):
-            continue
-        for d in _gitdir_of(host):
-            drel = _inside(workspace, d)
-            if drel is None or not d.is_dir() or d in done or drel == ".git" or drel.startswith(".git/"):
-                continue
-            done.add(d)
-            args += _ro_mount(d, f"/workspace/{drel}")
-    return args
-
-
-def _root_mounts(workspace: Path) -> list[str]:
     """``docker run`` args that mount the root ``.git`` read-only over the rw workspace mount.
 
-    A prompt-injected command in the guard could otherwise plant ``.git/hooks/*`` (also in a submodule) or set
+    A prompt-injected command in the guard could otherwise plant ``.git/hooks/*`` or set
     ``core.fsmonitor`` / ``core.sshCommand`` in a config; that code would run on the HOST at the user's next git
     command. A ``core.hooksPath`` inside the workspace is mounted read-only too. A symlinked ``.git`` is not
     mounted (nothing safe to mount); nothing is mounted when there is none."""
@@ -206,38 +176,56 @@ def git_identity(workspace: Path) -> dict[str, Any]:
     return ident
 
 
-def _scan(workspace: Path) -> tuple[frozenset[str], dict[str, str], list[str]]:
-    """One walk (capped at ``_NESTED_WALK_LIMIT`` directories) below the root: the directories that hold a nested
-    ``.git``, the workspace-relative gitfiles (``sub/.git`` FILES) with the hash of their content, and every
-    ``.gitmodules`` (root included)."""
-    repos: list[str] = []
-    gitfiles: dict[str, str] = {}
-    modules: list[str] = []
-    seen = 0
+def _walk_finds_nested(workspace: Path) -> str | None:
+    """One walk (capped at ``_NESTED_WALK_LIMIT`` directories): the first ``.gitmodules`` or nested ``.git`` (file
+    or folder) below the root, as a workspace-relative path; None when there is none."""
     root = str(workspace)
+    seen = 0
     for dirpath, dirs, files in os.walk(root):
         seen += 1
         if seen > _NESTED_WALK_LIMIT:
             break
-        here = Path(os.path.relpath(dirpath, root)).as_posix()
         top = os.path.normcase(dirpath) == os.path.normcase(root)
+        here = "" if top else Path(os.path.relpath(dirpath, root)).as_posix() + "/"
+        if ".gitmodules" in files:
+            return here + ".gitmodules"
         if not top and (".git" in dirs or ".git" in files):
-            repos.append(here)
-        if not top and ".git" in files and os.path.isfile(os.path.join(dirpath, ".git")):
-            gitfiles[f"{here}/.git"] = _file_hash(Path(dirpath) / ".git")
-        if ".gitmodules" in files and not os.path.islink(os.path.join(dirpath, ".gitmodules")):
-            modules.append(".gitmodules" if top else f"{here}/.gitmodules")
+            return here + ".git"
         if ".git" in dirs:
             dirs.remove(".git")
-    return frozenset(repos), gitfiles, modules
+    return None
 
 
-def _nested_repos(workspace: Path) -> frozenset[str]:
-    """Workspace-relative directories below the root that hold a ``.git`` (a nested, non-submodule repository)."""
-    return _scan(workspace)[0]
+def _has_gitlink(workspace: Path) -> bool:
+    """True when the index of the root repository holds a gitlink (mode 160000, a submodule). Run on the host
+    before the container starts, with fsmonitor and hooks off; no git or no repository: False."""
+    from ..procutil import safe_which
+    git = safe_which("git", exclude=(workspace,))
+    if git is None:
+        return False
+    try:
+        p = subprocess.run([git, "-c", "core.fsmonitor=false", "-c", f"core.hooksPath={os.devnull}",
+                            "ls-files", "-s"], executable=git, cwd=workspace, stdin=subprocess.DEVNULL,
+                           capture_output=True, text=True, errors="replace", timeout=60)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return p.returncode == 0 and any(line.startswith("160000 ") for line in p.stdout.splitlines())
 
 
-_recorded: dict[str, tuple[dict[str, Any], frozenset[str], dict[str, str]]] = {}
+UNSUPPORTED_MESSAGE = ("guard mode does not support submodules or nested repositories yet; options: run in a clone "
+                       "without submodules, or use local mode at your own risk")
+
+
+def unsupported_repo_reason(workspace: Path) -> str | None:
+    """The refusal message when ``workspace`` holds submodules or nested repositories, else None."""
+    workspace = Path(workspace)
+    found = _walk_finds_nested(workspace)
+    if found is None and _has_gitlink(workspace):
+        found = "gitlink in the index"
+    return f"{UNSUPPORTED_MESSAGE} (found: {found})" if found else None
+
+
+_recorded: dict[str, dict[str, Any]] = {}
 _lock = threading.Lock()
 
 
@@ -246,10 +234,9 @@ def _key(workspace: Path) -> str:
 
 
 def record_git_identity(workspace: Path) -> None:
-    """Remember ``.git`` (and the nested repos) of ``workspace`` as it is at session start (call before the guard
-    starts). The first record wins: a guard restart must not accept a ``.git`` the container changed meanwhile."""
-    repos, gitfiles, _modules = _scan(Path(workspace))
-    snapshot = (git_identity(workspace), repos, gitfiles)
+    """Remember ``.git`` of ``workspace`` as it is at session start (call before the guard starts). The first
+    record wins: a guard restart must not accept a ``.git`` the container changed meanwhile."""
+    snapshot = git_identity(workspace)
     with _lock:
         _recorded.setdefault(_key(workspace), snapshot)
 
@@ -260,43 +247,13 @@ def forget_git_identity(workspace: Path) -> None:
 
 
 def rearm_git_identity(workspace: Path) -> None:
-    """Record again after an explicit user command (``/local on``): the user takes responsibility for the
-    current ``.git``. Only for a workspace that a guard has recorded."""
+    """Record again after an explicit user command: the user takes responsibility for the current ``.git``.
+    Only for a workspace that a guard has recorded."""
     with _lock:
         if _key(workspace) not in _recorded:
             return
     forget_git_identity(workspace)
     record_git_identity(workspace)
-
-
-def _nested_refusal(key: str, here: str, known: frozenset[str]) -> str | None:
-    """The reason when ``here`` lies in a nested repository that did not exist at guard start."""
-    d = here
-    while d != key and d.startswith(key.rstrip(os.sep) + os.sep):
-        if os.path.lexists(os.path.join(d, ".git")):
-            rel = Path(os.path.relpath(d, key)).as_posix()
-            if not any(os.path.normcase(k) == rel for k in known):
-                return (f"refusing to run git inside {rel}: a nested repository that did not exist when the Docker "
-                        "guard started (the container may have created it, its hooks and config are not "
-                        "read-only). Inspect it by hand, then restart ai-rex.")
-        d = os.path.dirname(d)
-    return None
-
-
-def _gitfile_refusal(workspace: Path, before: dict[str, str]) -> str | None:
-    """The reason when a gitfile (``sub/.git``) changed its content or a new one appeared since guard start: it
-    may now point git at a directory the container planted (``core.fsmonitor`` there runs on the host)."""
-    now = _scan(workspace)[1]
-    for rel, digest in sorted(now.items()):
-        if rel not in before:
-            return (f"refusing to run git: a new gitfile {rel} appeared since the Docker guard started (the "
-                    "container may have created it and pointed it at a planted git directory). Inspect it by hand, "
-                    "then restart ai-rex or run /local on to accept the current state.")
-        if before[rel] != digest:
-            return (f"refusing to run git: the gitfile {rel} changed since the Docker guard started (it may now "
-                    "point at a git directory the container planted). Inspect it by hand, then restart ai-rex "
-                    "or run /local on to accept the current state.")
-    return None
 
 
 def check_git_identity(cwd: Path) -> str | None:
@@ -306,17 +263,12 @@ def check_git_identity(cwd: Path) -> str | None:
     here = os.path.normcase(os.path.realpath(cwd))
     with _lock:
         items = list(_recorded.items())
-    for key, (before, nested, gitfiles) in items:
+    for key, before in items:
         if here != key and not here.startswith(key.rstrip(os.sep) + os.sep):
             continue
         now = git_identity(Path(key))
         if now != before:
             return (f"refusing to run git: .git in {key} changed since the Docker guard started "
                     f"(was {before.get('state')}, now {now.get('state')}; path, inode or symlink contents differ). "
-                    "A command in the container may have replaced it. Inspect .git by hand, then restart "
-                    "ai-rex or run /local on to accept the current state.")
-        reason = _nested_refusal(key, here, frozenset(os.path.normcase(n) for n in nested))
-        reason = reason or _gitfile_refusal(Path(key), gitfiles)
-        if reason:
-            return reason
+                    "A command in the container may have replaced it. Inspect .git by hand, then restart rex.")
     return None
