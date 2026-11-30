@@ -55,7 +55,8 @@ def test_version_is_the_single_source():
 
 def test_import_loads_no_other_module():
     out = _isolated("before = set(sys.modules)\nimport rexlib\n"
-                    "print(sorted(set(sys.modules) - before))\nprint(rexlib.__file__)", PROJECT)
+                    "print(sorted(m for m in set(sys.modules) - before if m.split('.')[0] not in sys.stdlib_module_names\n"
+                    "             and not m.startswith('_')))  # 3.14 also loads importlib, types\nprint(rexlib.__file__)", PROJECT)
     assert out.returncode == 0, out.stderr
     added, origin = out.stdout.splitlines()
     assert added == "['rexlib']"

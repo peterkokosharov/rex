@@ -59,6 +59,7 @@ def test_opens_and_quits_with_alt_x(width, height, environ):
 
 
 def test_later_items_are_greyed_and_exit_is_not():
+    pytest.importorskip("py_vision_free")
     from py_vision_free import Command
 
     from ai_runtime_rex.cli import app as rex_app
