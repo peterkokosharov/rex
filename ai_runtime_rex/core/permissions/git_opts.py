@@ -11,6 +11,7 @@ rule must see ``git push``. Best effort, like the rest of the deny scan."""
 
 from __future__ import annotations
 
+import re
 import shlex
 
 _WITH_VALUE = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--super-prefix",
@@ -21,38 +22,59 @@ _FLAGS = {"-p", "-P", "--paginate", "--no-pager", "--bare", "--no-replace-object
           "--no-optional-locks", "--no-lazy-fetch"}
 
 
+DENIED_WORD = "rex-denied-git-config"  # command word that rules.py turns into an outright DENY
+MAX_ALIAS_DEPTH = 10
+_FORBIDDEN_KEY = re.compile(r"^(include\.path|includeif\..*)$", re.IGNORECASE)
+GIT_CONFIG_ENV = re.compile(r"\bGIT_CONFIG_(?:COUNT|KEY_\d+|VALUE_\d+|PARAMETERS|GLOBAL|SYSTEM)\b")
+
+
 def _alias(option: str) -> tuple[str, str] | None:
-    """``alias.x=push`` -> ``('x', 'push')``; anything else -> None."""
+    """``alias.x=push`` -> ``('x', 'push')`` (name lowercased: git matches alias names case-insensitively)."""
     key, eq, value = option.partition("=")
-    return (key[len("alias."):], value) if eq and key.lower().startswith("alias.") else None
+    return (key[len("alias."):].lower(), value) if eq and key.lower().startswith("alias.") else None
 
 
-def strip_git_options(words: list[str]) -> list[str]:
+def _denied(option: str) -> bool:
+    """A ``-c`` / ``--config-env`` setting that is never allowed: includes and aliases read from the environment."""
+    key = option.partition("=")[0].strip()
+    return bool(_FORBIDDEN_KEY.match(key))
+
+
+def strip_git_options(words: list[str], aliases: dict[str, str] | None = None, depth: int = 0) -> list[str]:
     """``['git', '-C', '.', 'push', 'x']`` -> ``['git', 'push', 'x']``; other commands come back unchanged.
 
-    ``git -c alias.x=push x`` is ``git push``: an alias set on the command line is resolved (a ``!`` shell alias
-    becomes the command it runs), so a ``git push*`` deny rule still matches."""
+    ``git -c alias.x=push x`` is ``git push``: aliases set on the command line are resolved (chained ones too, up
+    to ``MAX_ALIAS_DEPTH``; a ``!`` shell alias becomes the command it runs), so a ``git push*`` deny rule still
+    matches. ``--config-env=alias.*``, ``-c include.path`` / ``includeIf.*`` and a too deep alias chain come back
+    as ``[DENIED_WORD, ...]``, which the rules deny whatever they say."""
     if not words or words[0] != "git":
         return words
-    i, aliases = 1, {}
+    if depth > MAX_ALIAS_DEPTH:
+        return [DENIED_WORD, "alias-chain-too-deep"]
+    i, table = 1, dict(aliases or {})
     while i < len(words):
         w = words[i]
-        if w in _WITH_VALUE:
-            if w == "-c" and i + 1 < len(words) and _alias(words[i + 1]):
-                name, value = _alias(words[i + 1])  # type: ignore[misc]
-                aliases[name] = value
-            i += 2
-        elif w in _FLAGS or w.split("=", 1)[0] in _WITH_VALUE and "=" in w:
+        opt, eq, inline = w.partition("=")
+        if w in _WITH_VALUE or (eq and opt in _WITH_VALUE):
+            if opt in ("-c", "--config-env"):
+                value = inline if eq else (words[i + 1] if i + 1 < len(words) else "")
+                if _denied(value) or (opt == "--config-env" and value.lower().startswith("alias.")):
+                    return [DENIED_WORD, opt]
+                if opt == "-c" and _alias(value):
+                    name, target = _alias(value)  # type: ignore[misc]
+                    table[name] = target
+            i += 1 if eq else 2
+        elif w in _FLAGS:
             i += 1
         else:
             break
     rest = words[i:]
-    if rest and rest[0] in aliases:
-        value = aliases[rest[0]].strip()
+    if rest and rest[0].lower() in table:
+        value = table[rest[0].lower()].strip()
         try:
             expanded = shlex.split(value.lstrip("!"))
         except ValueError:
             expanded = value.lstrip("!").split()
         shell = value.startswith("!")  # a shell alias runs its own command line, not a git subcommand
-        return strip_git_options(expanded + rest[1:] if shell else ["git"] + expanded + rest[1:])
+        return strip_git_options(expanded + rest[1:] if shell else ["git"] + expanded + rest[1:], table, depth + 1)
     return [words[0]] + rest

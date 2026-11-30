@@ -60,6 +60,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from .base import PermissionResult
+from .git_opts import DENIED_WORD, GIT_CONFIG_ENV
 # Re-exports: these names lived here before cleanup step 9; rules.X imports keep working.
 from .bash_parse import (  # noqa: F401
     _ASSIGN, _DASH_C, _DYNAMIC_WORDS, _FUNC_DEF, _INTERPRETERS, _REDIRECT_WORD, _RESERVED, _SAFE_CHARS,
@@ -387,6 +388,9 @@ class PermissionRules:
                 return early
         subjects = _subjects(tool, args, self.workspace)
         strict_subjects, unsafe, too_deep = _strict_subjects(tool, args, subjects, mode)
+        if tool == "bash" and self._git_config_injection(args, strict_subjects):
+            return RuleVerdict(DENY, kind, "deny", None,
+                               "Permission denied (git configuration set from the command line or environment)")
         for alt in real_alternatives(tool, subjects, self.workspace):  # symlinks: deny/ask see the target too
             strict_subjects = strict_subjects + _strict_subjects(tool, args, [alt], mode)[0]
         buffer_path = buffer_target(tool, args)
@@ -418,6 +422,15 @@ class PermissionRules:
         if unsafe and decision == ALLOW:
             return RuleVerdict(ASK, kind, "unsafe", None, unsafe)
         return RuleVerdict(decision, kind, "default", None, f"{mode} default for {kind}")
+
+    @staticmethod
+    def _git_config_injection(args: dict[str, Any], subjects: list[str]) -> bool:
+        """Always denied: GIT_CONFIG_* variables in the command, ``-c include.path``, ``--config-env=alias.*``."""
+        text = str(args.get("command", ""))
+        env = args.get("env")
+        names = " ".join(str(k) for k in env) if isinstance(env, dict) else ""
+        return bool(GIT_CONFIG_ENV.search(text) or GIT_CONFIG_ENV.search(names)
+                    or any(DENIED_WORD in s for s in subjects))
 
     def _too_complex_verdict(self, command: str, kind: str) -> RuleVerdict | None:
         """Size first: no full scan of a command too big or too nested to check in bounded time.
