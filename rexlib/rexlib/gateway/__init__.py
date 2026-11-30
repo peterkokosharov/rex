@@ -4,8 +4,8 @@
 # Licensed under MIT License
 """The model gateway tier (rexlib design 2.1): model classes with free names, fallback, costs, audit.
 
-Steps G1 (configuration, presets), G2 (router, fallback, cooldown, daily caps, cost records) and G3 (price
-table, cost meter, audit events and sinks).
+Steps G1 (configuration, presets), G2 (router, fallback, cooldown, daily caps, cost records), G3 (price
+table, cost meter, audit events and sinks) and ST2 (streaming).
 
     config = GatewayConfig.from_toml("gateway.toml")        # or GatewayConfig.from_dict({...})
     config.classes["large"].models                           # ("sonnet", "gpt"): primary first
@@ -33,7 +33,12 @@ table, cost meter, audit events and sinks).
   callable taking an event), ``StorageAuditSink``, ``JsonlAuditSink``, ``LoggingAuditSink``;
   ``GatewayOptions.audit`` and ``audit_extra``.
 
-Streaming (ST2) follows. This tier imports the core tier (and later ``kikolib``), never the agent tier.
+- Streaming (ST2): ``Gateway.stream(target, request)`` and ``Gateway.provider(target).stream``: fallback and
+  cooldown only before the first chunk with output, ``StreamInterrupted`` (a ``ProviderError`` with the
+  ``partial`` text) after it; cost and audit (``streamed: true``) at the end, also for broken and abandoned
+  streams.
+
+This tier imports the core tier (and later ``kikolib``), never the agent tier.
 """
 
 from .audit import GATEWAY_CALL, AuditEvent, AuditSink, JsonlAuditSink, LoggingAuditSink, StorageAuditSink
@@ -43,8 +48,9 @@ from .costs import CostCapExceeded, CostMeter, LedgerError, cost_usd, day_bounds
 from .presets import PRESETS, PROVIDERS, Preset
 from .prices import ModelPrices, TargetPrice
 from .router import Gateway, GatewayOptions
+from .stream import StreamInterrupted
 
 __all__ = ["CACHE_READ_FACTOR", "CACHE_WRITE_FACTOR", "GATEWAY_CALL", "PRESETS", "PROVIDERS", "AuditEvent",
            "AuditSink", "ClassConfig", "ConfigError", "CostCapExceeded", "CostMeter", "Gateway", "GatewayConfig",
            "GatewayOptions", "JsonlAuditSink", "LedgerError", "LoggingAuditSink", "ModelConfig", "ModelPrices",
-           "Preset", "Price", "StorageAuditSink", "TargetPrice", "cost_usd", "day_bounds", "resolve_timezone"]
+           "Preset", "Price", "StorageAuditSink", "StreamInterrupted", "TargetPrice", "cost_usd", "day_bounds", "resolve_timezone"]

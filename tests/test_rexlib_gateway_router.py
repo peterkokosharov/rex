@@ -332,9 +332,9 @@ def test_provider_binding_satisfies_the_protocol_and_runs_the_loop():
     assert isinstance(bound, Provider) and "large" in repr(bound)
     result = rexlib.run(bound, [ChatMessage.user("hi")])
     assert result.text == "through the gateway" and result.status.value == "complete"
-    with pytest.raises(ProviderError, match="ST2") as info:
-        bound.stream(_req())
-    assert info.value.kind == "unsupported" and not info.value.retryable
+    fakes["a"].script.append("streamed through the gateway")  # a is cooling down: b first, then a
+    fakes["b"].script.append("from b")
+    assert "".join(c.content or "" for c in bound.stream(_req())) == "from b"  # ST2: streaming is routed too
 
 
 def test_owned_ledger_is_closed_by_close_and_by_with():

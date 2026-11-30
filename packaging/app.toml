@@ -127,6 +127,14 @@ src = "rexlib/rexlib/gateway/prices.py"
 dest = "rexlib/gateway/prices.py"
 
 [[payload.file]]
+src = "rexlib/rexlib/gateway/attempts.py"
+dest = "rexlib/gateway/attempts.py"
+
+[[payload.file]]
+src = "rexlib/rexlib/gateway/stream.py"
+dest = "rexlib/gateway/stream.py"
+
+[[payload.file]]
 src = "rexlib/rexlib/providers/__init__.py"
 dest = "rexlib/providers/__init__.py"
 

@@ -8,6 +8,21 @@ Licensed under MIT License
 
 ## 0.9.0.dev0 (unreleased)
 
+- Gateway streaming (step ST2): `Gateway.stream(target, request) -> Iterator[ChatCompletionChunk]`, and
+  `Gateway.provider(target).stream` now routes instead of raising `unsupported`. Target, cap
+  (`CostCapExceeded`, one `refused` event) and keys are checked at the call; the first model is called on the
+  first `next()`. Chunks are held back until the first one with output (text, a tool call, a reasoning field);
+  until then a retryable failure cools the model down and the next one is tried, as in `complete`. After it, a
+  failure raises `StreamInterrupted` (new in `rexlib.__all__`: a `ProviderError` with the upstream kind, status,
+  `retry_after` and `detail`, `partial` = the text passed on, `model`, `__cause__` = the upstream error) and a
+  retryable one cools the model down; no other model is tried. Cost and one audit event per attempt
+  (`streamed: true`) at the end, from the stream's usage or estimated at 4 characters per token
+  (`estimated: true`), for a complete (`ok`), broken (`error`) or abandoned stream (new outcome `abandoned`: the
+  generator was closed, or Ctrl-C / another exception arrived while streaming; the upstream is closed first). A
+  `ProviderError` before the first chunk costs nothing. A ledger failure ends a complete stream with
+  `LedgerError`; after a broken or abandoned one it goes to `notice` and never hides the original outcome.
+  `rexlib/gateway/stream.py` and `rexlib/gateway/attempts.py` (the attempt record, request preparation and the
+  "every model failed" error, moved out of `router.py`).
 - Streaming in the core (step ST1): `rexlib.wire.sse.sse_events(lines, *, max_event_bytes, max_total_bytes)`
   (WHATWG event-stream rules: CRLF and CR-only line ends, comments, multi-line data, `id`/`retry` ignored, one
   space after the colon dropped; 4 MiB per event and 64 MiB per body, else `ProviderError` `bad_response`), used by

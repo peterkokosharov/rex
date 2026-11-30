@@ -11,8 +11,8 @@ Anthropic error-code pages): ``auth`` (401, 403: fix the key, do not retry), ``r
 ``bad_request`` (any other 4xx: the request itself is wrong, every model would refuse it), ``bad_response`` (the
 server answered with something that is not the expected JSON, or a line longer than the limit) and ``tls`` (the
 server's certificate failed verification: a configuration or interception problem, never retried); the gateway
-adds ``storage`` (its cost ledger failed) and ``unsupported`` (the call is not available, e.g. streaming through
-the gateway before step ST2). ``retryable`` is true for ``rate_limit``, ``server``, ``timeout`` and ``network``.
+adds ``storage`` (its cost ledger failed) and ``unsupported`` (the call is not available; kept for providers
+that cannot stream). ``retryable`` is true for ``rate_limit``, ``server``, ``timeout`` and ``network``.
 
 The message never contains a credential: the URL is shown without user info and with credential-like query
 values (``key``, ``token``, ``sig`` ...) replaced by ``***``, and a server that echoes the key or such a value in

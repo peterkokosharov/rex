@@ -112,7 +112,25 @@ with Gateway(config, GatewayOptions(storage=store)) as gateway:
 ```
 
 Tests pass `GatewayOptions(providers={"sonnet": FakeProvider([...])}, env={...}, clock=FakeClock(...))`: no
-network, no waiting. Streaming through the gateway (step ST2) follows.
+network, no waiting.
+
+Streaming through the gateway (step ST2): `gateway.stream(target, request)` (and `gateway.provider(target).stream`)
+routes like `complete`, with fallback and cooldown only **before** the first chunk with output; the caller never
+gets two half answers. After it, a failure ends the stream with `StreamInterrupted` (a `ProviderError` with the
+upstream kind, the text passed on in `partial`, the model in `model`). The cap is checked before dispatch; cost
+and the audit event (`streamed: true`) come at the end, from the stream's usage or estimated (`estimated: true`),
+also for a stream that breaks or that the caller abandons (outcome `abandoned`, e.g. Ctrl-C):
+
+```python
+from rexlib import StreamInterrupted
+
+try:
+    for chunk in gateway.stream("large", ChatRequest([ChatMessage.user("Write a haiku")])):
+        print(chunk.content or "", end="", flush=True)
+except StreamInterrupted as broken:
+    print(f"
+[cut after {len(broken.partial)} characters: {broken.kind}]")
+```
 
 Prices, costs and audit (step G3). `gateway.prices` (a `ModelPrices`) has one price per model and one per class at
 its highest member price, so a loop's cost limit can check a conservative bound before it knows which model

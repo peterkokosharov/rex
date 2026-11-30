@@ -50,7 +50,7 @@ def test_type_checking_block_equals_all_and_exports():
 
 
 USE = '''
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 
 from rexlib import {names}
 
@@ -61,9 +61,12 @@ targets: tuple[str, ...] = config.targets()
 with Gateway(config, GatewayOptions(providers={{}})) as gateway:
     bound: Provider = gateway.provider("c")
     answer: ChatCompletion = gateway.complete("c", ChatRequest([ChatMessage.user("hi")]))
+    pieces: Iterator[ChatCompletionChunk] = gateway.stream("c", ChatRequest([ChatMessage.user("hi")]))
     spent: float = gateway.spent_today("c")
     well: bool = gateway.healthy("m")
 cap_error: ProviderError = CostCapExceeded("c", 1.0, 1.0, 0.0)
+broken: StreamInterrupted = StreamInterrupted(cap_error, "par", "m")
+partial_text: str = broken.partial
 price: Price = Price(1.0, 2.0, 0.1, 1.25)
 preset_url: str = PRESETS["anthropic"].base_url
 here: Container = detect_container(channel="tui")

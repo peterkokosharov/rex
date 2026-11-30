@@ -47,15 +47,15 @@ there is no ``notice`` or it raises too). A cost-cap refusal leaves one ``refuse
 model, tokens or USD); a model skipped for a missing key is not an attempt and leaves no event.
 
 Requests: ``model`` becomes the entry's upstream name; ``max_tokens`` is clamped to ``max_output`` (and set to it
-when the request gives none). Streaming through the gateway is step ST2: ``Gateway.provider(target).stream``
-raises a ``ProviderError`` of kind ``unsupported`` (not retryable) until then. Test with
+when the request gives none). Streaming (step ST2): ``Gateway.stream(target, request)`` and
+``Gateway.provider(target).stream`` follow the same routing, caps and costs, with fallback only before the first
+chunk (``rexlib.gateway.stream``). Test with
 ``GatewayOptions(providers={id: FakeProvider(...)}, env={...}, clock=FakeClock(), monotonic=FakeClock())``: no
 network, no waiting.
 """
 
 from __future__ import annotations
 
-import dataclasses
 import logging
 import threading
 import time
@@ -70,12 +70,14 @@ from rexlib.providers.errors import ProviderError
 from rexlib.providers.openai import OpenAIChat
 from rexlib.storage import SqliteStorage, Storage, StorageError
 
+from .attempts import Attempt, exhausted, prepare, show
 from .audit import ERROR, OK, REFUSED, AuditEvent, AuditSink, StorageAuditSink
 from .config import ConfigError, GatewayConfig, ModelConfig, resolve_timezone
 from .costs import CostCapExceeded, CostMeter, LedgerError, cost_usd, estimate_usage
 from .keys import key_lookup, key_resolver
 from .presets import ANTHROPIC, FAKE
 from .prices import ModelPrices
+from .stream import stream_target
 
 
 @dataclass(frozen=True)
@@ -151,17 +153,18 @@ class Gateway:
     def healthy(self, model_id: str) -> bool:
         """True when ``model_id`` has its key (or needs none) and is not cooling down."""
         if model_id not in self.config.models:
-            raise ValueError(f"unknown model id {_show(model_id)}; known: {', '.join(self.config.models)}")
+            raise ValueError(f"unknown model id {show(model_id)}; known: {', '.join(self.config.models)}")
         return self._has_key(model_id) and not self._cooling(model_id, self.options.monotonic())
 
     def spent_today(self, class_name: str) -> float:
         """USD recorded for ``class_name`` since the last local midnight (``GatewayConfig.timezone``)."""
         if class_name not in self.config.classes:
-            raise ValueError(f"unknown class {_show(class_name)}; known: {', '.join(self.config.classes)}")
+            raise ValueError(f"unknown class {show(class_name)}; known: {', '.join(self.config.classes)}")
         return self.meter.spent(class_name)
 
     def provider(self, target: str) -> Provider:
-        """A ``Provider`` whose ``complete`` routes through this gateway to ``target`` (checked now)."""
+        """A ``Provider`` whose ``complete`` and ``stream`` route through this gateway to ``target`` (checked
+        now)."""
         self._route(target)
         return _TargetProvider(self, target)
 
@@ -176,9 +179,9 @@ class Gateway:
         failures: list[tuple[str, ProviderError]] = []
         for model_id in self._order(members):
             model = self.config.models[model_id]
-            attempt = _Attempt(target, scope, model, request, self.options.monotonic())
+            attempt = Attempt(target, scope, model, request, self.options.monotonic())
             try:
-                completion = self._providers[model_id].complete(_prepare(model, request))
+                completion = self._providers[model_id].complete(prepare(model, request))
             except ProviderError as exc:
                 self._audit(attempt, ERROR, status=exc.status, error=exc.kind)
                 if not exc.retryable:
@@ -188,7 +191,18 @@ class Gateway:
                 continue
             self._charge(attempt, completion)
             return completion
-        raise _exhausted(target, failures)
+        raise exhausted(target, failures)
+
+    def stream(self, target: str, request: ChatRequest) -> Iterator[ChatCompletionChunk]:
+        """The chunks of the first model of ``target`` that starts streaming; fallback and cooldown only before
+        the first chunk with output, ``StreamInterrupted`` (with the ``partial`` text) after it; cost and audit at
+        the end, also for a broken or abandoned stream (``rexlib.gateway.stream``).
+
+        The target, the cap (``CostCapExceeded``) and the keys are checked now; the first model is called on the
+        first ``next()``. Close the generator (or let it end) to release the connection."""
+        scope, members = self._route(target)
+        self._check_caps(target, request)
+        return stream_target(self, target, scope, self._order(members), request)
 
     # --- routing ---------------------------------------------------------------------------------------------
 
@@ -201,7 +215,7 @@ class Gateway:
         if isinstance(target, str) and target in config.models:
             capped = self._capped_classes(target)
             return (capped[0] if capped else self._classes_of(target)[0]), (target,)
-        raise ValueError(f"unknown target {_show(target)}; known: {', '.join(config.targets())}")
+        raise ValueError(f"unknown target {show(target)}; known: {', '.join(config.targets())}")
 
     def _classes_of(self, model_id: str) -> list[str]:
         return [c.name for c in self.config.classes.values() if model_id in c.models]
@@ -263,7 +277,7 @@ class Gateway:
                     outcome=REFUSED, ms=0.0, error=exc.kind, spent=exc.spent, cap=exc.cap, extra=extra))
                 raise
 
-    def _charge(self, attempt: _Attempt, completion: ChatCompletion) -> None:
+    def _charge(self, attempt: Attempt, completion: ChatCompletion) -> None:
         """Record the cost of an answer (``LedgerError`` when the ledger fails) and audit the attempt."""
         model = attempt.model
         usage = Usage.from_dict(completion.usage)
@@ -286,7 +300,7 @@ class Gateway:
 
     # --- audit -----------------------------------------------------------------------------------------------
 
-    def _audit(self, attempt: _Attempt, outcome: str, **fields: Any) -> None:
+    def _audit(self, attempt: Attempt, outcome: str, **fields: Any) -> None:
         """One ``AuditEvent`` of an attempt to the sink (see ``_send``)."""
         options = self.options
         self._send(attempt.request, attempt.model.id, lambda extra: AuditEvent(
@@ -305,7 +319,7 @@ class Gateway:
         try:
             sink(make(dict(options.audit_extra(request)) if options.audit_extra is not None else {}))
         except Exception as exc:  # noqa: BLE001 - any sink failure; the call itself already succeeded or failed
-            self._report(f"audit event of {_show(label)} lost: the audit sink failed ({type(exc).__name__})")
+            self._report(f"audit event of {show(label)} lost: the audit sink failed ({type(exc).__name__})")
 
     def _report(self, message: str) -> None:
         """``message`` to ``notice``; to a logged warning when there is no ``notice`` or it raises."""
@@ -317,17 +331,6 @@ class Gateway:
             except Exception as exc:  # noqa: BLE001 - a broken notice must not fail a call either
                 message = f"{message}; notice failed too ({type(exc).__name__})"
         logging.getLogger(__name__).warning("%s", message)
-
-
-@dataclass(frozen=True)
-class _Attempt:
-    """One model tried for one call: what its audit event and its cost record need."""
-
-    target: str
-    scope: str
-    model: ModelConfig
-    request: ChatRequest
-    started: float
 
 
 class _TargetProvider:
@@ -344,8 +347,7 @@ class _TargetProvider:
         return self.gateway.complete(self.target, request)
 
     def stream(self, request: ChatRequest) -> Iterator[ChatCompletionChunk]:
-        raise ProviderError("streaming through the gateway arrives in rexlib step ST2; use complete()",
-                            kind=ProviderError.UNSUPPORTED)
+        return self.gateway.stream(self.target, request)
 
 
 def _check_caps(config: GatewayConfig) -> None:
@@ -363,7 +365,7 @@ def _build_providers(config: GatewayConfig, options: GatewayOptions,
     given = dict(options.providers)
     unknown = sorted(set(given) - set(config.models))
     if unknown:
-        raise ConfigError(f"GatewayOptions.providers names unknown model {_show(unknown[0])}")
+        raise ConfigError(f"GatewayOptions.providers names unknown model {show(unknown[0])}")
     built: dict[str, Provider] = {}
     for model_id, model in config.models.items():
         if model_id in given:
@@ -382,27 +384,3 @@ def _make_provider(config: GatewayConfig, model: ModelConfig, http_backend: Any,
     assert model.base_url is not None  # ModelConfig guarantees a base_url for every provider but 'fake'
     return client(model.base_url, key, model.model, timeout=config.read_timeout,
                   connect_timeout=config.connect_timeout, http_backend=http_backend)
-
-
-def _prepare(model: ModelConfig, request: ChatRequest) -> ChatRequest:
-    """The request for ``model``: its upstream name, ``max_tokens`` clamped to ``max_output``."""
-    max_tokens = request.max_tokens
-    if model.max_output is not None:
-        max_tokens = model.max_output if max_tokens is None else min(max_tokens, model.max_output)
-    return dataclasses.replace(request, model=model.model, max_tokens=max_tokens)
-
-
-def _exhausted(target: str, failures: list[tuple[str, ProviderError]]) -> ProviderError:
-    """The error after every model failed: each model with its error kind; the last error's kind and status."""
-    last = failures[-1][1]
-    tried = ", ".join(f"{model_id} ({error.kind})" for model_id, error in failures)
-    error = ProviderError(f"every model of {_show(target)} failed: {tried}; last: {last}", kind=last.kind,
-                          status=last.status, retry_after=last.retry_after, detail=last.detail)
-    error.__cause__ = last
-    return error
-
-
-def _show(name: object) -> str:
-    """A caller's name for a message: ``repr``, cut to 40 characters."""
-    text = str(name)
-    return repr(text if len(text) <= 40 else text[:40] + "...")

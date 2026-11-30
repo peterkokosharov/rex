@@ -11,7 +11,8 @@
 One ``AuditEvent`` (kind ``gateway.call``) per attempt: one per model tried, so a call that fell back from one model
 to the next leaves two events. Fields: ``ts`` (wall POSIX seconds), ``target`` (what the caller asked for),
 ``class_name`` (the class charged), ``model`` (model id), ``provider``, ``outcome`` (``ok``: the model answered,
-``error``: it failed, ``refused``: the daily cap was spent and nothing was sent), ``ms`` (duration on the monotonic
+``error``: it failed, ``refused``: the daily cap was spent and nothing was sent, ``abandoned``: the consumer of a
+stream closed it or was interrupted before its end; ``streamed`` attempts only), ``ms`` (duration on the monotonic
 clock), ``status`` (HTTP status of a failure), ``error`` (the ``ProviderError`` kind; ``storage`` when the answer
 arrived but its cost could not be recorded; ``cost_cap`` for a refusal), the four token counts, ``usd``,
 ``streamed``, ``estimated`` (tokens estimated from characters), ``priced``, ``spent`` and ``cap`` (USD, only on a
@@ -49,6 +50,7 @@ GATEWAY_CALL = "gateway.call"
 OK = "ok"
 ERROR = "error"
 REFUSED = "refused"
+ABANDONED = "abandoned"
 _EMPTY: Mapping[str, Any] = MappingProxyType({})
 _SPEND_FIELDS = ("input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens", "usd")
 _LINE_BREAKS = ((" ", "\\u2028"), (" ", "\\u2029"), ("\u0085", "\\u0085"))

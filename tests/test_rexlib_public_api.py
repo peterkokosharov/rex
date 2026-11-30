@@ -25,7 +25,7 @@ PROMISED: tuple[str, ...] = ("AnthropicMessages", "AuditEvent", "AuditSink", "Ch
                              "Gateway", "GatewayConfig", "GatewayOptions", "JsonlAuditSink", "Limits",
                              "LoggingAuditSink", "LoopHooks", "ModelPrices", "OpenAIChat", "PRESETS", "Price",
                              "Provider", "ProviderError", "RunOptions", "RunResult", "RunStatus", "SqliteStorage",
-                             "Stop", "Storage", "StorageAuditSink", "Tool",
+                             "Stop", "Storage", "StorageAuditSink", "StreamInterrupted", "Tool",
                              "ToolCall", "ToolDecision", "ToolPolicy", "ToolRegistry", "ToolResult", "ToolSchema",
                              "Usage", "detect_container", "function_tool", "open_storage", "run")
 UNSTABLE_0X: tuple[str, ...] = ()
@@ -103,6 +103,7 @@ SIGNATURES: dict[str, str] = {
     "JsonlAuditSink": "(path: 'str | os.PathLike[str]') -> 'None'",
     "LoggingAuditSink": "(logger: 'logging.Logger | str' = 'rexlib.audit', level: 'int' = 20) -> 'None'",
     "StorageAuditSink": "(storage: 'Storage') -> 'None'",
+    "StreamInterrupted": "(error: 'ProviderError', partial: 'str', model: 'str') -> 'None'",
 }
 # G3: the price table, the cost meter and the audit sinks.
 PRICES_SIGNATURES: dict[str, str] = {
@@ -127,6 +128,7 @@ CONFIG_SIGNATURES: dict[str, str] = {
 }
 GATEWAY_SIGNATURES: dict[str, str] = {
     "complete": "(self, target: 'str', request: 'ChatRequest') -> 'ChatCompletion'",
+    "stream": "(self, target: 'str', request: 'ChatRequest') -> 'Iterator[ChatCompletionChunk]'",
     "provider": "(self, target: 'str') -> 'Provider'",
     "targets": "(self) -> 'tuple[str, ...]'",
     "healthy": "(self, model_id: 'str') -> 'bool'",
