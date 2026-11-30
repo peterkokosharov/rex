@@ -15,6 +15,10 @@ import time
 from dataclasses import dataclass
 from typing import Any, Mapping
 
+from .bash_util import (  # noqa: F401  (scrub names are re-exported)
+    _NOT_SECRET_NAMES, _SECRET_NAME_PARTS, _SECRET_PREFIXES, _SECRET_SUFFIXES, clamp_timeout, is_secret_env,
+    is_secret_env_name, path_fits_choice, scrubbed_env,
+)
 from .base import Tool, ToolSchema
 from ..guard import get_guard_client
 from ..config import Config
@@ -310,7 +314,7 @@ def resolve_shell(choice: str = "auto", nt: bool | None = None, bash: Any = None
     ``path``: an exact executable for ``choice`` (the install-time record); used when it exists.
     """
     nt = (os.name == "nt") if nt is None else nt
-    if path and choice in ("bash", "powershell", "cmd") and isfile(path):
+    if path and choice in ("bash", "powershell", "cmd") and isfile(path) and path_fits_choice(choice, path):
         return _exact_shell(choice, path, nt)
     lookup = _ShellLookup(nt, bash or find_bash, powershell or find_powershell, cmd or find_cmd, bash is not None,
                           environ, platform, isfile, executable, which)
@@ -410,7 +414,7 @@ class BashTool(Tool):
         try:
             return guard.bash_exec(
                 command=kwargs["command"],
-                timeout=kwargs.get("timeout", 30),
+                timeout=clamp_timeout(kwargs.get("timeout")),
                 cwd=kwargs.get("cwd", "."),
                 env=kwargs.get("env"),
                 cancel=self.cancel_event,
@@ -420,7 +424,7 @@ class BashTool(Tool):
 
     def _exec_local(self, **kwargs: Any) -> dict[str, Any]:
         command = kwargs["command"]
-        timeout = kwargs.get("timeout", 30)
+        timeout = clamp_timeout(kwargs.get("timeout"))
         from pathlib import Path
         from .fileops import resolve_in_workspace
         try:
@@ -576,52 +580,10 @@ def _decode(data: bytes, encoding: str | None = None) -> str:
     return text.replace("\r\n", "\n").replace("\r", "\n")
 
 
-# Variables that look like credentials are never passed to agent commands.
-# This scrub and the `git push` check below are guard rails against accidents,
-# NOT a security boundary: on Linux a command can still read the parent's
-# environment from /proc/<ppid>/environ. Real isolation needs the Docker guard.
-_SECRET_NAME_PARTS = ("KEY", "TOKEN", "SECRET", "PASSWORD", "PASSWD", "CREDENTIAL",
-                      "AUTH", "COOKIE", "DATABASE_URL")
-_SECRET_SUFFIXES = ("_PAT",)
-_SECRET_PREFIXES = ("AI_REX_LITELLM", "RUNTIME_LITELLM", "LITELLM")
-# Exact names that match a secret pattern but are needed and hold no secret
-# themselves (XAUTHORITY is the path X11 GUI programs need to find their cookie).
-_NOT_SECRET_NAMES = frozenset({"XAUTHORITY"})
-
 # `git push` check. This is a guard rail against an accidental push by the
 # model, NOT a security boundary: aliases, scripts or `sh -c` with quoting
 # tricks can still reach the network. Real isolation needs the Docker guard.
 _GIT_PUSH_RE = re.compile(r"\bgit\b[^;&|\n]*\bpush\b")
-
-
-def is_secret_env_name(name: str) -> bool:
-    upper = name.upper()
-    if upper in _NOT_SECRET_NAMES:
-        return False
-    return (
-        upper.startswith(_SECRET_PREFIXES)
-        or upper.endswith(_SECRET_SUFFIXES)
-        or any(part in upper for part in _SECRET_NAME_PARTS)
-    )
-
-
-def is_secret_env(name: str, value: str) -> bool:
-    """Name looks like a credential, or a proxy URL carries user:pass@."""
-    if is_secret_env_name(name):
-        return True
-    return "PROXY" in name.upper() and "@" in (value or "")
-
-
-def scrubbed_env(base: Mapping[str, str] | None = None, extra: Mapping[str, str] | None = None) -> dict[str, str]:
-    """Copy of the environment without credential-like variables.
-
-    PATH, HOME/USERPROFILE, SYSTEMROOT, TEMP/TMP, LANG and other ordinary
-    variables are kept so commands still work on Windows, Linux and macOS.
-    """
-    source = dict(os.environ if base is None else base)
-    if extra:
-        source.update(extra)
-    return {k: v for k, v in source.items() if not is_secret_env(k, v)}
 
 
 def blocks_git_push(command: str) -> bool:
