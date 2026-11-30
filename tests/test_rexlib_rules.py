@@ -9,8 +9,9 @@ Scans ``rexlib/rexlib/**/*.py``. There is NO allow list: every rule holds from t
 
 - Imports: only the standard library, ``rexlib`` itself and ``kikolib``; ``kikolib`` only in the gateway and
   agent tiers. Tiers by top-level name: core = ``__init__``, ``messages``, ``tools`` (not ``tools.builtin``),
-  ``wire``, ``providers``, ``loop``, ``testing``, ``storage``, ``container``; gateway = ``gateway``, ``proxy``; agent = everything
-  else. The core imports no gateway or agent module; gateway and agent never import each other. Exception: the
+  ``wire``, ``providers``, ``loop``, ``testing``, ``storage``, ``container``; gateway = ``gateway``, ``proxy``; app = ``cli``, ``app`` (prompts and app kits
+  over the other tiers); agent = everything else. The core imports no gateway, agent or app module; gateway and
+  agent never import each other; only the app tier imports the app tier (it may import every tier). Exception: the
   ``if TYPE_CHECKING:`` block of ``__init__.py`` may import each lazy export from the module ``_EXPORTS`` names
   for it (type-only), only when ``__init__.py`` itself defines ``TYPE_CHECKING = False`` (so the block never runs).
 - The scanner's own tests are in ``tests/test_rexlib_rules_scanner.py``.
@@ -38,6 +39,7 @@ ROOT = Path(__file__).resolve().parent.parent
 PACKAGE = ROOT / "rexlib" / "rexlib"
 CORE = {"__init__", "messages", "tools", "wire", "providers", "loop", "testing", "storage", "container"}
 GATEWAY = {"gateway", "proxy"}
+APP = {"cli", "app"}
 ENV_READERS = ("settings/", "container/probe.py", "gateway/keys.py")
 SQLITE_USERS = ("storage/",)
 CWD_READERS = ("api.py",)
@@ -86,6 +88,8 @@ def tier(parts: list[str]) -> str:
         return "agent"
     if parts[0] in CORE:
         return "core"
+    if parts[0] in APP:
+        return "app"
     return "gateway" if parts[0] in GATEWAY else "agent"
 
 
@@ -130,7 +134,7 @@ def _import_problems(name: str, own: str) -> list[str]:
         other = tier(name.split(".")[1:])
         if own == "core" and other != "core":
             return [f"core imports {other} module {name}"]
-        if {own, other} == {"gateway", "agent"}:
+        if {own, other} == {"gateway", "agent"} or (other == "app" and own != "app"):
             return [f"{own} imports {other} module {name}"]
         return []
     if top == "kikolib":

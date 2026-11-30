@@ -187,6 +187,24 @@ Values: `host_app` intellij, vscode, windows-terminal, conhost, apple-terminal, 
 wsl, ci, codespaces, flatpak, podman; `channel` tui, gui, web, cli (the default), embedded. Tests inject a
 `rexlib.container.Probe` (environment, file reader, parent-process lookup, OS name, streams).
 
+A prompt for any app (`rexlib.cli`, 0.x: reachable by module name, not promised): a line-based REPL over a
+gateway, stdlib only, no curses. It streams answers, runs tools behind permission questions and knows `/help`,
+`/tools`, `/cost` (today per class and this session), `/model NAME` (or `/class`), `/reset` and `/quit`. Ctrl-C
+cancels an answer; a second Ctrl-C at the prompt (or Ctrl-D) quits. When `container.interactive` is false there
+are no colours, each line read is echoed, and a tool call that would ask is denied. Keys are never printed.
+
+```python
+from rexlib import GatewayConfig, cli, detect_container
+
+config = GatewayConfig.from_toml("gateway.toml")
+cli.workflow(config, detect_container(channel="cli"), tools=[add],
+             options=cli.CliOptions(policy={"add": "auto", "*": "ask"}, outward=frozenset({"fetch"})))
+```
+
+`policy` is a table `tool -> auto | ask | forbid` or a `ToolPolicy` (its `decide`); without one every tool asks.
+Outward tools always ask and offer no "always". Tests pass `CliOptions(input_fn=..., output=io.StringIO(),
+gateway_options=GatewayOptions(providers={"m": FakeProvider([...])}))`. `rex rt` (no arguments) is this prompt.
+
 Tests live in the rex repository (`tests/test_rexlib_*.py`) and are not part of the wheel.
 
 License: MIT (see `LICENSE`).

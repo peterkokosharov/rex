@@ -16,6 +16,7 @@ def test_tiers():
     assert tier(["tools", "builtin", "bash"]) == "agent" and tier(["api"]) == "agent" == tier(["settings"])
     assert tier(["gateway", "router"]) == "gateway" and tier(["proxy"]) == "gateway"
     assert tier(["wire", "openai_chat"]) == "core"
+    assert tier(["cli"]) == "app" == tier(["cli", "repl"]) and tier(["app", "commands"]) == "app"
 
 
 CLEAN = '''
@@ -62,6 +63,13 @@ def test_import_rules():
     assert scan_source("api.py", "from . import loop, messages\nfrom .gateway.router import x\n") == \
         ["api.py:agent imports gateway module rexlib.gateway.router"]
     assert scan_source("gateway/costs.py", "from ..loop import Limits\n") == []
+    # the app tier (rexlib.cli) may import every tier; no other tier imports it
+    assert scan_source("cli/repl.py", "from ..gateway import Gateway\nfrom ..loop import run\nfrom ..api import A\n") == []
+    assert scan_source("loop/core.py", "from ..cli import workflow\n") == \
+        ["loop/core.py:core imports app module rexlib.cli"]
+    assert scan_source("gateway/router.py", "import rexlib.cli.repl\n") == \
+        ["gateway/router.py:gateway imports app module rexlib.cli.repl"]
+    assert scan_source("api.py", "from .cli import repl\n") == ["api.py:agent imports app module rexlib.cli"]
 
 
 def test_absolute_and_lazy_rexlib_imports_keep_the_tiers():

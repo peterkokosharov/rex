@@ -28,7 +28,8 @@ PROMISED: tuple[str, ...] = ("AnthropicMessages", "AuditEvent", "AuditSink", "Ch
                              "Stop", "Storage", "StorageAuditSink", "StreamInterrupted", "Tool",
                              "ToolCall", "ToolDecision", "ToolPolicy", "ToolRegistry", "ToolResult", "ToolSchema",
                              "Usage", "detect_container", "function_tool", "open_storage", "run")
-UNSTABLE_0X: tuple[str, ...] = ()
+UNSTABLE_0X: tuple[str, ...] = ("rexlib.cli:CliOptions", "rexlib.cli:Permissions", "rexlib.cli:Session",
+                                "rexlib.cli:workflow")
 # Field names and order of every promised dataclass (positional construction depends on the order).
 FIELDS: dict[str, tuple[str, ...]] = {
     "AuditEvent": ("ts", "target", "class_name", "model", "provider", "outcome", "ms", "status", "error",
@@ -219,6 +220,21 @@ def test_unstable_names_resolve_by_module_and_are_not_reexported():
         assert name not in rexlib.__all__, f"0.x name {name} re-exported from rexlib (R10)"
         doc = importlib.import_module(module).__doc__ or ""
         assert doc.startswith("Unstable (0.x)"), f"{module} docstring must start 'Unstable (0.x)'"
+
+
+CLI_WORKFLOW = ("(config: 'GatewayConfig', container: 'Container', *, tools: 'ToolRegistry | Iterable[Tool]' = (), "
+                "options: 'CliOptions | None' = None) -> 'int'")
+CLI_OPTIONS = ("policy", "outward", "storage", "gateway_options", "target", "system", "prompt", "input_fn", "output",
+               "limits", "stream")
+
+
+def test_cli_snapshot():
+    """0.x (R10): visible here, allowed to change in a minor release."""
+    cli = importlib.import_module("rexlib.cli")
+    assert str(inspect.signature(cli.workflow)) == CLI_WORKFLOW
+    assert tuple(f.name for f in dataclasses.fields(cli.CliOptions)) == CLI_OPTIONS
+    assert tuple(cli.COMMANDS) == ("help", "tools", "cost", "model", "class", "reset", "quit", "exit", "q")
+    assert "cli" not in rexlib.__all__
 
 
 def test_gateway_snapshot():

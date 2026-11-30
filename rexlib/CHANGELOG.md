@@ -8,6 +8,17 @@ Licensed under MIT License
 
 ## 0.9.0.dev0 (unreleased)
 
+- `rexlib.cli` (0.x, not in `__all__`; `from rexlib import cli`): a line-based prompt over a gateway.
+  `workflow(config, container, *, tools=(), options=None) -> int` and `CliOptions` (policy, outward, storage,
+  gateway_options, target, system, prompt, input_fn, output, limits, stream). Streams answers through
+  `gateway.provider(target)` and `run(stream=True)`; slash commands `/help`, `/tools`, `/cost`
+  (`Gateway.spent_today` per class, this session), `/model` = `/class`, `/reset`, `/quit` = `/exit` = `/q`;
+  permissions from a `ToolPolicy.decide` or a table `auto | ask | forbid` (default: every tool asks), outward
+  tools always ask, "always" lasts for the session, nothing is asked when not interactive (denied); Ctrl-C cancels
+  the answer (the turn leaves the history, the stream is closed), a second Ctrl-C at the prompt or EOF quits; no
+  colours and an echo of each line when not interactive; keys never printed. New app tier in the rules test
+  (`cli`, `app`: may import every tier, imported by none). `rex rt` with no arguments now runs it.
+
 - ST1-ST3 review fixes (independent Opus review): both providers turn a stream chunk of a shape no server sends
   (`usage` not an object, a `delta` list, `choices` not a list of objects, an Anthropic `message` string, a
   block without `index`) and event data that is not a JSON object (a NUL byte, a cut object; OpenAI used to skip

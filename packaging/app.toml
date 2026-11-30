@@ -199,6 +199,34 @@ src = "rexlib/rexlib/wire/sse.py"
 dest = "rexlib/wire/sse.py"
 
 [[payload.file]]
+src = "rexlib/rexlib/cli/__init__.py"
+dest = "rexlib/cli/__init__.py"
+
+[[payload.file]]
+src = "rexlib/rexlib/cli/commands.py"
+dest = "rexlib/cli/commands.py"
+
+[[payload.file]]
+src = "rexlib/rexlib/cli/console.py"
+dest = "rexlib/cli/console.py"
+
+[[payload.file]]
+src = "rexlib/rexlib/cli/options.py"
+dest = "rexlib/cli/options.py"
+
+[[payload.file]]
+src = "rexlib/rexlib/cli/permissions.py"
+dest = "rexlib/cli/permissions.py"
+
+[[payload.file]]
+src = "rexlib/rexlib/cli/repl.py"
+dest = "rexlib/cli/repl.py"
+
+[[payload.file]]
+src = "rexlib/rexlib/cli/session.py"
+dest = "rexlib/cli/session.py"
+
+[[payload.file]]
 src = "packaging/ai-rex.cmd.in"
 dest = "ai-rex.cmd"
 
