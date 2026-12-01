@@ -3,7 +3,7 @@
 # AI models: claude-opus-5-5
 # Licensed under MIT License
 """The ``rex`` command: one name for every mode. ``rex rt`` = the rexlib prompt, ``rex rt ARGS`` = ai-rex,
-``rex cli`` = the terminal UI, ``rex ui`` and ``rex web`` (not built yet), ``rex doctor`` (which modes work here
+``rex cli`` (the terminal UI: hidden in 0.9.2, prints "not available"), ``rex ui`` and ``rex web`` (not built yet), ``rex doctor`` (which modes work here
 and why), ``rex sysinfo`` (where this rex runs: ``rexlib.container`` with sources; ``--json``), ``rex`` /
 ``rex help`` (short help).
 
@@ -23,8 +23,10 @@ from typing import Callable, Mapping, Optional, TextIO
 
 from . import paths
 
-USAGE = "usage: rex [help | doctor | sysinfo [--json] | rt ARGS | cli | ui | web | --version]"
-NOT_BUILT = "rex {mode}: not built yet; use rex cli (terminal) or rex rt (ai-rex)"
+USAGE = "usage: rex [help | doctor | sysinfo [--json] | rt ARGS | --version]"
+NOT_BUILT = "rex {mode}: not built yet; use rex rt"
+TUI_AVAILABLE = False  # the terminal UI (rex cli) is a mockup (dialogs do not work, no chat): not shipped in 0.9.2
+TUI_HIDDEN = "rex cli: not available in this release, use `rex rt`"
 EXIT_USAGE = 2
 KIKO_HINT = "start your backend (kiko listens on 127.0.0.1:4000) or set [backend] in rex.config"
 
@@ -82,9 +84,11 @@ def modes(m: Machine) -> list[tuple[str, bool, str]]:
         cli = (False, "needs py-vision-free: " + m.toolkit_why)
     else:
         cli = (True, "terminal present, py-vision-free found")
-    ui_why = "not built yet" + ("" if m.display else "; and no display here: use rex cli or rex web")
-    return [("rt", True, "the ai-rex engine; works everywhere, also in pipes and scripts"), ("cli", *cli),
-            ("ui", False, ui_why), ("web", False, "not built yet")]
+    ui_why = "not built yet" + ("" if m.display else "; and no display here: use rex rt")
+    shown = [("rt", True, "the ai-rex engine; works everywhere, also in pipes and scripts")]
+    if TUI_AVAILABLE:
+        shown.append(("cli", *cli))
+    return shown + [("ui", False, ui_why), ("web", False, "not built yet")]
 
 
 def version() -> str:
@@ -96,7 +100,6 @@ def help_text(m: Machine) -> str:
     lines = [f"rex {version()}: one command for every ai-rex mode", USAGE, "",
              "  rex rt        the interactive prompt (rexlib.cli: /help /tools /cost /model /quit)",
              "  rex rt ARGS   the ai-rex engine, exactly like \"ai-rex ARGS\" (rex rt --help for its options)",
-             "  rex cli       the terminal UI",
              "  rex ui        the desktop window (not built yet)",
              "  rex web       the browser UI (not built yet)",
              "  rex doctor    which modes work on this machine and why",
@@ -214,6 +217,9 @@ def main(argv: Optional[list[str]] = None) -> int:
         from . import sysinfo
         return sysinfo.main(args[1:])
     if word == "cli":
+        if not TUI_AVAILABLE:
+            print(TUI_HIDDEN, file=sys.stderr)
+            return EXIT_USAGE
         from . import main as tui
         return tui.main()
     if word in ("ui", "web"):

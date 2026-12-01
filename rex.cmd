@@ -5,7 +5,7 @@ REM AI models: claude-opus-5-5
 REM rex from a git checkout (no install). Uses "py -3" if present, else "python".
 REM   rex rt          the rexlib prompt (ai_runtime_rex.rt: rexlib.cli with the rex tools)
 REM   rex rt ARGS     the ai-rex engine, exactly like "ai-rex ARGS" (never loads the TUI code)
-REM   rex cli         the terminal UI;  rex doctor, rex help, rex ui, rex web: ai_runtime_rex.cli.launch
+REM   (rex cli, the terminal UI, is hidden in 0.9.2)  rex doctor, rex help, rex ui, rex web: ai_runtime_rex.cli.launch
 setlocal
 REM No trailing ";": an empty PYTHONPATH entry would put the current directory on sys.path.
 set "REX_PP=%~dp0"

@@ -27,7 +27,7 @@ here="$(cd "$(dirname "$0")" && pwd)"
 PYTHONPATH="$here/lib${PYTHONPATH:+:$PYTHONPATH}" exec python3 -P -m runtime "$@"
 """
 REX_CMD = """@echo off
-REM rex launcher (portable install): rex rt = the rexlib prompt, rex rt ARGS = ai-rex ARGS, rex cli, rex doctor, rex help. Same Python as ai-rex.
+REM rex launcher (portable install): rex rt = the rexlib prompt, rex rt ARGS = ai-rex ARGS, rex doctor, rex help. Same Python as ai-rex.
 setlocal
 REM No trailing ";": an empty PYTHONPATH entry would put the current directory on sys.path.
 set "REX_PP=%~dp0lib"
@@ -49,7 +49,7 @@ REM cmd cannot drop the first word from %%*, so Python drops "rt" and runs the m
 exit /b %ERRORLEVEL%
 """
 REX_SH = """#!/bin/sh
-# rex launcher (portable install): rex rt = the rexlib prompt, rex rt ARGS = ai-rex ARGS, rex cli, rex doctor, rex help. Same Python as ai-rex.
+# rex launcher (portable install): rex rt = the rexlib prompt, rex rt ARGS = ai-rex ARGS, rex doctor, rex help. Same Python as ai-rex.
 here="$(cd "$(dirname "$0")" && pwd)"
 export PYTHONPATH="$here/lib${PYTHONPATH:+:$PYTHONPATH}"
 if [ "${1-}" = rt ] && { [ "$#" -eq 1 ] || { [ "$#" -eq 2 ] && [ -z "$2" ]; }; }; then exec python3 -P -m ai_runtime_rex.rt; fi

@@ -52,7 +52,7 @@ Portable install into ONE folder (no shortcut; the user PATH entry only with `--
 python scripts\install_ai_rex.py C:\Users\<you>\apps\ai-rex --path
 ```
 
-It writes `ai-rex.cmd` and `rex.cmd` (`rex rt ARGS` = ai-rex; a bare `rex rt` is the smaller rexlib prompt, which always runs its tools LOCALLY, never in the guard; `rex cli`, `rex doctor`, `rex help`) and prints the full
+It writes `ai-rex.cmd` and `rex.cmd` (`rex rt ARGS` = ai-rex; a bare `rex rt` is the smaller rexlib prompt, which always runs its tools LOCALLY, never in the guard; `rex doctor`, `rex help`) and prints the full
 launcher path, e.g. `C:\Users\<you>\apps\ai-rex\ai-rex.cmd`. `--path` adds the folder to the user PATH (HKCU
 `Environment`, only if missing), `--no-path` never; restart IntelliJ or VS Code once so their terminals see it.
 Uninstall: run `uninstall.cmd` in the folder (it also removes the PATH entry it added) (`python scripts\install_ai_rex.py --uninstall <folder>` also works). `uninstall.cmd` in the

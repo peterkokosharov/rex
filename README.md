@@ -55,7 +55,6 @@ python scripts\install_ai_rex.py %USERPROFILE%\apps\ai-rex --path     # Windows 
 ```
 rex rt                  # the prompt (rexlib.cli): /help /tools /cost /model /quit
 rex rt -i "hello"       # the engine: exactly "ai-rex -i hello" (same output, exit code, pipes)
-rex cli                 # the terminal UI (needs a terminal and py-vision-free)
 rex doctor              # which modes work on this machine and why
 rex                     # short help (also: rex help, rex --version)
 ```
@@ -69,8 +68,8 @@ it runs without a terminal). Uninstall takes off only the entry it added. On Lin
 wrappers `~/.local/bin/ai-rex` and `~/.local/bin/rex`. **IDE terminals** (IntelliJ, VS Code) inherit PATH from the
 IDE: restart the IDE once after the install, then `rex` works in every project's terminal.
 
-`rex doctor` checks: terminal present (else no `rex cli`; use `rex rt` in pipes and scripts), display present (else
-no `rex ui`: use `rex cli` or `rex web`), py-vision-free found, `rex.config` found, backend reachable (kiko listens
+`rex doctor` checks: terminal present (use `rex rt` in pipes and scripts), display present (else
+no `rex ui`: use `rex rt`), py-vision-free found, `rex.config` found, backend reachable (kiko listens
 on 127.0.0.1:4000).
 
 Linux, macOS, FreeBSD (POSIX `sh`, no pip, no venv):
@@ -99,7 +98,7 @@ as a normal dependency. From a checkout without installing, ai-rex uses a pip-in
 `build/kikolib-wheel/` (fetch it once: `python scripts/kikolib_wheel.py path`); with neither it says so.
 
 From a checkout without installing, `rex` / `rex.cmd` at the repository root take the same words as the installed
-`rex` (`rex rt`, `rex cli`, `rex doctor`, `rex help`): `.\rex rt` (cmd/PowerShell) or `./rex rt` (Git Bash).
+`rex` (`rex rt`, `rex doctor`, `rex help`): `.\rex rt` (cmd/PowerShell) or `./rex rt` (Git Bash).
 
 Docker guard image (the secure default for tool execution):
 

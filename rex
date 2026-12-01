@@ -5,7 +5,7 @@
 # rex from a git checkout (no install). Works from any directory.
 #   rex rt          the rexlib prompt (ai_runtime_rex.rt: rexlib.cli with the rex tools)
 #   rex rt ARGS     the ai-rex engine, exactly like "ai-rex ARGS" (never loads the TUI code)
-#   rex cli         the terminal UI;  rex doctor, rex help, rex ui, rex web: ai_runtime_rex.cli.launch
+#   (rex cli, the terminal UI, is hidden in 0.9.2)  rex doctor, rex help, rex ui, rex web: ai_runtime_rex.cli.launch
 here="$(cd "$(dirname "$0")" && pwd)"
 export PYTHONPATH="$here${PYTHONPATH:+:$PYTHONPATH}"
 if [ "${1-}" = rt ] && { [ "$#" -eq 1 ] || { [ "$#" -eq 2 ] && [ -z "$2" ]; }; }; then exec python3 -P -m ai_runtime_rex.rt; fi

@@ -17,21 +17,27 @@ def _modes(m):
     return {name: (ok, why) for name, ok, why in launch.modes(m)}
 
 
-def test_no_tty_means_no_cli_but_rt_works():
+@pytest.fixture
+def tui_on(monkeypatch):
+    """The TUI is hidden in 0.9.2 (launch.TUI_AVAILABLE is False); its availability rules stay tested for later."""
+    monkeypatch.setattr(launch, "TUI_AVAILABLE", True)
+
+
+def test_no_tty_means_no_cli_but_rt_works(tui_on):
     got = _modes(_m(terminal=False))
     assert got["rt"][0] is True
     assert got["cli"][0] is False and "no terminal" in got["cli"][1]
 
 
-def test_missing_toolkit_names_py_vision_free():
+def test_missing_toolkit_names_py_vision_free(tui_on):
     got = _modes(_m(toolkit=False))
     assert got["cli"][0] is False and "py-vision-free" in got["cli"][1]
     assert _modes(_m())["cli"][0] is True
 
 
-def test_ui_and_web_are_not_built_and_no_display_points_to_cli_or_web():
+def test_ui_and_web_are_not_built_and_no_display_points_to_rt():
     got = _modes(_m(display=False))
-    assert got["ui"] == (False, "not built yet; and no display here: use rex cli or rex web")
+    assert got["ui"] == (False, "not built yet; and no display here: use rex rt")
     assert got["web"] == (False, "not built yet")
     assert _modes(_m())["ui"] == (False, "not built yet")
 
@@ -46,8 +52,9 @@ def test_display_rules(env, platform, present):
 def test_help_lists_every_mode(capsys):
     assert launch.main(["help"]) == 0
     out = capsys.readouterr().out
-    for word in ("rex rt", "rex cli", "rex ui", "rex web", "rex doctor", "modes here:"):
+    for word in ("rex rt", "rex ui", "rex web", "rex doctor", "modes here:"):
         assert word in out
+    assert "rex cli" not in out and "cli" not in launch.USAGE  # the TUI is not shipped in 0.9.2
     assert launch.main([]) == 0 and capsys.readouterr().out == out
 
 
@@ -56,6 +63,19 @@ def test_ui_and_web_say_one_line_and_exit_2(capsys, mode):
     assert launch.main([mode]) == 2
     err = capsys.readouterr().err
     assert err.count("\n") == 1 and f"rex {mode}: not built yet" in err
+
+
+def test_rex_cli_says_it_is_not_available_and_never_loads_the_tui(capsys):
+    import sys
+    assert launch.main(["cli"]) == 2
+    captured = capsys.readouterr()
+    assert captured.err.strip() == "rex cli: not available in this release, use `rex rt`" and captured.out == ""
+    assert "ai_runtime_rex.cli.app" not in sys.modules
+    assert launch.TUI_AVAILABLE is False
+
+
+def test_doctor_does_not_list_cli():
+    assert "cli" not in _modes(_m())
 
 
 def test_unknown_word_is_usage_exit_2(capsys):
@@ -74,7 +94,7 @@ def test_doctor_lines_report_config_and_backend():
     assert seen == ["http://127.0.0.1:9/v1"]
     assert "config          yes  C:\\x\\rex.config (install folder)" in text
     assert "backend         no   refused; start your backend (kiko" in text
-    assert "rex cli  no: no terminal" in text and "use rex cli or rex web" in text and "rex rt   works" in text
+    assert "rex cli" not in text and "rex rt   works" in text
 
 
 def test_doctor_without_config_says_no():

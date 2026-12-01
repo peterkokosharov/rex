@@ -48,7 +48,6 @@ rex [help | doctor | sysinfo [--json] | rt ARGS | cli | ui | web | --version]
 | Command | What it is | Works where |
 |---|---|---|
 | `rex rt` | The assistant. With no arguments it opens the rex prompt (section 3); with options or text (`rex rt -i ...`) it is the engine `ai-rex` and answers once (section 5). | Everywhere: a terminal, a pipe, a script, an IDE run window. Needs nothing else. |
-| `rex cli` | The full-screen terminal interface. | Only in a real terminal (stdin and stdout must be a terminal) and only when the py-vision-free toolkit is present. |
 | `rex ui` | A desktop window. | Not built yet. |
 | `rex web` | A browser interface. | Not built yet. |
 | `rex doctor` | Tells you which of the above work on this machine, and why. | Everywhere. |
@@ -61,7 +60,7 @@ command `ai-rex X`. A bare `rex rt` is the rex prompt below; a bare `ai-rex` is 
 **Reading `rex doctor`**. Example (run from a git checkout inside a script, so several lines say "no"):
 
 ```
-rex doctor: rex 0.3.0, Python 3.14.7 (...\python.exe)
+rex doctor: rex 0.9.2, Python 3.14.7 (...\python.exe)
   terminal        no   stdin or stdout is not a terminal (pipe, script or IDE run window)
   display         yes  Windows desktop
   py-vision-free  no   not in ...\vendor\py_vision_free and not installed in this Python
@@ -69,16 +68,14 @@ rex doctor: rex 0.3.0, Python 3.14.7 (...\python.exe)
   backend         yes  HTTP 200 from http://127.0.0.1:4000/health
 modes:
   rex rt   works
-  rex cli  no: no terminal here (stdin/stdout are not a TTY); use rex rt in pipes and scripts
   rex ui   no: not built yet
   rex web  no: not built yet
 ```
 
 How to read it: each line is a check, `yes` or `no`, with the reason. `terminal` = you are in a real terminal;
-`display` = a desktop exists; `py-vision-free` = the toolkit `rex cli` needs; `config` = an installed `rex.config`
+`display` = a desktop exists; `config` = an installed `rex.config`
 was found; `backend` = the model gateway answers. The `modes:` block is the result. For daily work you only need
-`rex rt works` and `backend yes`. `rex cli no` is normal when the toolkit is not installed or you are not in a
-terminal.
+`rex rt works` and `backend yes`.
 
 ## 3. The interactive prompt (`rex rt`, `ai-rex`)
 
@@ -105,7 +102,7 @@ The rest of this section describes the full prompt of `ai-rex`.
 **The banner.** On start you see lines like these (details vary):
 
 ```
->> rex 0.3.0 . sonnet via kiko
+>> rex 0.9.2 . sonnet via kiko
    C:\work\myproject . /help
 tools: local (Docker not found) - reads allowed, every write or command asks first
 shell: Git Bash (C:\Program Files\Git\bin\bash.exe; bash syntax)
@@ -287,7 +284,7 @@ rex sysinfo: where this rex runs (hints only, never use them for a security deci
 ```
 
 `rex sysinfo --json` prints the same as JSON (`os`, `host_app`, `mode`, `hints`, `channel`, `interactive`,
-`evidence`). In `rex cli` the same rows are under **Rex > Sysinfo**. Section 8 explains the values.
+`evidence`). Section 8 explains the values.
 
 Useful variables: `AI_REX_MODEL`, `AI_REX_BACKEND`, `AI_REX_BASE_URL`, `AI_REX_PORT`, `AI_REX_TIMEOUT`,
 `AI_REX_SHELL`, `AI_REX_ALLOW_BUFFER`, `AI_REX_STATE_DIR`, `AI_REX_CONFIG`. To see what is really in effect run
@@ -300,8 +297,8 @@ local kiko gateway needs no key.
 ## 7. IntelliJ and VS Code terminals
 
 After the install and a restart (section 1), open the IDE's built-in Terminal in your project folder and run
-`rex rt`. The terminal starts in the project folder, so that is the workspace. `rex cli` works there too when the
-toolkit is present; in a run window that is not a real terminal use `rex rt`.
+`rex rt`. The terminal starts in the project folder, so that is the workspace. In a run window that is not a real
+terminal use `rex rt -i "..."`.
 
 Note: run rex in a project folder only if you are allowed to send that code to the configured model. When the
 assistant reads a file, its content goes to the model behind the backend. If in doubt, ask first, or work in a folder
@@ -323,8 +320,7 @@ browser or a graphical one. The program picks how to show things from it; what i
 
 **Where each value comes from (the first one that has it wins):**
 
-1. The program itself ("declared in code"): `rex sysinfo` says `channel cli`, the Sysinfo dialog of `rex cli` says
-   `channel tui`.
+1. The program itself ("declared in code"): `rex sysinfo` says `channel cli`.
 2. A file `container.toml` in the install folder ("config file"). Only these keys are allowed, anything else makes
    rex ignore the whole file (shown as a `refused` row):
 

@@ -508,13 +508,13 @@ def _print_run_hints(args: argparse.Namespace, launcher: Path, wrapper: Optional
     if wrapper is not None:
         hint = path_hint(args.bin_dir)
         print(f"wrapper:   {wrapper}")
-        print(f"run:       {launcher}" if hint else f"run:       ai-rex, rex rt, rex cli, rex doctor   ({launcher})")
+        print(f"run:       {launcher}" if hint else f"run:       ai-rex, rex rt, rex doctor   ({launcher})")
         if hint:
             print(f"PATH:      {hint}")
         print(f"uninstall: {args.dest.resolve() / 'uninstall.sh'}   (removes the folder and the wrappers)")
     else:
         print(f"run:       {launcher}   and {launcher.with_name(launcher.name.replace('ai-rex', 'rex'))} "
-              "(rex rt = ai-rex, rex cli, rex doctor)")
+              "(rex rt = ai-rex, rex doctor)")
         script = "uninstall.cmd" if sys.platform == "win32" else "uninstall.sh"
         print(f"uninstall: run {args.dest.resolve() / script}   (removes the folder and a PATH entry it added)")
 

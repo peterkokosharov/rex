@@ -47,10 +47,10 @@ exec python3 -P -m runtime "$@"
 EOF
 chmod 0755 "$STAGE/usr/bin/ai-rex"
 
-# rex: "rex cli", "rex doctor", "rex rt" (same mechanism as ai-rex)
+# rex: "rex doctor", "rex rt" (same mechanism as ai-rex)
 cat > "$STAGE/usr/bin/rex" <<'EOF'
 #!/bin/sh
-# rex launcher: rex rt = the rexlib prompt, rex rt ARGS = ai-rex ARGS, rex cli, rex doctor, rex help.
+# rex launcher: rex rt = the rexlib prompt, rex rt ARGS = ai-rex ARGS, rex doctor, rex help.
 PYTHONPATH=/usr/lib/python3/dist-packages${PYTHONPATH:+:$PYTHONPATH}
 export PYTHONPATH
 if [ "${1-}" = rt ] && { [ "$#" -eq 1 ] || { [ "$#" -eq 2 ] && [ -z "$2" ]; }; }; then exec python3 -P -m ai_runtime_rex.rt; fi

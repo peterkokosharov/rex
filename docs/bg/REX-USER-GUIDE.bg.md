@@ -61,7 +61,7 @@ rex [help | doctor | rt ARGS | cli | ui | web | --version]
 **Как се чете `rex doctor`**. Пример (пуснат от git checkout вътре в скрипт, затова няколко реда казват "no"):
 
 ```
-rex doctor: rex 0.3.0, Python 3.14.7 (...\python.exe)
+rex doctor: rex 0.9.2, Python 3.14.7 (...\python.exe)
   terminal        no   stdin or stdout is not a terminal (pipe, script or IDE run window)
   display         yes  Windows desktop
   py-vision-free  no   not in ...\vendor\py_vision_free and not installed in this Python
@@ -89,7 +89,7 @@ modes:
 **Банерът.** При стартиране виждате редове като тези (подробностите се различават):
 
 ```
->> rex 0.3.0 . sonnet via kiko
+>> rex 0.9.2 . sonnet via kiko
    C:\work\myproject . /help
 tools: local (Docker not found) - reads allowed, every write or command asks first
 shell: Git Bash (C:\Program Files\Git\bin\bash.exe; bash syntax)

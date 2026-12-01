@@ -11,7 +11,7 @@
   websearch. The permission question is the boundary, as in ai-rex without Docker.
 - ``options()``: the rex permission rules (``PermissionRules`` in local mode: reads allowed, every write or
   command asks, network asks) and webfetch/websearch as outward tools (always ask, no "always").
-- ``banner(config)``: the ai-rex start banner (``>> rex 0.3.0 . sonnet via kiko`` and the workspace line).
+- ``banner(config)``: the ai-rex start banner (``>> rex 0.9.2 . sonnet via kiko`` and the workspace line).
 """
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from rexlib import GatewayConfig, Tool, ToolCall, ToolPolicy
-from rexlib.cli import CliOptions
+from rexlib.cli import CliOptions, paste_input
 from rexlib.gateway import PRESETS
 
 GATEWAY_ENV = "AI_REX_GATEWAY"
@@ -75,7 +75,8 @@ def rex_policy(workspace: Path) -> ToolPolicy:
 
 def options(workspace: Path | None = None) -> CliOptions:
     cwd = workspace or Path.cwd()
-    return CliOptions(policy=rex_policy(cwd), outward=OUTWARD, system=SYSTEM.format(cwd=cwd, os=sys.platform))
+    return CliOptions(policy=rex_policy(cwd), outward=OUTWARD, system=SYSTEM.format(cwd=cwd, os=sys.platform),
+                      input_fn=paste_input)  # a pasted block is one prompt, not one per line
 
 
 def banner(config: GatewayConfig, workspace: Path | None = None) -> str:

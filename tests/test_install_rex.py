@@ -14,6 +14,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+from ai_runtime_rex import __version__
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -68,7 +69,7 @@ def test_rex_launchers_sit_next_to_ai_rex(installed):
         assert "lib" in text and "ai_runtime_rex.cli.launch" in text
 
 
-@pytest.mark.parametrize("args,expect", [(["--version"], "rex 0.3.0"), (["help"], "rex doctor"),
+@pytest.mark.parametrize("args,expect", [(["--version"], f"rex {__version__}"), (["help"], "rex doctor"),
                                          ([], "modes here:"), (["doctor"], "modes:")])
 def test_rex_words_from_another_folder(installed, args, expect):
     dest, elsewhere = installed
@@ -84,7 +85,7 @@ def test_doctor_finds_the_install_config(installed):
     config_line = next(line for line in out.splitlines() if line.strip().startswith("config"))
     assert " yes " in config_line and str(dest / "rex.config") in config_line
     assert "rex rt   works" in out and "rex ui   no: not built yet" in out
-    assert "rex cli  no: no terminal" in out  # stdin/stdout are pipes here
+    assert "rex cli" not in out  # the TUI is not shipped in 0.9.2
 
 
 @pytest.mark.parametrize("mode", ["ui", "web"])
@@ -104,7 +105,7 @@ def test_rex_rt_equals_ai_rex(installed, args):
 
 @pytest.mark.skipif(not WIN, reason="cmd and PowerShell name lookup is Windows only")
 @pytest.mark.parametrize("shell", ["cmd", "powershell"])
-@pytest.mark.parametrize("line,expect", [("rex --version", "rex 0.3.0"), ("rex help", "rex doctor"),
+@pytest.mark.parametrize("line,expect", [("rex --version", f"rex {__version__}"), ("rex help", "rex doctor"),
                                          ("rex doctor", "modes:"), ("rex rt --help", "usage")])
 def test_rex_on_path_from_cmd_and_powershell(installed, shell, line, expect):
     """The install folder on PATH (only in the child's environment): typing ``rex`` finds rex.cmd."""

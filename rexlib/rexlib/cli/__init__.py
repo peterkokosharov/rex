@@ -24,6 +24,8 @@
 - Ctrl-C: during an answer or at a permission question it cancels the answer; at the prompt the first press
   arms, the second quits (also right after a cancelled answer); any line disarms. EOF quits. Any other exception
   in a turn or a command is one ``Error: <Type>`` line and the session goes on.
+- ``paste_input``: an ``input_fn`` that takes a multi-line paste as one prompt (bracketed paste, or lines that arrive
+  within a few milliseconds); only on a real terminal. ``rex rt`` uses it; the default ``input_fn`` stays ``input``.
 - Outside text (tokens, tool summaries and details, server errors, notices) is printed without control
   characters (``rexlib.cli.console.clean``): no escape sequence from a model or a server reaches the terminal.
 - ``container.interactive``: colours on; off: no colours, each line read is echoed (a piped transcript reads
@@ -36,9 +38,10 @@ App tier: imports the core and gateway tiers; nothing else in rexlib imports it.
 from .commands import COMMANDS, HELP, HINT, dispatch
 from .console import Console
 from .options import DEFAULT_PROMPT, CliOptions
+from .paste import paste_input
 from .permissions import MODES, Permissions
 from .repl import workflow
 from .session import Session, turn
 
 __all__ = ["COMMANDS", "DEFAULT_PROMPT", "HELP", "HINT", "MODES", "CliOptions", "Console", "Permissions", "Session",
-           "dispatch", "turn", "workflow"]
+           "dispatch", "paste_input", "turn", "workflow"]

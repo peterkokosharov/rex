@@ -16,7 +16,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 WIN = sys.platform == "win32"
-USAGE = "usage: rex [help | doctor | sysinfo [--json] | rt ARGS | cli | ui | web | --version]"
+USAGE = "usage: rex [help | doctor | sysinfo [--json] | rt ARGS | --version]"
 
 
 def _env():
