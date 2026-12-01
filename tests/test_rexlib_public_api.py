@@ -31,7 +31,7 @@ PROMISED: tuple[str, ...] = ("AnthropicMessages", "AuditEvent", "AuditSink", "Ch
                              "detect_container", "function_tool", "open_storage", "run")
 UNSTABLE_0X: tuple[str, ...] = tuple(f"rexlib.cli:{name}" for name in (
     "COMMANDS", "DEFAULT_PROMPT", "HELP", "HINT", "MODES", "CliOptions", "Console", "Permissions", "Session", "dispatch",
-    "turn", "workflow"))
+    "paste_input", "turn", "workflow"))
 # Field names and order of every promised dataclass (positional construction depends on the order).
 FIELDS: dict[str, tuple[str, ...]] = {
     "AuditEvent": ("ts", "target", "class_name", "model", "provider", "outcome", "ms", "status", "error",

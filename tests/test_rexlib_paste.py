@@ -25,7 +25,8 @@ DIR_LISTING = [f"12/01/2026  09:{i:02d}    <DIR>          folder{i}" for i in ra
 class FakeTerminal:
     """Lines waiting on the terminal; ``read`` takes the next one (blocking = the test fails with EOFError)."""
 
-    def __init__(self, lines, *, tty=True):
+    def __init__(self, lines, *, tty=True, vt=True):
+        self.vt = vt
         self.queue = list(lines)
         self.prompts: list[str] = []
         self.out = io.StringIO()
@@ -41,7 +42,8 @@ class FakeTerminal:
         return bool(self.queue)
 
     def call(self) -> str:
-        return paste.paste_input("rex › ", read=self.read, ready=self.ready, tty=lambda: self.tty, out=self.out)
+        return paste.paste_input("rex> ", read=self.read, ready=self.ready, tty=lambda: self.tty, out=self.out,
+                                 vt=self.vt)
 
 
 def test_windows_terminal_bracketed_paste_is_one_prompt():
@@ -52,7 +54,7 @@ def test_windows_terminal_bracketed_paste_is_one_prompt():
     got = term.call()
     assert got == "\n".join(DIR_LISTING) and "\x1b" not in got
     assert term.queue == ["next typed line"]  # nothing beyond the paste was taken
-    assert paste.ENABLE in term.out.getvalue() or paste.os.name == "nt"  # asked for, where escapes are understood
+    assert paste.ENABLE in term.out.getvalue()  # asked for, where escapes are understood
 
 
 def test_intellij_terminal_without_markers_is_one_prompt_by_timing():
@@ -89,6 +91,30 @@ def test_stray_end_marker_is_removed():
     assert term.call() == "x"
 
 
+def test_a_multi_line_paste_is_shown_collapsed_like_claude_code():
+    term = FakeTerminal(DIR_LISTING)
+    got = term.call()
+    shown = term.out.getvalue()
+    assert got == "\n".join(DIR_LISTING)  # sent whole
+    assert "rex> " in shown and "[Pasted text +20 lines]" in shown
+    assert "\x1b[20A" in shown and "\x1b[J" in shown  # the 20 echoed rows are erased first
+    assert "folder5" not in shown  # the text itself is never printed again
+
+
+def test_a_long_pasted_line_counts_every_row_it_wrapped_over(monkeypatch):
+    monkeypatch.setattr(paste.shutil, "get_terminal_size", lambda fallback=None: __import__("os").terminal_size((40, 24)))
+    term = FakeTerminal(["x" * 100, "short"])
+    term.call()
+    assert "\x1b[4A" in term.out.getvalue()  # 105 chars with the prompt = 3 rows, plus 1
+
+
+def test_one_line_is_not_collapsed_and_a_dumb_terminal_gets_no_escapes():
+    one = FakeTerminal(["hello"])
+    assert one.call() == "hello" and "Pasted" not in one.out.getvalue()
+    dumb = FakeTerminal(DIR_LISTING, vt=False)
+    assert dumb.call() == "\n".join(DIR_LISTING) and dumb.out.getvalue() == ""
+
+
 def test_the_workflow_sends_a_pasted_listing_as_one_user_message():
     term = FakeTerminal(DIR_LISTING)
     feed = iter([term.call, None])  # first prompt: the paste; then EOF
@@ -110,6 +136,7 @@ def test_the_workflow_sends_a_pasted_listing_as_one_user_message():
     assert len(fake.requests) == 1 and users[-1]["content"] == "\n".join(DIR_LISTING)
 
 
-def test_rex_rt_uses_the_paste_aware_prompt():
+def test_rex_rt_uses_the_paste_aware_prompt_and_says_rex():
     from ai_runtime_rex.rt.parts import options
-    assert options().input_fn is paste.paste_input
+    opts = options()
+    assert opts.input_fn.func is paste.paste_input and opts.prompt == "rex> "

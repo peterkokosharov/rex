@@ -42,7 +42,7 @@ def _run_installed(lib: Path) -> str:
     assert r.returncode == 0, r.stdout + r.stderr
     first = Path(r.stdout.splitlines()[0]).resolve()
     assert lib.resolve() in first.parents, f"py_vision_free came from {first}, not from {lib}"
-    assert "rex rt" in r.stdout  # the TUI (rex cli) is hidden in 0.9.2; its toolkit is still shipped
+    assert "rex rt" in r.stdout  # the TUI (rex cli) is hidden in 0.4.0; its toolkit is still shipped
     return r.stdout
 
 

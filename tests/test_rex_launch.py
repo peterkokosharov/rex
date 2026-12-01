@@ -19,7 +19,7 @@ def _modes(m):
 
 @pytest.fixture
 def tui_on(monkeypatch):
-    """The TUI is hidden in 0.9.2 (launch.TUI_AVAILABLE is False); its availability rules stay tested for later."""
+    """The TUI is hidden in 0.4.0 (launch.TUI_AVAILABLE is False); its availability rules stay tested for later."""
     monkeypatch.setattr(launch, "TUI_AVAILABLE", True)
 
 
@@ -54,7 +54,7 @@ def test_help_lists_every_mode(capsys):
     out = capsys.readouterr().out
     for word in ("rex rt", "rex ui", "rex web", "rex doctor", "modes here:"):
         assert word in out
-    assert "rex cli" not in out and "cli" not in launch.USAGE  # the TUI is not shipped in 0.9.2
+    assert "rex cli" not in out and "cli" not in launch.USAGE  # the TUI is not shipped in 0.4.0
     assert launch.main([]) == 0 and capsys.readouterr().out == out
 
 

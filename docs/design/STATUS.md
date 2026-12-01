@@ -27,5 +27,10 @@ Plans: [tools and plugins](2026-11-30-tools-and-plugins-plan.md) (P), [sub-agent
 | Installer bug: `py_vision_free` not shipped, `rex cli` fails | P section 8, item 5 | 2026-11-30 | - | - | - | fix before next release |
 | Fast start (one process, lazy imports, `.pyc`, embedded Python) | P section 8, item 6 | later | - | - | - | after v1 |
 | Examples (embedded chat/librarian, devops/tester) | P section 8, item 7 | later | - | - | - | once rex is stable |
-| Guard .git read-only + host check | open item (guard) | - | 2026-11-30 | fix round 2 done, review running | - | commits 042eacc..aa55427 |
+| Guard .git read-only + host check (mount mode) | open item (guard) | - | 2026-11-30 | REMOVED 2026-12-01 | - | commits 042eacc..aa55427; replaced by copy mode below |
+| Guard copy mode phase 1 | [guard copy mode](2026-12-01-guard-copy-mode.md) | 2026-12-01 | 2026-12-01 | live podman a-e passed | - | commit 46bb34c |
+| Guard copy mode phase 2: mount mode removed (gitprotect, gitwatch, guard git RPCs gone), manifest in a state volume, held/conflict clean-up, `/sync` in the banner, SandboxManager mounts refused, docs rewritten | same, section 9b | 2026-12-01 | 2026-12-01 | live podman a-e, g, h passed (27/27); independent review pending | - | commit 9160f76 |
+| `rex rt`: a multi-line paste is one prompt | owner bug 2026-12-01 | 2026-12-01 | 2026-12-01 | simulated Windows Terminal and IntelliJ; real terminals not tried | - | `rexlib/rexlib/cli/paste.py` |
+| `rex cli` (TUI) hidden for 0.4.0 | owner decision 2026-12-01 | 2026-12-01 | 2026-12-01 | - | - | prints "not available"; code kept |
+| Version 0.4.0 | - | 2026-12-01 | 2026-12-01 | - | - | `ai_runtime_rex.__version__`, CHANGELOG.md |
 | regex/alias/grep LOW fixes | open item (review findings) | - | 2026-11-30 | - | - | commits caf0e39, 8ca2384, 541beaf |

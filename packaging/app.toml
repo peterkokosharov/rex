@@ -223,6 +223,10 @@ src = "rexlib/rexlib/cli/repl.py"
 dest = "rexlib/cli/repl.py"
 
 [[payload.file]]
+src = "rexlib/rexlib/cli/paste.py"
+dest = "rexlib/cli/paste.py"
+
+[[payload.file]]
 src = "rexlib/rexlib/cli/session.py"
 dest = "rexlib/cli/session.py"
 

@@ -14,20 +14,26 @@ belong together:
    is already waiting (``ready``, a few milliseconds), the next line is read too and joined with a newline. A person
    typing the next line needs far longer than the settle time.
 
+A multi-line paste is shown collapsed, ``[Pasted text +N lines]``, and sent whole (the typed echo is erased).
+
 Only for a real terminal: a piped stdin (tests, transcripts) is read one line at a time, as before.
 """
 
 from __future__ import annotations
 
 import os
+import shutil
 import sys
 import time
 from collections.abc import Callable
+from typing import TextIO
 
 START = "\x1b[200~"
 END = "\x1b[201~"
 ENABLE = "\x1b[?2004h"
 DISABLE = "\x1b[?2004l"
+GRAY = "\x1b[90m"
+RESET = "\x1b[0m"
 SETTLE = 0.04  # seconds; pasted lines are already waiting, a typed next line is not
 MAX_LINES = 5000  # a runaway source cannot keep the prompt reading forever
 
@@ -57,11 +63,6 @@ def stdin_ready(wait: float) -> bool:
         return False
 
 
-def _vt_ok() -> bool:
-    """Ask for bracketed paste only where escape sequences are understood (old Windows consoles would print them)."""
-    return os.name != "nt" or bool(os.environ.get("WT_SESSION") or os.environ.get("TERM"))
-
-
 def _block(first: str, read: Callable[[str], str]) -> str:
     """``first`` holds START: read until END; markers dropped."""
     parts, line = [], first
@@ -86,15 +87,27 @@ def _burst(first: str, read: Callable[[str], str], ready: Callable[[float], bool
     return "\n".join(lines)
 
 
-def paste_input(prompt: str, *, read: Callable[[str], str] = input, ready: Callable[[float], bool] = stdin_ready,
-                tty: Callable[[], bool] = stdin_is_tty, out=None) -> str:
-    """Show ``prompt`` and return what was typed or pasted as one string (lines joined with ``\\n``).
+def _collapse(prompt: str, text: str, out: TextIO) -> None:
+    """Replace the echo of a multi-line paste by ``prompt[Pasted text +N lines]`` (like Claude Code): move up over
+    the rows the terminal drew for the typed prompt and the pasted lines, clear to the end, print the short form."""
+    lines = text.split("\n")
+    width = max(shutil.get_terminal_size((80, 24)).columns, 20)
+    rows = sum(max(1, -(-(len(line) + (len(prompt) if i == 0 else 0)) // width)) for i, line in enumerate(lines))
+    out.write(f"\x1b[{rows}A\r\x1b[J{prompt}{GRAY}[Pasted text +{len(lines)} lines]{RESET}\n")
+    out.flush()
 
-    ``EOFError`` and ``KeyboardInterrupt`` pass through from ``read``. The keyword arguments are for tests."""
+
+def paste_input(prompt: str, *, read: Callable[[str], str] = input, ready: Callable[[float], bool] = stdin_ready,
+                tty: Callable[[], bool] = stdin_is_tty, out: TextIO | None = None,
+                vt: bool = os.name != "nt") -> str:
+    """Show ``prompt`` and return what was typed or pasted as one string (lines joined with newlines).
+
+    A multi-line paste is shown collapsed as ``[Pasted text +N lines]`` and returned whole. ``vt``: the terminal
+    understands escape sequences (bracketed paste, cursor movement); the app decides (a legacy Windows console does
+    not). ``EOFError`` and ``KeyboardInterrupt`` pass through from ``read``. The other keywords are for tests."""
     if not tty():
         return read(prompt)
     out = out if out is not None else sys.stdout
-    vt = _vt_ok()
     if vt:
         out.write(ENABLE)
         out.flush()
@@ -104,6 +117,7 @@ def paste_input(prompt: str, *, read: Callable[[str], str] = input, ready: Calla
         if vt:
             out.write(DISABLE)
             out.flush()
-    if START in first:
-        return _block(first, read)
-    return _burst(first.replace(END, ""), read, ready)
+    text = _block(first, read) if START in first else _burst(first.replace(END, ""), read, ready)
+    if vt and "\n" in text:
+        _collapse(prompt, text, out)
+    return text

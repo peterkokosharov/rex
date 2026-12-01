@@ -3,20 +3,64 @@
 rex itself runs on the host; only the tool-execution guard runs in a container (`guard/entrypoint.py`, image
 `ai-rex-guard:latest`). Tested layout: stock Linux (Linux Mint, Docker CE).
 
-## Copy mode (default) and mount mode (legacy)
+## How the guard works: copy mode (the only mode)
 
-`docker_guard.mode = copy` (default): the container works on a copy of the workspace in a private engine volume. The
-host folder and `.git` are never mounted. After each agent turn (and on `/sync`, before rex runs `git`, and at the
-end of the session) rex lists what changed in the container, checks every path on the host (no `.git` spelling, no
-symlink, no escape, no Windows reserved name) and writes only validated files. Files that a host action would run
-(hook-manager config, `.gitattributes`, `Makefile`, `.vscode/**`, ...) and files above `docker_guard.sync_max_file_bytes`
-(4 MiB) are held: they land only after a per-file yes in a terminal, never in non-interactive runs, and a copy is saved
-under the rex state folder. A host file you changed since the last sync is kept (conflict); the container version is
-saved aside. `/sync --dry` lists the change set without writing. Limits: `copy_max_files` 50000, `copy_max_bytes`
-1 GiB, `copy_timeout` 120 s (the start refuses above them). Not copied: ignored files such as `.env`, symlinks.
-`git` inside the container sees no repository; rex's `git` tool runs on the host after a sync.
-The image must be rebuilt after updating (`guard/wsstate.py` is part of it). `docker_guard.mode = mount` keeps the
-old bind mount and its git protection described below (frozen, to be removed).
+The container never sees your folder. At start rex copies the workspace (`git ls-files -co --exclude-standard`: tracked
+files and untracked files that are not ignored; without git, a walk that skips `node_modules`, `.venv`, `build`, ...)
+into a private engine volume `rex-copy-<pid>-<n>` and mounts only that at `/workspace`. `.git` is never copied.
+A second volume `rex-copy-<pid>-<n>-state` holds the sync manifest at `/var/lib/rex-copy`, outside `/workspace`.
+`docker_guard.mode = mount` (the old bind mount) was removed in 0.4.0: it is a config error that names the change.
+
+**Sync points.** After each agent turn (`docker_guard.sync = turn`, default; `manual` = only on request), before every
+rex `git` call, on `/sync` (`/sync --dry` lists the change set and writes nothing; `/sync` is also in the REPL banner
+and `/help`), and at the end of the session. At a sync rex asks the container for a change list, fetches those files
+as a tar, and checks every member on the host before it writes anything: no `.git` spelling (`.GIT`, `.git.`,
+`GIT~1`), no symlink or special file, no absolute or `..` path, no Windows reserved name or `:`, no path through a
+symlink or junction, nothing that escapes the workspace. Only regular files that pass are written (atomically).
+
+**Held files.** A file that a host action would run without you "running" it is held until you say yes, per file, with
+a diff, in a terminal: `.pre-commit-config.yaml`, `.husky/**`, `lefthook*`, `package.json`, `Makefile`, `*.mk`,
+`.envrc`, `.gitattributes`, `.gitmodules`, the `core.hooksPath` folder, `.vscode/**`, `.idea/**`, `.devcontainer/**`,
+and any file above `docker_guard.sync_max_file_bytes` (4 MiB). With no terminal (one-shot, bridge) nothing is
+approved. A held file stays only in the copy and is listed again at the next sync; its bytes are also saved under
+`<state>/copy-sessions/<pid>/held/` and the path is printed. A sync of more than `sync_max_bytes` (500 MiB) or more
+than `max(sync_max_deletes, 20 %)` deletions waits for one yes as a whole.
+
+**Conflicts.** A host file you changed since the last sync is never overwritten: the host file stays, the container
+version is saved under `<state>/copy-sessions/<pid>/conflicts/` and listed. (No `/sync take|keep` yet: copy it by hand.)
+
+**Clean-up.** The saved held and conflict copies of other, finished sessions are removed at the next start when older
+than `copy_keep_days` (7) or not among the newest `copy_keep_sessions` (10). Volumes of crashed sessions (a pid that
+is gone) are removed at start; the session's own volumes at its end.
+
+**Limits** (the start refuses, it never trims silently): `copy_max_files` 50000, `copy_max_bytes` 1 GiB,
+`copy_timeout` 120 s.
+
+**Timings** (Windows 11, podman machine, measured 2026-12-01 on small trees of 1 to 3 files): copy in plus first
+container start 4 to 5 s (the copy itself 2 to 3 s, mostly engine start-up), a sync with no change 0.01 s, a sync that
+lands 5 changed files 0.6 s. Trees of 1k and 10k files were not measured in this step; the design's targets are 15 s
+and 1 s.
+
+**git.** There is no repository in the container: `git status` there says "not a git repository". rex's own `git`
+tool runs on the host, after a sync, with the checked command lines (`add`, `commit`, `switch` included).
+
+**What is NOT protected.**
+
+- **Network.** With `docker_guard.network: true` (or a `network_mode` other than `none`) the container can send
+  anything it holds, including the copy of your source, to any host (`curl`, a script). `GUARD_ALLOWED_DOMAINS` limits
+  `net.fetch` only, not `bash`. Network off is the protection against exfiltration.
+- **Secrets in the copy.** Ignored files are not copied, so `.env` stays out only when it is in `.gitignore`. A
+  tracked or untracked-not-ignored `.env`, key or token file is copied and readable by the agent.
+- **Code you run yourself.** The agent writes code; running `pytest`, `npm test` or a script on the host is your act.
+  Copy mode closes the paths where a host action runs container-written code without your choosing (git hooks and
+  filters, hook managers, `.envrc`, IDE tasks), through the held list.
+- **Approval fatigue.** Every held file asks; answering "all" without reading defeats the list. Read the diff.
+- **Symlinks are skipped** in both directions (a symlink in the copy never reaches the host; one on the host is not copied).
+- **Rename by letter case** (`a.txt` to `A.txt`) on a case-insensitive host is refused, not applied.
+- Host to container: nothing you edit on the host after the start reaches the container (no push yet), and there is no
+  shadow git repository in it. Restart rex to take your edits into the copy.
+- A tool that bypasses the guard (`--local-tools`, `/local on`) works on the host directly: no copy, no checks.
+- Podman: tested on Windows with a podman machine; rootless Linux podman is untested.
 
 1. Build the image from the repository root:
 
@@ -32,9 +76,8 @@ old bind mount and its git protection described below (frozen, to be removed).
 2. Your user must be allowed to talk to Docker: `sudo usermod -aG docker "$USER"`, then log out and in (or `newgrp docker`).
    Without it rex shows "permission denied while trying to connect to the docker API".
 
-3. uid: the container runs as uid/gid 1000 (`guarduser`) and writes into the bind-mounted workspace. If your uid is
-   not 1000 (`id -u`), files cannot be written. Either change `--user "1000:1000"` in `ai_runtime_rex/core/guard/__init__.py`
-   and `user:` in `docker-compose.yml` to your `id -u`:`id -g`, or give uid 1000 write access to the workspace.
+3. uid: the container runs as uid/gid 1000 (`guarduser`) and owns its two volumes; no host folder is mounted, so
+   your own uid does not matter.
 
 4. Network: `none` by default (`docker_guard.network_mode`). `docker_guard.network: true` drops the `--network` flag
    so the container gets the engine's default networking. `GUARD_ALLOWED_DOMAINS` is only a policy inside the
@@ -47,24 +90,6 @@ old bind mount and its git protection described below (frozen, to be removed).
 
 Not needed for quick development: `--local-tools` runs tools on the host without the guard.
 
-6. What the guard protects of your repository (and what not). The container sees the workspace read-write and your
-   `.git` read-only, so a command in it cannot plant a hook or change `.git/config`. Limits:
-
-   - **Case-insensitive hosts (Windows, macOS):** the read-only mount only covers the exact path `/workspace/.git`;
-     `/workspace/.GIT/hooks/...` reaches the same host folder past it. rex therefore snapshots the git control files
-     (`.git/config`, `hooks/*`, `info/*`, the `core.hooksPath` folder) at start, checks them after every guard call
-     and before every git command of rex, restores the snapshot bytes, stops the guard tools and names the files in a
-     loud error. Native Linux needs no such check (the mount is enough), but it runs there too.
-   - Guard mode refuses to start for: submodules and nested repositories, a scan that hits the 50000-directory cap,
-     a symlinked `.git`, and a `core.hooksPath` folder inside the workspace that does not exist yet.
-   - A nested repository created during the session is reported at the next git command of rex and at session end;
-     an IDE that scans for repositories can run its config before that.
-   - **Not covered:** host hook managers (pre-commit, lefthook, husky, `package.json` scripts, Makefile) read their
-     commands from workspace files the container can write; rex prints a warning at session end when those files
-     changed. Review the diff before you commit, or commit with `--no-verify`.
-   - Podman: tested on Windows with a podman machine; on rootless Linux podman, file ownership of the mounted
-     workspace and SELinux labels may need extra options (not tested).
-
-Sources: `Dockerfile`, `docker-compose.yml`, `ai_runtime_rex/core/guard/` (`__init__.py`, `gitprotect.py`, `gitwatch.py`, `engine.py`) in this repository, 2026-11-30.
+Sources: `Dockerfile`, `docker-compose.yml`, `guard/entrypoint.py`, `guard/wsstate.py`, `ai_runtime_rex/core/guard/` (`copyin.py`, `copyvol.py`, `sync.py`, `changeset.py`, `copyapply.py`, `copyreview.py`, `copyclean.py`) in this repository, 2026-12-01; design `docs/design/2026-12-01-guard-copy-mode.md`; timings from the phase 2 live run (podman, 2026-12-01).
 
 In guard mode the container is the security boundary; rex does not apply the bash whitelist or deny-list as protection there.

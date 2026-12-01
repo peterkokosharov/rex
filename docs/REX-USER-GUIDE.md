@@ -60,7 +60,7 @@ command `ai-rex X`. A bare `rex rt` is the rex prompt below; a bare `ai-rex` is 
 **Reading `rex doctor`**. Example (run from a git checkout inside a script, so several lines say "no"):
 
 ```
-rex doctor: rex 0.9.2, Python 3.14.7 (...\python.exe)
+rex doctor: rex 0.4.0, Python 3.14.7 (...\python.exe)
   terminal        no   stdin or stdout is not a terminal (pipe, script or IDE run window)
   display         yes  Windows desktop
   py-vision-free  no   not in ...\vendor\py_vision_free and not installed in this Python
@@ -102,7 +102,7 @@ The rest of this section describes the full prompt of `ai-rex`.
 **The banner.** On start you see lines like these (details vary):
 
 ```
->> rex 0.9.2 . sonnet via kiko
+>> rex 0.4.0 . sonnet via kiko
    C:\work\myproject . /help
 tools: local (Docker not found) - reads allowed, every write or command asks first
 shell: Git Bash (C:\Program Files\Git\bin\bash.exe; bash syntax)

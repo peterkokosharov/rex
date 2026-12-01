@@ -210,10 +210,24 @@ Shape tests: `test_code_shape`, headers, no new dependencies.
 
 Built: `docker_guard.mode = copy|mount` (default copy; mount unchanged), copy-in to a per-session volume (filled by a throw-away `tar -x` container as uid 1000, not `engine cp`), change list in the container (`guard/wsstate.py`, `ws.changes`, `ws.ack`), tar fetch, host checks and atomic apply, held list, sync points (turn end, before rex git calls, `/sync [--dry]`, session end), stale-volume sweep at start. The rex `git` tool runs on the host after a sync in copy mode. Not built: host-to-copy push, shadow repo, `copy_include` / `copy_ignored` / `review_globs`, symlinks in the copy, `/sync take|keep`, rename-by-case, host `git check-ignore` filter on the way back.
 
+## 9b. Phase 2 status (2026-12-01)
+
+Done: mount mode removed (owner decision; `docker_guard.mode = mount` is a config error naming the change), with
+`gitprotect.py`, `gitwatch.py`, the guard `git.*` RPCs and handlers, the nested-repo scan and their tests; kept
+`SAFE_GIT_FLAGS`, the repo filter overrides and `permissions/git_paths.py` (now with its own `core.hooksPath` reader).
+The rex `git` tool always runs on the host (after a sync, or at once in local mode). The manifest moved to a second
+volume mounted at `/var/lib/rex-copy`; the guard keeps it in memory and writes it at every ack; only the first
+container of a session may start without it (`GUARD_COPY_FIRST`), so a lost file after a restart is an error, never a
+silent re-baseline. Held and conflict copies of old sessions are cleaned at start (`copy_keep_sessions` 10,
+`copy_keep_days` 7). `/sync` is in the REPL banner. `SandboxManager.get_container_mounts` raises in guard mode (it was
+the only place that bind-mounted a live worktree and had no production caller). Open: the manifest is still reachable
+from `bash` inside the container (same uid), so an agent can delete or edit the file; deleting is harmless while the
+guard runs and an error after a restart; editing it can only hide the agent's own changes.
+
 ## 10. Open questions for the owner (scope / priority only)
 
-1. Keep `mount` as a legacy option for one release (planned), or remove it in the same release as copy mode?
-2. Sub-agent sandboxes (`SandboxManager` worktree mounts) to copy mode in this work, or as the next step?
+1. (Decided 2026-12-01: `mount` removed in the copy-mode release.)
+2. (Decided 2026-12-01: mounts refused in guard mode; sub-agents in a copy volume come with the sub-agent plan.)
 
 Sources: `C:\private\research\rex-audit-2026-11-30\` (opus.md 2026-11-30, opus-round5.md 2026-11-30, sonnet46.md,
 sonnet55.md, haiku.md); `C:\private\rex` code at branch `refactor/ai-runtime-rex`, read 2026-12-01.

@@ -3,7 +3,7 @@
 # AI models: claude-opus-5-5
 # Licensed under MIT License
 """The ``rex`` command: one name for every mode. ``rex rt`` = the rexlib prompt, ``rex rt ARGS`` = ai-rex,
-``rex cli`` (the terminal UI: hidden in 0.9.2, prints "not available"), ``rex ui`` and ``rex web`` (not built yet), ``rex doctor`` (which modes work here
+``rex cli`` (the terminal UI: hidden in 0.4.0, prints "not available"), ``rex ui`` and ``rex web`` (not built yet), ``rex doctor`` (which modes work here
 and why), ``rex sysinfo`` (where this rex runs: ``rexlib.container`` with sources; ``--json``), ``rex`` /
 ``rex help`` (short help).
 
@@ -25,7 +25,7 @@ from . import paths
 
 USAGE = "usage: rex [help | doctor | sysinfo [--json] | rt ARGS | --version]"
 NOT_BUILT = "rex {mode}: not built yet; use rex rt"
-TUI_AVAILABLE = False  # the terminal UI (rex cli) is a mockup (dialogs do not work, no chat): not shipped in 0.9.2
+TUI_AVAILABLE = False  # the terminal UI (rex cli) is a mockup (dialogs do not work, no chat): not shipped in 0.4.0
 TUI_HIDDEN = "rex cli: not available in this release, use `rex rt`"
 EXIT_USAGE = 2
 KIKO_HINT = "start your backend (kiko listens on 127.0.0.1:4000) or set [backend] in rex.config"

@@ -85,7 +85,7 @@ def test_doctor_finds_the_install_config(installed):
     config_line = next(line for line in out.splitlines() if line.strip().startswith("config"))
     assert " yes " in config_line and str(dest / "rex.config") in config_line
     assert "rex rt   works" in out and "rex ui   no: not built yet" in out
-    assert "rex cli" not in out  # the TUI is not shipped in 0.9.2
+    assert "rex cli" not in out  # the TUI is not shipped in 0.4.0
 
 
 @pytest.mark.parametrize("mode", ["ui", "web"])

@@ -118,7 +118,7 @@ children automatically and a child's cost lands in the same ledger.
    `no human to ask`; the child sees a refused tool result. Ctrl+C while a question is open = deny + cancel.
 7. **Docker guard:** in guard mode each child gets its **own** guard container from the same image (the guard
    client is one sequential server per container, Fable M5), with the same `.git` read-only mounts
-   (`git_protect_mounts`, V) and the parent's network setting or stricter. A `read` role mounts the workspace
+   (`git_protect_mounts`, V; REMOVED 2026-12-01 with mount mode: a sub-agent in the guard works on a copy volume, and `SandboxManager.get_container_mounts` is refused) and the parent's network setting or stricter. A `read` role mounts the workspace
    `:ro`, so the read-only promise holds even if a rule is wrong. Container start time is the price (A: ~1 s).
 8. **Results are data:** the parent model gets the child result as a tool result (capped 16 KB) wrapped in a
    header the content cannot fake (as rex tool results already do); child text never enters a user-role message.

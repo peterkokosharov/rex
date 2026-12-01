@@ -14,7 +14,7 @@ engine never imports ``extras``. The old top-level packages (``runtimelib``, ``r
 ``packaging/app.toml`` (``version_file``) and every shim read it from here.
 """
 
-__version__ = "0.9.2"
+__version__ = "0.4.0"
 
 from . import _shim  # noqa: E402
 

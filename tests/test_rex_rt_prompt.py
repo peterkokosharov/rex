@@ -122,7 +122,7 @@ def test_rex_rt_with_piped_input(tmp_path, how, extra):
                        env=env, cwd=tmp_path, timeout=120)
     assert r.returncode == 0, r.stderr
     assert f"rex {ai_runtime_rex.__version__}" in r.stdout and "m via 127.0.0.1:" in r.stdout
-    assert "rex › hello" in r.stdout and "Error:" in r.stdout and "$0.0000 today" in r.stdout
+    assert "rex> hello" in r.stdout and "Error:" in r.stdout and "$0.0000 today" in r.stdout
     assert "\033[" not in r.stdout and "Traceback" not in r.stderr
 
 
