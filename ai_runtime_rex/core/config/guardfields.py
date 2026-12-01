@@ -33,6 +33,18 @@ DOCKER_GUARD_FIELDS: tuple[tuple[str, Field], ...] = (
     ("network", Field(type=bool, default=False,
                       description="True: the guard container gets default networking (else network_mode)")),
     ("timeout", Field(type=int, default=30, description="Command timeout seconds")),
+    ("mode", Field(type=str, default="copy", choices=["copy", "mount"],
+                   description="copy: the container works on a copy of the workspace and rex syncs validated changes "
+                               "back; mount: legacy bind mount of the live workspace")),
+    ("copy_max_files", Field(type=int, default=50000, description="Copy mode: most files copied in (start refuses above)")),
+    ("copy_max_bytes", Field(type=int, default=1073741824, description="Copy mode: most bytes copied in")),
+    ("copy_timeout", Field(type=int, default=120, description="Copy mode: seconds allowed for the copy in")),
+    ("sync", Field(type=str, default="turn", choices=["turn", "manual"],
+                   description="Copy mode: sync at the end of every agent turn, or only on /sync")),
+    ("sync_max_file_bytes", Field(type=int, default=4194304,
+                                  description="Copy mode: a changed file above this is held for approval")),
+    ("sync_max_bytes", Field(type=int, default=524288000, description="Copy mode: a sync above this waits for approval")),
+    ("sync_max_deletes", Field(type=int, default=50, description="Copy mode: more deletions in one sync wait for approval")),
 )
 
 

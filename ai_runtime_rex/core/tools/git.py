@@ -16,6 +16,7 @@ from typing import Any
 
 from .base import Tool, ToolSchema
 from ..guard import get_guard_client, configured_name
+from ..guard.copyhooks import copy_mode_enabled, sync_before_git
 from ..config import Config
 from ..procutil import safe_which
 
@@ -85,15 +86,17 @@ class GitTool(Tool):
 
     def __init__(self, config: Config | None = None) -> None:
         local = bool(config and config.get("cli.unsafe_local_tools"))
+        self._copy = copy_mode_enabled(config)  # guard copy mode: git runs on the host after a sync
         params = copy.deepcopy(_PARAMETERS)
-        if not local:  # .git is read-only in the guard: do not offer what cannot work there
+        if not local and not self._copy:  # .git is read-only in the guard: do not offer what cannot work there
             params["properties"]["operation"]["enum"] = ["status", "diff", "log", "branch"]
         schema = ToolSchema(
             name="git",
             description=(
                 "Repository state and history: status, diff (files, staged), log (max_count, oneline), branch.\n"
                 "Use log and diff to learn what changed recently and why.\n"
-                + ("add, commit and checkout change the repository: only when the user asked for it.\n" if local
+                + ("add, commit and checkout change the repository: only when the user asked for it.\n"
+                   if local or self._copy
                    else "add, commit and checkout are not available here: .git is read-only, the user commits.\n")
                 + 'Example: {"operation": "log", "max_count": 15, "oneline": true}'
             ),
@@ -120,6 +123,8 @@ class GitTool(Tool):
                 self._was_local = True
             return self._exec_local(operation, **kwargs)
         self._was_local = False
+        if self._copy:
+            return self._exec_copy(operation, kwargs)
         try:
             return self._exec_guard(self._get_guard(), operation, kwargs)
         except RuntimeError as e:
@@ -150,9 +155,15 @@ class GitTool(Tool):
         else:
             raise ValueError(f"Unknown git operation: {operation}")
 
-    def _exec_local(self, operation: str, **kwargs: Any) -> Any:
+    def _exec_copy(self, operation: str, kwargs: dict[str, Any]) -> Any:
+        """Copy mode: the container works on a copy, so git runs on the host, after the container's changes
+        were synced (and only validated ones landed). Same checked command lines as the local tools."""
+        sync_before_git()
+        return self._exec_local(operation, root=Path(self._get_guard().workspace), **kwargs)
+
+    def _exec_local(self, operation: str, root: Path | None = None, **kwargs: Any) -> Any:
         from .fileops import resolve_in_workspace
-        root = Path.cwd().resolve()
+        root = (root or Path.cwd()).resolve()
         cwd = resolve_in_workspace(kwargs.pop("cwd", ".") or ".", root)
         args = _local_git_args(operation, kwargs)
         return _run_local_git(operation, args, cwd)

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# LLM: nvidia nemotron ultra, claude-opus-5-5
+# LLM: nvidia nemotron ultra, claude-opus-5-5, claude-sonnet-5-5
 # Licensed under MIT License
 
 """Docker Guard - JSON-RPC entrypoint for sandboxed tool execution."""
@@ -25,6 +25,8 @@ if _kp[:2] != ["0", "3"] or not (len(_kp) > 2 and _kp[2].isdigit() and int(_kp[2
     raise ImportError(f"rex needs kikolib>=0.3.1,<0.4; found {_kv} at {getattr(_kikolib, '__file__', '?')}")
 
 from kikolib import factory, posix  # noqa: E402
+
+from guard.wsstate import WorkspaceError, _CopyState  # noqa: E402
 
 
 class GuardError(Exception):
@@ -147,10 +149,26 @@ class _Tools:
         "fs.list": "fs_list", "fs.glob": "fs_glob", "fs.grep": "fs_grep", "net.fetch": "net_fetch",
         "git.status": "git_status", "git.diff": "git_diff", "git.add": "git_add", "git.commit": "git_commit",
         "git.log": "git_log", "git.branch": "git_branch", "git.checkout": "git_checkout",
+        "ws.changes": "ws_changes", "ws.ack": "ws_ack",
     }
 
     def __init__(self, workspace: Path) -> None:
         self.workspace = workspace
+        self.copy = _CopyState(workspace)
+
+    def ws_changes(self, max_file_bytes: int = 4 << 20) -> dict[str, Any]:
+        """Copy mode: files added, modified or deleted since the last ack (see :class:`_CopyState`)."""
+        try:
+            return {"changes": self.copy.changes(int(max_file_bytes))}
+        except WorkspaceError as e:
+            raise GuardError(e.code, e.message) from None
+
+    def ws_ack(self, entries: list[dict[str, Any]]) -> dict[str, Any]:
+        """Copy mode: the host dealt with these listed entries."""
+        try:
+            return {"acked": self.copy.ack(entries)}
+        except WorkspaceError as e:
+            raise GuardError(e.code, e.message) from None
 
     def bash_exec(self, command: str, timeout: int = 30, cwd: str = ".", env: dict[str, str] | None = None) -> dict[str, Any]:
         work_dir = _safe_path(self.workspace, cwd)
@@ -323,10 +341,12 @@ def _grep_one(filepath: Path, target: Path, regex: Any, matches: list[dict[str, 
         return
 
 
-def create_server(workspace: Path) -> JSONRPCServer:
-    """Create configured JSON-RPC server."""
+def create_server(workspace: Path, copy_mode: bool = False) -> JSONRPCServer:
+    """Create configured JSON-RPC server. ``copy_mode``: the workspace is a copy; record its state first."""
     server = JSONRPCServer()
     tools = _Tools(workspace)
+    if copy_mode:
+        tools.copy.ensure_snapshot()
     for name, attr in _Tools.METHODS.items():
         server.register(name)(getattr(tools, attr))
     return server
@@ -342,7 +362,7 @@ def main() -> int:
     import signal
     signal.signal(signal.SIGTERM, lambda signum, frame: sys.exit(143))
 
-    server = create_server(workspace)
+    server = create_server(workspace, copy_mode=os.environ.get("GUARD_COPY") == "1")
     server.serve_stdio()
     return 0
 

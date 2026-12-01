@@ -212,4 +212,6 @@ def test_session_end_reports_a_nested_repo_and_changed_hook_manager_files(tmp_pa
 def test_the_app_calls_the_session_end_report():
     from pathlib import Path
     text = (Path(__file__).resolve().parent.parent / "runtime" / "__main__.py").read_text(encoding="utf-8")
-    assert "session_end_report()" in text
+    assert "session_end()" in text  # copyhooks.session_end, which runs the git-control-file report first
+    hooks = (Path(__file__).resolve().parent.parent / "ai_runtime_rex" / "core" / "guard" / "copyhooks.py")
+    assert "session_end_report()" in hooks.read_text(encoding="utf-8")

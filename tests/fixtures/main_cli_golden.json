@@ -1424,6 +1424,7 @@
    "session",
    "shell",
    "skills",
+   "sync",
    "timeout",
    "tool",
    "verbose"

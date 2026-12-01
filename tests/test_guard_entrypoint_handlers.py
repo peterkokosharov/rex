@@ -49,7 +49,8 @@ def call(entry, ws):
 def test_registered_methods(entry, tmp_path):
     assert sorted(entry.create_server(tmp_path)._methods) == sorted([
         "bash.exec", "fs.read", "fs.write", "fs.edit", "fs.list", "fs.glob", "fs.grep", "net.fetch",
-        "git.status", "git.diff", "git.add", "git.commit", "git.log", "git.branch", "git.checkout"])
+        "git.status", "git.diff", "git.add", "git.commit", "git.log", "git.branch", "git.checkout",
+        "ws.changes", "ws.ack"])
 
 
 def test_bash_exec(call, ws):

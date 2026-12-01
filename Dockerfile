@@ -25,7 +25,7 @@ RUN chown guarduser:guarduser /workspace
 
 # Guard code: pinned kikolib from PyPI (same pin as scripts/kikolib_wheel.py) + guard entrypoint
 RUN pip install --no-cache-dir "kikolib==0.3.1"
-COPY guard/entrypoint.py /app/guard/entrypoint.py
+COPY guard/entrypoint.py guard/wsstate.py /app/guard/
 
 RUN touch /app/guard/__init__.py
 

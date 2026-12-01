@@ -22,6 +22,7 @@ from ..config.boolean import parse_bool
 from .engine import DEFAULT_ENGINE, configured_name, engine_name, ensure_engine_ready
 from .gitprotect import git_protect_mounts, record_git_identity, unsupported_repo_reason
 from .gitwatch import GitWatch, GuardTampered, host_is_case_insensitive, report, start_watch
+from .copyclient import CopyClientMixin
 from .methods import GuardMethods
 
 _GUARD_IMAGE = "ai-rex-guard:latest"
@@ -30,7 +31,7 @@ _GUARD_IMAGE = "ai-rex-guard:latest"
 OLD_IMAGES = ("rex-guard:latest", "runtime/guard:latest")
 
 
-class GuardClient(GuardMethods):
+class GuardClient(GuardMethods, CopyClientMixin):
     """Client for Docker guard container."""
 
     def __init__(
@@ -86,6 +87,7 @@ class GuardClient(GuardMethods):
                 else guard_cfg.get("network_mode", "none"),
         )
         client.engine = str(guard_cfg.get("engine") or DEFAULT_ENGINE)
+        client.configure_copy(guard_cfg)  # docker_guard.mode: copy (default) or mount
         return client
 
     def _resolve_image(self) -> str:
@@ -130,9 +132,12 @@ class GuardClient(GuardMethods):
             "--security-opt", "no-new-privileges=true",
             "--cap-drop", "ALL",
             "--user", "1000:1000",
-            "-v", f"{self.workspace}:/workspace:rw",
         ]
-        cmd.extend(git_protect_mounts(Path(self.workspace)))
+        if self.copy is None:  # legacy mount mode
+            cmd.extend(["-v", f"{self.workspace}:/workspace:rw"])
+            cmd.extend(git_protect_mounts(Path(self.workspace)))
+        else:
+            cmd.extend(self._copy_run_args())
 
         # No host config / kiko mounts: ~/.config/ai-rex holds the API key and the guard
         # (bash/fs/http tool server) needs neither; a prompt-injected command must not read them.
@@ -157,12 +162,14 @@ class GuardClient(GuardMethods):
             if self._started:
                 return
 
-            refusal = unsupported_repo_reason(Path(self.workspace))  # before any container exists
-            if refusal:
-                raise RuntimeError(refusal)
-            record_git_identity(Path(self.workspace))  # host git refuses later if the container swapped .git
-            self._arm_watch()
+            if self.copy is None:  # legacy mount mode: the container writes the host folder, so guard .git
+                refusal = unsupported_repo_reason(Path(self.workspace))  # before any container exists
+                if refusal:
+                    raise RuntimeError(refusal)
+                record_git_identity(Path(self.workspace))  # host git refuses later if the container swapped .git
+                self._arm_watch()
             ensure_engine_ready(self.engine)  # podman: start a stopped machine once
+            self._prepare_copy()  # copy mode: the workspace goes into a private volume (once per session)
             self._proc = subprocess.Popen(
                 self._command(),
                 stdin=subprocess.PIPE,

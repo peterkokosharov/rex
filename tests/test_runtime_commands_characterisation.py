@@ -36,7 +36,7 @@ def run(capsys):
 def test_registers_the_four_commands(run):
     registry = CommandRegistry()
     register_runtime_commands(registry, Config({}))
-    assert registry.list_commands() == ["agent", "guard", "history", "tool"]
+    assert registry.list_commands() == ["agent", "guard", "history", "sync", "tool"]
     assert registry.get_help("guard") == "Manage the Docker guard"
     assert registry.get_help("tool") == "Run a tool directly"
 

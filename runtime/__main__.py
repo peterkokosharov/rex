@@ -135,8 +135,8 @@ def _main() -> int:
         print(f"ai-rex: {exc}", file=sys.stderr)
         return 2
     finally:
-        from ai_runtime_rex.core.guard.gitwatch import session_end_report
-        session_end_report()  # last tamper check of the git control files, hook-manager warning
+        from ai_runtime_rex.core.guard.copyhooks import session_end
+        session_end()  # copy mode: last sync, held files saved, volume removed; mount mode: git control files check
 
 
 def _env_only_mode(argv: list[str]) -> bool:

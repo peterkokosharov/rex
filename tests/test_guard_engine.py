@@ -147,7 +147,7 @@ def test_schema_names_are_the_names_the_guard_client_reads():
     names = set(DEFAULT_SCHEMA.nested["docker_guard"].fields)
     assert {"memory", "cpus", "pids_limit", "engine", "network", "image"} <= names
     assert not names & {"memory_limit", "cpu_limit"}
-    client = GuardClient.from_config(Config({"docker_guard": {"memory": "1G", "cpus": 1.5}}))
+    client = GuardClient.from_config(Config({"docker_guard": {"memory": "1G", "cpus": 1.5, "mode": "mount"}}))
     assert (client.memory, client.cpus) == ("1G", "1.5")
     cmd = client._command()
     assert cmd[cmd.index("--memory") + 1] == "1G" and cmd[cmd.index("--cpus") + 1] == "1.5"

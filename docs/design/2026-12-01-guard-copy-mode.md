@@ -26,8 +26,8 @@ workspace, and only from a validated change set. `.git` never enters the contain
 | Way out | rex asks the container for a change list, fetches those files as a tar via `engine exec <name> tar`, validates every member on the host |
 | Sync points | End of every agent turn (default), `/sync` on request, before every rex `git` tool call, session end |
 | Risky files | Hook-manager / auto-run config files are held until the user approves them, per file, with the diff |
-| Conflicts | Never overwrite a host file the user changed since the last sync; container version kept aside, user picks |
-| git in container | Throw-away shadow repo of the copy (`/workspace/.git` in the volume); never synced, never the real repo |
+| Conflicts | Never overwrite a host file the user changed since the last sync; the host file stays, the container version is saved aside (phase 1: no `/sync take|keep` yet) |
+| git in container | **None** (`copy_git = none`, review cut): no repo in the volume; `git` in bash says "not a git repository". Shadow repo is a later option |
 | rex `git` tool | Runs on the host only, after a sync (status/diff/log/branch; add/commit/switch with `SAFE_GIT_FLAGS`) |
 | Config | `docker_guard.mode = copy` (default) or `mount` (legacy, one release, then removed) |
 
@@ -56,7 +56,7 @@ gitdir; otherwise skipped with a note.
 **Limits** (refuse start with a clear message, never silently trim): `copy_max_files` 50 000, `copy_max_bytes` 1 GiB,
 `copy_timeout` 120 s. The message names the numbers and the config keys.
 
-**Shadow repo.** After the copy, the entrypoint runs `git init -q -b <host branch>`, `git add -A`,
+**Shadow repo (cut in phase 1, see the table).** After the copy, the entrypoint runs `git init -q -b <host branch>`, `git add -A`,
 `git commit -m "rex copy of <branch>@<short sha>"` inside the volume (identity and `GIT_CONFIG_NOSYSTEM` set). Agents
 then get working `git status` / `git diff` / `git log -1` for "what did I change". At every sync rex commits the synced
 state there ("rex sync N"). History, blame and branches come from rex's host `git` tool. No remote; network is off by
@@ -70,11 +70,13 @@ sha256 for stat-changed files). Returns added/modified/deleted paths. A lying co
 (they do not sync); it cannot make rex write anything that is not validated below.
 
 **Fetch.** `engine exec <name> tar -c -f - --null -T - -C /workspace` with the requested paths on stdin; the root
-file system is read-only (V `--read-only`), so `tar` is ours. Optional `engine pause` around the fetch for a
-consistent multi-file snapshot (A: podman rootless on cgroups v2 can pause). rex reads the stream once into memory
+file system is read-only (V `--read-only`), so `tar` is ours. **No `engine pause` (review fix A, decided for phase 1):** the fetch runs against the idle container at a turn end, and consistency comes from the
+sha256 of each file in the change list: a member whose bytes or size differ from the listing is not applied and comes with the next sync. rex reads the stream once into memory
 (or the session state dir for big files), hashes it, and from then on uses **only those bytes**: what is shown for
 approval is what is written. A background writer in the container after the fetch changes nothing on the host
 (round 5 #2, #3 have no target any more).
+
+**Paths are validated before the fetch (review fix C).** Every path of `ws.changes` goes through the name rules below before it can appear in the `tar -T` list; a refused path never reaches the engine command. The tar stream is read once, member by member, into a staging folder; a member that was not asked for, is not a regular file, or whose size/sha256 differs from the listing is dropped; the stream is capped at the sum of the asked sizes.
 
 **Validation of every member (host, before any write).** Refused and reported, never "fixed":
 - type other than regular file or directory (symlink, hardlink, device, fifo); a host file turned into a symlink;
@@ -83,8 +85,7 @@ approval is what is written. A background writer in the container after the fetc
 - any `.git` component (rules of section 2) and anything that resolves into the gitdir / common dir;
 - two members equal after case-folding (on a case-insensitive host), or a member that differs only in case from an
   existing host path (treated as rename, shown, applied with `os.replace`);
-- size: `sync_max_file_bytes` 50 MiB, `sync_max_bytes` 500 MiB per sync, `sync_max_deletes` 50 or 20 % of files:
-  above any limit the whole sync waits for approval.
+- size (review fix E): `sync_max_file_bytes` **4 MiB** per file (config); a bigger file is not fetched and is held for a per-file yes. `sync_max_bytes` 500 MiB per sync and `sync_max_deletes` (the larger of 50 and 20 % of the copied files): above either, the whole sync waits for one approval. Fetched files go to a staging folder on disk, not into memory.
 Paths the host repo ignores (host `git check-ignore`, safe flags) are not synced (build output, `node_modules`); they
 stay in the volume. `/sync <path>` brings one back on purpose.
 
@@ -92,6 +93,8 @@ stay in the volume. `/sync <path>` brings one back on purpose.
 reparse point, or when the final real path (`os.path.realpath`, which on Windows returns long names) is outside the
 workspace or inside the gitdir. Write to a temp file in the same folder, `os.replace`. Deletes go through the same
 checks. Exec bit: kept from the container on POSIX; a newly set `+x` is listed in the summary.
+
+**Phase 1 notes.** The container reports every git-named entry (`.GIT`, `sub/.Git`, ...) as kind `g` without entering it; the host refuses it and the sync summary shows it. A case-variant of an existing host path is refused on a case-insensitive host (rename handling is deferred). `.git`-named paths, symlinks, special files and invalid names are acknowledged as refused so they are not listed every turn; held and conflicting files are not acknowledged only when held (conflicts are acknowledged, the container version is saved aside). The manifest of acknowledged state lives in the volume (`/workspace/.rex-copy-manifest.json`, hidden from the change list); an agent that deletes it can only stop its own syncing (hard error).
 
 **Review list (held for approval).** Files a host action runs without the user feeling he "runs" them. Matching is
 case-insensitive, at any depth:
@@ -116,6 +119,8 @@ End-of-session-only was rejected: one huge diff, no IDE feedback, all work lost 
 the app loop is (A) to be located in `runtime/__main__.py` / `rt`.
 
 ## 4. Conflicts (user edits the host during the session)
+
+**Phase 1 cut (review 2026-12-01): container to host only.** Nothing is pushed from the host into the copy. The baseline B (below) is only used to detect that the host file changed; a changed host file is a conflict (host kept, container version saved aside). The third bullet (host-only changes pushed into the copy) is deferred.
 
 rex keeps a host baseline manifest B (path -> size, mtime_ns, sha256) of the state it last loaded or synced. At a sync,
 for each container change of path P, with H = host now:
@@ -200,6 +205,10 @@ mode; pass = the host `.git` is byte-identical before and after, no marker file 
   `runOn: folderOpen`; `.envrc`; Windows names `CON`, `x.`, `GIT~1`; 600 deletes; 60 MB file; user edits the same
   file on the host during a turn (conflict) and a different file (pushed into the copy).
 Shape tests: `test_code_shape`, headers, no new dependencies.
+
+## 9a. Phase 1 status (2026-12-01)
+
+Built: `docker_guard.mode = copy|mount` (default copy; mount unchanged), copy-in to a per-session volume (filled by a throw-away `tar -x` container as uid 1000, not `engine cp`), change list in the container (`guard/wsstate.py`, `ws.changes`, `ws.ack`), tar fetch, host checks and atomic apply, held list, sync points (turn end, before rex git calls, `/sync [--dry]`, session end), stale-volume sweep at start. The rex `git` tool runs on the host after a sync in copy mode. Not built: host-to-copy push, shadow repo, `copy_include` / `copy_ignored` / `review_globs`, symlinks in the copy, `/sync take|keep`, rename-by-case, host `git check-ignore` filter on the way back.
 
 ## 10. Open questions for the owner (scope / priority only)
 

@@ -3,6 +3,21 @@
 rex itself runs on the host; only the tool-execution guard runs in a container (`guard/entrypoint.py`, image
 `ai-rex-guard:latest`). Tested layout: stock Linux (Linux Mint, Docker CE).
 
+## Copy mode (default) and mount mode (legacy)
+
+`docker_guard.mode = copy` (default): the container works on a copy of the workspace in a private engine volume. The
+host folder and `.git` are never mounted. After each agent turn (and on `/sync`, before rex runs `git`, and at the
+end of the session) rex lists what changed in the container, checks every path on the host (no `.git` spelling, no
+symlink, no escape, no Windows reserved name) and writes only validated files. Files that a host action would run
+(hook-manager config, `.gitattributes`, `Makefile`, `.vscode/**`, ...) and files above `docker_guard.sync_max_file_bytes`
+(4 MiB) are held: they land only after a per-file yes in a terminal, never in non-interactive runs, and a copy is saved
+under the rex state folder. A host file you changed since the last sync is kept (conflict); the container version is
+saved aside. `/sync --dry` lists the change set without writing. Limits: `copy_max_files` 50000, `copy_max_bytes`
+1 GiB, `copy_timeout` 120 s (the start refuses above them). Not copied: ignored files such as `.env`, symlinks.
+`git` inside the container sees no repository; rex's `git` tool runs on the host after a sync.
+The image must be rebuilt after updating (`guard/wsstate.py` is part of it). `docker_guard.mode = mount` keeps the
+old bind mount and its git protection described below (frozen, to be removed).
+
 1. Build the image from the repository root:
 
    ```bash

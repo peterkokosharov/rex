@@ -29,6 +29,7 @@ from .instructions import Instructions, load_instructions
 from ..profiles import Profile, build_profile
 from ..tools.base import Tool, ToolResult
 from ..guard import get_guard_client
+from ..guard.copyhooks import turn_end
 from ..session import SessionManager, create_session_manager
 from ..hooks import HookEngine, HookEvent, get_hook_engine
 from ..agent.state import CheckpointManager
@@ -320,6 +321,7 @@ class AgentLoop(ContextStatusMixin):
                 self.report_context()
             except Exception:  # status reporting must never break an answer
                 pass
+            turn_end()  # guard copy mode: land the container's work on the host (never raises)
 
     def _run_request(self, prompt: str) -> str:
         """Run one request, reusing the conversation context from previous ones.

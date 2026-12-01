@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# AI models: nvidia nemotron ultra, claude-opus-5-5
+# AI models: nvidia nemotron ultra, claude-opus-5-5, claude-sonnet-5-5
 # Licensed under MIT License
 
 """The guard's JSON-RPC tool and git calls, one thin method each (moved out of guard/__init__.py, no change).
@@ -74,6 +74,15 @@ class GuardMethods:
             "body": body,
             "timeout": timeout,
         })
+
+    # --- Copy mode: change list of the volume (see guard.sync) ---
+
+    def ws_changes(self, max_file_bytes: int) -> list[dict[str, Any]]:
+        result = self._send_request("ws.changes", {"max_file_bytes": max_file_bytes}, timeout=120)
+        return result["changes"]
+
+    def ws_ack(self, entries: list[dict[str, Any]]) -> None:
+        self._send_request("ws.ack", {"entries": entries}, timeout=60)
 
     # --- Git Methods ---
 

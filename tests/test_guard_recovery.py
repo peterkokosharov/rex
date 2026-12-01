@@ -194,7 +194,7 @@ def test_agent_shell_line_uses_the_guard_note():
 
 def test_git_tool_names_the_stale_guard_image():
     from ai_runtime_rex.core.tools.git import GitTool
-    tool = GitTool(_Config({"cli.unsafe_local_tools": False}))
+    tool = GitTool(_Config({"cli.unsafe_local_tools": False, "docker_guard.mode": "mount"}))
     guard = MagicMock()
     guard.git_status.side_effect = RuntimeError(
         "Guard error: Git status failed: [Errno 2] No such file or directory: 'git'")

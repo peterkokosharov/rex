@@ -11,9 +11,8 @@ from __future__ import annotations
 from functools import partial
 from typing import Any, Callable
 
-import ai_runtime_rex.core as runtimelib
 from ai_runtime_rex.core import Config, CommandRegistry
-from ai_runtime_rex.core.tools.base import ToolResult
+from ai_runtime_rex.core.guard.copyhooks import sync_command
 
 
 CommandHandler = Callable[[dict[str, Any]], int]
@@ -25,6 +24,7 @@ def register_runtime_commands(registry: CommandRegistry, config: Config) -> None
     registry.register("agent", "Manage the agent")(partial(_cmd_agent, config))
     registry.register("tool", "Run a tool directly")(partial(_cmd_tool, config))
     registry.register("history", "Conversation history")(_cmd_history)
+    registry.register("sync", "Guard copy mode: bring the container's changes to the host (--dry)")(sync_command)
 
 
 def _cmd_guard(config: Config, args: dict[str, Any]) -> int:

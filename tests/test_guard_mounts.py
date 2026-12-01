@@ -155,7 +155,7 @@ def test_gitfile_with_relative_gitdir_inside_workspace_is_mounted(tmp_path):
 def test_guard_mode_schema_hides_write_operations():
     from ai_runtime_rex.core.config import Config
     from ai_runtime_rex.core.tools.git import GitTool
-    guard = GitTool(Config({"cli": {"unsafe_local_tools": False}})).schema.parameters
+    guard = GitTool(Config({"cli": {"unsafe_local_tools": False}, "docker_guard": {"mode": "mount"}})).schema.parameters
     assert guard["properties"]["operation"]["enum"] == ["status", "diff", "log", "branch"]
     local = GitTool(Config({"cli": {"unsafe_local_tools": True}})).schema.parameters
     assert "commit" in local["properties"]["operation"]["enum"]
