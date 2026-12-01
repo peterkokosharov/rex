@@ -14,6 +14,8 @@ import pytest
 
 from runtimelib.guard import GuardClient
 
+pytestmark = pytest.mark.usefixtures("plain_guard")
+
 
 def test_guard_client_creation():
     client = GuardClient(image="test:latest", workspace="/tmp/test")
@@ -119,8 +121,3 @@ def test_guard_client_start_stop():
         assert client._started is False
         mock_proc.terminate.assert_called_once()
 
-@pytest.fixture(autouse=True)
-def _no_repo_scan():
-    """These tests mock subprocess.Popen; the start-time submodule scan would run git through it."""
-    with patch("runtimelib.guard.unsupported_repo_reason", return_value=None):
-        yield

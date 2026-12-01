@@ -147,14 +147,13 @@ class _Tools:
     METHODS = {
         "bash.exec": "bash_exec", "fs.read": "fs_read", "fs.write": "fs_write", "fs.edit": "fs_edit",
         "fs.list": "fs_list", "fs.glob": "fs_glob", "fs.grep": "fs_grep", "net.fetch": "net_fetch",
-        "git.status": "git_status", "git.diff": "git_diff", "git.add": "git_add", "git.commit": "git_commit",
-        "git.log": "git_log", "git.branch": "git_branch", "git.checkout": "git_checkout",
         "ws.changes": "ws_changes", "ws.ack": "ws_ack",
     }
 
     def __init__(self, workspace: Path) -> None:
         self.workspace = workspace
-        self.copy = _CopyState(workspace)
+        state = os.environ.get("GUARD_STATE_DIR")
+        self.copy = _CopyState(workspace, Path(state) if state else None)
 
     def ws_changes(self, max_file_bytes: int = 4 << 20) -> dict[str, Any]:
         """Copy mode: files added, modified or deleted since the last ack (see :class:`_CopyState`)."""
@@ -279,55 +278,6 @@ class _Tools:
         except Exception as e:
             raise GuardError(-32013, f"Network fetch failed: {e}")
 
-    # --- Git methods ---
-
-    def _git(self, work_dir: Path, args: list[str], code: int, what: str) -> dict[str, Any]:
-        """Run ``git ARGS`` in ``work_dir`` (10 s); a failure to run is GuardError ``code`` "Git WHAT failed"."""
-        try:
-            proc = subprocess.run(["git", *args], cwd=work_dir, stdin=subprocess.DEVNULL, capture_output=True,
-                                  text=True, timeout=10)
-            return _proc_result(proc)
-        except Exception as e:
-            raise GuardError(code, f"Git {what} failed: {e}")
-
-    def git_status(self, cwd: str = ".") -> dict[str, Any]:
-        """Get git status."""
-        work_dir = _safe_path(self.workspace, cwd)
-        return self._git(work_dir, ["status", "--porcelain"], -32020, "status")
-
-    def git_diff(self, cwd: str = ".", staged: bool = False, files: list[str] | None = None) -> dict[str, Any]:
-        """Get git diff."""
-        work_dir = _safe_path(self.workspace, cwd)
-        args = ["diff"] + (["--cached"] if staged else []) + (["--"] + files if files else [])
-        return self._git(work_dir, args, -32021, "diff")
-
-    def git_add(self, files: list[str], cwd: str = ".") -> dict[str, Any]:
-        """Stage files for commit."""
-        work_dir = _safe_path(self.workspace, cwd)
-        return self._git(work_dir, ["add"] + files, -32022, "add")
-
-    def git_commit(self, message: str, cwd: str = ".", author: str | None = None) -> dict[str, Any]:
-        """Create a commit."""
-        work_dir = _safe_path(self.workspace, cwd)
-        args = ["commit", "-m", message] + (["--author", author] if author else [])
-        return self._git(work_dir, args, -32023, "commit")
-
-    def git_log(self, cwd: str = ".", max_count: int = 10, oneline: bool = True) -> dict[str, Any]:
-        """Get git log."""
-        work_dir = _safe_path(self.workspace, cwd)
-        args = ["log"] + (["--oneline"] if oneline else []) + ["-n", str(max_count)]
-        return self._git(work_dir, args, -32024, "log")
-
-    def git_branch(self, cwd: str = ".", all_branches: bool = False) -> dict[str, Any]:
-        """List branches."""
-        work_dir = _safe_path(self.workspace, cwd)
-        return self._git(work_dir, ["branch"] + (["-a"] if all_branches else []), -32025, "branch")
-
-    def git_checkout(self, branch: str, create: bool = False, cwd: str = ".") -> dict[str, Any]:
-        """Checkout or create branch."""
-        work_dir = _safe_path(self.workspace, cwd)
-        return self._git(work_dir, ["checkout"] + (["-b"] if create else []) + [branch], -32026, "checkout")
-
 
 def _grep_one(filepath: Path, target: Path, regex: Any, matches: list[dict[str, Any]]) -> None:
     """Append the matching lines of one file; an unreadable file is skipped."""
@@ -346,7 +296,7 @@ def create_server(workspace: Path, copy_mode: bool = False) -> JSONRPCServer:
     server = JSONRPCServer()
     tools = _Tools(workspace)
     if copy_mode:
-        tools.copy.ensure_snapshot()
+        tools.copy.ensure_snapshot(first=os.environ.get("GUARD_COPY_FIRST", "1") == "1")
     for name, attr in _Tools.METHODS.items():
         server.register(name)(getattr(tools, attr))
     return server

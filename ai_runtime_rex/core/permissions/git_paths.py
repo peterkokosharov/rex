@@ -15,12 +15,34 @@ case-insensitive), so ``.Git`` counts as ``.git``."""
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 from typing import Any
 
+_SECTION = re.compile(r'\[\s*([^\s\]"]+)')
+_HOOKS_PATH = re.compile(r"hookspath\s*=\s*(.*)$", re.IGNORECASE)
 _PATH_KEYS = ("path", "dest", "destination", "to", "target", "new_path")
 MESSAGE = ("Permission denied (git control files are protected: .git, .gitmodules and the git hooks folder "
            "cannot be written by a tool; change them by hand in your own shell on the host)")
+
+
+def _config_hooks_path(config: Path) -> str | None:
+    """The value of ``core.hooksPath`` in the git config file ``config`` (includes are not followed), or None."""
+    try:
+        text = config.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    section, found = "", None
+    for line in text.splitlines():
+        line = line.strip()
+        m = _SECTION.match(line)
+        if m:
+            section = m.group(1).lower()
+            continue
+        m = _HOOKS_PATH.match(line)
+        if m and section == "core":
+            found = m.group(1).split(" #")[0].strip().strip('"') or None
+    return found
 
 
 def _fold(path: str) -> str:
@@ -29,7 +51,6 @@ def _fold(path: str) -> str:
 
 def _hooks_dirs(workspace: str) -> list[str]:
     """Case-folded absolute folders the repo's ``core.hooksPath`` makes executable."""
-    from ..guard.gitprotect import _config_hooks_path  # lazy: the guard package is heavy
     value = _config_hooks_path(Path(workspace) / ".git" / "config")
     if not value:
         return []

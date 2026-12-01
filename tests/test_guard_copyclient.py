@@ -17,6 +17,7 @@ import pytest
 
 from ai_runtime_rex.core.config.guardfields import DOCKER_GUARD_FIELDS
 from ai_runtime_rex.core.guard import GuardClient, copyclient
+from ai_runtime_rex.core.config import Config
 from ai_runtime_rex.core.guard.copyin import CopySettings
 
 
@@ -26,6 +27,8 @@ class FakeSession:
     def __init__(self, engine, workspace, settings, state_dir):
         self.engine, self.workspace, self.settings, self.state_dir = engine, workspace, settings, state_dir
         self.volume = "rex-copy-7-1"
+        self.state_volume = "rex-copy-7-1-state"
+        self.seeded = False
         self.files_copied, self.bytes_copied, self.copy_seconds = 3, 30, 0.1
         self.prepared_with = None
         FakeSession.instances.append(self)
@@ -44,20 +47,14 @@ def _mounts(cmd):
     return [cmd[i + 1] for i, a in enumerate(cmd) if a == "-v"]
 
 
-def test_a_plain_client_is_legacy_mount_mode(tmp_path):
-    client = GuardClient(image="test:latest", workspace=tmp_path)
-    assert client.copy is None and client.copy_session is None
-    assert f"{tmp_path}:/workspace:rw" in _mounts(client._command())
-
-
 def test_copy_command_mounts_only_the_volume_and_sets_the_switch(tmp_path, monkeypatch):
     monkeypatch.setattr(copyclient, "CopySession", FakeSession)
     client = _copy_client(tmp_path)
     with patch.object(GuardClient, "_resolve_image", return_value="test:latest"):
         client._prepare_copy()
     cmd = client._command()
-    assert _mounts(cmd) == ["rex-copy-7-1:/workspace:rw"]
-    assert "GUARD_COPY=1" in cmd and str(tmp_path) not in " ".join(cmd)
+    assert _mounts(cmd) == ["rex-copy-7-1:/workspace:rw", "rex-copy-7-1-state:/var/lib/rex-copy:rw"]
+    assert "GUARD_COPY=1" in cmd and "GUARD_COPY_FIRST=1" in cmd and str(tmp_path) not in " ".join(cmd)
     assert "--read-only" in cmd and "--cap-drop" in cmd and cmd[cmd.index("--user") + 1] == "1000:1000"
     assert "/workspace/.git" not in " ".join(cmd)
 
@@ -79,13 +76,8 @@ def test_copy_command_without_a_volume_is_an_error(tmp_path):
         _copy_client(tmp_path)._copy_run_args()
 
 
-def test_start_in_copy_mode_prepares_the_volume_and_skips_the_legacy_git_checks(tmp_path, monkeypatch):
+def test_start_prepares_the_volume_and_marks_the_manifest_seeded(tmp_path, monkeypatch):
     monkeypatch.setattr(copyclient, "CopySession", FakeSession)
-
-    def boom(*a, **k):
-        raise AssertionError("legacy mount-mode git protection must not run in copy mode")
-    monkeypatch.setattr("ai_runtime_rex.core.guard.unsupported_repo_reason", boom)
-    monkeypatch.setattr("ai_runtime_rex.core.guard.record_git_identity", boom)
     client = _copy_client(tmp_path)
     proc = MagicMock()
     proc.poll.return_value = None
@@ -96,7 +88,8 @@ def test_start_in_copy_mode_prepares_the_volume_and_skips_the_legacy_git_checks(
             patch.object(GuardClient, "_resolve_image", return_value="test:latest"):
         client.start()
     assert order == ["engine", "popen"] and client.copy_session.prepared_with == "test:latest"
-    assert client._watch is None
+    assert client.copy_session.seeded  # a restart must not start without the manifest
+    assert "GUARD_COPY_FIRST=0" in client._copy_run_args()
 
 
 def test_a_copy_failure_stops_the_start(tmp_path, monkeypatch):
@@ -113,16 +106,27 @@ def test_a_copy_failure_stops_the_start(tmp_path, monkeypatch):
     popen.assert_not_called()
 
 
-@pytest.mark.parametrize("section,expect_copy", [({}, True), ({"mode": "copy"}, True), ({"mode": "MOUNT"}, False)])
-def test_configure_copy_reads_the_mode(tmp_path, section, expect_copy):
+@pytest.mark.parametrize("section", [{}, {"mode": "copy"}, {"mode": " COPY "}])
+def test_configure_copy_reads_the_mode(tmp_path, section):
     client = GuardClient(image="x", workspace=tmp_path)
     client.configure_copy(section)
-    assert (client.copy is not None) is expect_copy
+    assert isinstance(client.copy, CopySettings)
+
+
+@pytest.mark.parametrize("mode", ["mount", "MOUNT"])
+def test_mount_mode_is_refused_with_the_change_named(tmp_path, mode):
+    with pytest.raises(ValueError, match="mount was removed.*works on a copy.*docker_guard.mode = copy"):
+        GuardClient(image="x", workspace=tmp_path).configure_copy({"mode": mode})
 
 
 def test_configure_copy_rejects_an_unknown_mode(tmp_path):
-    with pytest.raises(ValueError, match="copy or mount"):
+    with pytest.raises(ValueError, match="must be copy"):
         GuardClient(image="x", workspace=tmp_path).configure_copy({"mode": "bind"})
+
+
+def test_from_config_refuses_mount_mode(tmp_path):
+    with pytest.raises(ValueError, match="mount was removed"):
+        GuardClient.from_config(Config({"docker_guard": {"mode": "mount"}}))
 
 
 def test_from_config_defaults_to_copy_mode(tmp_path):
@@ -132,8 +136,7 @@ def test_from_config_defaults_to_copy_mode(tmp_path):
 
         def get(self, key, default=None):
             return self.section if key == "docker_guard" else default
-    assert GuardClient.from_config(Cfg({})).copy is not None
-    assert GuardClient.from_config(Cfg({"mode": "mount"})).copy is None
+    assert GuardClient.from_config(Cfg({})).copy == CopySettings()
     client = GuardClient.from_config(Cfg({"copy_max_files": 9, "sync_max_file_bytes": 5}))
     assert client.copy.max_files == 9 and client.copy.sync_max_file_bytes == 5
 
@@ -144,7 +147,7 @@ def test_config_schema_has_every_copy_key_with_the_design_defaults():
                 "sync": "turn", "sync_max_file_bytes": 4 << 20, "sync_max_bytes": 500 << 20, "sync_max_deletes": 50}
     for key, value in expected.items():
         assert fields[key].default == value
-    assert fields["mode"].choices == ["copy", "mount"]
+    assert fields["copy_keep_sessions"].default == 10 and fields["copy_keep_days"].default == 7
 
 
 # --- the git tool in copy mode ---
@@ -157,12 +160,10 @@ class _Cfg:
         return self.values.get(key, default)
 
 
-def test_git_tool_offers_every_operation_in_copy_mode_and_only_reads_in_mount_mode():
+def test_git_tool_offers_every_operation():
     from ai_runtime_rex.core.tools.git import GitTool
-    copy_tool = GitTool(_Cfg())
-    mount_tool = GitTool(_Cfg(**{"docker_guard.mode": "mount"}))
-    assert "commit" in copy_tool.schema.parameters["properties"]["operation"]["enum"]
-    assert mount_tool.schema.parameters["properties"]["operation"]["enum"] == ["status", "diff", "log", "branch"]
+    ops = GitTool(_Cfg()).schema.parameters["properties"]["operation"]["enum"]
+    assert {"status", "diff", "log", "branch", "add", "commit", "checkout"} <= set(ops)
 
 
 def test_git_tool_in_copy_mode_syncs_then_runs_on_the_host(tmp_path, monkeypatch):
@@ -178,16 +179,6 @@ def test_git_tool_in_copy_mode_syncs_then_runs_on_the_host(tmp_path, monkeypatch
     tool.execute(operation="commit", message="m")
     assert calls[-1][1] == "commit"
     tool._guard.git_status.assert_not_called()  # never the container's git
-
-
-def test_git_tool_in_mount_mode_still_uses_the_guard(monkeypatch):
-    from ai_runtime_rex.core.tools import git as gitmod
-    tool = gitmod.GitTool(_Cfg(**{"docker_guard.mode": "mount"}))
-    tool._guard = MagicMock()
-    tool._guard.git_status.return_value = {"exit_code": 0}
-    monkeypatch.setattr(gitmod, "sync_before_git", lambda: pytest.fail("no sync in mount mode"))
-    tool.execute(operation="status")
-    tool._guard.git_status.assert_called_once()
 
 
 # --- terminal approver ---

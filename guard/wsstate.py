@@ -28,7 +28,8 @@ class WorkspaceError(Exception):
         self.message = message
         super().__init__(message)
 
-_MANIFEST_NAME = ".rex-copy-manifest.json"
+_MANIFEST_NAME = "manifest.json"
+STATE_DIR = "/var/lib/rex-copy"  # a volume of its own, not under /workspace (GUARD_STATE_DIR overrides, for tests)
 _MAX_CHANGES = 100000
 _GIT_SHORT = re.compile(r"^git~\d")
 
@@ -73,7 +74,7 @@ def _scan_entry(path: Path, rel: str, found: dict[str, list[Any]], force: str = 
 
 
 def _scan(root: Path) -> dict[str, list[Any]]:
-    """``{relative name: [kind, size, mtime_ns, ""]}`` of everything under ``root`` except the manifest; a git-named
+    """``{relative name: [kind, size, mtime_ns, ""]}`` of everything under ``root``; a git-named
     folder or file is one entry of kind g, never entered. A symlink to a folder is one entry (never followed)."""
     found: dict[str, list[Any]] = {}
     for here, dirs, files in os.walk(root, followlinks=False):
@@ -91,19 +92,19 @@ def _scan(root: Path) -> dict[str, list[Any]]:
                 keep.append(d)
         dirs[:] = keep
         for f in files:
-            if prefix == "" and f.startswith(_MANIFEST_NAME):
-                continue
             _scan_entry(base / f, prefix + f, found, "g" if _is_git_name(f) else "")
     return found
 
 
 class _CopyState:
-    """The manifest of what the host has already been told about; persisted in the volume so a guard restart
-    keeps it."""
+    """The manifest of what the host has already been told about. It is kept in memory and written to the state
+    volume (outside ``/workspace``) so a guard restart keeps it: an agent that deletes the file cannot break the
+    running guard, and a restart without the file is an error (the first container is the only one that may
+    start without it)."""
 
-    def __init__(self, workspace: Path) -> None:
+    def __init__(self, workspace: Path, state_dir: Path | None = None) -> None:
         self.workspace = workspace
-        self.file = workspace / _MANIFEST_NAME
+        self.file = Path(state_dir if state_dir is not None else STATE_DIR) / _MANIFEST_NAME
         self.manifest: dict[str, list[Any]] | None = None
 
     def load(self) -> dict[str, list[Any]]:
@@ -118,13 +119,15 @@ class _CopyState:
         return self.manifest
 
     def save(self) -> None:
+        self.file.parent.mkdir(parents=True, exist_ok=True)
         tmp = self.file.with_name(_MANIFEST_NAME + ".tmp")
         tmp.write_text(json.dumps(self.manifest or {}, ensure_ascii=False), encoding="utf-8")
         os.replace(tmp, self.file)
 
-    def ensure_snapshot(self) -> None:
-        """At guard start: the first start records the loaded state (stat only); a restart keeps the manifest."""
-        if not self.file.exists():
+    def ensure_snapshot(self, first: bool = True) -> None:
+        """At guard start: the first container of a session records the loaded state (stat only); a restart keeps
+        the manifest and, when it is gone, records nothing (``load`` then fails: unsynced work would be hidden)."""
+        if first and not self.file.exists():
             self.manifest = _scan(self.workspace)
             self.save()
 

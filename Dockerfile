@@ -22,6 +22,8 @@ RUN useradd -m -u 1000 -s /bin/bash guarduser
 # Set up workspace
 WORKDIR /workspace
 RUN chown guarduser:guarduser /workspace
+# Copy mode: the sync manifest lives in a volume of its own here, not in the workspace the agent can see and change.
+RUN mkdir -p /var/lib/rex-copy && chown guarduser:guarduser /var/lib/rex-copy
 
 # Guard code: pinned kikolib from PyPI (same pin as scripts/kikolib_wheel.py) + guard entrypoint
 RUN pip install --no-cache-dir "kikolib==0.3.1"

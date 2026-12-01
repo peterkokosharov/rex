@@ -20,7 +20,8 @@ import threading
 from typing import Any, Callable
 
 LABEL = "ai-rex.copy=1"
-_NAME = re.compile(r"^rex-copy-(\d+)-\d+$")
+_NAME = re.compile(r"^rex-copy-(\d+)-\d+(-state)?$")
+STATE_DIR = "/var/lib/rex-copy"  # in the container: the manifest volume, not under /workspace
 _PROCESS_QUERY_LIMITED = 0x1000
 _STILL_ACTIVE = 259
 
@@ -29,8 +30,9 @@ class CopyError(RuntimeError):
     """A copy-mode step failed; the message says what to do."""
 
 
-def volume_name(pid: int | None = None, number: int = 1) -> str:
-    return f"rex-copy-{pid if pid is not None else os.getpid()}-{number}"
+def volume_name(pid: int | None = None, number: int = 1, state: bool = False) -> str:
+    """``rex-copy-<pid>-<n>`` (the workspace copy) or, with ``state``, ``...-state`` (the manifest of the sync)."""
+    return f"rex-copy-{pid if pid is not None else os.getpid()}-{number}" + ("-state" if state else "")
 
 
 def pid_alive(pid: int) -> bool:

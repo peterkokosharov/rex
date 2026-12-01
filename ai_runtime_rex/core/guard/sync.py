@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .changeset import Classified, Entry, Fetched, classify, fetch_files, parse_entries
+from .copyclean import prune_sessions
 from .copyapply import ApplyContext, apply_change, host_is_case_insensitive
 from .copyin import CopySettings, HostState, git_dirs, plan_copy, write_copy_tar
 from .copynames import case_collisions
@@ -96,6 +97,8 @@ class CopySession:
         self.settings = settings
         self.state_dir = Path(state_dir)
         self.volume = volume_name()
+        self.state_volume = volume_name(state=True)  # the manifest of the sync: not mounted under /workspace
+        self.seeded = False  # True once the first container wrote the manifest
         self.image = ""
         self.baseline: dict[str, HostState] = {}
         self.copy_seconds = 0.0
@@ -113,14 +116,17 @@ class CopySession:
         started = time.monotonic()
         self.image = image
         sweep_stale(self.engine)
+        prune_sessions(self.state_dir.parent, self.state_dir, self.settings.keep_sessions, self.settings.keep_days)
         plan = plan_copy(self.workspace, self.settings)
         create_volume(self.engine, self.volume)
         try:
+            create_volume(self.engine, self.state_volume)
             fill_volume(self.engine, image, self.volume,
                         lambda stream: write_copy_tar(self.workspace, plan, stream, self.baseline,
                                                       self.settings.timeout), self.settings.timeout)
         except BaseException:
             remove_volume(self.engine, self.volume)
+            remove_volume(self.engine, self.state_volume)
             raise
         self.files_copied, self.bytes_copied, self.notes = len(self.baseline), plan.total_bytes, plan.notes
         self._driven = git_driven(self.workspace)
@@ -275,7 +281,7 @@ class CopySession:
             sys.stderr.write(f"ai-rex: the last copy sync failed ({e}); the volume is removed anyway\n")
         client.stop()
         for _ in range(5):  # the container may still be going away
-            if remove_volume(self.engine, self.volume):
+            if remove_volume(self.engine, self.volume) & remove_volume(self.engine, self.state_volume):
                 break
             time.sleep(1)
         return report

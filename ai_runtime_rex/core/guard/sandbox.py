@@ -235,39 +235,14 @@ class SandboxManager:
         )
 
     def get_container_mounts(self, agent_id: str, session_id: str) -> list[MountSpec]:
-        """Return Docker bind mount specs for guard container.
-
-        CRITICAL FIX for wildcard paths:
-        Docker does NOT support glob/wildcard bind mounts.
-        Solution: Pre-create the agent worktree directory, then bind mount
-        the specific absolute path (not a glob).
-        """
+        """Refused: a guard container never gets a bind mount of a live worktree (its ``.git`` file points into the
+        main repository's git dir, so a mount would hand the container the host's git control files). Sub-agents
+        in the guard work on a copy volume like the main agent (see docs/guard-docker.md); nothing in rex calls this
+        any more."""
         _check_id(agent_id, "agent_id")
         _check_id(session_id, "session_id")
-        worktree_path = self.worktrees_dir / agent_id
-        worktree_path.mkdir(parents=True, exist_ok=True)
-
-        # Also ensure session directory exists for RW mount
-        session_rw = self.project_root / ".runtime" / "sessions" / session_id / "agents" / agent_id
-        session_rw.mkdir(parents=True, exist_ok=True)
-
-        return [
-            MountSpec(
-                source=str(worktree_path.resolve()),      # ABSOLUTE host path (concrete, not glob)
-                target="/workspace",                       # Container path
-                read_only=False
-            ),
-            MountSpec(
-                source=str(self.project_root.resolve()),   # ABSOLUTE host path
-                target="/workspace/main",                  # Read-only main tree
-                read_only=True
-            ),
-            MountSpec(
-                source=str(session_rw.resolve()),
-                target="/workspace/.runtime/sessions",
-                read_only=False
-            ),
-        ]
+        raise RuntimeError("sub-agent worktree bind mounts are not available in guard mode: the container works on a "
+                           "copy of the workspace, never on a mounted worktree (docs/guard-docker.md)")
 
     def commit_and_merge(self, agent_id: str, message: str) -> dict:
         """Serialize all merges to main via cross-process/distributed lock."""

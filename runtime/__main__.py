@@ -282,7 +282,7 @@ def run_interactive(registry: CommandRegistry, config: Config, tool_note: Option
     if tool_note:
         print(ansi.gray(tool_note))
     print(ansi.gray(shell_banner(config)))
-    print(ansi.gray("Commands: /help /model /models /timeout /context /reset /shell /mcp /allow /doctor /exit  |  ! <command> runs locally  |  Ctrl+C interrupts, Ctrl+D exits"))
+    print(ansi.gray(f"Commands: /help /model /models /timeout /context /reset /shell /mcp /allow /doctor{'' if config.get('cli.unsafe_local_tools') else ' /sync'} /exit  |  ! <command> runs locally  |  Ctrl+C interrupts, Ctrl+D exits"))
     print(ansi.gray("─" * min(80, ansi.term_width())))
 
     from ai_runtime_rex.core.cli.tty import snapshot

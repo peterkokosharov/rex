@@ -40,9 +40,11 @@ def test_commit_and_merge_rejects_bad_id(mgr, bad):
         mgr.commit_and_merge(bad, "m")
 
 
-def test_good_ids_still_work(mgr, tmp_path):
-    mounts = mgr.get_container_mounts("coder-1a2b3c4d", "0f3e-session_1")
-    assert len(mounts) == 3
+def test_container_mounts_of_a_worktree_are_refused_in_guard_mode(mgr, tmp_path):
+    """A mounted worktree hands the container a .git file that points into the main repository's git dir."""
+    with pytest.raises(RuntimeError, match="not available in guard mode.*copy"):
+        mgr.get_container_mounts("coder-1a2b3c4d", "0f3e-session_1")
+    assert not (tmp_path / ".runtime").exists()  # nothing was created on the host either
 
 
 def test_singleton_created_once_under_threads(tmp_path, monkeypatch):

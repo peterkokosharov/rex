@@ -20,8 +20,6 @@ from typing import Any, Optional
 from ..config import Config
 from ..config.boolean import parse_bool
 from .engine import DEFAULT_ENGINE, configured_name, engine_name, ensure_engine_ready
-from .gitprotect import git_protect_mounts, record_git_identity, unsupported_repo_reason
-from .gitwatch import GitWatch, GuardTampered, host_is_case_insensitive, report, start_watch
 from .copyclient import CopyClientMixin
 from .methods import GuardMethods
 
@@ -69,7 +67,6 @@ class GuardClient(GuardMethods, CopyClientMixin):
         self._owner: dict[Any, Any] = {}
         self._generation = 0
         self._name = ""
-        self._watch: Optional[GitWatch] = None
 
     @classmethod
     def from_config(cls, config: Config) -> "GuardClient":
@@ -87,7 +84,7 @@ class GuardClient(GuardMethods, CopyClientMixin):
                 else guard_cfg.get("network_mode", "none"),
         )
         client.engine = str(guard_cfg.get("engine") or DEFAULT_ENGINE)
-        client.configure_copy(guard_cfg)  # docker_guard.mode: copy (default) or mount
+        client.configure_copy(guard_cfg)  # docker_guard.mode: copy (the only mode; mount is refused)
         return client
 
     def _resolve_image(self) -> str:
@@ -133,11 +130,7 @@ class GuardClient(GuardMethods, CopyClientMixin):
             "--cap-drop", "ALL",
             "--user", "1000:1000",
         ]
-        if self.copy is None:  # legacy mount mode
-            cmd.extend(["-v", f"{self.workspace}:/workspace:rw"])
-            cmd.extend(git_protect_mounts(Path(self.workspace)))
-        else:
-            cmd.extend(self._copy_run_args())
+        cmd.extend(self._copy_run_args())  # the session volume, never a bind mount of the host folder
 
         # No host config / kiko mounts: ~/.config/ai-rex holds the API key and the guard
         # (bash/fs/http tool server) needs neither; a prompt-injected command must not read them.
@@ -162,12 +155,6 @@ class GuardClient(GuardMethods, CopyClientMixin):
             if self._started:
                 return
 
-            if self.copy is None:  # legacy mount mode: the container writes the host folder, so guard .git
-                refusal = unsupported_repo_reason(Path(self.workspace))  # before any container exists
-                if refusal:
-                    raise RuntimeError(refusal)
-                record_git_identity(Path(self.workspace))  # host git refuses later if the container swapped .git
-                self._arm_watch()
             ensure_engine_ready(self.engine)  # podman: start a stopped machine once
             self._prepare_copy()  # copy mode: the workspace goes into a private volume (once per session)
             self._proc = subprocess.Popen(
@@ -186,30 +173,9 @@ class GuardClient(GuardMethods, CopyClientMixin):
 
             # Wait for READY notification
             self._wait_ready()
+            if self._session is not None:
+                self._session.seeded = True  # the first container wrote the manifest; later ones need it
             self._started = True
-
-    def _arm_watch(self) -> None:
-        """Snapshot the git control files of the host (see ``gitwatch``); checked after every call, before every
-        git command of rex and, from the app, at session end (``gitwatch.session_end_report``)."""
-        if self._watch is None:
-            ws = Path(self.workspace)
-            self._watch = start_watch(ws)
-            if host_is_case_insensitive(ws):
-                sys.stderr.write("ai-rex: this file system is case-insensitive, so the read-only .git mount does "
-                                 "not cover .GIT; the git control files are watched and restored after every "
-                                 "guard call.\n")
-
-    def _tamper_check(self) -> None:
-        """After a guard call: when the git control files changed, they are restored, the guard is stopped and
-        every later call raises :class:`GuardTampered` (naming the files)."""
-        watch = self._watch
-        if watch is None:
-            return
-        problem = watch.check()
-        if problem:
-            self.stop(force=True)
-            report(problem)
-            raise GuardTampered(problem)
 
     def _alive(self) -> bool:
         """False when the guard process has exited (a fake process without ``poll`` counts as alive)."""
@@ -314,16 +280,6 @@ class GuardClient(GuardMethods, CopyClientMixin):
             self._wake(proc)
 
     def _send_request(self, method: str, params: dict[str, Any], timeout: float = 30.0,
-                      cancel: Any = None) -> Any:
-        """One guard call, with the tamper check of the host's git control files around it."""
-        if self._watch is not None and self._watch.tampered:
-            raise GuardTampered(self._watch.tampered)
-        try:
-            return self._transport(method, params, timeout, cancel)
-        finally:
-            self._tamper_check()
-
-    def _transport(self, method: str, params: dict[str, Any], timeout: float = 30.0,
                    cancel: Any = None) -> Any:
         """Send JSON-RPC request and wait for response.
 

@@ -25,7 +25,7 @@ def _fresh_machine_cache():
 def _cmd(engine_=None, **kw):
     c = GuardClient(image="x:1", workspace="/tmp/w", **kw)
     c.engine = engine_ or c.engine
-    with patch("ai_runtime_rex.core.guard.git_protect_mounts", return_value=[]):
+    with patch.object(GuardClient, "_copy_run_args", return_value=["-v", "vol:/workspace:rw"]):
         return c._command()
 
 
@@ -105,7 +105,7 @@ def test_failed_machine_start_is_a_clear_error():
         engine.ensure_engine_ready("podman")
 
 
-def test_start_runs_ensure_ready_for_the_configured_engine(tmp_path):
+def test_start_runs_ensure_ready_for_the_configured_engine(tmp_path, plain_guard):
     (tmp_path / ".git").mkdir()
     c = GuardClient(image="x:1", workspace=tmp_path)
     c.engine = "podman"
@@ -113,8 +113,7 @@ def test_start_runs_ensure_ready_for_the_configured_engine(tmp_path):
     proc.poll.return_value = None
     with patch("subprocess.Popen", return_value=proc) as popen, \
             patch("ai_runtime_rex.core.guard.ensure_engine_ready") as ready, \
-            patch("ai_runtime_rex.core.guard.unsupported_repo_reason", return_value=""), \
-            patch("ai_runtime_rex.core.guard.record_git_identity"), \
+            patch.object(GuardClient, "_prepare_copy"), \
             patch.object(GuardClient, "_wait_ready"), patch.object(GuardClient, "_resolve_image", return_value="x:1"):
         c.start()
     ready.assert_called_once_with("podman")
@@ -147,7 +146,8 @@ def test_schema_names_are_the_names_the_guard_client_reads():
     names = set(DEFAULT_SCHEMA.nested["docker_guard"].fields)
     assert {"memory", "cpus", "pids_limit", "engine", "network", "image"} <= names
     assert not names & {"memory_limit", "cpu_limit"}
-    client = GuardClient.from_config(Config({"docker_guard": {"memory": "1G", "cpus": 1.5, "mode": "mount"}}))
+    client = GuardClient.from_config(Config({"docker_guard": {"memory": "1G", "cpus": 1.5, "mode": "copy"}}))
     assert (client.memory, client.cpus) == ("1G", "1.5")
-    cmd = client._command()
+    with patch.object(GuardClient, "_copy_run_args", return_value=[]):
+        cmd = client._command()
     assert cmd[cmd.index("--memory") + 1] == "1G" and cmd[cmd.index("--cpus") + 1] == "1.5"

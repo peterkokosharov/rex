@@ -56,3 +56,11 @@ def _no_standing_instructions(monkeypatch, tmp_path):
     cfg.reset_config()
     yield
     cfg.reset_config()
+
+
+@pytest.fixture
+def plain_guard(monkeypatch):
+    """A GuardClient without a copy session: no engine, no volume. For tests of the transport and the run command."""
+    from ai_runtime_rex.core.guard import GuardClient
+    monkeypatch.setattr(GuardClient, "_prepare_copy", lambda self: None)
+    monkeypatch.setattr(GuardClient, "_copy_run_args", lambda self: ["-v", "test-volume:/workspace:rw"])

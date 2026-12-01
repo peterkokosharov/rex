@@ -201,3 +201,16 @@ def test_pid_alive_for_this_process_and_a_dead_one():
 
 def test_volume_name_has_the_pid():
     assert copyvol.volume_name(42, 3) == "rex-copy-42-3"
+
+
+def test_sweep_also_removes_the_state_volume_of_a_dead_process(monkeypatch):
+    calls = []
+
+    def fake_run(argv, **kw):
+        calls.append(argv)
+        if argv[1:3] == ["volume", "ls"]:
+            return _Done(out="rex-copy-111-1\nrex-copy-111-1-state\nrex-copy-222-1-state\n")
+        return _Done()
+
+    monkeypatch.setattr(copyvol.subprocess, "run", fake_run)
+    assert copyvol.sweep_stale("eng", is_alive=lambda pid: pid == 222) == ["rex-copy-111-1", "rex-copy-111-1-state"]

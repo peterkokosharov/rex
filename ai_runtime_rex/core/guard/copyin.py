@@ -47,6 +47,8 @@ class CopySettings:
     sync_max_bytes: int = 500 << 20
     sync_max_deletes: int = 50
     sync_mode: str = "turn"
+    keep_sessions: int = 10
+    keep_days: int = 7
 
     @classmethod
     def from_config(cls, section: dict[str, Any]) -> "CopySettings":
@@ -59,6 +61,8 @@ class CopySettings:
             sync_max_bytes=int(section.get("sync_max_bytes", d.sync_max_bytes)),
             sync_max_deletes=int(section.get("sync_max_deletes", d.sync_max_deletes)),
             sync_mode=str(section.get("sync", d.sync_mode)),
+            keep_sessions=int(section.get("copy_keep_sessions", d.keep_sessions)),
+            keep_days=int(section.get("copy_keep_days", d.keep_days)),
         )
 
 

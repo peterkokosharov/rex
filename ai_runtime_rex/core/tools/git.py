@@ -4,7 +4,7 @@
 # AI models: nvidia nemotron ultra, claude-opus-5-5, claude-sonnet-5-5
 # Licensed under MIT License
 
-"""Git tool using guard client."""
+"""Git tool: runs on the host (the guard container has no repository, see guard/copyin)."""
 
 from __future__ import annotations
 
@@ -15,8 +15,8 @@ from pathlib import Path
 from typing import Any
 
 from .base import Tool, ToolSchema
-from ..guard import get_guard_client, configured_name
-from ..guard.copyhooks import copy_mode_enabled, sync_before_git
+from ..guard import get_guard_client
+from ..guard.copyhooks import sync_before_git
 from ..config import Config
 from ..procutil import safe_which
 
@@ -82,30 +82,22 @@ _PARAMETERS: dict[str, Any] = {
 
 
 class GitTool(Tool):
-    """Git operations tool (via guard)."""
+    """Git operations tool: always on the host, after the guard copy was synced (or at once in local mode)."""
 
     def __init__(self, config: Config | None = None) -> None:
-        local = bool(config and config.get("cli.unsafe_local_tools"))
-        self._copy = copy_mode_enabled(config)  # guard copy mode: git runs on the host after a sync
-        params = copy.deepcopy(_PARAMETERS)
-        if not local and not self._copy:  # .git is read-only in the guard: do not offer what cannot work there
-            params["properties"]["operation"]["enum"] = ["status", "diff", "log", "branch"]
         schema = ToolSchema(
             name="git",
             description=(
                 "Repository state and history: status, diff (files, staged), log (max_count, oneline), branch.\n"
                 "Use log and diff to learn what changed recently and why.\n"
-                + ("add, commit and checkout change the repository: only when the user asked for it.\n"
-                   if local or self._copy
-                   else "add, commit and checkout are not available here: .git is read-only, the user commits.\n")
-                + 'Example: {"operation": "log", "max_count": 15, "oneline": true}'
+                "add, commit and checkout change the repository: only when the user asked for it.\n"
+                'Example: {"operation": "log", "max_count": 15, "oneline": true}'
             ),
-            parameters=params,
+            parameters=copy.deepcopy(_PARAMETERS),
         )
-        super().__init__("git", "Git operations via guard", schema)
+        super().__init__("git", "Git operations on the host", schema)
         self._config = config
         self._guard: Any = None
-        self._was_local = local
 
     def _get_guard(self) -> Any:
         if self._guard is None:
@@ -115,45 +107,8 @@ class GitTool(Tool):
     def execute(self, **kwargs: Any) -> Any:
         operation = kwargs.pop("operation")
         if self._config and self._config.get("cli.unsafe_local_tools"):
-            if not self._was_local:  # `/local on`: an explicit user command re-arms the host .git check
-                from ..guard.gitprotect import rearm_git_identity
-                from ..guard.gitwatch import rearm_watch
-                rearm_git_identity(Path.cwd())
-                rearm_watch(Path.cwd())
-                self._was_local = True
-            return self._exec_local(operation, **kwargs)
-        self._was_local = False
-        if self._copy:
-            return self._exec_copy(operation, kwargs)
-        try:
-            return self._exec_guard(self._get_guard(), operation, kwargs)
-        except RuntimeError as e:
-            if "No such file or directory: 'git'" in str(e):
-                raise RuntimeError(f"{e} - the Docker guard image has no git (built before git was added); "
-                                   f"rebuild it: {configured_name()} build -t ai-rex-guard:latest .") from None
-            raise
-
-    @staticmethod
-    def _exec_guard(guard: Any, operation: str, kwargs: dict[str, Any]) -> Any:
-        if operation in GUARD_DENIED_OPS:
-            raise RuntimeError(f"git {operation} is not done in the Docker guard: .git is mounted read-only there. "
-                               "Ask the user to run it on the host (commits happen on the host).")
-        if operation == "status":
-            return guard.git_status(kwargs.pop("cwd", "."))
-        elif operation == "diff":
-            return guard.git_diff(kwargs.pop("cwd", "."), kwargs.pop("staged", False), kwargs.pop("files", None))
-        elif operation == "add":
-            return guard.git_add(kwargs.pop("files", []), kwargs.pop("cwd", "."))
-        elif operation == "commit":
-            return guard.git_commit(kwargs.pop("message", ""), kwargs.pop("cwd", "."), kwargs.pop("author", None))
-        elif operation == "log":
-            return guard.git_log(kwargs.pop("cwd", "."), kwargs.pop("max_count", 10), kwargs.pop("oneline", True))
-        elif operation == "branch":
-            return guard.git_branch(kwargs.pop("cwd", "."), kwargs.pop("all_branches", False))
-        elif operation == "checkout":
-            return guard.git_checkout(kwargs.pop("branch", ""), kwargs.pop("create", False), kwargs.pop("cwd", "."))
-        else:
-            raise ValueError(f"Unknown git operation: {operation}")
+            return self._exec_local(operation, **kwargs)  # /local: the host repository, no container, no sync
+        return self._exec_copy(operation, kwargs)
 
     def _exec_copy(self, operation: str, kwargs: dict[str, Any]) -> Any:
         """Copy mode: the container works on a copy, so git runs on the host, after the container's changes
@@ -233,11 +188,6 @@ def _run_local_git(operation: str, args: list[str], cwd: Path) -> dict[str, Any]
     git = safe_which("git", exclude=(cwd,))
     if git is None:
         return {"exit_code": 127, "stdout": "", "stderr": "git not found on PATH"}
-    from ..guard.gitprotect import check_git_identity
-    from ..guard.gitwatch import check_before_git
-    refusal = check_git_identity(cwd) or check_before_git(cwd)
-    if refusal:
-        return {"exit_code": 126, "stdout": "", "stderr": refusal}
     read_only = operation in READ_OPS
     pairs = list(ALWAYS_CONFIG)
     if read_only:
@@ -254,7 +204,6 @@ def _run_local_git(operation: str, args: list[str], cwd: Path) -> dict[str, Any]
 
 
 GIT_TIMEOUT = 120.0
-GUARD_DENIED_OPS = frozenset({"add", "commit", "checkout"})  # write to .git, read-only in the guard
 READ_OPS = frozenset({"status", "diff", "log", "branch"})
 # Every git call: no fsmonitor hook (core.fsmonitor can name any command).
 # and no hooks from the repository (rex's own git calls never run them; commits in your own shell still do).

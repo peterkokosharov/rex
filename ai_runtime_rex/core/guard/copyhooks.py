@@ -7,8 +7,8 @@
 """The sync points of the guard copy mode that the app and the tools call (design 2026-12-01, section 3):
 end of an agent turn, before a rex ``git`` call, the ``/sync`` command and the end of the session.
 
-All of them act on the one process-wide guard client and do nothing when there is none, when it runs in
-legacy mount mode, or when its copy session has not started. A failing turn-end sync is reported on stderr and
+All of them act on the one process-wide guard client and do nothing when there is none (local tools) or when its
+copy session has not started. A failing turn-end sync is reported on stderr and
 never breaks an answer.
 """
 
@@ -39,15 +39,6 @@ def current_approver() -> Approver | None:
     return _approver
 
 
-def copy_mode_enabled(config: Any) -> bool:
-    """True when ``config`` selects copy mode and the tools are not the local (unsafe) ones."""
-    if config is None:
-        return False
-    if config.get("cli.unsafe_local_tools"):
-        return False
-    return str(config.get("docker_guard.mode") or "copy").strip().lower() != "mount"
-
-
 def _active() -> tuple[Any, CopySession] | None:
     import ai_runtime_rex.core.guard as guard
     client = getattr(guard, "_guard_client", None)
@@ -72,7 +63,7 @@ def run_sync(dry: bool = False) -> SyncReport | None:
 def turn_end() -> None:
     """After each agent turn (sync = turn): land the container's work on the host."""
     active = _active()
-    if active is None or active[0].copy is None or active[0].copy.sync_mode != "turn":
+    if active is None or active[0].copy.sync_mode != "turn":
         return
     try:
         report = run_sync()
@@ -100,15 +91,13 @@ def sync_command(args: dict[str, Any]) -> int:
     except Exception as e:
         sys.stdout.write(f"sync failed: {e}\n")
         return 1
-    sys.stdout.write((report.format() if report is not None else "no copy session (legacy mount mode or no guard "
+    sys.stdout.write((report.format() if report is not None else "no copy session (local tools or no guard "
                       "started yet): nothing to sync") + "\n")
     return 0
 
 
 def session_end() -> None:
     """At the end of the session: last sync, stop the guard, remove the volume; say where held files were saved."""
-    from .gitwatch import session_end_report
-    session_end_report()  # mount mode: last check of the git control files (a no-op without a watched workspace)
     active = _active()
     if active is None:
         return

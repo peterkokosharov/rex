@@ -242,7 +242,7 @@ def test_close_syncs_stops_and_removes_the_volume(env, monkeypatch):
     monkeypatch.setattr(syncmod, "remove_volume", lambda engine, name: removed.append(name) or True)
     c = FakeClient([change("a.txt", op="add")])
     rep = session.close(c)
-    assert (ws / "a.txt").exists() and c.stopped and removed == [session.volume] and rep.applied == ["a.txt"]
+    assert (ws / "a.txt").exists() and c.stopped and removed == [session.volume, session.state_volume] and rep.applied == ["a.txt"]
 
 
 def test_close_removes_the_volume_even_when_the_last_sync_fails(env, monkeypatch):
@@ -253,7 +253,7 @@ def test_close_removes_the_volume_even_when_the_last_sync_fails(env, monkeypatch
     class Broken(FakeClient):
         def ws_changes(self, n):
             raise RuntimeError("guard gone")
-    assert session.close(Broken([])) is None and removed == [session.volume]
+    assert session.close(Broken([])) is None and removed == [session.volume, session.state_volume]
 
 
 # --- the sync points ---
@@ -339,7 +339,7 @@ def test_session_end_syncs_and_tells_where_held_files_are(active, capsys, monkey
     assert "HELD" in err and "saved under" in err and client.stopped
 
 
-def test_without_a_client_or_in_mount_mode_every_hook_is_a_no_op(monkeypatch, capsys):
+def test_without_a_client_every_hook_is_a_no_op(monkeypatch, capsys):
     import ai_runtime_rex.core.guard as guard
     monkeypatch.setattr(guard, "_guard_client", None)
     copyhooks.turn_end()
@@ -351,12 +351,23 @@ def test_without_a_client_or_in_mount_mode_every_hook_is_a_no_op(monkeypatch, ca
     copyhooks.turn_end()
 
 
-def test_copy_mode_enabled_follows_the_config():
-    class Cfg(dict):
-        def get(self, key, default=None):
-            return dict.get(self, key, default)
-    assert copyhooks.copy_mode_enabled(Cfg())
-    assert copyhooks.copy_mode_enabled(Cfg({"docker_guard.mode": "copy"}))
-    assert not copyhooks.copy_mode_enabled(Cfg({"docker_guard.mode": "mount"}))
-    assert not copyhooks.copy_mode_enabled(Cfg({"cli.unsafe_local_tools": True}))
-    assert not copyhooks.copy_mode_enabled(None)
+# --- the state volume (manifest outside /workspace) and the clean-up at start ---
+
+def test_prepare_creates_both_volumes_prunes_old_sessions_and_removes_both_on_failure(env, monkeypatch):
+    session, ws, _, _ = env
+    (ws / "a.txt").write_text("a")
+    calls = []
+    monkeypatch.setattr(syncmod, "sweep_stale", lambda engine: calls.append("sweep"))
+    monkeypatch.setattr(syncmod, "prune_sessions", lambda *a: calls.append(("prune", a[1:])))
+    monkeypatch.setattr(syncmod, "create_volume", lambda engine, name: calls.append(("create", name)))
+    monkeypatch.setattr(syncmod, "remove_volume", lambda engine, name: calls.append(("remove", name)) or True)
+
+    def fill(engine, image, volume, write, timeout):
+        raise syncmod.CopyError("tar failed")
+    monkeypatch.setattr(syncmod, "fill_volume", fill)
+    with pytest.raises(syncmod.CopyError):
+        session.prepare("img")
+    assert calls[0] == "sweep" and calls[1][0] == "prune" and calls[1][1][1:] == (10, 7)
+    assert ("create", session.volume) in calls and ("create", session.state_volume) in calls
+    assert ("remove", session.volume) in calls and ("remove", session.state_volume) in calls
+    assert session.state_volume == session.volume + "-state"

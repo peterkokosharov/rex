@@ -49,7 +49,6 @@ def call(entry, ws):
 def test_registered_methods(entry, tmp_path):
     assert sorted(entry.create_server(tmp_path)._methods) == sorted([
         "bash.exec", "fs.read", "fs.write", "fs.edit", "fs.list", "fs.glob", "fs.grep", "net.fetch",
-        "git.status", "git.diff", "git.add", "git.commit", "git.log", "git.branch", "git.checkout",
         "ws.changes", "ws.ack"])
 
 
@@ -109,26 +108,3 @@ def test_net_fetch_denied_without_allow_list(call, monkeypatch):
     monkeypatch.delenv("GUARD_ALLOWED_DOMAINS", raising=False)
     assert call("net.fetch", url="https://example.com")["error"] == {
         "code": -32012, "message": "Network access denied for: https://example.com"}
-
-
-@pytest.mark.skipif(shutil.which("git") is None, reason="git not installed")
-def test_git_methods(call, ws):
-    env = {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
-    subprocess.run(["git", "init", "-q", "-b", "main"], cwd=ws, check=True, env={**os.environ, **env})
-    for key, value in (("user.name", "T"), ("user.email", "t@example.com"), ("commit.gpgsign", "false")):
-        subprocess.run(["git", "config", key, value], cwd=ws, check=True)
-    (ws / "f.txt").write_text("1\n", encoding="utf-8")
-    assert "?? f.txt" in call("git.status")["result"]["stdout"]
-    assert call("git.add", files=["f.txt"])["result"]["exit_code"] == 0
-    assert "+1" in call("git.diff", staged=True)["result"]["stdout"]
-    assert "+1" in call("git.diff", staged=True, files=["f.txt"])["result"]["stdout"]
-    assert call("git.commit", message="first", author="A <a@example.com>")["result"]["exit_code"] == 0
-    assert call("git.log")["result"]["stdout"].strip().endswith("first")
-    assert "Author" in call("git.log", oneline=False, max_count=1)["result"]["stdout"]
-    (ws / "f.txt").write_text("2\n", encoding="utf-8")
-    assert "+2" in call("git.diff")["result"]["stdout"]
-    assert call("git.checkout", branch="topic", create=True)["result"]["exit_code"] == 0
-    assert "* topic" in call("git.branch")["result"]["stdout"]
-    assert "main" in call("git.branch", all_branches=True)["result"]["stdout"]
-    assert call("git.checkout", branch="no-such-branch")["result"]["exit_code"] != 0
-    assert call("git.status", cwd="..")["error"]["code"] == -32001

@@ -6,7 +6,8 @@
 
 """The copy-mode part of :class:`GuardClient` (kept out of ``guard/__init__.py``, which is at its line budget).
 
-``copy`` holds the settings when the client runs in copy mode and is None in legacy mount mode.
+Copy is the only mode: the container never gets a bind mount of the host folder. ``docker_guard.mode = mount`` (the
+removed legacy mode) is refused with an error that names the change.
 """
 
 from __future__ import annotations
@@ -17,13 +18,14 @@ from pathlib import Path
 from typing import Any
 
 from .copyin import CopySettings
+from .copyvol import STATE_DIR
 from .sync import CopySession
 
 
 class CopyClientMixin:
     """Settings, the session and the run arguments of a copy-mode guard."""
 
-    copy: CopySettings | None = None
+    copy: CopySettings = CopySettings()
     _session: CopySession | None = None
     _name: str
     workspace: Any
@@ -31,11 +33,15 @@ class CopyClientMixin:
     _resolve_image: Any  # a method of GuardClient
 
     def configure_copy(self, section: dict[str, Any]) -> None:
-        """Read ``docker_guard.mode`` (default copy) and the copy numbers of the config section."""
+        """Read ``docker_guard.mode`` (copy, the default and only mode) and the copy numbers of the config section."""
         mode = str(section.get("mode", "copy")).strip().lower()
-        if mode not in ("copy", "mount"):
-            raise ValueError(f"docker_guard.mode must be copy or mount, not {mode!r}")
-        self.copy = CopySettings.from_config(section) if mode == "copy" else None
+        if mode == "mount":
+            raise ValueError("docker_guard.mode = mount was removed: the container no longer mounts the host "
+                             "workspace, it works on a copy and rex syncs validated changes back. Delete the "
+                             "setting or set docker_guard.mode = copy (see docs/guard-docker.md)")
+        if mode != "copy":
+            raise ValueError(f"docker_guard.mode must be copy, not {mode!r}")
+        self.copy = CopySettings.from_config(section)
 
     @property
     def container_name(self) -> str:
@@ -47,7 +53,7 @@ class CopyClientMixin:
 
     def _prepare_copy(self) -> None:
         """Once per session: copy the workspace into a fresh volume. A guard restart keeps the volume."""
-        if self._session is not None or self.copy is None:
+        if self._session is not None:
             return
         from ..config.paths import state_home
         session = CopySession(self.engine, Path(self.workspace), self.copy,
@@ -59,8 +65,11 @@ class CopyClientMixin:
                          "sees the host folder; changes come back at the end of each turn or with /sync\n")
 
     def _copy_run_args(self) -> list[str]:
-        """``docker run`` arguments that replace the bind mount: the session volume, and the copy-mode switch."""
+        """``docker run`` arguments: the session volume at /workspace, the state volume (manifest) beside it. The
+        container sees no host folder. ``GUARD_COPY_FIRST``: only the first container of the session may start
+        without a manifest (a missing one later means the state is lost: sync stops with an error)."""
         session = self._session
         if session is None:
             raise RuntimeError("copy mode: the volume is not ready")
-        return ["-v", f"{session.volume}:/workspace:rw", "-e", "GUARD_COPY=1"]
+        return ["-v", f"{session.volume}:/workspace:rw", "-v", f"{session.state_volume}:{STATE_DIR}:rw",
+                "-e", "GUARD_COPY=1", "-e", f"GUARD_COPY_FIRST={0 if session.seeded else 1}"]

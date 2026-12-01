@@ -32,7 +32,7 @@ def test_store_path_name_is_unchanged_sha1(tmp_path):
     assert store_path(ws, tmp_path).name == expected
 
 
-def test_guard_command_keeps_private_tmpfs():
+def test_guard_command_keeps_private_tmpfs(plain_guard):
     cmd = GuardClient(image="test:latest", workspace="/tmp/test")._command()
     pairs = list(zip(cmd, cmd[1:]))
     assert ("--tmpfs", "/tmp") in pairs

@@ -27,6 +27,8 @@ from ai_runtime_rex.core.guard import GuardClient
 from ai_runtime_rex.core.procutil import popen_group_kwargs
 from ai_runtime_rex.core.tools.bash import BashTool, run_tree
 
+pytestmark = pytest.mark.usefixtures("plain_guard")
+
 ROOT = Path(__file__).resolve().parent.parent
 
 FAKE_GUARD = textwrap.dedent("""
@@ -80,8 +82,7 @@ def test_guard_runs_in_its_own_process_group(tmp_path):
     proc = MagicMock()
     proc.poll.return_value = None
     with patch.object(client, "_resolve_image", return_value="x:latest"), \
-            patch("subprocess.Popen", return_value=proc) as popen, patch.object(client, "_wait_ready"), \
-            patch("ai_runtime_rex.core.guard.unsupported_repo_reason", return_value=None):
+            patch("subprocess.Popen", return_value=proc) as popen, patch.object(client, "_wait_ready"):
         client.start()
     kwargs = popen.call_args.kwargs
     for key, value in popen_group_kwargs().items():
@@ -190,17 +191,6 @@ def test_agent_shell_line_uses_the_guard_note():
     loop.tools = {"bash": BashTool(_Config({"cli.unsafe_local_tools": False}))}
     line = loop._shell_line()
     assert line.startswith("Shell: ") and "Docker guard" in line
-
-
-def test_git_tool_names_the_stale_guard_image():
-    from ai_runtime_rex.core.tools.git import GitTool
-    tool = GitTool(_Config({"cli.unsafe_local_tools": False, "docker_guard.mode": "mount"}))
-    guard = MagicMock()
-    guard.git_status.side_effect = RuntimeError(
-        "Guard error: Git status failed: [Errno 2] No such file or directory: 'git'")
-    tool._guard = guard
-    with pytest.raises(RuntimeError, match="docker build"):
-        tool.execute(operation="status")
 
 
 def test_guard_entrypoint_exits_on_sigterm():
