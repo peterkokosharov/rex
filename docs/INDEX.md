@@ -49,6 +49,7 @@ document named here exists.
 | `docs/design/2026-11-29-rexlib-1.0.md` | rexlib 1.0: the AI-app library split out of rex, app budgets, step plan | current (design) |
 | `docs/design/2026-11-30-tools-and-plugins-plan.md` | Tool packages and plugins above them: design and 6 stages | current (design) |
 | `docs/design/2026-11-30-subagents-plan.md` | Sub-agents (`task` tool): design and 8 steps | current (design) |
+| `docs/design/2026-12-02-cluster-edition.md` | roni cluster edition: remote help on a LAN via an MCP server in rex, 4 stages | current (design) |
 | `docs/design/STATUS.md` | Status table of both plans and open review items | current |
 | `docs/DESIGN-orchestration.md` | Orchestration design (sub-agents as processes, revision 3) | design, partly built |
 | `docs/plans/2026-11-29-cleanup-plan.md` | Cleanup of ai-rex before the TUI: ordered steps, one job each | current (steps 1-15 done) |
