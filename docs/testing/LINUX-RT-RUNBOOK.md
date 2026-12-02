@@ -17,9 +17,10 @@ owner. Style as `race/RUNBOOK.md`: do the steps in order, each ends with "PASS w
    not depend on it. Never fix, edit or "improve" rex or its tests.
 3. Never print, `cat`, copy or paste the file `~/rex-rt-test/env.sh` or any API key. Do not run `env`, `set` or
    `printenv` without a filter. Evidence files must hold no keys (step 9 checks).
-4. `sudo` only for the `apt` lines of step 1 (and step 2's optional source build), and only after the owner approved
-   the printed package list.
-5. Never `git push`, `pull`, `fetch`. Never delete anything outside `~/rex-rt-test/` and the temp install folder.
+4. Never use `sudo` (see `AGENT-START.md`): write the `apt` lines of step 1 (and step 2's optional source build)
+   into `~/rex-rt-test/NEED-SUDO.txt` instead and mark the dependent steps SKIPPED.
+5. Never `git push`, `commit`, `fetch` (the one `git clone` / `git pull --ff-only` of `AGENT-START.md` step 1 is
+   allowed). Never delete anything outside `~/rex-rt-test/` and the temp install folder.
 6. Do not take the window focus: all `rex rt` work runs headless in a private tmux server (socket `rexrt-test`).
    Screenshots (step 7, optional `--png`) open one small xterm window: only when the owner said the machine is free.
 7. Do not retry a failed model step more than once (the helper already waits 180 s per model turn).
@@ -28,7 +29,7 @@ owner. Style as `race/RUNBOOK.md`: do the steps in order, each ends with "PASS w
 
 `~/rex-rt-test/env.sh`, written by the owner, never read by you. It exports:
 
-- `REX_REPO` - path of an existing rex checkout on branch `refactor/ai-runtime-rex` (or later; it must contain
+- `REX_REPO` - (AGENT-START.md sets it to `~/rex-rt-test/rex`) path of an existing rex checkout on branch `refactor/ai-runtime-rex` (or later; it must contain
   `scripts/linux_rt_shots.py`). If the folder is missing and `REX_REPO_URL` is set, step 3 clones it (the only
   network git allowed); otherwise STOP and report.
 - `AI_REX_CONFIG` - the owner's `rex.config` (used by `rex rt -i ...` and by the guard scenarios).
@@ -101,7 +102,7 @@ and report (the owner must prepare it); do not create these files yourself.
 
 Required: `python3` (step 2), `git`, `tmux`. Optional: a screenshot tool and `xterm` (only for PNGs), `docker` or
 `podman` (only for guard scenarios G1-G4; without one they are SKIPPED). If `git` or `tmux` is missing, list the
-missing apt packages in the report and ASK the owner; after approval: `sudo apt install tmux git` (for PNGs also
+missing apt packages in the report and write the line `sudo apt install tmux git` (for PNGs also
 `xterm imagemagick`; `imagemagick` provides `import`). Nothing else is installed.
 PASS when `git` and `tmux` print a version and at least 1 GB is free. Fill the "Machine:" line of `REPORT.md`.
 
@@ -120,7 +121,7 @@ python3 -I -c "import sys; print(sys.version.split()[0]); sys.exit(0 if sys.vers
 | Q4OS 5 (Debian 12 "bookworm") | 3.11 | FAIL: portable build below |
 | Q4OS 6 (Debian 13 "trixie") | 3.13 | nothing (check `cat /etc/debian_version`; this row is from memory) |
 
-Debian has no deadsnakes PPA. Portable build, no root, no system change (the owner approves the download first):
+Debian has no deadsnakes PPA. Portable build, no root, no system change (only if the owner's start message allows the download, else P2 = FAIL and skip it):
 download a `cpython-3.12.*-x86_64-unknown-linux-gnu-install_only.tar.gz` from the python-build-standalone releases
 (github.com/astral-sh/python-build-standalone) into `~/rex-rt-test/py312/` and unpack it there (it gives
 `python/bin/python3`). Then, in this shell and in every later new shell:

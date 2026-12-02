@@ -38,6 +38,8 @@ document named here exists.
 | `docs/guard-docker.md` | Run the guard in Docker on Linux: build, docker group, uid, network | current |
 | `docs/MINT.md` | Linux Mint test runbook for an agent | current |
 | `docs/testing/LINUX-RT-RUNBOOK.md` | Runbook for a non-Claude model: tests `rex rt` end to end on Linux Mint and Q4OS with tmux, evidence and report (helper `scripts/linux_rt_shots.py`) | current |
+| `docs/testing/AGENT-START.md` | One-file start for a weak model (Nemotron in rex, OpenCode free models): safety rules, clone into `~/rex-rt-test`, then the Linux runbook | current |
+| `docs/testing/opencode.json` | OpenCode permission template for that test (copy to `~/rex-rt-test/opencode.json`; no sudo, no push, no rm -r) | current |
 | `docs/RENAME-AI-REX.md` | rex -> ai-rex rename: old/new names, migration, upgrade | current |
 | `docs/RENAME-MAP.md` | Old path -> new path of the `ai_runtime_rex` refactor | partly superseded by the architecture doc |
 | `docs/design/2026-11-28-rex-architecture.md` | Target architecture: `lib_runtime_rex` + thin apps, 21-step migration | current (design) |
