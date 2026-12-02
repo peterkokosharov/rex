@@ -27,7 +27,8 @@ owner. Style as `race/RUNBOOK.md`: do the steps in order, each ends with "PASS w
 
 ## What the owner must have prepared (step 0 checks it)
 
-`~/rex-rt-test/env.sh`, written by the owner, never read by you. It exports:
+`~/rex-rt-test/env.sh`, created by you in AGENT-START.md step 2 from the owner's already working rex setup (it only
+points to existing files and a key variable NAME; you never print it). It exports:
 
 - `REX_REPO` - (AGENT-START.md sets it to `~/rex-rt-test/rex`) path of an existing rex checkout on branch `refactor/ai-runtime-rex` (or later; it must contain
   `scripts/linux_rt_shots.py`). If the folder is missing and `REX_REPO_URL` is set, step 3 clones it (the only
@@ -62,7 +63,7 @@ DISTRO=unknown
 grep -qi mint /etc/os-release && DISTRO=mint
 grep -qi q4os /etc/os-release && DISTRO=q4os
 echo "distro=$DISTRO"
-test -f ~/rex-rt-test/env.sh && echo ENV_OK || echo ENV_MISSING
+test -f ~/rex-rt-test/env.sh && echo ENV_OK || echo ENV_MISSING   # missing: do AGENT-START.md step 2 first
 . ~/rex-rt-test/env.sh
 OUT=~/rex-rt-test/$DISTRO-$(date +%Y-%m-%d); T=~/rex-rt-test/tmp-$DISTRO
 mkdir -p "$OUT" "$T"

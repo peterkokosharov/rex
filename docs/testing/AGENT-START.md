@@ -17,7 +17,7 @@ Follow this file literally. Do not be creative. If a rule and a step disagree, t
 3. Never delete or edit anything outside `~/rex-rt-test/`.
 4. Never edit files of the rex checkout (`~/rex-rt-test/rex`): only read and run them.
 5. Never `git push`, `git commit`, change git config or credentials.
-6. Never print, copy or save an API key. Never `cat` `~/rex-rt-test/env.sh`. No bare `env` / `printenv`.
+6. Never print, copy or save an API key (env.sh holds only paths and a variable NAME). Never `cat` `~/rex-rt-test/env.sh`. No bare `env` / `printenv`.
 7. No network except: the `git clone`/`git pull` below, the installer's one PyPI download, and the model endpoint.
 8. Leave no background process running at the end (tmux sessions, xterm, servers).
 9. If unsure about anything: stop and write the question into `~/rex-rt-test/QUESTIONS.md`.
@@ -40,12 +40,62 @@ git -C ~/rex-rt-test/rex log -1 --format='%h %s'
 
 If the clone fails (no network or no access): write why into `QUESTIONS.md` and stop.
 
-## Step 2 - the owner's files
+## Step 2 - env.sh (you create it from the rex that already works on this machine)
 
-`~/rex-rt-test/env.sh` must exist (written by the owner; you never read it). It must set `AI_REX_CONFIG` and
-`AI_REX_GATEWAY`. Before you run the runbook, set `REX_REPO=~/rex-rt-test/rex` by running
-`export REX_REPO=~/rex-rt-test/rex` after `. ~/rex-rt-test/env.sh` (your value wins). If `env.sh` is missing, write
-that into `QUESTIONS.md` and stop.
+The owner uses rex daily here (Nemotron). He does NOT write env.sh: you do, and it only POINTS to the existing files
+and to the NAME of the key variable. Never copy a key value anywhere. Do not `cat` files that may hold a key; to look
+inside a candidate file print only matching lines: `grep -nE '^\s*(key_env|api_key_env|base_url|model|\[)' FILE`.
+
+2a. If `~/rex-rt-test/env.sh` already exists, go to 2d.
+
+2b. Find the existing setup (read-only):
+
+```bash
+echo "AI_REX_CONFIG=${AI_REX_CONFIG:-unset}"; echo "AI_REX_GATEWAY=${AI_REX_GATEWAY:-unset}"
+command -v rex || echo "rex-not-on-PATH"
+readlink -f "$(command -v rex)" 2>/dev/null
+grep -nE 'AI_REX_(CONFIG|GATEWAY)|rex' ~/.bashrc ~/.profile ~/.bash_profile 2>/dev/null | sed -E 's/((key|token|secret|password)[A-Za-z_]*=).*/\1***/I'
+ls -d ~/.config/ai-rex ~/.local/share/ai-rex ~/ai-rex ~/rex 2>/dev/null
+find ~ -maxdepth 4 \( -name rex.config -o -name gateway.toml -o -name .ai-rex-install \) -not -path '*/rex-rt-test/*' 2>/dev/null
+```
+
+How rex itself finds its files (code: `ai_runtime_rex/runtime/rexconfig.py`, `ai_runtime_rex/rt/parts.py`):
+- config: `AI_REX_CONFIG` if set, else `<install>/rex.config`; `<install>` is the folder holding the file
+  `.ai-rex-install` (normally the folder of the `rex` launcher printed by `readlink -f` above).
+- gateway: `AI_REX_GATEWAY` if set, else `<install>/gateway.toml`.
+
+Choose `CFG` (the rex.config) and `GW` (the gateway TOML): an exported env value first, then the install folder, then
+a `find` result. If there are several candidates, take the one in the install folder.
+
+2c. Find the key variable NAME: `grep -nE '^\s*(key_env|api_key_env)' "$GW" "$CFG"` (value like `NVIDIA_API_KEY`;
+call it `NAME`). Never print the value; at most check that it is set with `test -n "${!NAME}" && echo KEY_SET || echo KEY_UNSET`.
+If it is UNSET in your shell that is fine when the owner's `~/.bashrc` exports it (then say so in the report).
+If you cannot find `CFG`, `GW` or `NAME`: STOP, write what you found and what is missing into
+`~/rex-rt-test/QUESTIONS.md`. Do not guess.
+
+Write env.sh (paths absolute, no key value):
+
+```bash
+cat > ~/rex-rt-test/env.sh <<EOF
+export AI_REX_CONFIG="$CFG"
+export AI_REX_GATEWAY="$GW"
+# key variable NAME used by the gateway: $NAME (its value comes from the owner's shell profile, never stored here)
+EOF
+chmod 600 ~/rex-rt-test/env.sh
+```
+
+2d. Load it, set the repo path, run the check:
+
+```bash
+. ~/rex-rt-test/env.sh
+export REX_REPO=~/rex-rt-test/rex
+test -f "$AI_REX_CONFIG" && echo CONFIG_OK || echo CONFIG_MISSING
+test -f "$AI_REX_GATEWAY" && echo GATEWAY_OK || echo GATEWAY_MISSING
+"$REX_REPO/rex" doctor 2>&1 | sed -E 's/((key|token|secret)[^=:]*[=:] *).*/\1***/I' | tee ~/rex-rt-test/doctor.txt
+```
+
+PASS when both files are OK and `rex doctor` ends without a traceback. If a file is MISSING, or doctor complains about
+config, gateway or key: write it into `QUESTIONS.md` and stop. (Your `export REX_REPO` value wins over anything else.)
 
 ## Step 3 - the test
 
