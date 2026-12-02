@@ -34,4 +34,4 @@ Plans: [tools and plugins](2026-11-30-tools-and-plugins-plan.md) (P), [sub-agent
 | `rex cli` (TUI) hidden for 0.4.0 | owner decision 2026-12-01 | 2026-12-01 | 2026-12-01 | - | - | prints "not available"; code kept |
 | Version 0.4.0 | - | 2026-12-01 | 2026-12-01 | - | - | `ai_runtime_rex.__version__`, CHANGELOG.md |
 | regex/alias/grep LOW fixes | open item (review findings) | - | 2026-11-30 | - | - | commits caf0e39, 8ca2384, 541beaf |
-| roni cluster edition (remote help over LAN, MCP streamable HTTP server in rex), 4 stages | [cluster edition](2026-12-02-cluster-edition.md) | 2026-12-02 | - | - | - | owner idea; 4 open scope questions |
+| roni cluster edition v2 (read-only diagnosis, plan hand-over, executor with checkpoints), 5 stages | [cluster edition](2026-12-02-cluster-edition.md) | 2026-12-02 | - | - | - | owner idea refined; 4 open scope questions |
