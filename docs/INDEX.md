@@ -37,6 +37,7 @@ document named here exists.
 | `docs/CODE-STANDARDS.md` | Code style shared by the TUI toolkit and rex | current |
 | `docs/guard-docker.md` | Run the guard in Docker on Linux: build, docker group, uid, network | current |
 | `docs/MINT.md` | Linux Mint test runbook for an agent | current |
+| `docs/testing/LINUX-RT-RUNBOOK.md` | Runbook for a non-Claude model: tests `rex rt` end to end on Linux Mint and Q4OS with tmux, evidence and report (helper `scripts/linux_rt_shots.py`) | current |
 | `docs/RENAME-AI-REX.md` | rex -> ai-rex rename: old/new names, migration, upgrade | current |
 | `docs/RENAME-MAP.md` | Old path -> new path of the `ai_runtime_rex` refactor | partly superseded by the architecture doc |
 | `docs/design/2026-11-28-rex-architecture.md` | Target architecture: `lib_runtime_rex` + thin apps, 21-step migration | current (design) |
