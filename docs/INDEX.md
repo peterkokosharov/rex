@@ -78,6 +78,7 @@ document named here exists.
 | `docs/FLINT_REVIEW_2026-12-03.md` | Flint review 2026-12-03 (core engineering good; docs/CLI drift; overall 6) |
 | `docs/ICEMAN_REVIEW_2026-12-03.md` | Iceman review 2026-12-03 (security-conscious codebase, real defects R1-R3, overall 7.5) |
 | `docs/PERF-claude-in-kiko-vs-rex-rt-2026-12-03.md` | Performance smoke: `claude-in-kiko` vs `rex rt` (nemotron-ultra); ~33 MB RSS vs ~218 MB |
+| `docs/PARITY-rex-vs-goose-2026-12-03.md` | Smoke race (orchestrator, opus pair): rex vs goose, task smoke.md; both DONE + independent check PASS |
 | `docs/REPORT-no-tools-tool-json-fix-2026-12-03.md` | Report of the local `--no-tools` tool-JSON fix experiment (detector + nudge); tested 3/3, not committed |
 | `docs/mint-baem-free-review.md` | Review 2026-11-28 on Mint |
 | `docs/mint-test-report.md` | Mint test run 2026-11-28, all 8 tests pass |
