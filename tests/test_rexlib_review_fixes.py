@@ -73,6 +73,7 @@ class _Resp:
 @pytest.mark.parametrize("host, loop", [
     ("localhost", True), ("LOCALHOST", True), ("127.0.0.1", True), ("127.0.0.2", True), ("127.255.1.9", True),
     ("::1", True), ("127.evil.example", False), ("evil.localhost", False), ("localhost.evil.example", False),
+    ("::ffff:127.0.0.1", True), ("::ffff:8.8.8.8", False),
     ("128.0.0.1", False), ("::2", False), ("", False), ("example.org", False),
 ])
 def test_is_loopback(host, loop):

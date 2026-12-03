@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# AI models: claude-opus-5-5
+# AI models: claude-opus-5-5, claude-sonnet-5-5
 # Licensed under MIT License
 """JSON over HTTP for the providers: one POST endpoint, its key, its errors. Shared by ``OpenAIChat`` and
 ``AnthropicMessages``; every failure leaves as a ``ProviderError`` and every response is closed.
@@ -28,7 +28,9 @@ def is_loopback(host: str) -> bool:
     """True for a loopback IP literal (127.0.0.0/8, ::1) or exactly ``localhost``; never for a name that only
     looks like one (``127.evil.example``, ``evil.localhost``)."""
     try:
-        return ipaddress.ip_address(host).is_loopback
+        ip = ipaddress.ip_address(host)
+        mapped = getattr(ip, "ipv4_mapped", None)  # ::ffff:127.0.0.1 is loopback too
+        return ip.is_loopback or bool(mapped and mapped.is_loopback)
     except ValueError:
         return host.lower() == "localhost"
 

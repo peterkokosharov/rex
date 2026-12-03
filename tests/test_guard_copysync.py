@@ -144,7 +144,7 @@ def test_too_many_deletes_wait_for_approval_as_a_whole(env):
         (ws / f"{n}.txt").write_text("x")
     c = FakeClient([change(f"{n}.txt", op="del") for n in "abc"])
     rep = session.sync(c, approve=None)
-    assert [p.name for p in ws.iterdir()] == ["a.txt", "b.txt", "c.txt"]
+    assert sorted(p.name for p in ws.iterdir()) == ["a.txt", "b.txt", "c.txt"]
     assert rep.held == [("(whole sync)", "large sync: 3 deletions (limit 2)")]
 
 

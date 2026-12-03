@@ -108,3 +108,8 @@ def test_net_fetch_denied_without_allow_list(call, monkeypatch):
     monkeypatch.delenv("GUARD_ALLOWED_DOMAINS", raising=False)
     assert call("net.fetch", url="https://example.com")["error"] == {
         "code": -32012, "message": "Network access denied for: https://example.com"}
+
+
+def test_fs_grep_refuses_nested_repeat_regex(call, ws):
+    (ws / "a.txt").write_text("aaaa\n", encoding="utf-8")
+    assert call("fs.grep", pattern="(a+)+$")["error"]["code"] == -32011

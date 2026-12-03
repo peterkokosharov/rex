@@ -28,6 +28,11 @@ from kikolib import factory, posix  # noqa: E402
 
 from guard.wsstate import WorkspaceError, _CopyState  # noqa: E402
 
+try:  # the image copies the one regex guard next to this file (Dockerfile); on the host it is the package module
+    from guard.regex_guard import compile_safe  # noqa: E402
+except ImportError:
+    from ai_runtime_rex.core.tools.regex_guard import compile_safe  # noqa: E402
+
 
 class GuardError(Exception):
     """Base guard error."""
@@ -249,7 +254,7 @@ class _Tools:
         import re
         target = _safe_path(self.workspace, path)
         try:
-            regex = re.compile(pattern)
+            regex = compile_safe(pattern)
             matches: list[dict[str, Any]] = []
             for root, _dirs, filenames in os.walk(target):
                 for f in filenames:

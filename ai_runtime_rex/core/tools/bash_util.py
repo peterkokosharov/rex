@@ -77,7 +77,7 @@ def clamp_timeout(value: Any) -> int:
 def path_fits_choice(choice: str, path: str) -> bool:
     """A leftover ``tools.shell_path`` (powershell.exe) must not be used for ``--shell bash``: the name of the
     executable has to belong to the chosen shell."""
-    name = os.path.basename(path).lower()
+    name = path.replace("\\", "/").rsplit("/", 1)[-1].lower()
     is_ps = name.startswith(("powershell", "pwsh"))
     is_cmd = name.startswith("cmd")
     if choice == "powershell":

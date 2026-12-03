@@ -247,3 +247,19 @@ def test_session_and_continue_keep_the_conversation(stub, tmp_path):
     sent = [m["content"] for m in bodies[-1]["messages"] if m["role"] != "system"]
     assert sent[0] == "first" and "second" in sent and sent[-1] == "third"
     assert _cli(["-i", "x", "--session", "../evil"], port, extra_env=env, cwd=tmp_path).returncode == 2
+
+
+def test_agent_stream_early_break_stops_worker(stub):
+    import time
+
+    from ai_runtime_rex.api import Agent
+
+    port, _ = stub
+    gen = Agent(port=port, tools=[]).stream("hi")
+    next(gen)
+    gen.close()  # early close must close the inner session stream and end the rex-session worker
+    for _ in range(100):
+        if not any(t.name == "rex-session" and t.is_alive() for t in threading.enumerate()):
+            break
+        time.sleep(0.05)
+    assert not any(t.name == "rex-session" and t.is_alive() for t in threading.enumerate())

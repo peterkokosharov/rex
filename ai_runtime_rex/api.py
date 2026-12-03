@@ -75,13 +75,17 @@ class Agent:
         """Yield the answer text chunks as they arrive (``events=True``: ``AgentEvent`` objects incl. tool
         start/end, permission questions and answers, a 'final'/'error' event and then a 'context' event; see
         ``docs/AI-REX-AGENT-API.md``). Without ``events`` an LLM error raises ``RuntimeError``."""
-        for ev in self._session.stream(text):
-            if events:
-                yield ev
-            elif ev.kind == "token":
-                yield ev.text
-            elif ev.kind == "error":
-                raise RuntimeError(ev.text)
+        inner = self._session.stream(text)
+        try:
+            for ev in inner:
+                if events:
+                    yield ev
+                elif ev.kind == "token":
+                    yield ev.text
+                elif ev.kind == "error":
+                    raise RuntimeError(ev.text)
+        finally:
+            inner.close()  # an early break/close of our generator stops the rex-session worker thread
 
     def reset(self) -> None:
         """Forget the conversation so far."""

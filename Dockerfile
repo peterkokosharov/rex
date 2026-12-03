@@ -28,6 +28,7 @@ RUN mkdir -p /var/lib/rex-copy && chown guarduser:guarduser /var/lib/rex-copy
 # Guard code: pinned kikolib from PyPI (same pin as scripts/kikolib_wheel.py) + guard entrypoint
 RUN pip install --no-cache-dir "kikolib==0.3.1"
 COPY guard/entrypoint.py guard/wsstate.py /app/guard/
+COPY ai_runtime_rex/core/tools/regex_guard.py /app/guard/regex_guard.py
 
 RUN touch /app/guard/__init__.py
 
