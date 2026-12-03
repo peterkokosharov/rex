@@ -126,3 +126,28 @@ Retested on 2026-12-03 after `git fetch` + `git pull --ff-only`. Rex was run fro
 ### Updated verdict
 
 Rex is still the clear winner on local footprint. After the pull, format compliance improved but is not yet reliable enough to call it done; it needs another pass on the `--no-tools` plain-answer contract, then the same 3x3 retest.
+
+## After fix pull (`78a6231` -> `899b31f`)
+
+Retested on 2026-12-03 after pulling `899b31f` (includes `ai_runtime_rex/core/agent/llm_turn.py` no-tools prompt fix and `tests/test_no_tools_prompt.py`). Rex run from updated repo source.
+
+| Tool | Run | Wall | Max RSS | User CPU | Sys CPU | CPU % | Format |
+|---|---:|---:|---:|---:|---:|---:|---|
+| claude-in-kiko | 1 | 5.76s | 224,032 kB (~219 MB) | 1.35s | 0.21s | 27% | OK |
+| claude-in-kiko | 2 | 5.62s | 223,116 kB (~218 MB) | 1.41s | 0.22s | 28% | BAD* |
+| claude-in-kiko | 3 | 20.56s | 223,320 kB (~218 MB) | 1.63s | 0.26s | 9% | OK |
+| rex rt (repo, 899b31f) | 1 | 3.95s | 33,492 kB (~33 MB) | 0.37s | 0.04s | 10% | OK |
+| rex rt (repo, 899b31f) | 2 | 4.43s | 33,564 kB (~33 MB) | 0.37s | 0.02s | 9% | OK |
+| rex rt (repo, 899b31f) | 3 | 4.41s | 33,712 kB (~33 MB) | 0.36s | 0.03s | 8% | TOOL_JSON |
+
+`BAD*` for claude-in-kiko run 2 was a permission prompt: `The file write requires permission. Once granted, the code will be saved to is_prime.py.`
+
+### Delta
+
+- **Rex format improved again:** 1/3 OK -> 2/3 OK. Still one stray tool-JSON in 3 runs, so not fully stable yet.
+- **Rex footprint still excellent:** ~33 MB RSS, ~0.39-0.41s local CPU. No regression.
+- **Claude-in-kiko** remains heavy (~218-219 MB RSS) and had another permission-prompt artifact; run 3 was slow but correct.
+
+### Current verdict
+
+Rex is close: lightweight win is solid, and `--no-tools` plain-answer behavior is much better after 899b31f. One more pass is needed for 3/3 format reliability on this smoke test.
