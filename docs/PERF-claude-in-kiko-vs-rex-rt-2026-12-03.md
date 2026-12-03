@@ -16,9 +16,9 @@ The question was practical: is rex lighter/competitive enough as a human tool, w
 
 ## Environment
 
-- Machine: `peterk-ThinkPad-L430` (Linux Mint 22.3, kernel 7.0.0-44-generic, x86_64)
+- Machine: `<host>` (Linux Mint 22.3, kernel 7.0.0-44-generic, x86_64)
 - Kiko gateway: `http://127.0.0.1:4000/health` returned `{"status":"ok"}`
-- Claude launcher: `/home/peterk/ai_runtime/run-claude-kiko.sh` (symlinked as `claude-in-kiko`)
+- Claude launcher: `~/ai_runtime/run-claude-kiko.sh` (symlinked as `claude-in-kiko`)
 - Rex: `rex rt` / ai-rex 0.4.0, branch `refactor/ai-runtime-rex` @ `fcad0e9`
 - Model: `nemotron-ultra` (same model requested for both runs)
 - Measurement: `/usr/bin/time -v`
@@ -104,7 +104,7 @@ Temporary local outputs from this run were written under `/tmp/opencode/perf-rex
 
 ## After pull (`fcad0e9` -> `1edb420`)
 
-Retested on 2026-12-03 after `git fetch` + `git pull --ff-only`. Rex was run from the updated repo source (`PYTHONPATH=/home/peterk/rex .venv/bin/python -P -m runtime ...`) because the installed `~/.local/share/ai-rex` copy was not rebuilt.
+Retested on 2026-12-03 after `git fetch` + `git pull --ff-only`. Rex was run from the updated repo source (`PYTHONPATH=~/rex .venv/bin/python -P -m runtime ...`) because the installed `~/.local/share/ai-rex` copy was not rebuilt.
 
 | Tool | Run | Wall | Max RSS | User CPU | Sys CPU | CPU % | Format |
 |---|---:|---:|---:|---:|---:|---:|---|
