@@ -2,8 +2,8 @@
 
 Date: 2026-12-03
 Branch: `refactor/ai-runtime-rex` @ `2ca491b`
-Machine: `peterk-ThinkPad-L430` (Linux Mint 22.3, kernel 7.0.0-44-generic, x86_64)
-Python: 3.12.3 (`/usr/bin/python3`); dev venv `/home/peterk/rex/.venv` (pytest 9.2.0)
+Machine: `<host>` (Linux Mint 22.3, kernel 7.0.0-44-generic, x86_64)
+Python: 3.12.3 (`/usr/bin/python3`); dev venv `~/rex/.venv` (pytest 9.2.0)
 Model: Big Pickle (opencode)
 Scope: full tree at `2ca491b` — `ai_runtime_rex/`, `rexlib/`, `runtime/`, `guard/`, `race/`, `scripts/`, `tests/`, `docs/`
 Mode: installed product (`~/.local/share/ai-rex`, wrappers `rex` + `ai-rex`), real console + JetBrains-JediTerm pty, Docker guard, full test suite.
@@ -60,7 +60,7 @@ verify the RPC/version contract. See finding D5.
 Command:
 
 ```bash
-cd /home/peterk/rex && .venv/bin/python -m pytest -q
+cd ~/rex && .venv/bin/python -m pytest -q
 ```
 
 Result:

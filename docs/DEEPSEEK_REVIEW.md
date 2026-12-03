@@ -3,7 +3,7 @@
 - **Date:** 2026-12-03
 - **Branch:** `refactor/ai-runtime-rex`
 - **Commit:** `2ca491b522a85c77e751591529c611f5a781467a`
-- **OS:** Linux 7.0.0-44-generic x86_64 (`peterk-ThinkPad-L430`)
+- **OS:** Linux 7.0.0-44-generic x86_64 (`<host>`)
 - **Python:** 3.12.3
 - **Model:** DeepSeek V4.1 Flash Free
 - **Tool:** opencode

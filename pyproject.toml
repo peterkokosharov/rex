@@ -2,7 +2,7 @@
 name = "ai-rex"
 # Single version source: ai_runtime_rex/__init__.py (read below via [tool.setuptools.dynamic]).
 dynamic = ["version"]
-description = "Small stdlib-only agent runtime for OpenAI-compatible endpoints"
+description = "Small agent runtime for OpenAI-compatible endpoints (standard library plus kikolib and py-vision-free)"
 readme = "README.md"
 license = {text = "MIT"}
 requires-python = ">=3.12"

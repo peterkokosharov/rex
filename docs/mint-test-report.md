@@ -17,7 +17,7 @@ Branch: refactor/ai-runtime-rex
 
 ## Step 4: Tests
 - python3: 3.12.3
-- pytest: via uv cache `/home/peterk/.cache/uv/archive-v0/8og1fOONbpKYot6g/bin/pytest`
+- pytest: via uv cache `~/.cache/uv/archive-v0/8og1fOONbpKYot6g/bin/pytest`
 - test_terminal_safety.py: 37 passed, 0 failed
 - test_guard_recovery.py: 13 passed, 0 failed
 - Full suite: 780 passed, 1 failed (test_launcher_pythonpath.py - chmod +x ai-rex fixed)

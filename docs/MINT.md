@@ -7,7 +7,7 @@ report (see STOP RULES). Do not improvise, do not skip steps, do not "fix" thing
 ## 0. Variables (set once, in every new shell)
 
 ```bash
-export REPO="/home/peterk/Documents/Default Project/rex"
+export REPO="~/rex"
 export BR="refactor/ai-runtime-rex"
 test -d "$REPO/.git" && echo REPO_OK || echo REPO_MISSING
 ```

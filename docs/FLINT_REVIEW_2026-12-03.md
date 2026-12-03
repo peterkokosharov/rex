@@ -3,7 +3,7 @@
 - **Date:** 2026-12-03
 - **Branch:** refactor/ai-runtime-rex
 - **Commit:** 0cb1b50255c4538e28278740f6c89f343fb874b9 (clean tree; only untracked `rex.config`, `uv.lock` present before I started)
-- **OS:** Linux peterk-ThinkPad-L430 7.0.0-44-generic (x86_64), kernel 7.0.0-44-generic
+- **OS:** Linux <host> 7.0.0-44-generic (x86_64), kernel 7.0.0-44-generic
 - **Python:** 3.12.3
 - **Model / tool:** Flint 40B Free via OpenCode
 - **Scope:** read-only review of the working tree at that commit, plus docs-vs-code cross-checks performed by grep / file reads.

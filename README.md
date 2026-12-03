@@ -7,7 +7,7 @@ Licensed under MIT License
 # ai-rex (Runtime AI)
 
 A Claude Code-like coding agent for any OpenAI-compatible model endpoint (kiko, LiteLLM, a provider), written in the
-Python standard library only (plus `kikolib` from PyPI, which every install carries), with tool execution in a Docker guard
+Python standard library only (plus `kikolib` and `py-vision-free` from PyPI, which every install carries), with tool execution in a Docker guard
 container by default.
 
 > **Renamed to `ai-rex`.** The command, package, config dir (`~/.config/ai-rex`) and env prefix (`AI_REX_`) changed
@@ -89,7 +89,7 @@ Windows (portable, one folder; the only thing outside it is the optional user PA
 also takes the PATH entry off; deleting the folder by hand leaves the entry). From a checkout without installing: `ai-rex.cmd` (Windows) or
 `./ai-rex` (Linux/macOS). Details: [docs/AI-REX.md](docs/AI-REX.md) "Install and run".
 
-Every install carries `kikolib` (the one library ai-rex needs besides the standard library) itself: the
+Every install carries `kikolib` (with `py-vision-free`, the TUI library, one of the two libraries ai-rex needs besides the standard library) itself: the
 installers, the Windows zip and the .deb unpack the pinned wheel `kikolib==0.3.1` from PyPI, downloaded once at
 install or build time into `build/kikolib-wheel/` (git-ignored, checksum-pinned; later runs work offline, and an
 offline machine can get the wheel put there by hand). `pip install` of the ai-rex wheel takes `kikolib>=0.3.1,<0.4`
@@ -161,7 +161,7 @@ docs/                 documentation; start at docs/INDEX.md
 
 Work on a branch, add tests with the code, run the whole suite ([TESTING.md](TESTING.md):
 `python tools/run_tests.py` inside a venv with pytest and kikolib), commit locally after each finished step. Production code
-uses the standard library and kikolib only; pytest is a dev tool. Design changes go into `docs/design/` or `docs/plans/` first.
+uses the standard library plus kikolib and py-vision-free only; pytest is a dev tool. Design changes go into `docs/design/` or `docs/plans/` first.
 
 ## AI authorship
 

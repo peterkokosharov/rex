@@ -7,7 +7,7 @@
 - **Python:** 3.12.3
 - **Model:** Iceman Free (opencode/iceman-free)
 - **Tool:** opencode
-- **Scope:** Read-only review of tracked tree at `/home/peterk/rex` (579 tracked files). I did not run tests, install packages, make network calls, change git state, or modify project files other than creating this report.
+- **Scope:** Read-only review of tracked tree at `~/rex` (579 tracked files). I did not run tests, install packages, make network calls, change git state, or modify project files other than creating this report.
 
 Tree state before review: dirty with untracked `rex.config` and `uv.lock` (`git status --short`); I did not read `rex.config`.
 
