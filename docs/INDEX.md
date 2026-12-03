@@ -72,6 +72,13 @@ document named here exists.
 |------|------|
 | `docs/flint-review.md` | Flint review 2026-11-28. Its "missing docs" list mostly names files of the kiko and the toolkit repositories, which the rex docs cite as plain text; only the IDE task deliverables are really missing |
 | `docs/nemotron-ultra-review.md` | Nemotron Ultra review 2026-11-28 (runtime vs orchestration split) |
+| `docs/REVIEWS-SUMMARY-2026-12-03.md` | Summary of the 2026-12-03 independent review wave (Big Pickle, DeepSeek, Flint, Iceman) plus the performance smoke and the no-tools fix experiment |
+| `docs/BIG_PICKLE_REVIEW.md` | Big Pickle review 2026-12-03 (installed product, verdict 7.5, R1-R6 / D1-D6) |
+| `docs/DEEPSEEK_REVIEW.md` | DeepSeek review 2026-12-03 (dependency drift, dead security package, cross-check with Big Pickle) |
+| `docs/FLINT_REVIEW_2026-12-03.md` | Flint review 2026-12-03 (core engineering good; docs/CLI drift; overall 6) |
+| `docs/ICEMAN_REVIEW_2026-12-03.md` | Iceman review 2026-12-03 (security-conscious codebase, real defects R1-R3, overall 7.5) |
+| `docs/PERF-claude-in-kiko-vs-rex-rt-2026-12-03.md` | Performance smoke: `claude-in-kiko` vs `rex rt` (nemotron-ultra); ~33 MB RSS vs ~218 MB |
+| `docs/REPORT-no-tools-tool-json-fix-2026-12-03.md` | Report of the local `--no-tools` tool-JSON fix experiment (detector + nudge); tested 3/3, not committed |
 | `docs/mint-baem-free-review.md` | Review 2026-11-28 on Mint |
 | `docs/mint-test-report.md` | Mint test run 2026-11-28, all 8 tests pass |
 | `docs/REVIEW-2026-11-24.md` | Review 2026-11-24 |
