@@ -14,7 +14,7 @@ import dataclasses
 import queue
 import re
 import threading
-from collections.abc import Iterable, Iterator
+from collections.abc import Generator, Iterable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import IO, Any, Callable, Iterator, Optional
@@ -293,7 +293,7 @@ class Session:
             except Exception:  # NOSONAR S5754 - the user's notice callback failed; the event is already queued
                 pass
 
-    def stream(self, message: str) -> Iterator[AgentEvent]:
+    def stream(self, message: str) -> Generator[AgentEvent, None, None]:
         """Send a user message and yield ``AgentEvent``s (tokens, tool start/end, permission questions and
         answers, engine notices) as they happen, then a 'final' event (or 'error') followed by a 'context' event
         with the context status. Notices raised outside a stream (e.g. by the constructor) come first. The loop runs

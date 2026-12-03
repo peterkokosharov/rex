@@ -208,6 +208,6 @@ def test_cli_accepts_shell_and_trust_flags():
 def test_path_fits_choice_backslash_path_on_any_os():
     from ai_runtime_rex.core.tools.bash_util import path_fits_choice
 
-    stale = r"C:\Windows\System32\WindowsPowerShell1.0\powershell.exe"
+    stale = r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"
     assert not path_fits_choice("bash", stale)  # os.path.basename would not split on "\\" on POSIX
     assert path_fits_choice("powershell", stale)
