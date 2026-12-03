@@ -159,7 +159,7 @@ def scan_commits(history: list[dict]) -> list[str]:
 
 
 def scan_outside(snapshot: Path) -> list[str]:
-    """Files the agents left in /home/dev apart from the usual tool folders (snapshot.tar holds /work + /home/dev)."""
+    """Files the agents left in the sandbox home apart from the usual tool folders (snapshot.tar holds /work + the sandbox home)."""
     if not snapshot.is_file():
         return []
     found = []

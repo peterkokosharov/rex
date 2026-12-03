@@ -3,20 +3,15 @@
 # Author: Peter Kokosharov <peter.kokosharov@gmail.com>
 # AI models: claude-sonnet-5-5
 """Run the `rex rt` test scenarios of docs/testing/LINUX-RT-RUNBOOK.md and keep the evidence.
+Python standard library only. Drives `rex rt` inside a private tmux server (socket `rexrt-test`, the owner's own tmux is
+never touched), types with `tmux send-keys`, reads the screen with `tmux capture-pane`, never takes the window focus.
+Per step it writes `<out>/<ID>.txt` (plain pane), `<out>/<ID>.ansi` (colours) and, with `--png`, `<out>/<ID>.png`, all
+with secrets masked. It decides PASS / FAIL / SKIPPED itself (regexes and file checks), then writes
+`<out>/rt-results.tsv` and `<out>/REPORT-rt.md` (a table to paste into REPORT.md).
 
-Python standard library only. Drives `rex rt` inside a private tmux server (socket name `rexrt-test`, so the
-owner's own tmux is never touched), types with `tmux send-keys`, reads the screen with `tmux capture-pane`, and
-never takes the window focus. Per step it writes `<out>/<ID>.txt` (plain pane), `<out>/<ID>.ansi` (with colours)
-and, with `--png`, `<out>/<ID>.png`; all of them with secrets masked. It decides PASS / FAIL / SKIPPED itself
-(regular expressions and file checks), then writes `<out>/rt-results.tsv` and `<out>/REPORT-rt.md` (a table to paste
-into REPORT.md).
-
-    python3 scripts/linux_rt_shots.py --list
-    python3 scripts/linux_rt_shots.py --dry-run
+    python3 scripts/linux_rt_shots.py --list | --dry-run
     python3 scripts/linux_rt_shots.py --out DIR --scratch DIR --config PATH [--only E,T01,G1] [--png]
-
-Exit code: 0 = ran to the end (read the table for FAIL rows), 2 = usage or setup problem. The script never edits
-the rex code and never retries a failed step: it records it and goes on with the next independent step.
+Exit code: 0 = ran to the end (read the table for FAIL rows), 2 = usage or setup problem. Never edits rex, never retries.
 """
 from __future__ import annotations
 

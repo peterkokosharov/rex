@@ -59,7 +59,7 @@ class Engine:
         return r.stdout if r.returncode == 0 else ""
 
     def work_tar(self, name: str, home: bool = False) -> bytes:
-        """/work (and /home/dev for resume snapshots) as a tar, without the virtual environment."""
+        """/work (and the sandbox home for resume snapshots) as a tar, without the virtual environment."""
         paths = ["work", "home/dev"] if home else ["work"]
         r = self.run("exec", name, "tar", "-C", "/", "--exclude=work/.venv", "-cf", "-", *paths, text=False,
                      timeout=900)

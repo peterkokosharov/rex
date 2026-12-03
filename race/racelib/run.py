@@ -135,7 +135,7 @@ class Run:
                          inp=self.s.task.body.encode("utf-8"), text=False)
 
     def checkpoint(self, message: str) -> None:
-        """Resume snapshot (/work + /home/dev) and an evidence commit of /work in a separate host gitdir."""
+        """Resume snapshot (/work + the sandbox home) and an evidence commit of /work in a separate host gitdir."""
         data = self.eng.work_tar(self.name, home=True)
         if data:
             tmp = self.hdir / "snapshot.tar.tmp"

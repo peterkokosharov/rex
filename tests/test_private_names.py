@@ -25,7 +25,7 @@ ROOT = Path(__file__).resolve().parent.parent
 PRIVATE = (
     "ro" + "ni", "od" + "oo", "tef" + "ter", r"pi\s+so" + "ft", "lay" + "ka", "strel" + "ka", "zm" + "ey",
     "arch" + "eo", "si" + "si", "las" + "sie", "kir" + "cho", "ewo" + "ods", "arn" + "old", "a1-" + "llm",
-    "kiko-" + "identity",
+    "kiko-" + "identity", "peter" + "k",
 )
 TOOLKIT = r"py[-_]t?vis" + r"ion(?![-_]free)"
 PATTERN = re.compile(r"\b(?:(?:" + "|".join(PRIVATE) + r")\b|" + TOOLKIT + ")", re.IGNORECASE)
