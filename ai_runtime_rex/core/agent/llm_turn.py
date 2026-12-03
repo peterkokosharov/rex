@@ -82,7 +82,9 @@ def get_llm_response(loop: "AgentLoop") -> ChatMessage:
 
     policy = loop.policy
     offered = loop.tool_schemas if policy.offer_tools and loop.tool_schemas else None
-    system = loop.system_prompt if policy.offer_tools else loop.system_prompt_no_tools
+    # no tool schemas offered (--no-tools, empty tool list, offer_tools off): the plain prompt, never one that
+    # describes tools or tells the model to call them
+    system = loop.system_prompt if offered else loop.system_prompt_no_tools
     messages = [ChatMessage(role="system", content=system)]
     messages.extend(loop.state.messages)
     def open_stream() -> Any:
