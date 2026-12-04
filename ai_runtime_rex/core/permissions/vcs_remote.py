@@ -29,8 +29,16 @@ LOCAL_GIT_OPS = frozenset(READ_OPS) | {"show", "show-ref", "add", "commit", "swi
 _SYNC_OPS = {"fetch", "pull"}
 _REMOTE_SYNC = {"add", "set-url"}
 _REMOTE_LOCAL = {"-v", "--verbose", "show", "get-url"}
-_SHELLS = {"sh", "bash", "zsh", "dash", "ksh", "source", "."}
+_SHELLS = {"source", "."}  # kept for the old name
 _GIT_WORD = re.compile(r"\bgit(?:\.exe)?\b", re.IGNORECASE)
+_INTERPRETERS = re.compile(r"(?:sh|bash|zsh|dash|ksh|python[\d.]*|perl|node|ruby|php|pwsh|powershell)(?:\.exe)?")
+# Environment names that may be set for a git command: author / committer identity and prompt switches. Any other
+# GIT_* name (GIT_EDITOR, GIT_PAGER, GIT_SSH_COMMAND, GIT_CONFIG_*, GIT_EXEC_PATH ...) and the programs git starts
+# through the environment (PAGER, EDITOR, VISUAL, *ASKPASS, LD_*) are denied, like the ``-c`` twins.
+_ENV_OK = frozenset({"GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_AUTHOR_DATE", "GIT_COMMITTER_NAME",
+                     "GIT_COMMITTER_EMAIL", "GIT_COMMITTER_DATE", "GIT_TERMINAL_PROMPT", "GIT_OPTIONAL_LOCKS"})
+_ENV_ASSIGN = re.compile(r"(?<![\w./-])((?:GIT|LD|DYLD)_\w+|PAGER|EDITOR|VISUAL|\w*ASKPASS|\w*_PAGER|\w*_EDITOR)=")
+_LITERAL = re.compile(r"^[\w ./:@=+,~%-]*$")
 
 
 def part_action(part: str) -> str | None:
@@ -64,8 +72,14 @@ def opaque_part(part: str) -> bool:
     if not words:
         return False
     head = words[0].replace("\\", "/")
-    if head in _SHELLS:
-        return any(not w.startswith("-") for w in words[1:])
+    base = head.rsplit("/", 1)[-1]
+    if head in ("source", "."):
+        return True
+    if _INTERPRETERS.fullmatch(base):
+        # a script file or stdin (``curl x | sh``, ``| python3``); ``-c`` bodies are unpacked by the scan
+        shell = base.split(".")[0] in {"sh", "bash", "zsh", "dash", "ksh"}
+        rest = [w for w in words[1:] if not w.startswith("-")]
+        return "-c" not in words and (not rest or shell) and not {"-e", "-m", "-V", "--version"} & set(words)
     return head.startswith(("./", "../")) or (head.endswith((".sh", ".bash")) and "/" in head)
 
 
@@ -87,3 +101,18 @@ def remote_actions(command: str) -> list[str]:
     """The distinct remote / unknown actions in a bash command, ``vcs.push`` first."""
     found = {a for a, _ in analyse(command)[0]}
     return sorted(found, key=lambda a: (a != PUSH, a))
+
+
+def is_literal(part: str) -> bool:
+    """A part made only of plain words: no substitution, glob, redirect or quoting that hides what runs."""
+    return bool(_LITERAL.match(part))
+
+
+def git_env_vectors(command: str, env: dict | None = None) -> list[str]:
+    """Names set (prefix assignment, export, ``env``, the tool's ``env`` argument) that make a git command run
+    another program, when the command line has a git part. Only ``_ENV_OK`` names are harmless."""
+    parts = deny_subjects(command[:PREFIX_SCAN_CHARS])[0]
+    if not any(p.split()[:1] == ["git"] for p in parts) and not _GIT_WORD.search(command):
+        return []
+    names = [m.group(1) for m in _ENV_ASSIGN.finditer(command)] + [str(k) for k in (env or {})]
+    return sorted({n for n in names if n not in _ENV_OK and _ENV_ASSIGN.match(n + "=")})

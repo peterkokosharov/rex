@@ -317,3 +317,19 @@ The private orchestrator application on Claude Code has the same two levels, so 
   never as model-visible values; every use logged without the value.
 - **Profiles per agent role** as action sets; a sub-agent never wider than its parent; push/send opt-in only.
 - A shared contract test (catalogue + verdict table) runs in both repositories so they cannot drift.
+
+## 9. Known limits of the text scanner
+
+The bash check (steps 1-4) reads command text. It denies remote or unknown git by allow-list, git environment
+variables that start another program, and never auto-allows an opaque command word, a script file or a shell fed
+from stdin. It cannot close these, because they need the program's own behaviour, not its text:
+
+1. **Write, then run (c).** A tool writes a file that a later local git command executes. `.git/**`, `.gitmodules`,
+   `.gitattributes` and the `core.hooksPath` folder are denied for `fs.write` / `fs.edit` in guard mode (
+   `git_paths.py`); other files a program may later run are not covered.
+2. **Interpreters with git inside (d).** `python -c`, `perl -e`, `awk 'BEGIN{system(...)}'`, `vim`, `less` and
+   similar can start git (or anything) from inside; their code is not parsed.
+
+Real defences: the guard container has the network off and no host credentials; design step 14 makes `shell.exec`
+always ask (no allow patterns, deny without an asker). Until then treat the scanner as a guard rail against
+accidents, not a security boundary.

@@ -14,7 +14,10 @@ denied by default in every mode, and an opaque command word or script file is ne
 allow rule that names the operation (`bash(git push*)`); `bash(*)` does not opt in. `rex rt` (the prompt) now uses the
 user's permission rules and hooks and checks webfetch redirects. **Behaviour changes:** `git(...)` rules no longer
 match the commit message (a rule such as `git(commit fix*)` stops matching; use `git(commit*)`); an allow-always for a
-commit now stores `git(commit)`; `git branch` (a listing) is allowed without asking.
+commit now stores `git(commit)`; `git branch` (a listing) is allowed without asking. The push opt-in does not run in
+local mode until SM step 13: the local bash tool still refuses `git push`. Git environment variables that start another
+program (`GIT_EDITOR`, `GIT_PAGER`, `GIT_SSH_COMMAND`, `PAGER`, `EDITOR` ...) are denied for git commands; a shell
+reading stdin (`curl x | sh`) is never auto-allowed; `.gitattributes` is protected like `.gitmodules` in guard mode.
 
 ## 0.4.0 (2026-12-01)
 

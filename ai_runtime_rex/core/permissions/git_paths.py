@@ -7,7 +7,7 @@
 """Write/edit tools never touch git's own control files (defence in depth next to the Docker read-only mounts).
 
 ``.git`` (file or folder, at any depth, and everything below it) is denied in every mode. In guard mode
-(``guarded=True``) ``.gitmodules`` and the ``core.hooksPath`` folder of the repo config (plus ``.husky`` itself when
+(``guarded=True``) ``.gitmodules`` , ``.gitattributes`` (filter and diff drivers) and the ``core.hooksPath`` folder of the repo config (plus ``.husky`` itself when
 that path ends in ``/_``) are denied too: the HOST runs that code at the next git command. In local mode those are
 ordinary project files (a false refusal otherwise). Names are compared case-folded on every platform (macOS is
 case-insensitive), so ``.Git`` counts as ``.git``."""
@@ -22,7 +22,7 @@ from typing import Any
 _SECTION = re.compile(r'\[\s*([^\s\]"]+)')
 _HOOKS_PATH = re.compile(r"hookspath\s*=\s*(.*)$", re.IGNORECASE)
 _PATH_KEYS = ("path", "dest", "destination", "to", "target", "new_path")
-MESSAGE = ("Permission denied (git control files are protected: .git, .gitmodules and the git hooks folder "
+MESSAGE = ("Permission denied (git control files are protected: .git, .gitmodules, .gitattributes and the git hooks folder "
            "cannot be written by a tool; change them by hand in your own shell on the host)")
 
 
@@ -71,7 +71,7 @@ def _forbidden(abs_path: str, workspace: str, hooks: list[str], guarded: bool) -
         return True
     if not guarded:
         return False
-    if parts[-1:] == (".gitmodules",):
+    if parts[-1:] in ((".gitmodules",), (".gitattributes",)):
         return True
     return any(low == h or low.startswith(h.rstrip(os.sep) + os.sep) for h in hooks)
 

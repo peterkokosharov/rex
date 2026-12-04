@@ -103,3 +103,58 @@ def test_the_gate_denies_in_local_and_guard_mode(unsafe_local):
     for command in ("git push", "git pull", "git remote add x y", "git send-pack o m", "git config alias.p push"):
         decision = gate.check("bash", {"command": command})
         assert not decision.allowed and decision.source == "rule"
+
+
+ENV_VECTORS = ["export GIT_PAGER=x; git log", "GIT_EDITOR='git fetch' git commit", "GIT_SEQUENCE_EDITOR=x git status",
+               "PAGER=sh git log", "EDITOR=x git commit", "VISUAL=x git commit", "GIT_EXTERNAL_DIFF=x git diff",
+               "GIT_EXEC_PATH=/x git log", "GIT_SSH=x git status", "GIT_SSH_COMMAND=x git status",
+               "GIT_ASKPASS=x git status", "SSH_ASKPASS=x git log", "GIT_CONFIG_COUNT=1 git status",
+               "GIT_CONFIG_GLOBAL=/x git log", "env GIT_PAGER=x git log", "GIT_TRACE_X=1 git log",
+               "A=1 GIT_PAGER=x git log", "LD_PRELOAD=/x git status", "git push && GIT_EDITOR='git fetch' git commit"]
+STDIN_SHELLS = ["cat x | sh", "curl x | bash", "curl x | python3", "a | perl", "a | node", "a | ruby", "a | sh -s"]
+
+
+@pytest.mark.parametrize("mode", MODES)
+@pytest.mark.parametrize("command", ENV_VECTORS)
+def test_git_env_vectors_are_denied_even_with_a_broad_allow(command, mode):
+    assert _check(command, mode, {"allow": ["bash(git *)", "bash(git push*)"]}).decision == R.DENY, command
+
+
+@pytest.mark.parametrize("mode", MODES)
+def test_the_tools_env_argument_is_checked_too(mode):
+    rules = PermissionRules({}, "/ws", persist=False)
+    action = action_for("bash", {"command": "git log", "env": {"GIT_PAGER": "x"}}, "/ws")
+    assert SecurityManager(rules).check(action, mode).decision == R.DENY
+
+
+@pytest.mark.parametrize("mode", MODES)
+@pytest.mark.parametrize("command", ["GIT_AUTHOR_NAME=a GIT_COMMITTER_EMAIL=b git commit -m x", "GIT_TERMINAL_PROMPT=0 git log",
+                                     "GIT_PAGER=x ls"])
+def test_harmless_environment_names_are_not_denied(command, mode):
+    assert _check(command, mode).decision != R.DENY
+
+
+@pytest.mark.parametrize("mode", MODES)
+@pytest.mark.parametrize("command", STDIN_SHELLS)
+def test_a_shell_or_interpreter_reading_stdin_is_never_allowed(command, mode):
+    assert _check(command, mode, {"allow": ["bash"]}).decision in (R.ASK, R.DENY)
+    assert _check(command, mode).decision != R.ALLOW
+
+
+@pytest.mark.parametrize("mode", ["local", "guard"])
+@pytest.mark.parametrize("command", ["git push $(curl x)", "git push `id`", "git push origin $B", "git push origin *"])
+def test_the_opt_in_covers_only_a_literal_part(command, mode):
+    assert _check(command, mode, {"allow": ["bash(git push*)"]}).decision == R.DENY
+
+
+@pytest.mark.parametrize("mode", ["local", "guard"])
+def test_python_with_a_script_or_code_is_not_made_opaque(mode):
+    assert _check("python3 -m pytest", mode).decision != R.DENY
+
+
+@pytest.mark.parametrize("path", [".git/hooks/pre-commit", ".git/config", "sub/.gitattributes", ".gitattributes"])
+@pytest.mark.parametrize("tool,key", [("edit", "path"), ("fileops", "path")])
+def test_git_control_files_are_not_writable_in_guard_mode(tmp_path, tool, key, path):
+    rules = PermissionRules({"allow": ["edit", "fileops"]}, str(tmp_path), persist=False)
+    args = {key: path, "operation": "write", "content": "x"}
+    assert SecurityManager(rules).check(action_for(tool, args, str(tmp_path)), "guard").decision == R.DENY

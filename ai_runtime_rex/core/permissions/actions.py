@@ -16,7 +16,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-from .vcs_remote import analyse, part_op
+from .vcs_remote import analyse, git_env_vectors, is_literal, part_op
 from .git_subject import GitSubject, git_subject  # noqa: F401
 from .base import PermissionResult
 from .rules import MODE_LOCAL, PermissionRules, RuleVerdict, _fileops_op, _subjects, classify
@@ -98,6 +98,11 @@ class SecurityManager:
         verdict = self.rules.evaluate(action.tool, action.args, mode)
         if action.tool != "bash" or verdict.decision == PermissionResult.DENY:
             return verdict
+        bad_env = git_env_vectors(str(action.args.get("command", "")), action.args.get("env"))
+        if bad_env:
+            return RuleVerdict(PermissionResult.DENY, verdict.kind, "deny", None,
+                               f"Permission denied (vcs.other: {', '.join(bad_env)} can make git run another "
+                               "program; it is denied like git -c core.sshCommand)")
         found, opaque = analyse(str(action.args.get("command", "")))
         for name, part in found:
             if not self._opted_in(part, mode):
@@ -112,6 +117,6 @@ class SecurityManager:
 
     def _opted_in(self, part: str, mode: str) -> bool:
         op = part_op(part) or part.split()[0]
-        if part.startswith("git ..."):
+        if part.startswith("git ...") or not is_literal(part):  # the opt-in covers literal, analysable parts only
             return False
         return any(_names_op(r, op) and r.matches_subject("bash", part) for r in self.rules.allow + self.rules.ask)
