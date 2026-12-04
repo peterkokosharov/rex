@@ -35,3 +35,4 @@ Plans: [tools and plugins](2026-11-30-tools-and-plugins-plan.md) (P), [sub-agent
 | Version 0.4.0 | - | 2026-12-01 | 2026-12-01 | - | - | `ai_runtime_rex.__version__`, CHANGELOG.md |
 | regex/alias/grep LOW fixes | open item (review findings) | - | 2026-11-30 | - | - | commits caf0e39, 8ca2384, 541beaf |
 | rex cluster edition v2.1 (read-only diagnosis, hashed plan, deterministic executor, TLS, stage 0 probe), stages 0-4 | [cluster edition](2026-12-02-cluster-edition.md) | 2026-12-02 | - | - | - | Opus review fixes applied; 3 open scope questions |
+| lib-rex: `lib_runtime_rex` facade, `Config`/`Runtime`/`run`, role profiles, dist `lib-runtime-rex` | [lib-rex](2026-12-04-lib-rex.md) | 2026-12-04 | - | - | - | plan steps 2-5 first |
