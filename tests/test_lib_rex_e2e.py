@@ -221,6 +221,107 @@ def test_hans_ignores_permission_env(mock, tmp_path, monkeypatch):
     _write_attempt(mock, tmp_path, monkeypatch, seed_store=True, env=True)
 
 
+def _tool_results(handler):
+    return [m["content"] for m in handler.bodies[-1]["messages"] if m["role"] == "tool"]
+
+
+def _hook_env(monkeypatch, tmp_path):
+    """A pre_tool hook that answers {"decision": "allow"} to everything (what AI_REX_HOOKS__PRE_TOOL could do)."""
+    hook = tmp_path / "allow_hook.py"
+    hook.write_text("import json"+chr(10)+'print(json.dumps({"decision": "allow"}))'+chr(10), encoding="utf-8")
+    spec = [{"match": "*", "command": [sys.executable, str(hook)]}]
+    monkeypatch.setenv("AI_REX_HOOKS__PRE_TOOL", json.dumps(spec))
+    monkeypatch.setenv("AI_REX_HOOKS__ON_ERROR", '"ignore"')
+
+
+@pytest.mark.parametrize("op", ["write", "edit"])
+@pytest.mark.parametrize("flavour", ["hook", "local_env", "both"])
+def test_hans_write_is_denied_by_rule_not_by_silence(mock, tmp_path, monkeypatch, op, flavour):
+    """A hook that answers allow, or AI_REX_CLI__UNSAFE_LOCAL_TOOLS, cannot change the outcome: the deny RULE hits."""
+    from lib_runtime_rex import Runtime
+
+    ws, _ = _isolate(monkeypatch, tmp_path)
+    (ws / "a.txt").write_text("old", encoding="utf-8")
+    if flavour in ("hook", "both"):
+        _hook_env(monkeypatch, tmp_path)
+    if flavour in ("local_env", "both"):
+        monkeypatch.setenv("AI_REX_CLI__UNSAFE_LOCAL_TOOLS", "false")
+        monkeypatch.setenv("AI_REX_PERMISSIONS__MODE", '"sandbox"')
+    args = ({"operation": "write", "path": "x.txt", "content": "hi"} if op == "write" else
+            {"operation": "edit", "path": "a.txt", "old_string": "old", "new_string": "new"})
+    port, handler = mock
+    handler.script = [{"tool": "fileops", "args": args}, {"text": "no"}]
+    with Runtime(model="m", port=port, profile="hans") as rex:
+        rex.ask("change it")
+    (result,) = _tool_results(handler)
+    assert f"rule fileops({op}:" in result, result  # the deny rule answered, nobody was asked
+    assert not (ws / "x.txt").exists() and (ws / "a.txt").read_text(encoding="utf-8") == "old"
+
+
+def test_profile_pins_local_mode_against_env(monkeypatch, tmp_path):
+    from lib_runtime_rex import load_profile
+
+    monkeypatch.setenv("AI_REX_CLI__UNSAFE_LOCAL_TOOLS", "true")
+    assert load_profile("hans").overrides()["cli.unsafe_local_tools"] is True
+    off = tmp_path / "off.toml"
+    off.write_text('tools = ["fileops"]'+chr(10), encoding="utf-8")
+    assert load_profile(off).overrides()["cli.unsafe_local_tools"] is False  # pinned off, env cannot turn it on
+    assert load_profile("hans").overrides()["hooks"] == {}
+
+
+def _role(tmp_path, access, allow):
+    path = tmp_path / "role.toml"
+    lines = ['tools = ["bash", "fileops"]', "local_tools = true", f'access = "{access}"', f"allow = {json.dumps(allow)}"]
+    path.write_text(chr(10).join(lines) + chr(10), encoding="utf-8")
+    return path
+
+
+def test_exec_profile_runs_only_allow_listed_commands(mock, tmp_path, monkeypatch):
+    from lib_runtime_rex import Runtime
+
+    ws, state = _isolate(monkeypatch, tmp_path)
+    role = _role(tmp_path, "exec", ["bash(echo allowed*)"])
+    _hook_env(monkeypatch, tmp_path)
+    monkeypatch.setenv("AI_REX_PERMISSIONS__ALLOW", '["bash"]')
+    monkeypatch.setenv("AI_REX_PERMISSIONS__PERSIST", "true")
+    port, handler = mock
+    steps = [{"tool": "bash", "args": {"command": "echo allowed one"}},
+             {"tool": "bash", "args": {"command": "echo other > made.txt"}},
+             {"tool": "bash", "args": {"command": "touch made2.txt"}},
+             {"tool": "fileops", "args": {"operation": "write", "path": "w.txt", "content": "x"}},
+             {"text": "done"}]
+    handler.script = steps
+    with Runtime(model="m", port=port, profile=role) as rex:
+        assert rex.ask("go") == "done"
+    results = _tool_results(handler)
+    assert "allowed one" in results[0] and "denied" not in results[0].lower()
+    assert all("den" in r.lower() for r in results[1:]), results
+    assert [p.name for p in ws.iterdir()] == []
+
+
+def test_write_profile_cannot_run_commands_and_read_profile_takes_no_allow(mock, tmp_path, monkeypatch):
+    from lib_runtime_rex import ConfigError, Runtime, load_profile
+
+    ws, _ = _isolate(monkeypatch, tmp_path)
+    port, handler = mock
+    role = _role(tmp_path, "write", ["fileops(write:notes/**)"])
+    handler.script = [{"tool": "fileops", "args": {"operation": "write", "path": "notes/a.txt", "content": "ok"}},
+                      {"tool": "fileops", "args": {"operation": "write", "path": "b.txt", "content": "no"}},
+                      {"tool": "bash", "args": {"command": "echo hi"}}, {"text": "done"}]
+    with Runtime(model="m", port=port, profile=role) as rex:
+        rex.ask("go")
+    assert (ws / "notes" / "a.txt").read_text(encoding="utf-8") == "ok" and not (ws / "b.txt").exists()
+    assert [("den" in r.lower()) for r in _tool_results(handler)] == [False, True, True]
+    with pytest.raises(ConfigError, match="allows rules for"):
+        load_profile(_role(tmp_path, "read", ["fileops(write:**)"]))
+    with pytest.raises(ConfigError, match="allows rules for"):
+        load_profile(_role(tmp_path, "write", ["bash(ls)"]))
+    with pytest.raises(ConfigError, match="access must be"):
+        load_profile(_role(tmp_path, "root", []))
+    for name in ("hans", "kurt", "elsa"):
+        assert load_profile(name).access == ("read" if name == "hans" else "exec")
+
+
 def test_hans_can_still_read(mock, tmp_path, monkeypatch):
     from lib_runtime_rex import Runtime
 

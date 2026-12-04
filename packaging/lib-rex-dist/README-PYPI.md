@@ -47,10 +47,25 @@ tools = ["fileops"]
 local_tools = true
 ```
 
-`profile="hans"` is built in; `profile="./roles/kurt.toml"` loads your own. Read-only is enforced by the engine:
-the profile replaces the engine's permission settings (no stored "allow always", no allow rules, whatever the
-environment says) and denies writes, edits and commands outright. Run a read-only role in a folder that holds only
-the guide: it can read everything under the working folder, including `.env` files.
+`profile="hans"` is built in; `profile="./roles/kurt.toml"` loads your own. A role is **read-only by default**
+(`access = "read"`) and the engine enforces it, not the prompt: the profile replaces the engine's permission and hook
+settings and denies writes, edits, commands, the network tools and MCP by rule. No environment variable
+(`AI_REX_*`), stored "allow always" answer or hook can widen it, and a `Runtime` has no one to ask, so anything
+else is denied too.
+
+A role that must do more says so in its own file, and only there:
+
+```toml
+access = "exec"                      # "read" (default) | "write" (fileops write/edit) | "exec" (commands)
+allow = ["bash(mvn *)", "bash(git status*)"]   # only these run; everything else is denied
+```
+
+`allow` takes exact tool rules, is checked when the profile loads (a rule for a tool the access level does not
+grant is refused) and the deny list still beats it. Built-in examples, not finished roles: `kurt` (devops) and
+`elsa` (QA), both `exec` with a short allow-list.
+
+Reads are not confined: a role can read everything under the working folder, including `.env` files. Run a
+read-only role in a folder that holds only the guide.
 
 ## Keys
 

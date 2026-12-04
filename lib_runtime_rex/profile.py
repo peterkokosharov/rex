@@ -9,9 +9,16 @@
     tools = ["fileops"]       # tool names; [] = plain chat
     local_tools = true        # tools run on this machine (no Docker guard)
 
-Read-only is the engine's rule, not the prompt's: the ``permissions`` section is replaced by ``READ_ONLY_PERMISSIONS``
-(no persisted allow-always, no allow buffer, no allow rules, explicit deny of writes, edits and commands), and a
-``Runtime`` has no asker, so every remaining question is denied. Unknown keys are refused (a typo must not widen a role).
+A role is read-only unless its file says otherwise, and the engine enforces it, not the prompt:
+
+    access = "read"           # default: read, list, glob, grep only. "write" adds fileops write/edit, "exec" adds commands
+    allow = ["bash(mvn test*)"]   # only with write/exec: exact tool rules; everything not listed is denied
+
+The profile replaces the engine's ``permissions`` and ``hooks`` sections and pins ``cli.unsafe_local_tools``, so
+no environment variable (``AI_REX_PERMISSIONS*``, ``AI_REX_HOOKS*``, ``AI_REX_CLI__*``), stored "allow always" or
+allow buffer can widen a role. The deny list (writes, commands, network, MCP, as far as ``access`` does not grant
+them) beats every allow. A ``Runtime`` has no asker, so anything that would ask is denied too. Reads are not
+confined: a role can read everything under the working folder (``.env`` files included). Unknown keys are refused.
 """
 
 from __future__ import annotations
@@ -25,20 +32,19 @@ from typing import Any
 from .config import ConfigError
 
 BUILTIN_DIR = Path(__file__).with_name("profiles")
-KEYS = {"description", "layers", "tools", "local_tools"}
+KEYS = {"description", "layers", "tools", "local_tools", "access", "allow"}
+ACCESS = ("read", "write", "exec")
+# Tools an allow rule may name, per access level (the profile file is the only place allow rules come from).
+ALLOW_TOOLS = {"read": (), "write": ("fileops", "edit"), "exec": ("fileops", "edit", "bash", "git")}
 
-# Every profile is read-only. The engine's own permission section is replaced (not merged) so that neither the
-# shared allow-always store, an allow buffer, nor AI_REX_PERMISSIONS* / config-file allow rules can widen a role;
-# deny beats allow, so the deny list also holds if some other layer adds an allow.
-READ_ONLY_PERMISSIONS: dict[str, Any] = {
-    "persist": False,
-    "store_file": None,
-    "allow_buffer_size": None,
-    "allow": [],
-    "ask": [],
-    "defaults": {"read": "allow", "guard": "deny", "sandbox": "deny"},
-    "deny": ["fileops(write|edit:**)", "fileops(write|edit:*)", "edit", "bash", "git", "webfetch", "websearch",
-             "mcp__*"],
+# Deny rules per access level. Deny beats allow, so what a level does not grant stays shut whatever else is added.
+# fileops has two mutating operations (write, edit); read/list/glob/grep never change anything.
+_NO_NETWORK = ["webfetch", "websearch", "mcp__*"]
+DENY = {
+    "read": ["fileops(write:**)", "fileops(edit:**)", "fileops(write:*)", "fileops(edit:*)", "edit", "bash", "git",
+             *_NO_NETWORK],
+    "write": ["bash", "git", *_NO_NETWORK],
+    "exec": list(_NO_NETWORK),
 }
 
 
@@ -49,19 +55,24 @@ class Profile:
     layers: str = ""
     tools: list[str] = field(default_factory=list)
     local_tools: bool = False
+    access: str = "read"
+    allow: list[str] = field(default_factory=list)
     layer_root: "Path | None" = None
     source: str = ""
 
     def overrides(self) -> dict[str, Any]:
         """Engine settings (``Config.set`` keys) that make this profile active."""
-        out: dict[str, Any] = {"permissions": {k: (list(v) if isinstance(v, list) else dict(v) if isinstance(v, dict) else v)
-                                               for k, v in READ_ONLY_PERMISSIONS.items()}}
+        out: dict[str, Any] = {
+            "permissions": {"persist": False, "store_file": None, "allow_buffer_size": None, "ask": [],
+                            "allow": list(self.allow), "deny": list(DENY[self.access]),
+                            "defaults": {"read": "allow", "guard": "deny", "sandbox": "deny"}},
+            "hooks": {},  # a hook can answer an ask; a role has none
+            "cli.unsafe_local_tools": bool(self.local_tools),  # pinned either way: the environment cannot flip it
+        }
         if self.layers:
             out["agent.profile"] = self.layers
         if self.layer_root is not None:
             out["agent.layer_paths"] = [str(self.layer_root)]
-        if self.local_tools:
-            out["cli.unsafe_local_tools"] = True
         return out
 
 
@@ -81,6 +92,22 @@ def _check(data: dict[str, Any], where: str) -> None:
     tools = data.get("tools", [])
     if not isinstance(tools, list) or not all(isinstance(t, str) and t for t in tools):
         raise ConfigError(f"profile {where}: tools must be a list of tool names")
+    access = data.get("access", "read")
+    if access not in ACCESS:
+        raise ConfigError(f"profile {where}: access must be one of {list(ACCESS)}")
+    allow = data.get("allow", [])
+    if not isinstance(allow, list) or not all(isinstance(r, str) and r.strip() for r in allow):
+        raise ConfigError(f"profile {where}: allow must be a list of rule strings")
+    from ai_runtime_rex.core.permissions.rules import RuleParseError, parse_rule
+
+    for text in allow:
+        try:
+            rule = parse_rule(text, "allow")
+        except RuleParseError as exc:
+            raise ConfigError(f"profile {where}: allow rule {text!r}: {exc}") from None
+        if rule.tool not in ALLOW_TOOLS[access]:
+            raise ConfigError(f"profile {where}: allow rule {text!r}: access {access!r} allows rules for "
+                              f"{list(ALLOW_TOOLS[access])} only")
     for key, kind in (("description", str), ("layers", str), ("local_tools", bool)):
         if key in data and not isinstance(data[key], kind):
             raise ConfigError(f"profile {where}: {key} must be a {kind.__name__}")
@@ -99,4 +126,5 @@ def load_profile(name_or_path: "str | os.PathLike[str]") -> Profile:
     root = path.parent / "agents"
     return Profile(name=path.stem, description=data.get("description", ""), layers=data.get("layers", ""),
                    tools=list(data.get("tools", [])), local_tools=bool(data.get("local_tools", False)),
+                   access=data.get("access", "read"), allow=list(data.get("allow", [])),
                    layer_root=root if root.is_dir() else None, source=str(path))
