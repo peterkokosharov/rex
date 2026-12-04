@@ -19,6 +19,7 @@
 
 from __future__ import annotations
 
+import copy
 import os
 import sys
 from functools import partial
@@ -70,8 +71,7 @@ def rex_gate(workspace: Path | None = None, config: Any = None) -> Any:
     from ai_runtime_rex.core.agent.gate import PermissionGate
     from ai_runtime_rex.core.config import Config
 
-    if config is None:
-        config = Config.load()
+    config = Config.load() if config is None else Config(copy.deepcopy(config._data))  # never mutate the caller's
     config.set("cli.unsafe_local_tools", True)  # the tools run on this machine (default_tools)
     return PermissionGate.from_config(config, asker=_AskProbe(), workspace=str(workspace or Path.cwd()),
                                       persist=False)
@@ -116,8 +116,8 @@ def _vt_terminal() -> bool:
 
 def options(workspace: Path | None = None, gate: Any = None, tools: Any = None) -> CliOptions:
     cwd = workspace or Path.cwd()
-    return CliOptions(policy=rex_policy(cwd, gate, tools), outward=OUTWARD, system=SYSTEM.format(cwd=cwd, os=sys.platform),
-                      prompt="rex> ", input_fn=partial(paste_input, vt=_vt_terminal()))  # a paste is one prompt
+    return CliOptions(policy=rex_policy(cwd, gate, tools), outward=OUTWARD,
+                      system=SYSTEM.format(cwd=cwd, os=sys.platform), prompt="rex> ", input_fn=partial(paste_input, vt=_vt_terminal()))  # a paste is one prompt
 
 
 def banner(config: GatewayConfig, workspace: Path | None = None) -> str:

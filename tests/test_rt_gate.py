@@ -103,3 +103,9 @@ def test_the_rt_main_wires_gate_policy_and_redirects(tmp_path, monkeypatch):
     monkeypatch.setattr(rt_main, "banner", lambda cfg: "")
     assert rt_main.main() == 0
     assert _webfetch(seen["tools"]).redirect_check is not None and seen["options"].policy.decide is not None
+
+
+def test_rex_gate_does_not_mutate_the_passed_config(tmp_path):
+    config = Config({"permissions": {"deny": ["bash(rm *)"]}})
+    parts.rex_gate(tmp_path, config)
+    assert config.get("cli.unsafe_local_tools") is None

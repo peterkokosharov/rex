@@ -46,3 +46,37 @@ def test_action_is_typed(tool, args, name, kind, subject_type):
     action = action_for(tool, args, "/ws")
     assert (action.name, action.kind, action.subject.type) == (name, kind, subject_type)
     assert isinstance(action, Action) and isinstance(action.subject, (Subject, GitSubject))
+
+
+def _corpus():
+    """Every bash command written as ``bash("...")`` in the existing permission tests, plus remote-git ones."""
+    import re
+    from pathlib import Path
+    found = set()
+    for path in Path(__file__).parent.glob("test_permission*.py"):
+        found.update(re.findall(r'bash\("([^"]*)"\)', path.read_text(encoding="utf-8")))
+    found.update(["git push", "git fetch", "git pull", "git remote add o u", "git send-pack o m", "git status"])
+    return sorted(c for c in found if c)
+
+
+CORPUS = _corpus()
+
+
+def test_the_corpus_is_not_empty():
+    assert len(CORPUS) > 30
+
+
+@pytest.mark.parametrize("mode", ["local", "guard"])
+@pytest.mark.parametrize("command", CORPUS)
+def test_old_and_new_verdicts_agree_on_the_permission_test_corpus(command, mode):
+    """The facade only ever makes a verdict stricter, and only for remote / unknown git or an opaque command word."""
+    from ai_runtime_rex.core.permissions.base import PermissionResult as R
+    from ai_runtime_rex.core.permissions.vcs_remote import analyse
+    rules = PermissionRules(CFG, "/ws", persist=False)
+    old = rules.evaluate("bash", {"command": command}, mode)
+    new = SecurityManager(rules).check(action_for("bash", {"command": command}, "/ws"), mode)
+    found, opaque = analyse(command)
+    if new == old:
+        return
+    assert old.decision != R.DENY
+    assert (found and new.decision == R.DENY) or (opaque and old.decision == R.ALLOW and new.decision == R.ASK)

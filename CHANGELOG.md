@@ -6,6 +6,16 @@ Licensed under MIT License
 
 # Changelog
 
+## Unreleased
+
+**Security manager (SM design steps 1-4).** A tool call is an `Action` checked by `SecurityManager`; bash parts that
+run git outside a local allow-list (push, fetch, pull, send-pack, subtree, remote update, aliases, `git config`) are
+denied by default in every mode, and an opaque command word or script file is never auto-allowed. The opt-in is an
+allow rule that names the operation (`bash(git push*)`); `bash(*)` does not opt in. `rex rt` (the prompt) now uses the
+user's permission rules and hooks and checks webfetch redirects. **Behaviour changes:** `git(...)` rules no longer
+match the commit message (a rule such as `git(commit fix*)` stops matching; use `git(commit*)`); an allow-always for a
+commit now stores `git(commit)`; `git branch` (a listing) is allowed without asking.
+
 ## 0.4.0 (2026-12-01)
 
 **Guard: copy mode is the only mode.** The container works on a copy of the workspace in a private engine volume and
