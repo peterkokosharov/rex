@@ -16,6 +16,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
+from .git_subject import GitSubject, git_subject  # noqa: F401
 from .rules import MODE_LOCAL, PermissionRules, RuleVerdict, _fileops_op, _subjects, classify
 
 SUBJECT_PATH, SUBJECT_URL, SUBJECT_REPO, SUBJECT_CMD, SUBJECT_SERVER, SUBJECT_OTHER = (
@@ -30,27 +31,6 @@ class Subject:
 
     type: str
     value: str
-
-
-@dataclass(frozen=True)
-class GitSubject:
-    """A git call: the operation, the branch it names and the files it names. Never the commit message."""
-
-    op: str
-    branch: str = ""
-    files: tuple[str, ...] = ()
-    type: str = field(default=SUBJECT_REPO, init=False)
-
-    @property
-    def value(self) -> str:
-        """The string ``git(...)`` rule specs match: operation and branch."""
-        return (self.op + " " + self.branch).strip()
-
-
-def git_subject(args: dict[str, Any]) -> GitSubject:
-    files = args.get("files") or ()
-    files = (files,) if isinstance(files, str) else tuple(str(f) for f in files)
-    return GitSubject(str(args.get("operation", "")), str(args.get("branch") or ""), files)
 
 
 @dataclass(frozen=True)
@@ -71,7 +51,9 @@ def _action_name(tool: str, args: dict[str, Any], kind: str) -> str:
     if tool in named:
         return named[tool]
     if tool == "git":
-        return "vcs.read" if kind == "read" else "vcs.commit"
+        if kind == "read":
+            return "vcs.read"
+        return "vcs.branch" if args.get("operation") == "checkout" else "vcs.commit"
     if tool.startswith("mcp__"):
         return "mcp.call"
     return "tool." + tool

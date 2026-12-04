@@ -204,6 +204,7 @@ def _run_local_git(operation: str, args: list[str], cwd: Path) -> dict[str, Any]
 
 
 GIT_TIMEOUT = 120.0
+# The one list of read operations: the permission rules (core/permissions/rules.py) read it too.
 READ_OPS = frozenset({"status", "diff", "log", "branch"})
 # Every git call: no fsmonitor hook (core.fsmonitor can name any command).
 # and no hooks from the repository (rex's own git calls never run them; commits in your own shell still do).

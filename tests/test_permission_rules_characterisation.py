@@ -370,7 +370,7 @@ class TestStore:
 
 
 OLD_NAMES = """ALLOW ASK DENY KIND_READ KIND_WRITE KIND_EXEC KIND_NETWORK KIND_MCP MODE_GUARD MODE_SANDBOX MODE_LOCAL
-_READ_FILE_OPS _READ_GIT_OPS _READ_TOOLS _SEARCH_FILE_OPS _ANY_CHILD _DECISIONS RuleParseError _glob_to_regex
+_READ_FILE_OPS _READ_TOOLS _SEARCH_FILE_OPS _ANY_CHILD _DECISIONS RuleParseError _glob_to_regex
 _glob_match _cmd_match escape_glob BashScan join_continuations scan_bash _stronger split_bash _quote_blind_parts
 quote_mask MAX_NEST_DEPTH _SHELLS _INTERPRETERS _ASSIGN _RESERVED _FUNC_DEF _WRAPPERS _WRAPPER_POSITIONALS _DASH_C
 _XARGS_ARG_OPTS _SHELL_ARG_OPTS _basename _words _env_split _strip_wrappers _DYNAMIC_WORDS _REDIRECT_WORD

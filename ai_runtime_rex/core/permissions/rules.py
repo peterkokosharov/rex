@@ -71,6 +71,7 @@ from .bash_parse import (  # noqa: F401
     too_complex, config_injection,
 )
 from .globs import _cmd_match, _glob_bracket, _glob_match, _glob_to_regex, escape_glob  # noqa: F401
+from .git_subject import git_subject
 from .git_paths import MESSAGE as GIT_PATH_MESSAGE, protected_git_path
 from .real_paths import real_alternatives
 from .path_norm import _DRIVE, _is_abs, _norm, normalize_path  # noqa: F401
@@ -91,7 +92,6 @@ MODE_SANDBOX = "sandbox"
 MODE_LOCAL = "local"
 
 _READ_FILE_OPS = {"read", "list", "glob", "grep"}
-_READ_GIT_OPS = {"status", "diff", "log", "show"}
 _READ_TOOLS = {"load_skill", "read_skill_file"}  # render_diagram writes files: a write
 _SEARCH_FILE_OPS = {"list", "glob", "grep"}
 # Stand-in for "any entry below the search root" when a search is checked
@@ -119,7 +119,8 @@ def classify(tool: str, args: dict[str, Any]) -> str:
     if tool == "fileops":
         return KIND_READ if _fileops_op(args) in _READ_FILE_OPS else KIND_WRITE
     if tool == "git":
-        return KIND_READ if str(args.get("operation", "")) in _READ_GIT_OPS else KIND_WRITE
+        from ..tools.git import READ_OPS  # the git tool owns the list of read operations
+        return KIND_READ if str(args.get("operation", "")) in READ_OPS else KIND_WRITE
     if tool in ("webfetch", "websearch"):
         return KIND_NETWORK
     if tool in _READ_TOOLS:
@@ -147,8 +148,7 @@ def _subjects(tool: str, args: dict[str, Any], workspace: str) -> list[str]:
     if tool == "edit":
         return [normalize_path(str(args.get("path") or ""), workspace)]
     if tool == "git":
-        extra = args.get("message") or args.get("branch") or ""
-        return [(str(args.get("operation", "")) + " " + str(extra)).strip()]
+        return [git_subject(args).value]  # operation and branch; the commit message is an argument, not a subject
     if tool == "webfetch":
         return [str(args.get("url", ""))]
     return [""]
