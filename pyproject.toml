@@ -50,7 +50,7 @@ rexlib = "rexlib/rexlib"
 # Built-in skills ship as data inside the package so they load by default from an installed wheel.
 "ai_runtime_rex.core.skills" = ["builtin/*/SKILL.md", "builtin/*/references/*"]
 # The built-in gateway file of the bare `rex rt` prompt (kiko on 127.0.0.1:4000).
-"ai_runtime_rex.rt" = ["gateway.toml"]
+"ai_runtime_rex.rt" = ["gateway.toml", "gateway-key.toml"]
 # PEP 561 marker of the rexlib package carried in this wheel.
 rexlib = ["py.typed"]
 # lib_runtime_rex (lib-rex): built-in role profiles and their instruction layers.

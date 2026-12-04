@@ -401,3 +401,10 @@ back to `AI_REX_API_KEY` (key isolation, cleanup step 5; before, `AI_REX_API_KEY
 
 Checked 2026-11-28 on Windows 11 with a portable install: `--show-config`, `--backend openai`, `AI_REX_BACKEND` +
 `AI_REX_MODEL`, an unknown backend and an `api_key =` line all behave as described.
+
+## Bare `rex rt` and a kiko key
+
+Bare `rex rt` reads the built-in gateway file (kiko on 127.0.0.1:4000). If kiko has authentication on, set
+`KIKO_API_KEY` in the environment: `rex rt` then uses the built-in `gateway-key.toml` (every model names
+`KIKO_API_KEY`) and sends the key as a bearer token. With the variable unset, no key is sent. An own file
+(`AI_REX_GATEWAY` or `<install folder>/gateway.toml`) always wins.

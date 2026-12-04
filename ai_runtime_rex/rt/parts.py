@@ -4,7 +4,7 @@
 # Licensed under MIT License
 """The rex parts of ``rex rt``: banner, gateway file, tools, permission rules. The prompt itself is ``rexlib.cli``.
 
-- ``config_path()``: ``AI_REX_GATEWAY`` (a path) > ``<install folder>/gateway.toml`` > the built-in
+- ``config_path()``: ``AI_REX_GATEWAY`` (a path) > ``<install folder>/gateway.toml`` > the built-in (``gateway-key.toml`` instead when ``KIKO_API_KEY`` is set)
   ``gateway.toml`` beside this file (kiko on 127.0.0.1:4000). Like ``rex.config``, never the home folder or the
   current directory.
 - ``default_tools()``: the rex tools in local mode (no Docker guard): fileops, edit, bash, git, webfetch,
@@ -29,6 +29,8 @@ from rexlib.gateway import PRESETS
 
 GATEWAY_ENV = "AI_REX_GATEWAY"
 BUILT_IN = Path(__file__).with_name("gateway.toml")
+BUILT_IN_KEYED = Path(__file__).with_name("gateway-key.toml")  # the same, every model with key_env = KIKO_API_KEY
+KIKO_KEY_ENV = "KIKO_API_KEY"
 OUTWARD = frozenset({"webfetch", "websearch"})
 TOOLS_LINE = ("tools: LOCAL on this machine, no Docker guard in this prompt (docker_guard.* is not used) - "
               "reads allowed, every write or command asks first")
@@ -46,7 +48,8 @@ def config_path(environ: Any = None, install: Path | None = None) -> Path:
         install = install_dir()
     if install is not None and (install / "gateway.toml").is_file():
         return install / "gateway.toml"
-    return BUILT_IN
+    # kiko with auth on needs a key; with it off, a model whose key variable is unset would be skipped
+    return BUILT_IN_KEYED if (env.get(KIKO_KEY_ENV) or "").strip() else BUILT_IN
 
 
 def default_tools() -> list[Tool]:
