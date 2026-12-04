@@ -16,7 +16,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
+from .vcs_remote import remote_actions
 from .git_subject import GitSubject, git_subject  # noqa: F401
+from .base import PermissionResult
 from .rules import MODE_LOCAL, PermissionRules, RuleVerdict, _fileops_op, _subjects, classify
 
 SUBJECT_PATH, SUBJECT_URL, SUBJECT_REPO, SUBJECT_CMD, SUBJECT_SERVER, SUBJECT_OTHER = (
@@ -73,10 +75,25 @@ def action_for(tool: str, args: dict[str, Any] | None, workspace: str = ".") -> 
 
 
 class SecurityManager:
-    """``check(action)``: the verdict for an action; today a facade over :class:`PermissionRules`."""
+    """``check(action)``: the verdict for an action: the rules' verdict, plus ``vcs.push`` / ``vcs.sync`` in bash.
+
+    A bash command that pushes or syncs with a remote is denied by default, in every mode (the old regex ran only
+    in local mode and only for push). The opt-in is a rule that names it: an allow rule with a spec (an ask rule
+    or a deny rule decided before this).
+    """
 
     def __init__(self, rules: PermissionRules) -> None:
         self.rules = rules
 
     def check(self, action: Action, mode: str = MODE_LOCAL) -> RuleVerdict:
-        return self.rules.evaluate(action.tool, action.args, mode)
+        verdict = self.rules.evaluate(action.tool, action.args, mode)
+        if action.tool != "bash" or verdict.source in ("deny", "ask") or (
+                verdict.source == "allow" and "(" in (verdict.rule or "")):
+            return verdict
+        remote = remote_actions(str(action.args.get("command", "")))
+        if not remote:
+            return verdict
+        what = "git push" if remote[0] == "vcs.push" else "git fetch / pull / remote add"
+        return RuleVerdict(PermissionResult.DENY, verdict.kind, "deny", None,
+                           f"Permission denied ({remote[0]}: {what} is not allowed from the agent by default; "
+                           "an allow rule such as bash(git push*) opts in)")
