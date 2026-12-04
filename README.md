@@ -42,6 +42,8 @@ or subscribe to; kiko is a separate program and is not bundled. Step by step:
 [docs/CONNECTING-MODELS.md](docs/CONNECTING-MODELS.md). **Windows needs Git Bash** (Git for Windows): with local
 tools every command runs through `bash -c`, never `cmd.exe`.
 
+> Do not install `ai-rex` and `lib-runtime-rex` into the same environment: both ship `ai_runtime_rex`. The `ai-rex` wheel already contains `lib_runtime_rex`.
+
 ### Install and run
 
 Install once, then type `rex` from any folder (a project open in the IntelliJ or VS Code terminal, a plain

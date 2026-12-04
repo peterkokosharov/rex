@@ -27,5 +27,24 @@ from .config import Config, ConfigError
 from .profile import Profile, load_profile
 from .runtime import Runtime, run
 
+
+
+def _warn_if_both_distributions() -> None:
+    """ai-rex and lib-runtime-rex both ship ``ai_runtime_rex``: installed together, the files overwrite each other."""
+    try:
+        from importlib import metadata
+
+        found = [name for name in ("ai-rex", "lib-runtime-rex") if metadata.distribution(name) is not None]
+    except Exception:  # metadata.PackageNotFoundError for the missing one, or any odd install: stay silent
+        return
+    if len(found) == 2:
+        import warnings
+
+        warnings.warn("ai-rex and lib-runtime-rex are both installed here; both ship ai_runtime_rex. "
+                      "Use one of them per environment.", RuntimeWarning, stacklevel=2)
+
 __all__ = ["Agent", "AgentEvent", "Config", "ConfigError", "Profile", "Runtime", "__version__", "load_profile",
            "run"]
+
+
+_warn_if_both_distributions()

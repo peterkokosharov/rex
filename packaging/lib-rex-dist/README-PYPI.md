@@ -9,6 +9,9 @@ Python. Standard library + [kikolib](https://pypi.org/project/kikolib/) +
 pip install lib-runtime-rex
 ```
 
+Do not install `ai-rex` and `lib-runtime-rex` into the same environment: both ship the package `ai_runtime_rex`.
+`ai-rex` already contains `lib_runtime_rex`; use `lib-runtime-rex` when you want only the library.
+
 ## Five lines
 
 ```python
@@ -45,12 +48,14 @@ local_tools = true
 ```
 
 `profile="hans"` is built in; `profile="./roles/kurt.toml"` loads your own. Read-only is enforced by the engine:
-reads are allowed, every write or command asks, and a `Runtime` has no one to ask, so every such call is denied.
+the profile replaces the engine's permission settings (no stored "allow always", no allow rules, whatever the
+environment says) and denies writes, edits and commands outright. Run a read-only role in a folder that holds only
+the guide: it can read everything under the working folder, including `.env` files.
 
 ## Keys
 
 Never in code or profiles: `Config(api_key_env="MY_KEY_VAR")` names the variable. A local gateway on loopback
-needs none. Settings you leave out fall back to the `AI_REX_*` variables of rex (`AI_REX_API_KEY`, ...).
+needs none.
 
 ## API
 

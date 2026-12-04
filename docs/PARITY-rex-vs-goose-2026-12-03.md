@@ -1,7 +1,7 @@
 # Behavior-parity note: rex vs goose vs claude (orchestrator, smoke race) — 2026-12-03
 
 - **Date:** 2026-12-03
-- **Scope:** first blind race of the secretary orchestrator (roni, via the rex orchestration layer) on three agent
+- **Scope:** first blind race of the secretary orchestrator (the secretary role, via the rex orchestration layer) on three agent
   runtimes — `rex`, `goose`, `claude` — through the `race/` harness. Same task, same pair, same blind wording.
 - **Task:** `tasks/smoke.md` — write `hello.txt` with content `hello world`; independent check
   `test "$(cat hello.txt)" = "hello world"`.
@@ -38,7 +38,7 @@ comparisons in `docs/PERF-claude-in-kiko-vs-rex-rt-2026-12-03.md` cover the rex 
 
 ## Conclusion
 
-First data point for the roni portability matrix (feature × runtime × model): **the secretary orchestration produces an
+First data point for the secretary-role portability matrix (feature × runtime × model): **the secretary orchestration produces an
 equivalent accepted result on an equivalent task across rex, goose and claude**. Differences are performance/tokens,
 not outcome.
 
