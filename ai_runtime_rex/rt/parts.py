@@ -9,8 +9,11 @@
   current directory.
 - ``default_tools()``: the rex tools in local mode (no Docker guard): fileops, edit, bash, git, webfetch,
   websearch. The permission question is the boundary, as in ai-rex without Docker.
-- ``options()``: the rex permission rules (``PermissionRules`` in local mode: reads allowed, every write or
-  command asks, network asks) and webfetch/websearch as outward tools (always ask, no "always").
+- ``rex_gate()``: the permission gate built from the config (user rules, hooks) like ``rex rt ARGS``; it also
+  checks webfetch redirects (``default_tools(gate)``).
+- ``options()``: the gate as the prompt's policy (local mode: reads allowed, every write or command asks, network
+  asks, user deny/ask/allow rules and pre_tool hooks apply) and webfetch/websearch as outward tools (always ask,
+  no "always").
 - ``banner(config)``: the ai-rex start banner (``>> rex 0.4.0 . sonnet via kiko`` and the workspace line).
 """
 
@@ -52,27 +55,56 @@ def config_path(environ: Any = None, install: Path | None = None) -> Path:
     return BUILT_IN_KEYED if (env.get(KIKO_KEY_ENV) or "").strip() else BUILT_IN
 
 
-def default_tools() -> list[Tool]:
-    """The rex tools, running on this machine (``cli.unsafe_local_tools``) behind the permission question."""
+class _AskProbe:
+    """The gate's asker in ``rex rt``: the prompt (``rexlib.cli``) asks the user, so the gate only reports "ask"."""
+
+    def ask(self, request: Any) -> str:  # NOSONAR S1172 - asker interface
+        return "deny"
+
+
+def rex_gate(workspace: Path | None = None, config: Any = None) -> Any:
+    """The permission gate of ``rex rt``, built from the config like ``rex rt ARGS`` builds it: the user's
+    ``permissions`` (deny / ask / allow rules) and ``hooks`` sections, local mode, rules kept in memory (an
+    "always" answer lasts for the session; the prompt remembers it). ``config`` None = the default config
+    (``config.yaml``, ``.env``, ``AI_REX_*``)."""
+    from ai_runtime_rex.core.agent.gate import PermissionGate
+    from ai_runtime_rex.core.config import Config
+
+    if config is None:
+        config = Config.load()
+    config.set("cli.unsafe_local_tools", True)  # the tools run on this machine (default_tools)
+    return PermissionGate.from_config(config, asker=_AskProbe(), workspace=str(workspace or Path.cwd()),
+                                      persist=False)
+
+
+def default_tools(gate: Any = None) -> list[Tool]:
+    """The rex tools, running on this machine (``cli.unsafe_local_tools``) behind the permission question. With a
+    ``gate`` (``rex_gate()``) webfetch checks each redirect to another host against its rules."""
     from ai_runtime_rex.core.config import Config
     from ai_runtime_rex.core.tools import BashTool, FileOpsTool, GitTool, WebSearchTool
     from ai_runtime_rex.core.tools.edit import EditTool
     from ai_runtime_rex.core.tools.webfetch import WebFetchTool
 
     config = Config({"cli": {"unsafe_local_tools": True}})
-    return [FileOpsTool(config), EditTool(config), BashTool(config), GitTool(config), WebFetchTool(),
+    webfetch = WebFetchTool()
+    if gate is not None:
+        webfetch.redirect_check = gate.check_redirect
+    return [FileOpsTool(config), EditTool(config), BashTool(config), GitTool(config), webfetch,
             WebSearchTool(config)]
 
 
-def rex_policy(workspace: Path) -> ToolPolicy:
-    """The ai-rex rules in local mode, kept in memory (an "always" answer lasts for the session)."""
-    from ai_runtime_rex.core.permissions.rules import MODE_LOCAL, PermissionRules
-
-    rules = PermissionRules(None, workspace, persist=False)
+def rex_policy(workspace: Path, gate: Any = None, tools: Any = None) -> ToolPolicy:
+    """The ai-rex permission gate as a ``ToolPolicy``: the same user rules and hooks as ``rex rt ARGS``. A gate
+    that allows, denies or asks becomes allow, deny or ask for the prompt."""
+    gate = gate or rex_gate(workspace)
+    by_name = {t.name: t for t in (tools or [])}
 
     def decide(call: ToolCall, args: dict[str, Any]) -> tuple[str, str]:
-        verdict = rules.evaluate(str(call.function.get("name") or ""), args, MODE_LOCAL)
-        return verdict.decision.value, verdict.reason
+        name = str(call.function.get("name") or "")
+        result = gate.check(name, args, by_name.get(name))
+        if result.allowed:
+            return "allow", ""
+        return ("ask", "") if result.source == "user" else ("deny", result.reason)  # the probe answers "user"
 
     return ToolPolicy(decide=decide)
 
@@ -82,9 +114,9 @@ def _vt_terminal() -> bool:
     return os.name != "nt" or bool(os.environ.get("WT_SESSION") or os.environ.get("TERM"))
 
 
-def options(workspace: Path | None = None) -> CliOptions:
+def options(workspace: Path | None = None, gate: Any = None, tools: Any = None) -> CliOptions:
     cwd = workspace or Path.cwd()
-    return CliOptions(policy=rex_policy(cwd), outward=OUTWARD, system=SYSTEM.format(cwd=cwd, os=sys.platform),
+    return CliOptions(policy=rex_policy(cwd, gate, tools), outward=OUTWARD, system=SYSTEM.format(cwd=cwd, os=sys.platform),
                       prompt="rex> ", input_fn=partial(paste_input, vt=_vt_terminal()))  # a paste is one prompt
 
 
