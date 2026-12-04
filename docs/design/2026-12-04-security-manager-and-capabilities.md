@@ -286,6 +286,7 @@ Both front-ends build the same SM from the same config, rules and hooks; `rex rt
 | 2 | Typed vcs subjects: commit message is no longer part of the subject; one git read-op list (R: `git.py:207` vs `rules.py:94`) | `deny vcs.push` does not deny a commit whose message contains "push"; both lists gone, one remains |
 | 3 | `vcs.push` and `vcs.sync` decided in the SM, in local and guard mode (R: regex at `bash.py:434,:586`, skipped in guard) | push, fetch, pull, remote add are denied in both modes by default |
 | 4 | `rex rt` builds the SM from user rules and hooks; webfetch redirect check (R: `rt/parts.py:63,71`) | a user deny rule and a hook block in `rex rt`; a redirect to a denied host is refused |
+| 14 (do next, after 4) | bash as last resort: always ask, no allow patterns, deny without asker; `bash_parse.py` cut to claim check + display, `bash.py` under 500 lines | allow rule for `shell.exec` is rejected at load; non-interactive bash denied; line-count test |
 | 5 | `/tool` goes through the SM (R: `runtime/commands.py:77-103`) | `/tool` of a denied action is refused |
 | 6 | Default DENY: unknown tool, unknown kind, undeclared action = deny; `mcp.trust_readonly` adds no allow | unknown tool denied; MCP read-only claim yields ask, not allow |
 | 7 | One rule store, one "always" memory, one outward notion; legacy role table folded into profiles | duplicates removed; grep test finds one definition each |
@@ -295,10 +296,11 @@ Both front-ends build the same SM from the same config, rules and hooks; `rex rt
 | 11 | `identity` base capability: `whoami`, `list`, `use(service)`; backends Windows Credential Manager, Secret Service/libsecret (or keyring file), macOS Keychain, 0600 file fallback; manifests declare `identities`, profiles list them | a fake secret reaches the declaring add-on and never appears in tool results, transcript or log; undeclared or unlisted identity denied; each use logged as service, add-on, time |
 | 12 | `compiler` and `build` interfaces with javac and mvn add-ons; `claims` | `compiler.run` works through javac; `shell.exec "mvn test"` is denied with "use build.test" |
 | 13 | `vcs` add-on (git) owns all git ops; git handling removed from `bash.py` | git through bash denied; vcs actions pass the step 2-3 tests |
-| 14 | bash as last resort: always ask, no allow patterns, deny without asker; `bash_parse.py` cut to claim check + display, `bash.py` under 500 lines | allow rule for `shell.exec` is rejected at load; non-interactive bash denied; line-count test |
 | 15 | Remaining backends: gcc, clang, rustc, gradle, cargo, make; `rex rt` free of `runtime.*` imports | contract suite per add-on; import-lint test |
 | 16 | `mail` interface with stdlib `imap`, `pop3`, `smtp` backends (`mail.get`, `mail.draft`, `mail.send`) | test servers on loopback; a non-TLS remote host is refused; credentials only through `identity` |
 | 17 | `rex cli` provider add-ons: github, sonar, mail `outlook`, `gmail`, `msgraph` (level 1, outside the rex repo per P) | contract suite; absent in `rex rt` by default |
+
+**Order change (2026-12-04, after three review rounds on step 3):** step 14 moves right after step 4 and is done next. Every round found new holes in the bash text scanner (aliases, env names, interpreters, stdin shells), and each fix invites the next; the structural fix is that bash never auto-allows in guard mode (always asks, no allow patterns, denied without an asker). The numbers stay as they are so that existing references (step 13 removes the bash.py git regex) still hold. Steps 5-13 follow in their order.  
 
 Steps 1-8 fix the review findings without new features; 9-17 add the registry, logging and identity (before any add-on that needs a credential) and backends. Each step is one commit and one
 agent run; the existing permission tests stay green after every step.
