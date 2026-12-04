@@ -36,6 +36,7 @@ from pathlib import Path
 from typing import Any, Callable, Mapping, Optional, Protocol
 
 from ..hooks.commands import CommandHookRunner
+from ..permissions.actions import SecurityManager, action_for
 from ..permissions.base import PermissionResult
 from ..permissions.rules import (
     MODE_GUARD,
@@ -211,7 +212,7 @@ class PermissionGate:
     def check(self, name: str, args: Mapping[str, Any] | None, tool: Optional[Tool] = None) -> GateDecision:
         clean = strip_internal(args)
         mode = self.mode
-        verdict = self.rules.evaluate(name, clean, mode)
+        verdict = SecurityManager(self.rules).check(action_for(name, clean, self.rules.workspace), mode)
         if verdict.decision == PermissionResult.DENY:
             return GateDecision(False, verdict.reason or "Permission denied", "rule")
 
