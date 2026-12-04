@@ -197,9 +197,10 @@ not affected by any level or by `REX_LOG`; model and tool output is logged only 
 ```toml
 [logging]
 root = "info"
-appenders = ["console", "file", "json"]   # + syslog/journald (Unix), eventlog (Windows, optional)
+appenders = ["console", "file"]        # default: human text; add "json" for machines; syslog/journald, eventlog optional
+pattern = "%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level %-11logger [s=%session t=%turn a=%action %role] %msg %duration"
 file = { path = "~/.ai-rex/logs/rex.log", max_mb = 10, keep = 5 }
-json = { path = "~/.ai-rex/logs/rex.jsonl", max_mb = 10, keep = 5 }   # optional; one event per line
+# json = { path = "~/.ai-rex/logs/rex.jsonl", max_mb = 10, keep = 5 }   # opt-in, for Elasticsearch / Loki
 truncate = 2000                        # chars of model/tool output at debug
 
 [logging.loggers]
@@ -208,11 +209,16 @@ truncate = 2000                        # chars of model/tool output at debug
 "plugin.librarian" = "error"
 
 [logging.audit]                        # always on; only the location can be changed
-path = "~/.ai-rex/logs/audit.jsonl"    # JSON lines, same schema
+path = "~/.ai-rex/logs/audit.log"      # human text, same pattern; audit.jsonl beside it, same schema
 ```
 
-**Event schema (fixed, shared with the future Java engine).** The optional JSON-lines appender writes one event per
-line so Elasticsearch or Grafana Loki can ship it; the audit streams always use it. The Java engine (SLF4J with
+**The default log is for humans:** one readable line per event, log4j PatternLayout style, ids short and inline
+(the `pattern` above, configurable like PatternLayout), e.g.
+`2026-12-04 18:22:01.123 INFO  rex.sm      [s=7f3a t=3 a=17 hans] allow vcs.read(status) 12ms`.
+
+**Event schema (fixed, shared with the future Java engine).** The text pattern and the opt-in JSON-lines appender
+(one event per line, for Elasticsearch or Grafana Loki) carry the same fields; JSON is never the default. Audit
+streams are written in both forms (text for people, JSON for shipping). The Java engine (SLF4J with
 logback or log4j2, configured by hand, a JSON encoder, MDC for the ids) writes the same field names, so one
 dashboard serves both. Fields, snake_case, absent when not known (never renamed, only added):
 
