@@ -37,7 +37,7 @@ packages = [
     "ai_runtime_rex.core.session", "ai_runtime_rex.core.skills", "ai_runtime_rex.core.tools",
     "ai_runtime_rex.core.tools.engines", "ai_runtime_rex.extras", "ai_runtime_rex.extras.orchestrator",
     "ai_runtime_rex.extras.permissions", "ai_runtime_rex.rt", "ai_runtime_rex.runtime",
-    "runtime", "runtimelib",
+    "runtime", "runtimelib", "orchestrator", "rex_runtime_lib", "lib_runtime_rex",
     "rexlib", "rexlib.cli", "rexlib.container", "rexlib.gateway", "rexlib.loop", "rexlib.providers", "rexlib.storage",
     "rexlib.tools", "rexlib.wire",
 ]
@@ -53,6 +53,8 @@ rexlib = "rexlib/rexlib"
 "ai_runtime_rex.rt" = ["gateway.toml"]
 # PEP 561 marker of the rexlib package carried in this wheel.
 rexlib = ["py.typed"]
+# lib_runtime_rex (lib-rex): built-in role profiles and their instruction layers.
+"lib_runtime_rex" = ["profiles/*.toml", "profiles/agents/*/*/LAYER.md"]
 # The orchestrator's example role-policy file (ai_runtime_rex.extras: optional layers on top of the engine).
 "ai_runtime_rex.extras.orchestrator" = ["policy.yaml.example"]
 # Built-in instruction layers (agents/ tree, see docs/AGENT-PROFILES.md).

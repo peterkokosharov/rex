@@ -25,6 +25,7 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 # source folder -> top-level path inside the wheel
 ROOTS = {"ai_runtime_rex": "ai_runtime_rex", "runtime": "runtime", "runtimelib": "runtimelib",
+         "orchestrator": "orchestrator", "rex_runtime_lib": "rex_runtime_lib", "lib_runtime_rex": "lib_runtime_rex",
          "rexlib/rexlib": "rexlib"}
 IGNORE = shutil.ignore_patterns("__pycache__", "*.pyc", "build", "*.egg-info", "dist")
 
@@ -79,3 +80,5 @@ def test_root_wheel_builds_with_every_package_top_level(tmp_path):
     assert "ai_runtime_rex/core/skills/builtin/" in "\n".join(sorted(names))  # package data still shipped
     assert "ai_runtime_rex/rt/gateway.toml" in names and "rexlib/cli/repl.py" in names  # the bare rex rt prompt
     assert "rexlib/py.typed" in names  # PEP 561
+    assert "lib_runtime_rex/profiles/hans.toml" in names  # lib-rex built-in role profile
+    assert "lib_runtime_rex/profiles/agents/roles/hans/LAYER.md" in names
