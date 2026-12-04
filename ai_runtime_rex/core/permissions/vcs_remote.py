@@ -29,7 +29,6 @@ LOCAL_GIT_OPS = frozenset(READ_OPS) | {"show", "show-ref", "add", "commit", "swi
 _SYNC_OPS = {"fetch", "pull"}
 _REMOTE_SYNC = {"add", "set-url"}
 _REMOTE_LOCAL = {"-v", "--verbose", "show", "get-url"}
-_SHELLS = {"source", "."}  # kept for the old name
 _GIT_WORD = re.compile(r"\bgit(?:\.exe)?\b", re.IGNORECASE)
 _INTERPRETERS = re.compile(r"(?:sh|bash|zsh|dash|ksh|python[\d.]*|perl|node|ruby|php|pwsh|powershell)(?:\.exe)?")
 # Environment names that may be set for a git command: author / committer identity and prompt switches. Any other
@@ -37,7 +36,11 @@ _INTERPRETERS = re.compile(r"(?:sh|bash|zsh|dash|ksh|python[\d.]*|perl|node|ruby
 # through the environment (PAGER, EDITOR, VISUAL, *ASKPASS, LD_*) are denied, like the ``-c`` twins.
 _ENV_OK = frozenset({"GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_AUTHOR_DATE", "GIT_COMMITTER_NAME",
                      "GIT_COMMITTER_EMAIL", "GIT_COMMITTER_DATE", "GIT_TERMINAL_PROMPT", "GIT_OPTIONAL_LOCKS"})
-_ENV_ASSIGN = re.compile(r"(?<![\w./-])((?:GIT|LD|DYLD)_\w+|PAGER|EDITOR|VISUAL|\w*ASKPASS|\w*_PAGER|\w*_EDITOR)=")
+_NAME = r"(?:(?:GIT|LD|DYLD)_\w+|PAGER|EDITOR|VISUAL|HOME|XDG_CONFIG_HOME|\w*ASKPASS|\w*_PAGER|\w*_EDITOR)"
+# A denied name mentioned anywhere in a command line with a git part (``NAME=x``, ``export NAME``, ``declare -x``, ``read NAME``,
+# ``printf -v NAME``); reading it (``$HOME``, ``${HOME}``) is fine.
+_ENV_MENTION = re.compile(r"(?<![\w./$-])(?<!\$\{)(" + _NAME + r")(?!\w)")
+_ENV_NAME = re.compile(_NAME)
 _LITERAL = re.compile(r"^[\w ./:@=+,~%-]*$")
 
 
@@ -76,10 +79,9 @@ def opaque_part(part: str) -> bool:
     if head in ("source", "."):
         return True
     if _INTERPRETERS.fullmatch(base):
-        # a script file or stdin (``curl x | sh``, ``| python3``); ``-c`` bodies are unpacked by the scan
-        shell = base.split(".")[0] in {"sh", "bash", "zsh", "dash", "ksh"}
-        rest = [w for w in words[1:] if not w.startswith("-")]
-        return "-c" not in words and (not rest or shell) and not {"-e", "-m", "-V", "--version"} & set(words)
+        # a script file, a module (``python3 -m x``) or stdin (``curl x | sh``); inline code (``-c``, ``-e``) is
+        # unpacked by the scan or a known limit (SM doc section 9)
+        return not {"-c", "-e", "-r", "-p", "--eval", "-V", "--version"} & set(words)
     return head.startswith(("./", "../")) or (head.endswith((".sh", ".bash")) and "/" in head)
 
 
@@ -114,5 +116,5 @@ def git_env_vectors(command: str, env: dict | None = None) -> list[str]:
     parts = deny_subjects(command[:PREFIX_SCAN_CHARS])[0]
     if not any(p.split()[:1] == ["git"] for p in parts) and not _GIT_WORD.search(command):
         return []
-    names = [m.group(1) for m in _ENV_ASSIGN.finditer(command)] + [str(k) for k in (env or {})]
-    return sorted({n for n in names if n not in _ENV_OK and _ENV_ASSIGN.match(n + "=")})
+    names = [m.group(1) for m in _ENV_MENTION.finditer(command)] + [str(k) for k in (env or {})]
+    return sorted({n for n in names if n not in _ENV_OK and _ENV_NAME.fullmatch(n)})

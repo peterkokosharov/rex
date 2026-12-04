@@ -158,3 +158,40 @@ def test_git_control_files_are_not_writable_in_guard_mode(tmp_path, tool, key, p
     rules = PermissionRules({"allow": ["edit", "fileops"]}, str(tmp_path), persist=False)
     args = {key: path, "operation": "write", "content": "x"}
     assert SecurityManager(rules).check(action_for(tool, args, str(tmp_path)), "guard").decision == R.DENY
+
+
+ENV_VECTORS_3 = ["HOME=. git log", "XDG_CONFIG_HOME=/x git log", "export HOME=/x; git log", "declare -x HOME=/x; git log",
+                 "typeset -x PAGER=x; git log", "read GIT_PAGER < f; export GIT_PAGER; git log",
+                 "printf -v GIT_PAGER x; git log", "export GIT_PAGER; git log", "export XDG_CONFIG_HOME; git status",
+                 "declare -x GIT_EDITOR; git commit"]
+SCRIPTS = ["python3 x.py", "python3 -m x", "node x.js", "perl x.pl", "ruby x.rb", "php x.php", "python3", "python x.py"]
+
+
+@pytest.mark.parametrize("mode", MODES)
+@pytest.mark.parametrize("command", ENV_VECTORS_3)
+def test_home_and_names_set_without_an_assignment_are_denied(command, mode):
+    assert _check(command, mode, {"allow": ["bash(git *)"]}).decision == R.DENY, command
+
+
+@pytest.mark.parametrize("mode", MODES)
+@pytest.mark.parametrize("command", ["cd $HOME && git status", "echo ${HOME}; git log", "git log", "ls ~"])
+def test_reading_home_is_not_denied(command, mode):
+    assert _check(command, mode).decision != R.DENY
+
+
+@pytest.mark.parametrize("mode", MODES)
+@pytest.mark.parametrize("command", SCRIPTS)
+def test_an_interpreter_with_a_script_or_module_is_never_allowed(command, mode):
+    assert _check(command, mode, {"allow": ["bash"]}).decision in (R.ASK, R.DENY)
+    assert _check(command, mode).decision != R.ALLOW
+
+
+@pytest.mark.parametrize("command", ["python3 -c 'print(1)'", "perl -e 1", "node -e 1", "bash -c ls"])
+def test_inline_code_is_not_made_opaque_by_the_interpreter_rule(command):
+    from ai_runtime_rex.core.permissions.vcs_remote import analyse
+    assert analyse(command)[1] is False
+
+
+def test_no_dead_shells_alias():
+    from ai_runtime_rex.core.permissions import vcs_remote
+    assert not hasattr(vcs_remote, "_SHELLS")
