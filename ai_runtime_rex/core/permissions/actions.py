@@ -16,7 +16,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-from .vcs_remote import remote_actions
+from .vcs_remote import analyse, part_op
 from .git_subject import GitSubject, git_subject  # noqa: F401
 from .base import PermissionResult
 from .rules import MODE_LOCAL, PermissionRules, RuleVerdict, _fileops_op, _subjects, classify
@@ -74,12 +74,21 @@ def action_for(tool: str, args: dict[str, Any] | None, workspace: str = ".") -> 
     return Action(_action_name(tool, args, kind), subject, kind, tool, dict(args))
 
 
-class SecurityManager:
-    """``check(action)``: the verdict for an action: the rules' verdict, plus ``vcs.push`` / ``vcs.sync`` in bash.
+def _names_op(rule: Any, op: str) -> bool:
+    """Does an allow / ask rule NAME this git operation (``bash(git push*)``, ``git(push*)``)? ``bash(*)`` and
+    ``bash(git *)`` do not."""
+    spec = (rule.spec or "").lower().strip()
+    spec = spec[4:].lstrip() if rule.tool in ("bash", "git") and spec.startswith("git ") else spec
+    return rule.tool in ("bash", "git") and bool(op) and spec.startswith(op) and not spec[len(op):][:1].isalnum()
 
-    A bash command that pushes or syncs with a remote is denied by default, in every mode (the old regex ran only
-    in local mode and only for push). The opt-in is a rule that names it: an allow rule with a spec (an ask rule
-    or a deny rule decided before this).
+
+class SecurityManager:
+    """``check(action)``: the verdict for an action: the rules' verdict, plus the remote-git check in bash.
+
+    A bash part that runs git outside the local set (push, fetch, pull, send-pack, subtree, remote update,
+    aliases ...) is denied by default in every mode, part by part. The opt-in per part is an allow rule that
+    names its git operation, or an ask rule that names it (then it asks). A deny rule was decided before. A part
+    with a non-literal command word or a script file is never allowed: an allow becomes an ask.
     """
 
     def __init__(self, rules: PermissionRules) -> None:
@@ -87,13 +96,22 @@ class SecurityManager:
 
     def check(self, action: Action, mode: str = MODE_LOCAL) -> RuleVerdict:
         verdict = self.rules.evaluate(action.tool, action.args, mode)
-        if action.tool != "bash" or verdict.source in ("deny", "ask") or (
-                verdict.source == "allow" and "(" in (verdict.rule or "")):
+        if action.tool != "bash" or verdict.decision == PermissionResult.DENY:
             return verdict
-        remote = remote_actions(str(action.args.get("command", "")))
-        if not remote:
-            return verdict
-        what = "git push" if remote[0] == "vcs.push" else "git fetch / pull / remote add"
-        return RuleVerdict(PermissionResult.DENY, verdict.kind, "deny", None,
-                           f"Permission denied ({remote[0]}: {what} is not allowed from the agent by default; "
-                           "an allow rule such as bash(git push*) opts in)")
+        found, opaque = analyse(str(action.args.get("command", "")))
+        for name, part in found:
+            if not self._opted_in(part, mode):
+                return RuleVerdict(PermissionResult.DENY, verdict.kind, "deny", None,
+                                   f"Permission denied ({name}: '{part}' may reach a git remote or run unknown git "
+                                   "code; an allow rule that names the operation, such as bash(git push*), opts "
+                                   "in; the local bash tool still refuses git push, push by hand)")
+        if opaque and verdict.decision == PermissionResult.ALLOW:
+            return RuleVerdict(PermissionResult.ASK, verdict.kind, "unsafe", None,
+                               "Command word built at run time or a script file: cannot be checked")
+        return verdict
+
+    def _opted_in(self, part: str, mode: str) -> bool:
+        op = part_op(part) or part.split()[0]
+        if part.startswith("git ..."):
+            return False
+        return any(_names_op(r, op) and r.matches_subject("bash", part) for r in self.rules.allow + self.rules.ask)
