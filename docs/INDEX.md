@@ -51,7 +51,7 @@ document named here exists.
 | `docs/design/2026-11-30-subagents-plan.md` | Sub-agents (`task` tool): design and 8 steps | current (design) |
 | `docs/design/2026-12-02-cluster-edition.md` | rex cluster edition: remote help on a LAN via an MCP server in rex, 4 stages | current (design) |
 | `docs/design/2026-12-04-lib-rex.md` | lib-rex: the rex runtime as a publishable library (`lib_runtime_rex`, `lib-runtime-rex`), 9 steps | current (plan) |
-| `docs/design/2026-12-04-security-manager-and-capabilities.md` | Security manager and capabilities: typed actions, default deny, profiles, capability add-ons with manifests, bash last resort, 14 steps | current (design) |
+| `docs/design/2026-12-04-security-manager-and-capabilities.md` | Security manager and capabilities: typed actions, default deny, profiles, capability add-ons with manifests, logging and identity base services, bash last resort, 17 steps | current (design) |
 | `docs/design/STATUS.md` | Status table of both plans and open review items | current |
 | `docs/DESIGN-orchestration.md` | Orchestration design (sub-agents as processes, revision 3) | design, partly built |
 | `docs/plans/2026-11-29-cleanup-plan.md` | Cleanup of ai-rex before the TUI: ordered steps, one job each | current (steps 1-15 done) |
