@@ -197,8 +197,9 @@ not affected by any level or by `REX_LOG`; model and tool output is logged only 
 ```toml
 [logging]
 root = "info"
-appenders = ["console", "file"]        # console | file (rotating) | syslog/journald (Unix) | eventlog (Windows, optional)
+appenders = ["console", "file", "json"]   # + syslog/journald (Unix), eventlog (Windows, optional)
 file = { path = "~/.ai-rex/logs/rex.log", max_mb = 10, keep = 5 }
+json = { path = "~/.ai-rex/logs/rex.jsonl", max_mb = 10, keep = 5 }   # optional; one event per line
 truncate = 2000                        # chars of model/tool output at debug
 
 [logging.loggers]
@@ -207,8 +208,28 @@ truncate = 2000                        # chars of model/tool output at debug
 "plugin.librarian" = "error"
 
 [logging.audit]                        # always on; only the location can be changed
-path = "~/.ai-rex/logs/audit.log"
+path = "~/.ai-rex/logs/audit.jsonl"    # JSON lines, same schema
 ```
+
+**Event schema (fixed, shared with the future Java engine).** The optional JSON-lines appender writes one event per
+line so Elasticsearch or Grafana Loki can ship it; the audit streams always use it. The Java engine (SLF4J with
+logback or log4j2, configured by hand, a JSON encoder, MDC for the ids) writes the same field names, so one
+dashboard serves both. Fields, snake_case, absent when not known (never renamed, only added):
+
+| Field | Meaning |
+|---|---|
+| `ts` | UTC ISO 8601 with milliseconds |
+| `level`, `logger`, `msg` | `TRACE`..`ERROR`, logger name, message text (redacted) |
+| `engine`, `engine_version` | `rex-py` or `rex-java`, version |
+| `session_id`, `turn_id`, `action_id` | correlation ids; the SM verdict and the add-on run of one action share `action_id` |
+| `role`, `profile`, `identity` | agent role, active profile, identity name (never its value) |
+| `action`, `capability`, `backend` | e.g. `build.test`, `build`, `mvn` |
+| `subject` | redacted, truncated subject |
+| `verdict`, `reason` | `allow` / `ask` / `deny` and why (SM events) |
+| `outcome`, `exit_code`, `duration_ms` | `ok` / `error` / `cancelled`, exit code, duration |
+| `stream` | `log`, `audit.sm` or `audit.identity` |
+
+The redaction filter runs before every appender, the JSON one included.
 
 Detection runs once at session start (stdlib `shutil.which`, the version command with a 5 s timeout, no shell),
 fills the registry, and is written to the session record. `rex doctor` prints the table: capability, backend,
@@ -264,7 +285,7 @@ Both front-ends build the same SM from the same config, rules and hooks; `rex rt
 | 7 | One rule store, one "always" memory, one outward notion; legacy role table folded into profiles | duplicates removed; grep test finds one definition each |
 | 8 | Profiles as action sets, frozen at start, in the session record | action outside the profile denied; profile change mid-session refused |
 | 9 | Capability registry + manifest loader + detection + `rex doctor` (merges P stage 1); one wiring site for tools, exec seam given by the session (R: 4 wiring sites) | fake backends detected or not by PATH; `rex doctor` table; all front-ends get the same tool set |
-| 10 | Logging base service: `[logging]` TOML -> stdlib `dictConfig`, named loggers with inherited levels, `REX_LOG` override, redaction filter, separate always-on audit streams `audit.sm` and `audit.identity`, add-on `logger` key in manifests | planted secret never reaches any appender; `rex.addon.mail=debug` shows imap debug but not `rex.sm` debug; audit lines written with root at `error`; tool output truncated at debug |
+| 10 | Logging base service: `[logging]` TOML -> stdlib `dictConfig`, named loggers with inherited levels, `REX_LOG` override, redaction filter, separate always-on audit streams `audit.sm` and `audit.identity`, add-on `logger` key in manifests, optional JSON-lines appender with the fixed event schema and correlation ids | planted secret never reaches any appender; SM verdict and add-on run share `action_id`; every JSON line validates against the schema field list; `rex.addon.mail=debug` shows imap debug but not `rex.sm` debug; audit lines written with root at `error`; tool output truncated at debug |
 | 11 | `identity` base capability: `whoami`, `list`, `use(service)`; backends Windows Credential Manager, Secret Service/libsecret (or keyring file), macOS Keychain, 0600 file fallback; manifests declare `identities`, profiles list them | a fake secret reaches the declaring add-on and never appears in tool results, transcript or log; undeclared or unlisted identity denied; each use logged as service, add-on, time |
 | 12 | `compiler` and `build` interfaces with javac and mvn add-ons; `claims` | `compiler.run` works through javac; `shell.exec "mvn test"` is denied with "use build.test" |
 | 13 | `vcs` add-on (git) owns all git ops; git handling removed from `bash.py` | git through bash denied; vcs actions pass the step 2-3 tests |
