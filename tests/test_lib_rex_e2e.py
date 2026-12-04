@@ -1,0 +1,231 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
+# AI models: claude-opus-5-5
+# Licensed under MIT License
+"""lib-rex (``lib_runtime_rex``) end to end against a stdlib mock OpenAI endpoint (no network).
+
+The five-line example of ``packaging/lib-rex-dist/README-PYPI.md`` runs literally in a subprocess (only the port
+and the DB path are substituted). Plan: docs/design/2026-12-04-lib-rex.md, section 5.
+"""
+
+from __future__ import annotations
+
+import io
+import json
+import os
+import re
+import sqlite3
+import subprocess
+import sys
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+README = ROOT / "packaging" / "lib-rex-dist" / "README-PYPI.md"
+
+
+class _Mock(BaseHTTPRequestHandler):
+    """OpenAI chat completions: pops a scripted reply (a dict with ``tool``) or echoes ``Hans: <last user text>``."""
+
+    bodies: list = []
+    script: list = []
+
+    def log_message(self, *a):
+        pass
+
+    def do_GET(self):  # noqa: N802 - http.server API
+        self._json({"data": [{"id": "nemotron-ultra"}]})
+
+    def do_POST(self):  # noqa: N802 - http.server API
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        type(self).bodies.append(body)
+        reply = type(self).script.pop(0) if type(self).script else None
+        users = [m for m in body["messages"] if m["role"] == "user"]
+        text = f"Hans: {users[-1]['content']}" if reply is None else reply.get("text", "")
+        call = None if reply is None or "tool" not in reply else {
+            "index": 0, "id": "call_1", "type": "function",
+            "function": {"name": reply["tool"], "arguments": json.dumps(reply["args"])}}
+        if body.get("stream"):
+            self._stream(text, call)
+            return
+        message = {"role": "assistant", "content": text}
+        if call:
+            message["tool_calls"] = [{k: v for k, v in call.items() if k != "index"}]
+        self._json({"choices": [{"index": 0, "message": message,
+                                 "finish_reason": "tool_calls" if call else "stop"}]})
+
+    def _stream(self, text, call):
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.end_headers()
+        delta = {"content": text} if text else {}
+        if call:
+            delta["tool_calls"] = [call]
+        for chunk in ({"choices": [{"index": 0, "delta": delta}]},
+                      {"choices": [{"index": 0, "delta": {}, "finish_reason": "tool_calls" if call else "stop"}]}):
+            self.wfile.write(f"data: {json.dumps(chunk)}\n\n".encode())
+        self.wfile.write(b"data: [DONE]\n\n")
+
+    def _json(self, obj):
+        data = json.dumps(obj).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+
+@pytest.fixture
+def mock():
+    _Mock.bodies, _Mock.script = [], []
+    server = ThreadingHTTPServer(("127.0.0.1", 0), _Mock)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield server.server_address[1], _Mock
+    server.shutdown()
+    server.server_close()
+
+
+def _readme_block(heading: str) -> str:
+    text = README.read_text(encoding="utf-8")
+    section = text.split(f"## {heading}", 1)[1]
+    return re.search(r"```python\n(.*?)```", section, re.S).group(1)
+
+
+def _store(path: Path):
+    from rexlib.storage import SqliteStorage
+    return SqliteStorage(path)
+
+
+def test_readme_five_lines_run_literally(mock, tmp_path):
+    port, handler = mock
+    code = _readme_block("Five lines")
+    assert 'Config(model="nemotron-ultra", port=4000, db="~/.rex/hans.db", profile="hans")' in code
+    assert len(code.strip().splitlines()) == 5
+    db = tmp_path / "home" / ".rex" / "hans.db"
+    code = code.replace("port=4000", f"port={port}").replace('"~/.rex/hans.db"', repr(str(db)))
+    home, work = tmp_path / "home", tmp_path / "work"
+    home.mkdir()
+    work.mkdir()
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("AI_REX_", "RUNTIME_", "LITELLM_"))}
+    env.update(PYTHONPATH=str(ROOT), HOME=str(home), USERPROFILE=str(home))
+    r = subprocess.run([sys.executable, "-P", "-c", code], capture_output=True, text=True, env=env, cwd=work,
+                       timeout=120, stdin=subprocess.DEVNULL)
+    assert r.returncode == 0, r.stderr
+    assert r.stdout == "Hans: Which button closes a ticket?\n"
+    assert handler.bodies[0]["model"] == "nemotron-ultra"
+    system = handler.bodies[0]["messages"][0]
+    assert system["role"] == "system" and "You are Hans" in system["content"]  # the role layer reached the model
+    assert [t["function"]["name"] for t in handler.bodies[0].get("tools", [])] == ["fileops"]
+    with _store(db) as store:
+        session = store.load_session("default")
+        audit = store.query_audit(kind="rex.turn")
+    assert session["profile"] == "hans" and session["model"] == "nemotron-ultra"
+    assert session["turns"] == [{"user": "Which button closes a ticket?",
+                                 "answer": "Hans: Which button closes a ticket?"}]
+    assert [(a["session"], a["outcome"]) for a in audit] == [("default", "ok")]
+    assert sorted(p.name for p in home.iterdir()) == [".rex"]  # nothing else written to the home folder
+    assert list(work.iterdir()) == []
+
+
+def test_readme_run_variant_is_three_lines():
+    code = _readme_block("Three lines: a prompt in the terminal")
+    lines = code.strip().splitlines()
+    assert lines[0] == "from lib_runtime_rex import run"
+    assert lines[1] == 'run(model="nemotron-ultra", port=4000, db="~/.rex/hans.db", profile="hans")'
+
+
+def test_run_prompt_reads_lines_until_eof(mock, capsys, tmp_path):
+    from lib_runtime_rex import __version__, run
+
+    port, _ = mock
+    rc = run(model="nemotron-ultra", port=port, db=tmp_path / "r.db", profile="hans",
+             stdin=io.StringIO("hello\n\nhow are you\nexit\nnot sent\n"))
+    out = capsys.readouterr()
+    assert rc == 0, out.err
+    lines = out.out.splitlines()
+    assert lines[0].startswith(f">> rex {__version__} . nemotron-ultra via 127.0.0.1:{port} . profile hans")
+    assert lines[1:] == ["Hans: hello", "Hans: how are you"]
+
+
+def test_runtime_is_quiet_and_keeps_the_conversation(mock, capsys, tmp_path):
+    from lib_runtime_rex import Config, Runtime
+
+    port, handler = mock
+    with Runtime(Config(model="m1", port=port, db=tmp_path / "q.db", session="s1")) as rex:
+        assert rex.ask("one") == "Hans: one"
+        assert "".join(rex.stream("two")) == "Hans: two"
+        assert rex.status()["model"] == "m1" and rex.status()["profile"] is None
+    assert capsys.readouterr() == ("", "")
+    assert [m["content"] for m in handler.bodies[1]["messages"] if m["role"] == "user"] == ["one", "two"]
+    assert "tools" not in handler.bodies[0] or not handler.bodies[0]["tools"]  # no profile = no tools
+    with _store(tmp_path / "q.db") as store:
+        assert [t["user"] for t in store.load_session("s1")["turns"]] == ["one", "two"]
+
+
+def test_hans_is_read_only(mock, tmp_path):
+    """A scripted write is denied by the engine (no asker), the file never appears, the model hears why."""
+    from lib_runtime_rex import Runtime
+
+    port, handler = mock
+    handler.script = [{"tool": "fileops", "args": {"operation": "write", "path": "x.txt", "content": "hi"}},
+                      {"text": "I cannot change files."}]
+    with Runtime(model="m", port=port, profile="hans") as rex:
+        assert rex.ask("please write x.txt") == "I cannot change files."
+    assert not (tmp_path / "x.txt").exists()
+    tool_msgs = [m for m in handler.bodies[1]["messages"] if m["role"] == "tool"]
+    assert len(tool_msgs) == 1 and "den" in tool_msgs[0]["content"].lower()
+
+
+def test_foreign_database_is_refused(tmp_path):
+    """kiko.db (or any non-rexlib database) is never written to: ConfigError at start."""
+    from lib_runtime_rex import ConfigError, Runtime
+
+    kiko_db = tmp_path / "kiko.db"
+    con = sqlite3.connect(kiko_db)
+    con.execute("CREATE TABLE models (id TEXT)")
+    con.commit()
+    con.close()
+    before = kiko_db.read_bytes()
+    with pytest.raises(ConfigError, match="kiko.db"):
+        Runtime(model="m", port=4000, db=kiko_db).start()
+    assert kiko_db.read_bytes() == before
+
+
+def test_profiles_and_config_errors(tmp_path):
+    from lib_runtime_rex import Config, ConfigError, Runtime, load_profile
+
+    hans = load_profile("hans")
+    assert hans.tools == ["fileops"] and hans.local_tools and hans.layers == "roles/hans"
+    assert hans.overrides()["agent.profile"] == "roles/hans"
+    bad = tmp_path / "kurt.toml"
+    bad.write_text('tools = ["bash"]\nallow_writes = true\n', encoding="utf-8")
+    with pytest.raises(ConfigError, match="unknown key"):
+        load_profile(bad)
+    with pytest.raises(ConfigError, match="not found"):
+        load_profile("nobody")
+    with pytest.raises(ConfigError, match="letters, digits"):
+        load_profile("..")
+    with pytest.raises(ConfigError, match="port"):
+        Config(port=0)
+    with pytest.raises(ConfigError, match="MISSING_KEY_VAR"):
+        Runtime(model="m", api_key_env="MISSING_KEY_VAR").start()
+    with pytest.raises(RuntimeError, match="not started"):
+        Runtime(model="m").ask("x")
+
+
+def test_run_bad_config_is_exit_2(capsys):
+    from lib_runtime_rex import run
+
+    assert run(model="m", profile="nobody", stdin=io.StringIO("")) == 2
+    assert "profile not found" in capsys.readouterr().err
+
+
+def test_one_version_source():
+    import ai_runtime_rex
+    import lib_runtime_rex
+
+    assert lib_runtime_rex.__version__ is ai_runtime_rex.__version__
+    assert re.search(r'^__version__ = "', (ROOT / "lib_runtime_rex" / "__init__.py").read_text(), re.M) is None

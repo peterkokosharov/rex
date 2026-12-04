@@ -1,0 +1,10 @@
+# Hans: support for application users, read-only. Built-in role profile of lib_runtime_rex.
+# Author: Peter Kokosharov <peter.kokosharov@gmail.com>
+# AI models: claude-opus-5-5
+#
+# The instructions are the layer agents/roles/hans/LAYER.md beside this file. Read-only is enforced by the engine:
+# reads are allowed, every write or command asks, and a Runtime has no asker, so every question is denied.
+description = "Hans: answers users' questions from the user guide; never changes anything"
+layers = "roles/hans"
+tools = ["fileops"]
+local_tools = true
