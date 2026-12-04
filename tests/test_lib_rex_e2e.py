@@ -165,18 +165,73 @@ def test_runtime_is_quiet_and_keeps_the_conversation(mock, capsys, tmp_path):
         assert [t["user"] for t in store.load_session("s1")["turns"]] == ["one", "two"]
 
 
-def test_hans_is_read_only(mock, tmp_path):
-    """A scripted write is denied by the engine (no asker), the file never appears, the model hears why."""
+def _isolate(monkeypatch, tmp_path):
+    """Workspace = tmp_path/ws (the engine uses the process cwd), no AI_REX_* env, own state folder."""
+    for key in [k for k in os.environ if k.startswith("AI_REX_")]:
+        monkeypatch.delenv(key)
+    ws, state = tmp_path / "ws", tmp_path / "state"
+    ws.mkdir()
+    monkeypatch.setenv("AI_REX_STATE_DIR", str(state))
+    monkeypatch.chdir(ws)
+    return ws, state
+
+
+def _write_attempt(mock, tmp_path, monkeypatch, *, seed_store=False, env=False):
     from lib_runtime_rex import Runtime
 
+    ws, state = _isolate(monkeypatch, tmp_path)
+    if seed_store:  # what an earlier "allow always" would have left in the shared store
+        from ai_runtime_rex.core.permissions.rules import store_path
+        store = store_path(ws, state / "permissions")
+        store.parent.mkdir(parents=True)
+        rules = ["allow:", '  - "fileops(write:**)"', '  - "fileops"', '  - "edit"']
+        store.write_text("\n".join(rules) + "\n", encoding="utf-8")
+        shared = state / "shared.yaml"
+        shared.write_text(store.read_text(encoding="utf-8"), encoding="utf-8")
+    if env:
+        monkeypatch.setenv("AI_REX_PERMISSIONS__ALLOW", '["fileops(write:**)", "fileops"]')
+        monkeypatch.setenv("AI_REX_PERMISSIONS__STORE_FILE", str(state / "shared.yaml"))
+        monkeypatch.setenv("AI_REX_PERMISSIONS__PERSIST", "true")
+        monkeypatch.setenv("AI_REX_PERMISSIONS__DEFAULTS__GUARD", "allow")
+        monkeypatch.setenv("AI_REX_ALLOW_BUFFER", "1024")
     port, handler = mock
     handler.script = [{"tool": "fileops", "args": {"operation": "write", "path": "x.txt", "content": "hi"}},
+                      {"tool": "fileops", "args": {"operation": "write", "path": str(tmp_path / "abs.txt"),
+                                                   "content": "hi"}},
+                      {"tool": "fileops", "args": {"operation": "write", "path": "../up.txt", "content": "hi"}},
                       {"text": "I cannot change files."}]
     with Runtime(model="m", port=port, profile="hans") as rex:
         assert rex.ask("please write x.txt") == "I cannot change files."
-    assert not (tmp_path / "x.txt").exists()
-    tool_msgs = [m for m in handler.bodies[1]["messages"] if m["role"] == "tool"]
-    assert len(tool_msgs) == 1 and "den" in tool_msgs[0]["content"].lower()
+    assert not (ws / "x.txt").exists() and not (tmp_path / "abs.txt").exists() and not (tmp_path / "up.txt").exists()
+    assert [p.name for p in ws.iterdir()] == []
+    results = [m["content"] for m in handler.bodies[-1]["messages"] if m["role"] == "tool"]
+    assert len(results) == 3 and all("den" in r.lower() for r in results), results
+
+
+def test_hans_is_read_only(mock, tmp_path, monkeypatch):
+    """A scripted write is denied by the engine (no asker), the file never appears, the model hears why."""
+    _write_attempt(mock, tmp_path, monkeypatch)
+
+
+def test_hans_ignores_a_seeded_allow_always_store(mock, tmp_path, monkeypatch):
+    _write_attempt(mock, tmp_path, monkeypatch, seed_store=True)
+
+
+def test_hans_ignores_permission_env(mock, tmp_path, monkeypatch):
+    _write_attempt(mock, tmp_path, monkeypatch, seed_store=True, env=True)
+
+
+def test_hans_can_still_read(mock, tmp_path, monkeypatch):
+    from lib_runtime_rex import Runtime
+
+    ws, _ = _isolate(monkeypatch, tmp_path)
+    (ws / "guide.txt").write_text("press F5", encoding="utf-8")
+    port, handler = mock
+    handler.script = [{"tool": "fileops", "args": {"operation": "read", "path": "guide.txt"}}, {"text": "ok"}]
+    with Runtime(model="m", port=port, profile="hans") as rex:
+        assert rex.ask("read the guide") == "ok"
+    results = [m["content"] for m in handler.bodies[-1]["messages"] if m["role"] == "tool"]
+    assert len(results) == 1 and "press F5" in results[0]
 
 
 def test_foreign_database_is_refused(tmp_path):
@@ -229,3 +284,21 @@ def test_one_version_source():
 
     assert lib_runtime_rex.__version__ is ai_runtime_rex.__version__
     assert re.search(r'^__version__ = "', (ROOT / "lib_runtime_rex" / "__init__.py").read_text(), re.M) is None
+
+
+def test_warns_when_both_distributions_are_installed(monkeypatch):
+    from importlib import metadata
+
+    import lib_runtime_rex
+
+    monkeypatch.setattr(metadata, "distribution", lambda name: object())
+    with pytest.warns(RuntimeWarning, match="both installed"):
+        lib_runtime_rex._warn_if_both_distributions()
+
+    def only_one(name):
+        if name == "lib-runtime-rex":
+            raise metadata.PackageNotFoundError(name)
+        return object()
+
+    monkeypatch.setattr(metadata, "distribution", only_one)
+    lib_runtime_rex._warn_if_both_distributions()  # silent

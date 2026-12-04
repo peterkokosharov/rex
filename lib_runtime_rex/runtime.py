@@ -52,7 +52,6 @@ def _open_store(cfg: Config) -> Any:
 
     _refuse_foreign(path)
     try:
-        path.parent.mkdir(parents=True, exist_ok=True)
         return SqliteStorage(path)
     except (OSError, ValueError, StorageError) as exc:  # e.g. kiko.db: not a rexlib store, never written to
         raise ConfigError(f"db {path}: {exc}") from None

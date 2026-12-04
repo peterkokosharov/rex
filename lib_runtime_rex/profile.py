@@ -9,8 +9,9 @@
     tools = ["fileops"]       # tool names; [] = plain chat
     local_tools = true        # tools run on this machine (no Docker guard)
 
-Read-only is the engine's rule, not the prompt's: reads are allowed, every write or command asks, and a
-``Runtime`` has no asker, so every question is denied. Unknown keys are refused (a typo must not widen a role).
+Read-only is the engine's rule, not the prompt's: the ``permissions`` section is replaced by ``READ_ONLY_PERMISSIONS``
+(no persisted allow-always, no allow buffer, no allow rules, explicit deny of writes, edits and commands), and a
+``Runtime`` has no asker, so every remaining question is denied. Unknown keys are refused (a typo must not widen a role).
 """
 
 from __future__ import annotations
@@ -26,6 +27,20 @@ from .config import ConfigError
 BUILTIN_DIR = Path(__file__).with_name("profiles")
 KEYS = {"description", "layers", "tools", "local_tools"}
 
+# Every profile is read-only. The engine's own permission section is replaced (not merged) so that neither the
+# shared allow-always store, an allow buffer, nor AI_REX_PERMISSIONS* / config-file allow rules can widen a role;
+# deny beats allow, so the deny list also holds if some other layer adds an allow.
+READ_ONLY_PERMISSIONS: dict[str, Any] = {
+    "persist": False,
+    "store_file": None,
+    "allow_buffer_size": None,
+    "allow": [],
+    "ask": [],
+    "defaults": {"read": "allow", "guard": "deny", "sandbox": "deny"},
+    "deny": ["fileops(write|edit:**)", "fileops(write|edit:*)", "edit", "bash", "git", "webfetch", "websearch",
+             "mcp__*"],
+}
+
 
 @dataclass(frozen=True)
 class Profile:
@@ -39,7 +54,8 @@ class Profile:
 
     def overrides(self) -> dict[str, Any]:
         """Engine settings (``Config.set`` keys) that make this profile active."""
-        out: dict[str, Any] = {}
+        out: dict[str, Any] = {"permissions": {k: (list(v) if isinstance(v, list) else dict(v) if isinstance(v, dict) else v)
+                                               for k, v in READ_ONLY_PERMISSIONS.items()}}
         if self.layers:
             out["agent.profile"] = self.layers
         if self.layer_root is not None:
