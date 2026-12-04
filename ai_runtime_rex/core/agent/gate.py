@@ -145,6 +145,20 @@ def attach_allow_buffer(rules: PermissionRules, config: Any, workspace: str,
     rules.buffer.warnings.clear()
 
 
+def reject_bash_allow(rules: PermissionRules, notify: Optional[Callable[[str, str], None]] = None) -> list[str]:
+    """SM step 14: drop allow rules that name bash (a pattern must never allow the shell); each one is noted in
+    ``rules.errors`` and, when ``notify`` is given, as a warning. Returns the rejected rule texts."""
+    bad = [r for r in rules.allow if r.tool_matches("bash")]
+    rules.allow = [r for r in rules.allow if r not in bad]
+    for rule in bad:
+        text = (f"allow rule {rule.text!r} ignored: bash always asks (it cannot be allowed by a pattern); "
+                "answer the question, or use a role profile")
+        rules.errors.append(text)
+        if notify is not None:
+            notify("warning", text)
+    return [r.text for r in bad]
+
+
 class PermissionGate:
     """Rules + command hooks + asker, evaluated before every tool call."""
 
@@ -203,7 +217,15 @@ class PermissionGate:
         hooks = CommandHookRunner.from_config(
             hooks_cfg if isinstance(hooks_cfg, dict) else {}, cwd=workspace, session=session, mode=mode
         )
-        return cls(rules, hooks if hooks.has_hooks else None, asker, mode, config=config, id_prefix=id_prefix)
+        gate = cls(rules, hooks if hooks.has_hooks else None, asker, mode, config=config, id_prefix=id_prefix)
+        if not gate._profile_bash():
+            reject_bash_allow(rules, notify)
+        return gate
+
+    def _profile_bash(self) -> bool:
+        """True for a role profile (``permissions.profile_bash_allow``): its allow rules for bash come from the
+        profile file, the only place that may allow bash until typed capability actions replace them (SM step 12)."""
+        return bool(self._config is not None and self._config.get("permissions.profile_bash_allow"))
 
     def set_asker(self, asker: Optional[Asker]) -> None:
         self.asker = asker or DenyAsker()
@@ -212,7 +234,7 @@ class PermissionGate:
     def check(self, name: str, args: Mapping[str, Any] | None, tool: Optional[Tool] = None) -> GateDecision:
         clean = strip_internal(args)
         mode = self.mode
-        verdict = SecurityManager(self.rules).check(action_for(name, clean, self.rules.workspace), mode)
+        verdict = SecurityManager(self.rules, bash_asks=not self._profile_bash()).check(action_for(name, clean, self.rules.workspace), mode)
         if verdict.decision == PermissionResult.DENY:
             return GateDecision(False, verdict.reason or "Permission denied", "rule")
 
@@ -289,7 +311,8 @@ class PermissionGate:
         if buf is not None and target is not None and name != "bash" and kind in ("read", "write"):
             if buf.add(kind, folder or target) is not None:
                 return
-        self.rules.add_allow_always(name, clean)
+        if name != "bash":  # bash always asks: an "always" answer is never stored as a rule (step 14)
+            self.rules.add_allow_always(name, clean)
         if buf is not None and name == "bash" and target is not None:
             buf.add("exec", target)  # record where commands were approved (never allows a command)
 

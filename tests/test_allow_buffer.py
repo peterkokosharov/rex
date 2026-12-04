@@ -383,7 +383,7 @@ def test_always_for_a_command_records_its_folder_but_keeps_command_rules(ws, mon
     gate, asker = _gate(ws, ALLOW_ALWAYS)
     assert gate.check("bash", {"command": "ls src", "cwd": "src"}).allowed
     assert [(k, gate.rules.buffer.relative(p)) for k, p, _ in gate.rules.buffer.entries()] == [("exec", "src")]
-    assert any(r.text == "bash(ls src)" for r in gate.rules.allow)
+    assert not any(r.text == "bash(ls src)" for r in gate.rules.allow)  # step 14: bash is never allowed by a rule
     asker.answer = "deny"
     assert not gate.check("bash", {"command": "rm x", "cwd": "src"}).allowed
 

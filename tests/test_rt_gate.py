@@ -15,7 +15,7 @@ from ai_runtime_rex.core.config import Config
 from ai_runtime_rex.rt import parts
 
 DENY = {"permissions": {"deny": ["bash(rm *)", "fileops(read:secrets/**)", "webfetch(domain:evil.test)"],
-                        "allow": ["bash(echo *)"]}}
+                        }}
 
 
 def _call(name):
@@ -34,7 +34,7 @@ def _args_mode(tmp_path, data):
 
 
 CALLS = [("bash", {"command": "rm -rf x"}, "deny"), ("fileops", {"operation": "read", "path": "secrets/k"}, "deny"),
-         ("webfetch", {"url": "https://evil.test/x"}, "deny"), ("bash", {"command": "echo hi"}, "allow")]
+         ("webfetch", {"url": "https://evil.test/x"}, "deny")]
 
 
 @pytest.mark.parametrize("name,args,expected", CALLS)

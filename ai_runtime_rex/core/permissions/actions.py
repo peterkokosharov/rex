@@ -91,11 +91,18 @@ class SecurityManager:
     with a non-literal command word or a script file is never allowed: an allow becomes an ask.
     """
 
-    def __init__(self, rules: PermissionRules) -> None:
+    def __init__(self, rules: PermissionRules, bash_asks: bool = False) -> None:
         self.rules = rules
+        self.bash_asks = bash_asks  # step 14: shell.exec never auto-allows (the gate sets it; a role profile may not)
 
     def check(self, action: Action, mode: str = MODE_LOCAL) -> RuleVerdict:
-        verdict = self.rules.evaluate(action.tool, action.args, mode)
+        verdict = self._scan(action, self.rules.evaluate(action.tool, action.args, mode), mode)
+        if self.bash_asks and action.tool == "bash" and verdict.decision == PermissionResult.ALLOW:
+            return RuleVerdict(PermissionResult.ASK, verdict.kind, "unsafe", None,
+                               "shell.exec always asks: bash is the last resort and is never auto-allowed")
+        return verdict
+
+    def _scan(self, action: Action, verdict: RuleVerdict, mode: str) -> RuleVerdict:
         if action.tool != "bash" or verdict.decision == PermissionResult.DENY:
             return verdict
         bad_env = git_env_vectors(str(action.args.get("command", "")), action.args.get("env"))
@@ -108,8 +115,8 @@ class SecurityManager:
             if not self._opted_in(part, mode):
                 return RuleVerdict(PermissionResult.DENY, verdict.kind, "deny", None,
                                    f"Permission denied ({name}: '{part}' may reach a git remote or run unknown git "
-                                   "code; an allow rule that names the operation, such as bash(git push*), opts "
-                                   "in; the local bash tool still refuses git push, push by hand)")
+                                   "code; an allow rule (a role profile) or an ask rule that names the operation, such as "
+                                   "bash(git push*), opts in; the local bash tool still refuses git push, push by hand)")
         if opaque and verdict.decision == PermissionResult.ALLOW:
             return RuleVerdict(PermissionResult.ASK, verdict.kind, "unsafe", None,
                                "Command word built at run time or a script file: cannot be checked")

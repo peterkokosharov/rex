@@ -37,9 +37,10 @@ _INTERPRETERS = re.compile(r"(?:sh|bash|zsh|dash|ksh|python[\d.]*|perl|node|ruby
 _ENV_OK = frozenset({"GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_AUTHOR_DATE", "GIT_COMMITTER_NAME",
                      "GIT_COMMITTER_EMAIL", "GIT_COMMITTER_DATE", "GIT_TERMINAL_PROMPT", "GIT_OPTIONAL_LOCKS"})
 _NAME = r"(?:(?:GIT|LD|DYLD)_\w+|PAGER|EDITOR|VISUAL|HOME|XDG_CONFIG_HOME|\w*ASKPASS|\w*_PAGER|\w*_EDITOR)"
-# A denied name mentioned anywhere in a command line with a git part (``NAME=x``, ``export NAME``, ``declare -x``, ``read NAME``,
-# ``printf -v NAME``); reading it (``$HOME``, ``${HOME}``) is fine.
-_ENV_MENTION = re.compile(r"(?<![\w./$-])(?<!\$\{)(" + _NAME + r")(?!\w)")
+# A denied name SET on a command line with a git part: ``NAME=x`` (also ``export`` / ``env`` / ``declare -x``) or a
+# builtin that sets it by name (``export NAME``, ``read NAME``, ``printf -v NAME``). Mentioning it in text
+# (``git commit -m "fix PAGER bug"``) or reading it (``$HOME``) is not setting it.
+_ENV_MENTION = re.compile(r"(?<![\w./$-])(" + _NAME + r")=|(?<![\w-])(?:export|declare|typeset|local|readonly|read|printf\s+-v)\s+(?:-\w+\s+)*(" + _NAME + r")(?!\w)")
 _ENV_NAME = re.compile(_NAME)
 _LITERAL = re.compile(r"^[\w ./:@=+,~%-]*$")
 
@@ -116,5 +117,5 @@ def git_env_vectors(command: str, env: dict | None = None) -> list[str]:
     parts = deny_subjects(command[:PREFIX_SCAN_CHARS])[0]
     if not any(p.split()[:1] == ["git"] for p in parts) and not _GIT_WORD.search(command):
         return []
-    names = [m.group(1) for m in _ENV_MENTION.finditer(command)] + [str(k) for k in (env or {})]
+    names = [m.group(1) or m.group(2) for m in _ENV_MENTION.finditer(command)] + [str(k) for k in (env or {})]
     return sorted({n for n in names if n not in _ENV_OK and _ENV_NAME.fullmatch(n)})

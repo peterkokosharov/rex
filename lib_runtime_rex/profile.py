@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# AI models: claude-opus-5-5
+# AI models: claude-opus-5-5, claude-sonnet-5-5
 # Licensed under MIT License
 """Role profiles: a small TOML file on top of the engine's instruction layers (docs/AGENT-PROFILES.md).
 
@@ -64,7 +64,7 @@ class Profile:
         """Engine settings (``Config.set`` keys) that make this profile active."""
         out: dict[str, Any] = {
             "permissions": {"persist": False, "store_file": None, "allow_buffer_size": None, "ask": [],
-                            "allow": list(self.allow), "deny": list(DENY[self.access]),
+                            "allow": list(self.allow), "profile_bash_allow": True, "deny": list(DENY[self.access]),
                             "defaults": {"read": "allow", "guard": "deny", "sandbox": "deny"}},
             "hooks": {},  # a hook can answer an ask; a role has none
             "cli.unsafe_local_tools": bool(self.local_tools),  # pinned either way: the environment cannot flip it
