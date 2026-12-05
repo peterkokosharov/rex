@@ -1,0 +1,167 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
+# AI models: claude-opus-5-5
+# Licensed under MIT License
+
+"""App budget ratchet (rexlib design section 5, step S0).
+
+Every ``.py`` under ``ai_runtime_rex/`` and ``runtime/`` belongs to exactly one part:
+
+- ``ai-rex``: the ``ai-rex`` command's own code; budgeted, must shrink to <= 1000 code lines by rexlib 1.0;
+- ``rex``: the ``rex`` command's own code: the TUI (``ai_runtime_rex/cli/``) and the rex parts of the bare
+  ``rex rt`` prompt (``ai_runtime_rex/rt/``; the prompt itself is ``rexlib.cli``); capped at 1000 code lines from
+  TUI step T1 on;
+- ``extras``: ``ai_runtime_rex/extras/``; outside both budgets, may only shrink;
+- ``appkit``: ``ai_runtime_rex/appkit/``; UI-neutral app kit, not budgeted, must be empty at 1.0 (moves in S12);
+- ``shim``: compatibility aliases, at most 15 code lines each;
+- ``engine``: moves to ``rexlib`` (not an app, not budgeted).
+
+A file in none of them fails (no hiding place), and so does a mapping for a file that is gone. Code lines =
+non-blank lines that are not ``#`` comments (docstrings count). The ratchets fail when a part grows over its
+number, and when it has shrunk by RATCHET_SLACK or more without the number being lowered (so the numbers only
+ever go down). Lower a number in the same commit that shrinks the code; never raise one.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+SCANNED = ("ai_runtime_rex", "runtime")
+
+# Ratchets in code lines, measured 2026-11-29 (rexlib step S0). ai-rex: the design's 4 472 minus runtime/embed.py
+# and api.py, which are engine code here: Session, AgentEvent and GatewayLLM move to rexlib.api and api.Agent
+# becomes the facade over rexlib.Agent in step S11, and the TUI E-steps still grow both until then (measured
+# 4169 at 685f0f8; 4054 after rexlib step S5 moved the Anthropic wire). Target ai-rex <= 1000 (step S17).
+BUDGET = {"ai-rex": 4054, "extras": 1182}
+CAP = {"rex": 1000}
+TARGET_AI_REX = 1000
+SHIM_MAX = 15
+RATCHET_SLACK = 20
+
+PREFIX_PARTS = {"ai_runtime_rex/cli/": "rex", "ai_runtime_rex/rt/": "rex", "ai_runtime_rex/appkit/": "appkit",
+                "ai_runtime_rex/extras/": "extras"}
+
+
+def _files(folder: str, *names: str) -> set[str]:
+    return {f"{folder}/{name}.py" for name in names}
+
+
+AI_REX = {
+    # entry + args, one-shot, REPL commands, setup wizard
+    *_files("runtime", "__main__", "cli_args", "oneshot", "commands", "repl_commands", "repl_helpers",
+             "repl_state", "setup"),
+    # REPL UI (core/cli without jsonl_bridge)
+    *_files("ai_runtime_rex/core/cli", "__init__", "ansi", "parser", "readline", "registry", "render", "shell",
+             "tty"),
+    # settings
+    *_files("ai_runtime_rex/core/config", "__init__", "config", "paths", "schema", "sources"),
+    *_files("ai_runtime_rex/runtime", "envconfig", "rexconfig"),
+    # backend + shell
+    *_files("ai_runtime_rex/runtime", "providers", "shellsetup"),
+    # sub-commands
+    "ai_runtime_rex/core/skills/cli.py", "ai_runtime_rex/core/profiles/cli.py",
+    "ai_runtime_rex/core/mcp/cliconfig.py",
+    # (the embed facade api.py + runtime/embed.py is engine until S11, see BUDGET)
+}
+
+ENGINE = {
+    *_files("ai_runtime_rex", "__init__", "_shim", "api"),
+    *_files("ai_runtime_rex/runtime", "__init__", "embed"),
+    *_files("ai_runtime_rex/core", "__init__", "procutil", "trust", "yaml_lite"),
+    *_files("ai_runtime_rex/core/acp", "__init__", "server"),
+    *_files("ai_runtime_rex/core/agent", "__init__", "callbacks", "context", "context_status", "gate",
+             "instructions", "llm_turn", "loop", "markup", "policy", "prompt", "sigint", "state",
+             "tool_calls"),
+    *_files("ai_runtime_rex/core/cli", "jsonl_bridge"),
+    *_files("ai_runtime_rex/core/guard", "__init__", "engine", "methods", "sandbox",
+             "changeset", "copyapply", "copyclean", "copyclient", "copyhooks", "copyin", "copynames", "copyprompt", "copyreview",
+             "copyvol", "sync"),
+    *_files("ai_runtime_rex/core/config", "boolean", "guardfields"),
+    *_files("ai_runtime_rex/core/hooks", "__init__", "commands"),
+    *_files("ai_runtime_rex/core/llm", "__init__", "client", "models"),
+    *_files("ai_runtime_rex/core/logging", "__init__"),
+    *_files("ai_runtime_rex/core/mcp", "__init__"),
+    *_files("ai_runtime_rex/core/native", "__init__", "_fallback"),
+    *_files("ai_runtime_rex/core/permissions", "__init__", "allow_buffer", "base", "bash_allow", "bash_parse", "bash_words", "git_opts", "git_paths",
+             "globs", "path_norm", "real_paths", "rules", "store", "actions", "git_subject", "vcs_remote"),
+    *_files("ai_runtime_rex/core/profiles", "__init__"),
+    *_files("ai_runtime_rex/core/security", "__init__", "sanitizer"),
+    *_files("ai_runtime_rex/core/session", "__init__"),
+    *_files("ai_runtime_rex/core/skills", "__init__"),
+    *_files("ai_runtime_rex/core/tools", "__init__", "bash", "bash_util", "diagram", "edit", "fileops", "git", "mcp_tool",
+             "regex_guard", "skills", "webfetch", "websearch", "winjob"),
+    *_files("ai_runtime_rex/core/tools/engines", "__init__", "base", "bing", "brave", "duckduckgo", "merger"),
+}
+
+# Compatibility shims (added by the rexlib moves, removed in arch step 21).
+SHIMS: set[str] = {"ai_runtime_rex/core/llm/messages.py",  # S2
+                   *_files("ai_runtime_rex/core/tools", "base", "executor", "registry")}  # S3
+
+
+def code_lines(text: str) -> int:
+    return sum(1 for line in text.splitlines() if line.strip() and not line.strip().startswith("#"))
+
+
+def part_of(rel: str) -> str | None:
+    found = [part for prefix, part in PREFIX_PARTS.items() if rel.startswith(prefix)]
+    found += ["ai-rex"] * (rel in AI_REX) + ["engine"] * (rel in ENGINE) + ["shim"] * (rel in SHIMS)
+    return found[0] if len(found) == 1 else ("ambiguous" if found else None)
+
+
+def scan() -> dict[str, tuple[str | None, int]]:
+    result = {}
+    for top in SCANNED:
+        for path in sorted((ROOT / top).rglob("*.py")):
+            rel = path.relative_to(ROOT).as_posix()
+            if "__pycache__" not in rel:
+                result[rel] = (part_of(rel), code_lines(path.read_text(encoding="utf-8")))
+    return result
+
+
+def totals(found: dict[str, tuple[str | None, int]]) -> dict[str, int]:
+    out: dict[str, int] = {}
+    for part, lines in found.values():
+        out[str(part)] = out.get(str(part), 0) + lines
+    return out
+
+
+def test_every_file_belongs_to_exactly_one_part():
+    found = scan()
+    bad = [f"{rel}: {part or 'unmapped'}" for rel, (part, _) in found.items() if part in (None, "ambiguous")]
+    assert not bad, "map each file in tests/test_app_budget.py (no hiding place):\n" + "\n".join(bad)
+
+
+def test_no_stale_mapping():
+    present = set(scan())
+    gone = sorted((AI_REX | ENGINE | SHIMS) - present)
+    assert not gone, "these mapped files are gone; delete them from the table:\n" + "\n".join(gone)
+
+
+def test_budgets_only_go_down():
+    sums = totals(scan())
+    for part, budget in BUDGET.items():
+        assert sums.get(part, 0) <= budget, f"{part}: {sums.get(part, 0)} code lines > budget {budget}; shrink it"
+        assert sums.get(part, 0) > budget - RATCHET_SLACK, (
+            f"{part}: {sums.get(part, 0)} code lines, budget {budget}: lower BUDGET[{part!r}] to the new number")
+
+
+def test_caps_and_shims():
+    found = scan()
+    sums = totals(found)
+    for part, cap in CAP.items():
+        assert sums.get(part, 0) <= cap, f"{part}: {sums.get(part, 0)} code lines > cap {cap}"
+    long_shims = [f"{rel}: {lines}" for rel, (part, lines) in found.items() if part == "shim" and lines > SHIM_MAX]
+    assert not long_shims, f"shims longer than {SHIM_MAX} code lines:\n" + "\n".join(long_shims)
+    if BUDGET["ai-rex"] <= TARGET_AI_REX:  # 1.0 reached: the app kit has moved to rexlib.app
+        assert sums.get("appkit", 0) == 0, "appkit must be empty at 1.0"
+
+
+def test_counter_and_classifier():
+    assert code_lines('#!/x\n\n# c\n"""doc\n\nmore"""\nx = 1  # c\n    # indented\n') == 3
+    assert part_of("runtime/oneshot.py") == "ai-rex"
+    assert part_of("ai_runtime_rex/core/llm/client.py") == "engine"
+    assert part_of("ai_runtime_rex/cli/app.py") == "rex" == part_of("ai_runtime_rex/rt/parts.py")
+    assert part_of("ai_runtime_rex/appkit/turns.py") == "appkit"
+    assert part_of("ai_runtime_rex/extras/rex.py") == "extras"
+    assert part_of("ai_runtime_rex/core/new_thing.py") is None

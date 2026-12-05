@@ -14,7 +14,7 @@ SUFFIXES = {".py", ".sh", ".yml", ".yaml", ".example"}
 
 def _files():
     targets = [ROOT / "Dockerfile", ROOT / "docker-compose.yml"]
-    for d in ("guard", "scripts", "packaging", "runtime", "runtimelib"):
+    for d in ("guard", "scripts", "packaging", "runtime", "runtimelib", "ai_runtime_rex"):
         for p in (ROOT / d).rglob("*"):
             if p.is_file() and p.suffix in SUFFIXES and "__pycache__" not in p.parts:
                 targets.append(p)
@@ -29,15 +29,17 @@ def test_no_stale_kikolib_path():
 def test_no_hardcoded_version():
     bad = []
     for p in _files():
-        if p.name == "__init__.py" and p.parent.name == "runtimelib":
+        if p.name == "__init__.py" and p.parent.name == "ai_runtime_rex":
             continue  # the single source of the version
         if OLD_VERSION in p.read_text(encoding="utf-8", errors="replace"):
             bad.append(str(p.relative_to(ROOT)))
     assert not bad, f"hard-coded version in: {bad}"
 
 
-def test_pyproject_version_matches_source():
-    src = (ROOT / "runtimelib" / "__init__.py").read_text(encoding="utf-8")
-    ver = re.search(r'^__version__ = "(.+)"$', src, re.M).group(1)
+def test_pyproject_version_reads_the_source():
+    src = (ROOT / "ai_runtime_rex" / "__init__.py").read_text(encoding="utf-8")
+    assert re.search(r'^__version__ = "(.+)"$', src, re.M)
     pyproject = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
-    assert re.search(rf'^version = "{re.escape(ver)}"$', pyproject, re.M)
+    assert re.search(r'^dynamic = \["version"\]$', pyproject, re.M)
+    assert re.search(r'^version = \{attr = "ai_runtime_rex.__version__"\}$', pyproject, re.M)
+    assert not re.search(r'^version = "', pyproject, re.M)

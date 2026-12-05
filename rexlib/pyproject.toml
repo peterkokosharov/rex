@@ -1,0 +1,50 @@
+# rexlib: the standard library for AI apps (design: docs/design/2026-11-29-rexlib-1.0.md in the rex repository).
+# Own version and tags (rexlib-vX.Y.Z); single version source: rexlib/__init__.py (read below).
+[project]
+# Distribution name on PyPI ("rexlib" is taken there); the import name stays `rexlib`.
+name = "rexlib-py"
+dynamic = ["version"]
+description = "Stdlib-only building blocks for AI apps: messages, tools, providers, loop, model gateway"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{name = "Peter Kokosharov", email = "peter.kokosharov@gmail.com"}]
+requires-python = ">=3.12"
+# No runtime dependencies: every module imports only the standard library. kikolib (design R5) joins when a module
+# actually imports it (pre-release audit I2).
+dependencies = []
+keywords = ["llm", "ai", "agent", "gateway", "openai", "anthropic", "streaming", "tools", "stdlib"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Software Development :: Libraries",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+    "Typing :: Typed",
+]
+
+[project.urls]
+Homepage = "https://github.com/peterkokosharov/rex"
+Source = "https://github.com/peterkokosharov/rex"
+Changelog = "https://github.com/peterkokosharov/rex/blob/main/rexlib/CHANGELOG.md"
+
+[build-system]
+# >= 77: PEP 639 license expressions (license = "MIT", license-files)
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.dynamic]
+version = {attr = "rexlib.__version__"}
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["rexlib", "rexlib.*"]
+
+[tool.setuptools.package-data]
+# PEP 561: the package ships its inline types
+rexlib = ["py.typed"]

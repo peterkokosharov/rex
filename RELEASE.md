@@ -4,6 +4,43 @@ LLM: nvidia nemotron ultra
 Licensed under MIT License
 -->
 
+# Unreleased (refactor/ai-runtime-rex)
+
+**Python 3.12 or newer is now required** (cleanup step 14; it was 3.11 in `pyproject.toml`, the installers and the
+zip, but 3.12 for ruff, mypy, the deb package, the Docker image and CI). `install.sh` and the Windows zip installer
+refuse an older Python with a message; CI no longer runs 3.11.
+
+**The C++ TUI / the Qt GUI users (Windows zip): state moved.** History, sessions, the allow buffer and saved permission rules now
+live in `rex\state\`. The old state (`%USERPROFILE%\.config\ai-rex`, `<workspace>\.ai-rex`) is **not migrated**:
+history, sessions and the allow buffer start fresh. Copy files by hand if you need the old ones.
+
+Behaviour changes (cleanup step 6, 2026-11-29):
+
+- Native Gemini API removed (policy: upstream OpenAI chat-completions format only; native Anthropic stays). Last
+  version with it: v0.3.0 (commit b96d122 on this branch). Gemini works through
+  `https://generativelanguage.googleapis.com/v1beta/openai/`. `--provider gemini` / `AI_REX_PROVIDER=gemini` /
+  `provider = gemini` in `rex.config` still work as a shortcut for that endpoint (OpenAI wire format, default model
+  `gemini-3.8-flash`, key `GEMINI_API_KEY` else `GOOGLE_API_KEY`); an old bare-host base URL is upgraded to it.
+  `auto` never selects a Gemini wire. A raw `liteLLM.provider: gemini` in a YAML `--config` file is now an error
+  that names the new form. The sample `rex.config.example` has one `[backend.gemini]` (OpenAI-compatible).
+
+Behaviour changes (cleanup step 5, 2026-11-29):
+
+- OpenAI wire format, base URL as given: a base URL with a path is used as given plus `/chat/completions` and
+  `/models`; a bare host (`http://127.0.0.1:4000`, every existing local config) still gets `/v1`; `.../v1` keeps
+  working. Gemini's `https://generativelanguage.googleapis.com/v1beta/openai/` and Azure-style deployment paths
+  (the `?api-version=` query is kept) now work directly; `auto` keeps a `googleapis.com/.../openai` URL on the
+  OpenAI wire format. **Breaking** only for a base URL whose path lacks the version, e.g.
+  `https://openrouter.ai/api` must now be `https://openrouter.ai/api/v1`.
+- Key isolation: a rex.config backend with `api_key_env` uses only that variable; `AI_REX_API_KEY` is no longer sent
+  to it (before, `AI_REX_API_KEY` beat the file's `api_key_env`). An unset `api_key_env` variable is an error.
+- Windows zip: `rex\` now holds `.ai-rex-install`, so the zip (installed or unzipped) is a portable install:
+  `rex\rex.config` is read and state (history, sessions, allow buffer, saved permission rules) is kept in
+  `rex\state\` instead of `%USERPROFILE%\.config\ai-rex` and `<workspace>\.ai-rex`. Older state is not moved.
+  The C++ TUI and the Qt GUI still find the `rex` folder and `rex\ai-rex.cmd`; their env settings
+  (`AI_REX_LITELLM__BASE_URL`, `AI_REX_LITELLM__API_KEY`) still win over `rex.config`, and the `--jsonl` / `--acp`
+  modes read `rex.config` only with `--config`; what changes for them is where state is written (`rex\state\`).
+
 # Release v0.3.0 (2026-11-23)
 
 - Permissions: allow/ask/deny rules, command hooks (pre_tool/post_tool), allow-always store.
@@ -228,10 +265,10 @@ allowed_tools:
   - bash
   - git
   - websearch
-sandbox:
+docker_guard:
   network_mode: "bridge"
-  memory_limit: "2G"
-  cpu_limit: 2.0
+  memory: "2G"
+  cpus: 2.0
 ```
 
 ## Testing

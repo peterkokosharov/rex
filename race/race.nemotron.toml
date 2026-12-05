@@ -1,0 +1,21 @@
+# Nemotron race: can Nemotron do the ip-inventory task alone, and does a team help?
+# Copy to race.toml on the Linux box. Check the model names first with `python3 race.py models`
+# and change them below if kiko lists them differently. Then follow RUNBOOK.md steps 4-7.
+[race]
+task = "tasks/ip-inventory.md"
+architect = "nemotron-ultra"    # pair "main" = Ultra alone (plans, reviews and does the steps)
+executor  = "nemotron-ultra"
+runtimes  = ["rex"]
+kiko_url  = "http://127.0.0.1:4000"
+time_cap_min = 180
+max_rejects = 2
+
+[[pair]]
+name = "super-alone"            # Super plans, reviews and does the steps
+architect = "nemotron-super"
+executor = "nemotron-super"
+
+[[pair]]
+name = "team"                   # Ultra plans and reviews, Super does the steps
+architect = "nemotron-ultra"
+executor = "nemotron-super"

@@ -1,22 +1,260 @@
 # Project values for the Windows zip (built by packaging/vendor/pkgkit/build.py; see packaging/README.md).
 # Author: Peter Kokosharov <peter.kokosharov@gmail.com>
-# AI models: claude-sonnet-5-5
+# AI models: claude-sonnet-5-5, claude-opus-5-5
 
 [app]
 name = "ai-rex"
 description = "ai-rex: small stdlib-only agent runtime for OpenAI-compatible endpoints"
-# Read from the code (no 3.12-only syntax or API found in runtime/, runtimelib/, vendor/); CI runs 3.12 and 3.14.
-min_python = "3.11"
-version_file = "runtimelib/__init__.py"
+# Python floor 3.12 everywhere (cleanup step 14; tests/test_python_floor.py keeps the files equal); CI runs 3.12 and 3.14.
+min_python = "3.12"
+version_file = "ai_runtime_rex/__init__.py"
 
 [payload]
-# The folder inside the install dir stays "rex": Layka and Sisi look for it.
+# The folder inside the install dir stays "rex": the C++ TUI and the Qt GUI look for it.
 dir = "rex"
-include = ["runtime", "runtimelib", "vendor/kikolib"]
+# ai_runtime_rex: runtime/__main__.py imports it on every start (missing = the zip did not run).
+include = ["runtime", "runtimelib", "ai_runtime_rex"]
+# kikolib is not in the repository: packaging/build-win-zip.sh unpacks the pinned PyPI wheel (scripts/kikolib_wheel.py,
+# cached in build/kikolib-wheel) and passes its files as --extra, so they land at <dir>/kikolib and the zip installs
+# offline.
+
+# rexlib goes top level (<dir>/rexlib, importable from the PYTHONPATH the launcher sets), like the deb and the
+# installer. payload.include keeps the source path, so each file is listed here; tests/test_rexlib_import_layouts.py
+# fails when a rexlib/rexlib file is missing from this list.
+
+[[payload.file]]
+src = "rexlib/rexlib/__init__.py"
+dest = "rexlib/__init__.py"
+
+[[payload.file]]
+src = "rexlib/rexlib/messages.py"
+dest = "rexlib/messages.py"
+
+[[payload.file]]
+src = "rexlib/rexlib/loop/__init__.py"
+dest = "rexlib/loop/__init__.py"
+
+[[payload.file]]
+src = "rexlib/rexlib/loop/calls.py"
+dest = "rexlib/loop/calls.py"
+
+[[payload.file]]
+src = "rexlib/rexlib/loop/core.py"
+dest = "rexlib/loop/core.py"
+
+[[payload.file]]
+src = "rexlib/rexlib/loop/options.py"
+dest = "rexlib/loop/options.py"
+
+[[payload.file]]
+src = "rexlib/rexlib/loop/stream.py"
+dest = "rexlib/loop/stream.py"
+
+[[payload.file]]
+src = "rexlib/rexlib/testing.py"
+dest = "rexlib/testing.py"
+
+[[payload.file]]
+src = "rexlib/rexlib/storage/__init__.py"
+dest = "rexlib/storage/__init__.py"
+
+[[payload.file]]
+src = "rexlib/rexlib/storage/base.py"
+dest = "rexlib/storage/base.py"
+
+[[payload.file]]
+src = "rexlib/rexlib/storage/contract.py"
+dest = "rexlib/storage/contract.py"
+
+[[payload.file]]
+src = "rexlib/rexlib/storage/registry.py"
+dest = "rexlib/storage/registry.py"
+
+[[payload.file]]
+src = "rexlib/rexlib/storage/sqlite.py"
+dest = "rexlib/storage/sqlite.py"
+
+[[payload.file]]
+src = "rexlib/rexlib/container/__init__.py"
+dest = "rexlib/container/__init__.py"
+
+[[payload.file]]
+src = "rexlib/rexlib/container/detect.py"
+dest = "rexlib/container/detect.py"
+
+[[payload.file]]
+src = "rexlib/rexlib/container/model.py"
+dest = "rexlib/container/model.py"
+
+[[payload.file]]
+src = "rexlib/rexlib/container/probe.py"
+dest = "rexlib/container/probe.py"
+
+[[payload.file]]
+src = "rexlib/rexlib/container/resolve.py"
+dest = "rexlib/container/resolve.py"
+
+[[payload.file]]
+src = "rexlib/rexlib/gateway/__init__.py"
+dest = "rexlib/gateway/__init__.py"
+
+[[payload.file]]
+src = "rexlib/rexlib/gateway/config.py"
+dest = "rexlib/gateway/config.py"
+
+[[payload.file]]
+src = "rexlib/rexlib/gateway/costs.py"
+dest = "rexlib/gateway/costs.py"
+
+[[payload.file]]
+src = "rexlib/rexlib/gateway/keys.py"
+dest = "rexlib/gateway/keys.py"
+
+[[payload.file]]
+src = "rexlib/rexlib/gateway/presets.py"
+dest = "rexlib/gateway/presets.py"
+
+[[payload.file]]
+src = "rexlib/rexlib/gateway/router.py"
+dest = "rexlib/gateway/router.py"
+
+[[payload.file]]
+src = "rexlib/rexlib/gateway/audit.py"
+dest = "rexlib/gateway/audit.py"
+
+[[payload.file]]
+src = "rexlib/rexlib/gateway/prices.py"
+dest = "rexlib/gateway/prices.py"
+
+[[payload.file]]
+src = "rexlib/rexlib/gateway/attempts.py"
+dest = "rexlib/gateway/attempts.py"
+
+[[payload.file]]
+src = "rexlib/rexlib/gateway/stream.py"
+dest = "rexlib/gateway/stream.py"
+
+[[payload.file]]
+src = "rexlib/rexlib/providers/__init__.py"
+dest = "rexlib/providers/__init__.py"
+
+[[payload.file]]
+src = "rexlib/rexlib/providers/base.py"
+dest = "rexlib/providers/base.py"
+
+[[payload.file]]
+src = "rexlib/rexlib/providers/errors.py"
+dest = "rexlib/providers/errors.py"
+
+[[payload.file]]
+src = "rexlib/rexlib/providers/http.py"
+dest = "rexlib/providers/http.py"
+
+[[payload.file]]
+src = "rexlib/rexlib/providers/openai.py"
+dest = "rexlib/providers/openai.py"
+
+[[payload.file]]
+src = "rexlib/rexlib/tools/__init__.py"
+dest = "rexlib/tools/__init__.py"
+
+[[payload.file]]
+src = "rexlib/rexlib/tools/base.py"
+dest = "rexlib/tools/base.py"
+
+[[payload.file]]
+src = "rexlib/rexlib/tools/executor.py"
+dest = "rexlib/tools/executor.py"
+
+[[payload.file]]
+src = "rexlib/rexlib/tools/function_tool.py"
+dest = "rexlib/tools/function_tool.py"
+
+[[payload.file]]
+src = "rexlib/rexlib/tools/registry.py"
+dest = "rexlib/tools/registry.py"
+
+[[payload.file]]
+src = "rexlib/rexlib/wire/__init__.py"
+dest = "rexlib/wire/__init__.py"
+
+[[payload.file]]
+src = "rexlib/rexlib/wire/openai_chat.py"
+dest = "rexlib/wire/openai_chat.py"
+
+[[payload.file]]
+src = "rexlib/rexlib/providers/anthropic.py"
+dest = "rexlib/providers/anthropic.py"
+
+[[payload.file]]
+src = "rexlib/rexlib/providers/transport.py"
+dest = "rexlib/providers/transport.py"
+
+[[payload.file]]
+src = "rexlib/rexlib/wire/anthropic_messages.py"
+dest = "rexlib/wire/anthropic_messages.py"
+
+[[payload.file]]
+src = "rexlib/rexlib/wire/sse.py"
+dest = "rexlib/wire/sse.py"
+
+[[payload.file]]
+src = "rexlib/rexlib/cli/__init__.py"
+dest = "rexlib/cli/__init__.py"
+
+[[payload.file]]
+src = "rexlib/rexlib/cli/commands.py"
+dest = "rexlib/cli/commands.py"
+
+[[payload.file]]
+src = "rexlib/rexlib/cli/console.py"
+dest = "rexlib/cli/console.py"
+
+[[payload.file]]
+src = "rexlib/rexlib/cli/options.py"
+dest = "rexlib/cli/options.py"
+
+[[payload.file]]
+src = "rexlib/rexlib/cli/permissions.py"
+dest = "rexlib/cli/permissions.py"
+
+[[payload.file]]
+src = "rexlib/rexlib/cli/repl.py"
+dest = "rexlib/cli/repl.py"
+
+[[payload.file]]
+src = "rexlib/rexlib/cli/paste.py"
+dest = "rexlib/cli/paste.py"
+
+[[payload.file]]
+src = "rexlib/rexlib/cli/session.py"
+dest = "rexlib/cli/session.py"
+
+[[payload.file]]
+src = "rexlib/rexlib/cli/render.py"
+dest = "rexlib/cli/render.py"
+
+[[payload.file]]
+src = "rexlib/rexlib/py.typed"
+dest = "rexlib/py.typed"
 
 [[payload.file]]
 src = "packaging/ai-rex.cmd.in"
 dest = "ai-rex.cmd"
+
+# "rex cli", "rex doctor", "rex rt" after the install: same mechanism as ai-rex.cmd (PYTHONPATH = this folder).
+[[payload.file]]
+src = "packaging/rex.cmd.in"
+dest = "rex.cmd"
+
+[[payload.file]]
+src = "rex.config.example"
+dest = "rex.config.example"
+
+# Marks rex/ as a portable install: rex/rex.config is read and state is kept in rex/state (not ~/.config/ai-rex).
+[[payload.file]]
+src = "packaging/ai-rex-install.marker"
+dest = ".ai-rex-install"
 
 [shortcut]
 name = "ai-rex"

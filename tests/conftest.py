@@ -1,12 +1,38 @@
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# LLM: claude-sonnet-5-5
+# LLM: claude-sonnet-5-5, claude-opus-5-5
 # Licensed under MIT License
 
-"""Isolate tests from the developer's own AGENTS.md files, config and environment."""
+"""Isolate tests from the developer's own AGENTS.md files, config and environment.
+
+Also puts the rexlib project folder on ``sys.path`` so ``import rexlib`` finds ``rexlib/rexlib`` in tests that
+import rexlib before the engine (the checkout layout; the wheel, deb, zip and installer carry the package top
+level, see tests/test_rexlib_import_layouts.py).
+"""
 
 import os
+import sys
+from pathlib import Path
 
 import pytest
+
+_REXLIB_PROJECT = str(Path(__file__).resolve().parent.parent / "rexlib")
+# REXLIB_TEST_INSTALLED=1 (the rexlib-wheel CI job): test the installed rexlib, never the checkout copy
+# (tests/test_rexlib_installed.py checks where it came from).
+if os.environ.get("REXLIB_TEST_INSTALLED") != "1" and _REXLIB_PROJECT not in sys.path:
+    sys.path.insert(0, _REXLIB_PROJECT)
+
+
+@pytest.fixture(autouse=True, scope="session")
+def _kikolib_wheel_cached():
+    """The checkout launchers run the system Python, which may lack kikolib: they import the pinned wheel cached
+    in build/kikolib-wheel (ai_runtime_rex.core). Fetch it once (network only when it is not cached yet)."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("kikolib_wheel", Path(__file__).resolve().parent.parent
+                                                  / "scripts" / "kikolib_wheel.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    module.wheel_path()
 
 
 @pytest.fixture(autouse=True)
@@ -19,11 +45,22 @@ def _no_standing_instructions(monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)
     for key in [k for k in os.environ if k.startswith(("RUNTIME_", "AI_REX_"))]:
         monkeypatch.delenv(key)
-    import runtimelib.config.config as cfg
-    from runtimelib.agent import instructions
+    import ai_runtime_rex.core.config.config as cfg
+    from ai_runtime_rex.core.agent import instructions
     monkeypatch.setattr(cfg, "DEFAULT_CONFIG_PATH", home / ".config" / "ai-rex" / "config.yaml")
     monkeypatch.setattr(cfg, "DEFAULT_ENV_PATH", home / ".config" / "ai-rex" / ".env")
     instructions._WARNED_MISSING.clear()
-    from runtimelib.config import paths
+    from ai_runtime_rex.core.config import paths
     monkeypatch.setattr(paths, "_warned", set())
     monkeypatch.setattr(paths, "_quiet", False)
+    cfg.reset_config()
+    yield
+    cfg.reset_config()
+
+
+@pytest.fixture
+def plain_guard(monkeypatch):
+    """A GuardClient without a copy session: no engine, no volume. For tests of the transport and the run command."""
+    from ai_runtime_rex.core.guard import GuardClient
+    monkeypatch.setattr(GuardClient, "_prepare_copy", lambda self: None)
+    monkeypatch.setattr(GuardClient, "_copy_run_args", lambda self: ["-v", "test-volume:/workspace:rw"])

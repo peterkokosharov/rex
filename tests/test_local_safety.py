@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# LLM: claude-opus-5-5, claude-sonnet-5-5
+# AI models: claude-opus-5-5, claude-sonnet-5-5
 # Licensed under MIT License
 
 """Safety tests for running rex without Docker (local tools) and for
@@ -35,6 +35,17 @@ from runtimelib.tools.bash import BashTool, blocks_git_push, scrubbed_env
 from runtimelib.tools.fileops import FileOpsTool
 from runtimelib.tools.git import GitTool
 
+
+def _tool_msg(text):
+    """Plain-text tool message -> {"success", "result", "error"} (the loop's "[result of ...]" header line first,
+    failures then start with "ERROR: ")."""
+    if text.startswith("[result of "):
+        text = text.split("\n", 1)[1] if "\n" in text else ""
+    if text.startswith("ERROR: "):
+        return {"success": False, "result": None, "error": text[len("ERROR: "):]}
+    return {"success": True, "result": text, "error": None}
+
+
 LOCAL = Config({"cli": {"unsafe_local_tools": True}})
 
 
@@ -54,7 +65,7 @@ def workspace(tmp_path, monkeypatch):
 
 def test_fileops_reads_inside_workspace(workspace):
     tool = FileOpsTool(LOCAL)
-    assert tool.execute(operation="read", path="src/a.py") == "print('a')\n"
+    assert tool.execute(operation="read", path="src/a.py") == "1\tprint('a')"
     tool.execute(operation="write", path="new/dir/x.txt", content="hi")
     assert (workspace / "new" / "dir" / "x.txt").read_text(encoding="utf-8") == "hi"
 
@@ -164,9 +175,10 @@ def test_bash_local_runs_with_scrubbed_env(monkeypatch):
 
     def fake_run(cmd, **kw):
         seen.update(kw["env"])
-        return subprocess.CompletedProcess(cmd, 0, "ok", "")
+        return 0, "ok", "", False
 
-    with mock.patch("subprocess.run", fake_run):
+    from runtimelib.tools import bash as bash_mod
+    with mock.patch.object(bash_mod, "run_tree", fake_run):
         out = BashTool(LOCAL).execute(command="echo hi", description="t")
     assert out["exit_code"] == 0
     assert "REX_TEST_API_KEY" not in seen
@@ -178,15 +190,17 @@ def test_bash_local_uses_bash_not_a_shell(monkeypatch):
     from runtimelib.tools import bash as bash_mod
     seen = {}
 
-    def fake_run(cmd, **kw):
+    def fake_popen(cmd, **kw):
         seen["cmd"], seen["shell"] = cmd, kw.get("shell")
-        return subprocess.CompletedProcess(cmd, 0, "ok", "")
+        raise OSError("not started in this test")
 
     monkeypatch.setattr(bash_mod, "find_bash", lambda: "C:/Git/bin/bash.exe")
-    with mock.patch("subprocess.run", fake_run):
+    monkeypatch.setattr(bash_mod, "posix_default", lambda *a, **k: "C:/Git/bin/bash.exe")
+    monkeypatch.delenv("SHELL", raising=False)  # auto would take the login shell first
+    with mock.patch("subprocess.Popen", fake_popen):
         BashTool(LOCAL).execute(command="echo 'a & b'", description="t")
     if os.name == "nt":  # the text travels in the environment, argv is constant
-        assert seen["cmd"] == ["C:/Git/bin/bash.exe", "-c", 'eval "$REX_COMMAND"']
+        assert seen["cmd"] == ["C:/Git/bin/bash.exe", "-c", 'eval "$REX_PRELUDE"; eval "$REX_COMMAND"']
     else:
         assert seen["cmd"] == ["C:/Git/bin/bash.exe", "-c", "echo 'a & b'"]
     assert not seen["shell"]
@@ -195,11 +209,16 @@ def test_bash_local_uses_bash_not_a_shell(monkeypatch):
 def test_bash_local_without_bash_is_a_clear_error(monkeypatch):
     from runtimelib.tools import bash as bash_mod
     monkeypatch.setattr(bash_mod, "find_bash", lambda: None)
-    with mock.patch("subprocess.run") as run:
-        out = BashTool(LOCAL).execute(command="echo hi", description="t")
-    run.assert_not_called()
+    only_bash = Config({"cli": {"unsafe_local_tools": True}, "tools": {"shell": "bash"}})
+    with mock.patch("subprocess.Popen") as popen:
+        out = BashTool(only_bash).execute(command="echo hi", description="t")
+    popen.assert_not_called()
     assert out["exit_code"] != 0
-    assert "ai-rex needs Git Bash on Windows: install Git for Windows from https://git-scm.com/download/win" in out["stderr"]
+    if os.name == "nt":
+        assert ("ai-rex needs Git Bash on Windows: install Git for Windows from https://git-scm.com/download/win"
+                in out["stderr"])
+    else:
+        assert "not found" in out["stderr"]
 
 
 def test_find_bash_on_windows_skips_wsl_launcher(monkeypatch):
@@ -228,19 +247,40 @@ def _raise_timeout_bytes(cmd, **kw):
     raise subprocess.TimeoutExpired(cmd, kw.get("timeout"), output=b"partial \xc3\xa9", stderr=b"err\xff")
 
 
+class _SlowProc:
+    """Popen stand-in: times out, then hands back partial output as bytes (as on POSIX)."""
+    pid = 0
+    returncode = None
+    _handle = 0
+
+    def __init__(self, cmd, **kw):
+        self.cmd, self.calls = cmd, 0
+
+    def communicate(self, timeout=None):
+        self.calls += 1
+        if self.calls == 1:
+            raise subprocess.TimeoutExpired(self.cmd, timeout)
+        raise subprocess.TimeoutExpired(self.cmd, timeout, output=b"partial \xc3\xa9", stderr=b"err\xff")
+
+    def kill(self):
+        pass
+
+
 def test_bash_timeout_decodes_bytes():
-    with mock.patch("subprocess.run", _raise_timeout_bytes):
-        out = BashTool(LOCAL).execute(command="sleep 9", description="t", timeout=1)
-    assert out["exit_code"] == 124
-    assert out["stdout"] == "partial \u00e9"
-    assert out["stderr"].startswith("err") and "Timeout after 1s" in out["stderr"]
+    """Output is read as bytes and decoded without ever failing (the timeout itself: test_bash_tree_timeout)."""
+    from runtimelib.tools import bash as bash_mod
+    assert bash_mod._decode(b"partial \xc3\xa9", "utf-8") == "partial \u00e9"
+    assert bash_mod._decode(b"err\xff\r\nx", "utf-8").startswith("err") and "\r" not in bash_mod._decode(b"a\r\nb")
+    assert bash_mod._decode(b"x", "no-such-codec") == "x"
 
 
-def test_shell_timeout_decodes_bytes():
-    with mock.patch("subprocess.run", _raise_timeout_bytes):
-        res = run_shell("sleep 9", timeout=1)
+def test_shell_timeout_ends_the_command(tmp_path, monkeypatch):
+    from runtimelib.tools.bash import resolve_shell
+    if resolve_shell("auto") is None:
+        pytest.skip("no shell")
+    monkeypatch.chdir(tmp_path)
+    res = run_shell("sleep 9", timeout=1)
     assert res.exit_code == 124
-    assert res.stdout == "partial \u00e9"
     assert "timed out" in res.stderr
 
 
@@ -322,8 +362,8 @@ def test_git_and_bash_cwd_confined(workspace, bad):
 
 
 def test_bash_cwd_inside_workspace(workspace):
-    with mock.patch("subprocess.run") as run:
-        run.return_value = subprocess.CompletedProcess([], 0, "", "")
+    from runtimelib.tools import bash as bash_mod
+    with mock.patch.object(bash_mod, "run_tree", return_value=(0, "", "", False)) as run:
         BashTool(LOCAL).execute(command="echo hi", description="t", cwd="src")
     assert Path(run.call_args[1]["cwd"]) == (workspace / "src").resolve()
 
@@ -427,7 +467,7 @@ def test_unknown_tool_returns_error_result():
     assert loop.run("go") == "fine"
     tool_msgs = [m for m in loop.state.messages if m.role == "tool"]
     assert len(tool_msgs) == 1 and tool_msgs[0].tool_call_id == "c1"
-    payload = json.loads(tool_msgs[0].content)
+    payload = _tool_msg(tool_msgs[0].content)
     assert payload["success"] is False and "Unknown tool" in payload["error"]
 
 

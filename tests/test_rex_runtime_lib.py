@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# LLM: claude-opus-4-8
+# LLM: claude-opus-4-8, claude-opus-5-5
 # Licensed under MIT License
 """rex_runtime_lib: the in-process agent facade, driven by a fake OpenAI chat callable (no network)."""
 import io
@@ -34,10 +34,10 @@ def test_send_returns_final_text():
 def test_stream_yields_tokens_then_final():
     events = list(_session().stream("hi"))
     kinds = [e.kind for e in events]
-    assert "token" in kinds and kinds[-1] == "final"
+    assert "token" in kinds and kinds[-2:] == ["final", "context"]  # TUI plan E2: context follows final
     tokens = "".join(e.text for e in events if e.kind == "token")
     assert tokens == "Hello world"
-    assert events[-1].text == "Hello world"
+    assert events[-2].text == "Hello world"
 
 
 def test_user_on_token_callback_fires():
@@ -76,3 +76,24 @@ def test_serve_acp_starts_and_stops_on_eof():
 def test_agent_event_shape():
     ev = AgentEvent("tool_start", name="bash", args={"cmd": "ls"})
     assert ev.kind == "tool_start" and ev.name == "bash" and ev.args == {"cmd": "ls"}
+
+
+def test_runtimelib_alias_is_the_real_module_with_its_own_spec():
+    """`runtimelib.X is ai_runtime_rex.core.X`, and importing through the alias must not re-stamp the alias spec
+    on the real module (that caused `__package__ != __spec__.parent` DeprecationWarnings)."""
+    import importlib
+    import warnings
+
+    import ai_runtime_rex.core as core
+    import runtimelib
+
+    assert runtimelib is core
+    for sub in ("config.paths", "agent.instructions", "llm.client", "tools.base"):
+        alias = importlib.import_module("runtimelib." + sub)
+        real = importlib.import_module("ai_runtime_rex.core." + sub)
+        assert alias is real
+        assert real.__spec__.name.startswith("ai_runtime_rex.")
+        assert real.__spec__.parent == real.__package__
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        importlib.reload(importlib.import_module("runtimelib.config.paths"))

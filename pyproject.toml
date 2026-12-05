@@ -1,30 +1,64 @@
 [project]
 name = "ai-rex"
-version = "0.3.0"
-description = "Small stdlib-only agent runtime for OpenAI-compatible endpoints"
+# Single version source: ai_runtime_rex/__init__.py (read below via [tool.setuptools.dynamic]).
+dynamic = ["version"]
+description = "Small agent runtime for OpenAI-compatible endpoints (standard library plus kikolib and py-vision-free)"
 readme = "README.md"
 license = {text = "MIT"}
-requires-python = ">=3.11"
-dependencies = []
+requires-python = ">=3.12"
+dependencies = ["kikolib>=0.3.1,<0.4", "py-vision-free>=1.0.1,<2"]  # from PyPI; never carried inside this wheel (ai_runtime_rex.cli imports py_vision_free)
 
 [project.optional-dependencies]
-dev = ["pytest", "pytest-asyncio", "ruff", "mypy"]
+dev = ["pytest", "ruff", "mypy", "tzdata"]  # tzdata: test-only (IANA zones on Windows), never a runtime dep
 
 [project.scripts]
 ai-rex = "runtime.__main__:main"
+rex = "ai_runtime_rex.cli.launch:main"
 
 [build-system]
 requires = ["setuptools>=61.0"]
 build-backend = "setuptools.build_meta"
 
-[tool.setuptools.packages.find]
-# kikolib: pinned, unmodified copy in vendor/kikolib, installed as the top-level package `kikolib`
-where = [".", "vendor"]
-include = ["runtime", "runtime.*", "runtimelib", "runtimelib.*", "kikolib*"]
+[tool.setuptools.dynamic]
+version = {attr = "ai_runtime_rex.__version__"}
+
+[tool.setuptools]
+# Explicit package list (no discovery): discovery over [".", "rexlib"] also found the project folder
+# rexlib/ as a namespace and broke the build ("rexlib\rexlib\rexlib does not exist").
+# tests/test_root_wheel.py builds the wheel and fails when a package folder is missing here.
+# rexlib: the library project in rexlib/ (own pyproject and version), carried as the top-level package `rexlib`.
+# runtime has no __init__.py (namespace package); listing it here still ships it.
+packages = [
+    "ai_runtime_rex", "ai_runtime_rex.cli", "ai_runtime_rex.core", "ai_runtime_rex.core.acp",
+    "ai_runtime_rex.core.agent", "ai_runtime_rex.core.cli", "ai_runtime_rex.core.config",
+    "ai_runtime_rex.core.guard", "ai_runtime_rex.core.hooks", "ai_runtime_rex.core.llm",
+    "ai_runtime_rex.core.logging", "ai_runtime_rex.core.mcp", "ai_runtime_rex.core.native",
+    "ai_runtime_rex.core.permissions", "ai_runtime_rex.core.profiles", "ai_runtime_rex.core.security",
+    "ai_runtime_rex.core.session", "ai_runtime_rex.core.skills", "ai_runtime_rex.core.tools",
+    "ai_runtime_rex.core.tools.engines", "ai_runtime_rex.extras", "ai_runtime_rex.extras.orchestrator",
+    "ai_runtime_rex.extras.permissions", "ai_runtime_rex.rt", "ai_runtime_rex.runtime",
+    "runtime", "runtimelib", "orchestrator", "rex_runtime_lib", "lib_runtime_rex",
+    "rexlib", "rexlib.cli", "rexlib.container", "rexlib.gateway", "rexlib.loop", "rexlib.providers", "rexlib.storage",
+    "rexlib.tools", "rexlib.wire",
+]
+
+[tool.setuptools.package-dir]
+"" = "."
+rexlib = "rexlib/rexlib"
 
 [tool.setuptools.package-data]
 # Built-in skills ship as data inside the package so they load by default from an installed wheel.
-"runtimelib.skills" = ["builtin/*/SKILL.md", "builtin/*/references/*"]
+"ai_runtime_rex.core.skills" = ["builtin/*/SKILL.md", "builtin/*/references/*"]
+# The built-in gateway file of the bare `rex rt` prompt (kiko on 127.0.0.1:4000).
+"ai_runtime_rex.rt" = ["gateway.toml", "gateway-key.toml"]
+# PEP 561 marker of the rexlib package carried in this wheel.
+rexlib = ["py.typed"]
+# lib_runtime_rex (lib-rex): built-in role profiles and their instruction layers.
+"lib_runtime_rex" = ["profiles/*.toml", "profiles/agents/*/*/LAYER.md"]
+# The orchestrator's example role-policy file (ai_runtime_rex.extras: optional layers on top of the engine).
+"ai_runtime_rex.extras.orchestrator" = ["policy.yaml.example"]
+# Built-in instruction layers (agents/ tree, see docs/AGENT-PROFILES.md).
+"ai_runtime_rex.core.profiles" = ["agents/LAYER.md", "agents/*/LAYER.md", "agents/*/*/LAYER.md", "agents/*/*/*/LAYER.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -38,7 +72,43 @@ line-length = 100
 target-version = "py312"
 
 [tool.mypy]
+# Cleanup step 14: strict function typing (disallow_untyped_defs) is the default; the modules listed in the
+# override below are NOT done yet (their errors are ignored). Delete a module from the list when it is clean;
+# tests/test_mypy_typed_modules.py runs mypy and fails if a listed module is already clean or a new module is not.
 python_version = "3.12"
+# rexlib: the project folder is a package base, so rexlib/rexlib is the module `rexlib` (strict from step S1 on).
+mypy_path = "rexlib"
+explicit_package_bases = true
+files = ["ai_runtime_rex", "runtime", "rexlib/rexlib"]
+follow_imports = "silent"
+# kikolib from PyPI ships no py.typed marker: analyse it anyway (as when it was a vendored source folder).
+follow_untyped_imports = true
 warn_return_any = true
 warn_unused_configs = true
-disallow_untyped_defs = false
+disallow_untyped_defs = true
+
+[[tool.mypy.overrides]]
+module = [
+    "ai_runtime_rex.core.acp.server",
+    "ai_runtime_rex.core.cli.readline",
+    "ai_runtime_rex.core.cli.tty",
+    "ai_runtime_rex.core.config.config",
+    "ai_runtime_rex.core.config.sources",
+    "ai_runtime_rex.core.guard",
+    "ai_runtime_rex.core.guard.methods",
+    "ai_runtime_rex.core.guard.sandbox",
+    "ai_runtime_rex.core.llm.client",
+    "ai_runtime_rex.core.mcp",
+    "ai_runtime_rex.core.native",
+    "ai_runtime_rex.core.native._fallback",
+    "ai_runtime_rex.core.procutil",
+    "ai_runtime_rex.core.tools.diagram",
+    "ai_runtime_rex.core.tools.engines.merger",
+    "ai_runtime_rex.core.tools.mcp_tool",
+    "ai_runtime_rex.core.tools.webfetch",
+    "ai_runtime_rex.core.tools.websearch",
+    "ai_runtime_rex.extras.rex",
+    "runtime.__main__",
+    "runtime.repl_helpers",
+]
+ignore_errors = true

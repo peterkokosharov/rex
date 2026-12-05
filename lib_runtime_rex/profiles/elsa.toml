@@ -1,0 +1,13 @@
+# EXAMPLE profile (not a finished role): Elsa, QA. Shows access = "exec" limited to test runners.
+# Author: Peter Kokosharov <peter.kokosharov@gmail.com>
+# AI models: claude-sonnet-5-5
+#
+# Only the listed test commands run; everything else is denied (see kurt.toml).
+description = "Elsa (example): QA helper that runs the tests and reports"
+layers = "roles/elsa"
+tools = ["bash", "fileops"]
+local_tools = true
+access = "exec"
+# Exact commands only: pytest -p / -c would load code from a file, so no trailing *. (python -m ... is never
+# auto-allowed by the scanner, so it is not listed.)
+allow = ["bash(pytest)", "bash(pytest -q)", "bash(pytest tests)", "bash(pytest -q tests)", "bash(mvn test)"]

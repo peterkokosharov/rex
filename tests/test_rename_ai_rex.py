@@ -1,8 +1,14 @@
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# LLM: claude-sonnet-5-5
+# LLM: claude-sonnet-5-5, claude-opus-5-5
 # Licensed under MIT License
 
-"""The product is called ai-rex: no installed command, launcher or package file may be named plain `rex`."""
+"""The product is called ai-rex: no installed command, launcher or package file may be named plain `rex`.
+
+Since TUI plan step T1 `rex` is the name of the terminal UI: the checkout launchers ``rex`` / ``rex.cmd`` at the
+repository root run ``ai_runtime_rex.cli.launch`` (``rex rt`` = ai-rex, ``rex cli`` = the TUI) and the ``rex`` entry
+point runs ``ai_runtime_rex.cli.main``. Packaging installs the same launcher as `rex` (zip: payload rex.cmd, deb: /usr/bin/rex) so `rex cli` works after
+install; nothing else may be named plain `rex`.
+"""
 
 from __future__ import annotations
 
@@ -22,7 +28,18 @@ def test_pyproject_names_are_ai_rex():
     assert data["project"]["name"] == "ai-rex"
     scripts = data["project"]["scripts"]
     assert "ai-rex" in scripts
-    assert "rex" not in scripts
+    # `rex` is the launcher (help / doctor / rt / cli), as the installed rex.cmd and rex scripts: pip-installed
+    # `rex doctor` and `rex rt` behave the same; `rex cli` is the terminal UI. It never runs the old agent CLI.
+    assert scripts.get("rex") == "ai_runtime_rex.cli.launch:main"
+    assert scripts["ai-rex"] == "runtime.__main__:main"
+
+
+def test_pip_rex_entry_point_target_resolves(capsys):
+    import importlib
+    module, _, func = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))[
+        "project"]["scripts"]["rex"].partition(":")
+    main = getattr(importlib.import_module(module), func)
+    assert main(["--version"]) == 0 and capsys.readouterr().out.startswith("rex ")
 
 
 def test_packaging_scripts_never_install_plain_rex():
@@ -39,7 +56,9 @@ def test_packaging_scripts_never_install_plain_rex():
             for m in plain.finditer(line):
                 # allow only prose-free structural hits; any hit in a path/package context is a failure
                 if name == "build-win-zip.sh" and "$STAGE/rex" in line:
-                    continue  # the zip's inner folder stays `rex`: Layka and Sisi look for that name
+                    continue  # the zip's inner folder stays `rex`: external front-ends look for that name
+                if name == "build-deb.sh" and '"$STAGE/usr/bin/rex"' in line:
+                    continue  # the deb's `rex` launcher (same as ai-rex, plus rex cli / doctor / rt)
                 if re.search(r"(usr/bin/|doc/|Package: |dist/|\$STAGE/|\.cmd|\.deb|\.zip)", line):
                     raise AssertionError(f"{name}: plain `rex` in: {line.strip()}")
 
@@ -49,7 +68,10 @@ def test_no_tracked_file_is_named_plain_rex():
         if "vendor" in p.parts or ".git" in p.parts or ".venv" in p.parts or "runtime.egg-info" in p.parts:
             continue
         if p.is_file() and p.name in {"rex", "rex.cmd", "rex.exe", "rex.sh"}:
-            raise AssertionError(f"file named plain rex: {p}")
+            tui_launcher = (p.parent == ROOT and p.name in {"rex", "rex.cmd"}
+                            and "ai_runtime_rex.cli.launch" in p.read_text(encoding="utf-8"))
+            if not tui_launcher:
+                raise AssertionError(f"file named plain rex: {p}")
 
 
 def test_config_dir_is_ai_rex(tmp_path):

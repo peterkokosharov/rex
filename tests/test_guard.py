@@ -14,6 +14,8 @@ import pytest
 
 from runtimelib.guard import GuardClient
 
+pytestmark = pytest.mark.usefixtures("plain_guard")
+
 
 def test_guard_client_creation():
     client = GuardClient(image="test:latest", workspace="/tmp/test")
@@ -118,3 +120,4 @@ def test_guard_client_start_stop():
         client.stop()
         assert client._started is False
         mock_proc.terminate.assert_called_once()
+

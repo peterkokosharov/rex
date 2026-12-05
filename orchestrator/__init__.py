@@ -1,32 +1,21 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# LLM: Nemotron 3 Ultra
+# AI models: claude-opus-5-5
 # Licensed under MIT License
+"""Deprecated alias: the orchestrator moved to ``ai_runtime_rex.extras.orchestrator`` (cleanup plan step 12).
 
-"""Orchestrator package — multi-agent orchestration layer for ai-rex.
-
-This package contains all orchestration logic that was previously embedded in the runtime:
-- TaskSpawnTool (real implementation, not stub)
-- Role policies (model class, max_steps, allowed tools, sandbox profile)
-- Orchestrator class (spawn_subagent, run_agent, worktree management)
-- Review gates, git workflow, push decisions
-
-The runtime (runtimelib/) is now clean: tools, isolation, protocol only.
+``orchestrator`` and every ``orchestrator.<sub>`` resolve to the identical module objects of the new package, so
+old imports, ``isinstance`` checks and monkeypatch targets keep working. Warns once; removed in the next release.
 """
+from __future__ import annotations
 
-from .policy import RolePolicy, get_role_policy, load_policy_file
-from .orchestrator import Orchestrator, SubagentHandle, AgentContext
-from .taskspawn import TaskSpawnTool, create_taskspawn_tool
+import importlib
+import sys
 
-__all__ = [
-    "TaskSpawnTool",
-    "create_taskspawn_tool",
-    "RolePolicy",
-    "get_role_policy",
-    "load_policy_file",
-    "Orchestrator",
-    "SubagentHandle",
-    "AgentContext",
-]
+from ai_runtime_rex import _shim
 
-__version__ = "0.1.0"
+_NEW = "ai_runtime_rex.extras.orchestrator"
+
+_shim.deprecated(__name__, _NEW)
+_shim.install({__name__: _NEW}, warn_all=False)
+sys.modules[__name__] = importlib.import_module(_NEW)

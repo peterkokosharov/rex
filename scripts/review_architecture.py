@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# LLM: nvidia nemotron ultra
+# LLM: nvidia nemotron ultra, claude-opus-5-5
 # Licensed under MIT License
 
 """Review architecture document using kiko-lite proxy (Gemini Flash / Flash-Lite)."""
@@ -16,8 +16,8 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from runtimelib.llm import LiteLLMClient
-from runtimelib.config import Config
+from ai_runtime_rex.core.llm import LiteLLMClient
+from ai_runtime_rex.core.config import Config
 
 
 def load_doc(path: Path) -> str:
@@ -57,7 +57,7 @@ DESIGN DOCUMENT:
 
 def query_model(client: LiteLLMClient, model: str, prompt: str, max_retries: int = 3) -> str | None:
     """Query model with retries."""
-    from runtimelib.llm import ChatMessage
+    from ai_runtime_rex.core.llm import ChatMessage
 
     for attempt in range(max_retries):
         try:

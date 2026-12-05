@@ -196,7 +196,7 @@ def test_choice_rules_in_prompt():
 
 
 def test_prompt_cap_is_413(monkeypatch):
-    monkeypatch.setattr(gw, "MAX_PROMPT_CHARS", 2000)
+    monkeypatch.setattr(gw.prompt, "MAX_PROMPT_CHARS", 2000)  # owner module since step 15
     with pytest.raises(gw.GatewayError) as ei:
         gw.render_tool_prompt([{"role": "user", "content": "x" * 3000}], spec())
     assert ei.value.status == 413
@@ -308,7 +308,7 @@ def test_validate_missing_arguments_means_empty_object():
 @pytest.mark.parametrize("env, kw, reason", [
     ({"tool_calls": [{"name": "rm", "arguments": {}}]}, {}, "unknown tool"),
     ({"tool_calls": [{"arguments": {}}]}, {}, "no 'name'"),
-    ({"tool_calls": [{"name": "echo", "arguments": "{\"text\":\"x\"}"}]}, {}, "must be a JSON object"),
+    ({"tool_calls": [{"name": "echo", "arguments": "text=x"}]}, {}, "must be a JSON object"),
     ({"tool_calls": [{"name": "echo", "arguments": {}}]}, {}, "arguments.text is required"),
     ({"tool_calls": [{"name": "fileops", "arguments": {"operation": "delete", "path": "a"}}]}, {},
      "allowed values"),
@@ -549,7 +549,7 @@ def test_handler_bad_tools_is_400_without_cli_call(make_srv):
 
 
 def test_handler_prompt_too_large_is_413(make_srv, monkeypatch):
-    monkeypatch.setattr(gw, "MAX_PROMPT_CHARS", 3000)
+    monkeypatch.setattr(gw.prompt, "MAX_PROMPT_CHARS", 3000)  # owner module since step 15
     runner = Script()
     srv = make_srv(runner)
     code, _ = post_error(srv, {**REQ, "messages": [{"role": "user", "content": "x" * 5000}]})
@@ -611,14 +611,15 @@ def test_forced_tool_not_used(make_srv):
     assert len(runner.calls) == 2
 
 
-def test_prose_before_brace_under_auto_is_content(make_srv):
+def test_prose_before_brace_is_nudged_then_502(make_srv):
+    """JSON inline in prose is never extracted; one nudge asks for a clean envelope. If that fails too,
+    the broken call is a protocol error (502), never a normal final answer (2026-11-28)."""
     text = 'Sure: {"tool_calls":[{"name":"fileops","arguments":{}}]}'
-    runner = Script(text)
+    runner = Script(text, text)
     srv = make_srv(runner)
-    with post(srv, REQ) as r:
-        msg = json.load(r)["choices"][0]["message"]
-    assert msg == {"role": "assistant", "content": text}
-    assert len(runner.calls) == 1
+    code, body = post_error(srv, REQ)
+    assert code == 502 and body["error"]["type"] == "tool_protocol_error"
+    assert len(runner.calls) == 2
 
 
 def test_prose_under_required_is_retried(make_srv):
@@ -770,6 +771,8 @@ def test_main_no_json_schema_switch():
         assert gw.main(["--port", "4000", "--no-json-schema"]) == 0
         assert ms.call_args.kwargs["json_schema"] is False
         assert gw.main(["--port", "4000"]) == 0
+        assert ms.call_args.kwargs["json_schema"] is False  # off by default since 2026-11-28
+        assert gw.main(["--port", "4000", "--json-schema"]) == 0
         assert ms.call_args.kwargs["json_schema"] is True
 
 

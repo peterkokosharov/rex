@@ -1,3 +1,5 @@
+> Note (2026-11-29): the paths below still say `runtimelib/native`; the loader folder is now `ai_runtime_rex/core/native` (CMake and the Makefile write there). English build guide: [README.md](README.md).
+
 # Build на `rex_native` за Windows (MSVC)
 
 Този модул е optional C++ native extension за `rex` (ctypes). Ако DLL липсва, Python ползва fallback.

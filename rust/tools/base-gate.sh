@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
+# AI models: claude-opus-5-5
+#
+# The base gate of the rex kit (section 2 of rust/tools/gate.sh). KIT-OWNED; the implementer never edits it.
+# Plays the role of kiko's container/convict-gate for the rex side:
+#   1 the pinned kiko kernel (rust/tools/kernel.sh): builds, loads, ABI 1, header sha256 = rust/KERNEL.pin
+#   2 the pre-existing rexlib tests: every tests/test_rexlib_*.py except test_rexlib_installed.py (it needs an
+#     installed wheel; R08 runs that case), with the dev venv ($REX_PY, default .venv-test/bin/python, see
+#     TESTING.md section 2) and the pinned kernel on the path (rust/run/kernel.env)
+#   3 only if the rex-owned crate rust/native/ exists (R05, fs = GO): cargo fmt --check, clippy -D warnings,
+#     cargo test, release build, crates only from rust/budgets.toml [native] allowed_crates, .so size within
+#     [native] so_bytes, NEEDED libraries libc family only, exported rf_* symbols == functions of rust/include/rex_fs.h
+# Runs from the rex checkout root. Linux only (readelf, nm). Last line "BASE: GREEN" or "BASE: RED".
+set -uo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+cd "$ROOT"
+rc=0
+red() { echo "RED: $*"; rc=1; }
+PY="${REX_PY:-$ROOT/.venv-test/bin/python}"
+budget() { python3 -I -c 'import sys,tomllib;d=tomllib.load(open("rust/budgets.toml","rb"))
+for k in sys.argv[1:]: d=d[k]
+print(" ".join(d) if isinstance(d,list) else d)' "$@"; }
+
+echo "== 1 pinned kiko kernel"
+bash rust/tools/kernel.sh || red "pinned kernel (rust/tools/kernel.sh)"
+KPY=""
+if [ -f rust/run/kernel.env ]; then
+  set -a; . rust/run/kernel.env; set +a
+  KPY="${REX_KERNEL_PY:-}"
+fi
+
+echo "== 2 pre-existing rexlib tests"
+if [ -x "$PY" ]; then
+  tests=()
+  for f in tests/test_rexlib_*.py; do
+    case "$f" in tests/test_rexlib_installed.py) ;; *) tests+=("$f") ;; esac
+  done
+  PYTHONPATH="$KPY${PYTHONPATH:+:$PYTHONPATH}" "$PY" -m pytest -q -p no:cacheprovider "${tests[@]}" \
+    || red "pre-existing rexlib tests"
+else
+  red "dev venv python missing: $PY (TESTING.md section 2; or set REX_PY)"
+fi
+
+echo "== 3 rex-owned crate rust/native"
+if [ -f rust/native/Cargo.toml ]; then
+  (cd rust/native && cargo fmt --check) || red "cargo fmt"
+  (cd rust/native && cargo clippy --all-targets --quiet -- -D warnings) || red "clippy"
+  (cd rust/native && cargo test --quiet 2>&1) || red "cargo test"
+  (cd rust/native && cargo build --release --quiet) || red "release build"
+  allowed=" $(budget native allowed_crates) "
+  for c in $(cd rust/native && cargo tree --depth 1 -e normal --prefix none 2> /dev/null | tail -n +2 | awk '{print $1}'); do
+    case "$allowed" in *" $c "*) ;; *) red "crate $c is not in rust/budgets.toml [native] allowed_crates" ;; esac
+  done
+  LIB=rust/native/target/release/librex_fs.so
+  if [ -f "$LIB" ]; then
+    size=$(stat -c %s "$LIB"); max=$(budget native so_bytes red)
+    echo "size $size bytes (red above $max)"
+    [ "$size" -le "$max" ] || red "librex_fs.so too big: $size > $max"
+    for n in $(readelf -d "$LIB" | sed -n 's/.*Shared library: \[\(.*\)\]/\1/p'); do
+      [[ "$n" =~ ^(libc\.so\.6|libm\.so\.6|libgcc_s\.so\.1|libpthread\.so\.0|libdl\.so\.2|librt\.so\.1|ld-linux.*)$ ]] \
+        || red "librex_fs.so links $n (only the libc family is allowed)"
+    done
+    hdr=rust/include/rex_fs.h
+    if [ -f "$hdr" ]; then
+      want=$(sed 's#/\*.*\*/##' "$hdr" | grep -oE '\brf_[a-z0-9_]+[[:space:]]*\(' | tr -d '( ' | sort -u)
+      have=$(nm -D --defined-only "$LIB" | awk '$2=="T"{print $3}' | grep -E '^rf_' | sort -u)
+      [ "$want" = "$have" ] || red "exported rf_* symbols differ from $hdr: $(diff <(echo "$want") <(echo "$have") | tr '\n' ' ')"
+    else
+      red "rust/native exists but the reviewer's header $hdr does not (R05 starts only after it)"
+    fi
+  else
+    red "missing $LIB"
+  fi
+else
+  echo "rust/native not present (fs search not built yet, or DROPPED by the R01 review)"
+fi
+
+if [ "$rc" = 0 ]; then echo "BASE: GREEN"; else echo "BASE: RED"; fi
+exit "$rc"
