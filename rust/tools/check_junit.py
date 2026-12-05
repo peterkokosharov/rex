@@ -2,16 +2,18 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
 # AI models: claude-opus-5-5
-"""Judge a pytest run from its JUnit XML file, not from what the run printed. KIT-OWNED.
+"""Judge a pytest run from the JUnit XML file the kit's runner wrote, not from what the run printed. KIT-OWNED.
 
 What and why: a red-team showed that a conftest/plugin hook can set the exit status to 0 and print "747 passed",
 that a test can write a passing JUnit file itself and leave with os._exit(0), and that pytest.exit(returncode=0)
-leaves a file with tests="0" and one nameless placeholder <testcase>. So every pytest run of the kit
-(rust/lib/check.sh for check lines, rust/tools/base-gate.sh for the pre-existing tests) writes --junitxml=<a file
-the kit chose and deleted before the run>, and this script counts the <testcase> elements itself. A run passes
-only if:
-  - the file exists, is not empty, parses, and (--newer MARK) was written after MARK (a file the kit touched just
-    before it started pytest): an old or planted file is RED;
+leaves a file with tests="0" and one nameless placeholder <testcase>; red-team 4 found the path pytest's own JUnit
+writer uses from inside a test. So every pytest run of the kit (rust/lib/check.sh for check lines,
+rust/tools/base-gate.sh for the pre-existing tests) goes through rust/tools/run_pytest.py: the pytest child sends
+HMAC-signed per-test records to a parent process, the parent writes the JUnit file after the child exited and
+prints its sha256; this script counts the <testcase> elements of that file. A run passes only if:
+  - the file exists, is not empty, parses, (--newer MARK) was written after MARK (a file the kit touched just
+    before it started the run) and (--sha256 HEX) has exactly the sha256 the runner printed: an old, planted or
+    rewritten file is RED;
   - every <testsuite> says tests >= 1 and its tests attribute equals its number of <testcase> elements, and every
     <testcase> has a non-empty name and classname (no placeholder);
   - no <testcase> has a child other than system-out / system-err / properties counted as passed (failure, error,
@@ -21,24 +23,26 @@ only if:
   - (--expect FILE::NAME, repeatable) the cases are EXACTLY the named tests: classname = FILE without .py with
     "/" -> ".", name = NAME or NAME[params]; every expected test ran and passed, nothing else ran.
 Usage: python3 -I rust/tools/check_junit.py FILE [--min-passed N] [--allow-skipped N] [--newer MARK]
-                                                  [--expect FILE.py::NAME ...]
+                                    [--sha256 HEX] [--expect FILE.py::NAME ...] [--red-by-assertion]
        python3 -I rust/tools/check_junit.py --cargo OUTPUT   (a `cargo test` output: the "test result:" lines must
        sum to >= 1 passed and show 0 failed, 0 ignored, 0 filtered out; a run without such a line is RED)
-       python3 -I rust/tools/check_junit.py --tests-red DIR ID...   (gate.sh --tests-commit: for each pytest check
-       id, DIR/junit-ID.xml + DIR/expect-ID.txt from check.sh must show the named tests FAILING by assertion: at least
-       one <failure>, every <failure> an AssertionError, no <error> - an ImportError, SyntaxError, collection or fixture
-       error, or any other exception inside a test, is not a proper tests-commit RED)
+       --red-by-assertion (check.sh in a tests commit, gate.sh --tests-commit): instead of "passed", the file must show
+       the named tests FAILING by assertion: at least one <failure>, every <failure> of type builtins.AssertionError
+       (the type comes from run_pytest.py's signed records, never from a message text), no <error> - an ImportError,
+       SyntaxError, collection or fixture error, or any other exception inside a test, is not a proper tests-commit
+       RED. Prints "RED-BY-ASSERT: yes" or "RED-BY-ASSERT: no" and exits 0 / 1.
 Prints one line "JUNIT: tests=T, passed=P, failed=F, errors=E, skipped=S" (and "RED: ..." lines); exit 0 / 1.
-Standard library only. Known limit: code running inside the same pytest process can still write a file that
-passes these checks (see rust/HANDOFF.md section 7); the static rule G2 refuses the known ways to get there.
+Standard library only. Known limit: code running inside the pytest child could still find the per-run key in its
+own memory and forge records (see rust/HANDOFF.md section 7); the static rule G2 refuses the known ways there.
 """
+import hashlib
 import re
 import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
 NEUTRAL = {"system-out", "system-err", "properties"}
-ASSERT_RE = re.compile(r"^(assert\b|AssertionError\b)")   # pytest: "assert 1 == 2", "AssertionError: x"
+ASSERT_TYPE = "builtins.AssertionError"     # run_pytest.py: module.qualname of the exception (signed records)
 NAME_RE = re.compile(r"^(test[A-Za-z0-9_]*)(\[.*\])?$", re.S)
 
 
@@ -148,19 +152,23 @@ def cargo(text: str) -> list[str]:
     return bad
 
 
-USAGE = ("usage: check_junit.py FILE [--min-passed N] [--allow-skipped N] [--newer MARK] "
-         "[--expect FILE.py::NAME ...]\n       check_junit.py --cargo OUTPUT\n"
-         "       check_junit.py --tests-red DIR ID...")
+USAGE = ("usage: check_junit.py FILE [--min-passed N] [--allow-skipped N] [--newer MARK] [--sha256 HEX] "
+         "[--expect FILE.py::NAME ...] [--red-by-assertion]\n       check_junit.py --cargo OUTPUT")
 EXPECT_RE = re.compile(r"^(tests|rust/support)/([A-Za-z0-9_.-]+/)*test_[A-Za-z0-9_]+\.py::test[A-Za-z0-9_]*$")
 
 
 def parse(args: list[str]) -> dict | None:
     if not args or args[0].startswith("--"):
         return None
-    opts: dict = {"file": args[0], "--min-passed": "1", "--allow-skipped": "0", "--newer": None, "--expect": []}
+    opts: dict = {"file": args[0], "--min-passed": "1", "--allow-skipped": "0", "--newer": None, "--sha256": None,
+                  "--expect": [], "--red-by-assertion": False}
     i = 1
     while i < len(args):
         k = args[i]
+        if k == "--red-by-assertion":
+            opts[k] = True
+            i += 1
+            continue
         if k not in opts or k == "file" or i + 1 >= len(args):
             return None
         v = args[i + 1]
@@ -170,16 +178,21 @@ def parse(args: list[str]) -> dict | None:
             opts[k].append(v)
         elif k in ("--min-passed", "--allow-skipped") and not v.isdigit():
             return None
+        elif k == "--sha256" and not re.fullmatch(r"[0-9a-f]{64}", v):
+            return None
         else:
             opts[k] = v
         i += 2
     return opts
 
 
-def fresh(path: Path, mark: str | None) -> list[str]:
-    """Problems if the file is empty or (with a mark) not written after the mark file. Raises OSError if missing."""
+def fresh(path: Path, mark: str | None, sha: str | None = None) -> list[str]:
+    """Problems if the file is empty, (with a mark) not written after the mark file or (with a sha) not the file the
+    runner wrote. Raises OSError if missing."""
     st = path.stat()
     bad = [] if st.st_size > 0 else [f"junit file {path} is empty"]
+    if sha is not None and hashlib.sha256(path.read_bytes()).hexdigest() != sha:
+        bad.append(f"junit file {path} is not the file run_pytest.py wrote (sha256 differs: rewritten after the run)")
     if mark is not None:
         try:
             m = Path(mark).stat().st_mtime_ns
@@ -211,12 +224,12 @@ def red_by_assertion(text: str, words: list[str]) -> list[str]:
         elif "skipped" in tags:
             bad.append(f"{cls}::{name}: skipped/xfail")
         elif "failure" in tags:
-            msgs = [(f.get("message") or "") for f in case if _local(f.tag) == "failure"]
-            if all(ASSERT_RE.match(m) for m in msgs):
+            types = [(f.get("type") or "") for f in case if _local(f.tag) == "failure"]
+            if all(t == ASSERT_TYPE for t in types):
                 failures += 1
             else:
-                bad.append(f"{cls}::{name}: failed by {msgs[0][:60]!r}, not by an assertion (an exception such as "
-                           f"ModuleNotFoundError inside the test is not a proper tests-commit RED)")
+                bad.append(f"{cls}::{name}: failed by {types[0][:60]!r}, not by an AssertionError (an exception such "
+                           f"as ModuleNotFoundError inside the test is not a proper tests-commit RED)")
         elif tags - NEUTRAL:
             bad.append(f"{cls}::{name}: non-pass children {sorted(tags - NEUTRAL)}")
     for suite in (s for s in root.iter() if _local(s.tag) == "testsuite"):
@@ -228,30 +241,8 @@ def red_by_assertion(text: str, words: list[str]) -> list[str]:
     return bad
 
 
-def tests_red(keep: Path, ids: list[str]) -> int:
-    """gate.sh --tests-commit: every pytest check id must be RED by failing assertions (red_by_assertion)."""
-    bad = []
-    for cid in ids:
-        words_f, junit = keep / f"expect-{cid}.txt", keep / f"junit-{cid}.xml"
-        try:
-            words = [w for w in words_f.read_text(encoding="utf-8").split() if w]
-            problems = red_by_assertion(junit.read_text(encoding="utf-8", errors="replace"), words)
-        except (OSError, ET.ParseError) as exc:
-            problems = [f"no JUnit result of the run ({exc.__class__.__name__}): pytest did not get to its tests"]
-        bad += [f"{cid}: {p}" for p in problems]
-    for line in bad:
-        print(f"RED: tests-red {line}")
-    print("TESTS-RED: NOT OK" if bad else f"TESTS-RED: OK ({len(ids)} pytest check lines fail by assertion)")
-    return 1 if bad else 0
-
-
 def main(argv: list[str]) -> int:
     args = argv[1:]
-    if len(args) >= 2 and args[0] == "--tests-red":
-        if not all(re.fullmatch(r"R\d\d\.\d+", a) for a in args[2:]) or len(args) < 3:
-            print(USAGE)
-            return 2
-        return tests_red(Path(args[1]), args[2:])
     if len(args) == 2 and args[0] == "--cargo":
         try:
             bad = cargo(Path(args[1]).read_text(encoding="utf-8", errors="replace"))
@@ -266,8 +257,18 @@ def main(argv: list[str]) -> int:
         print(USAGE)
         return 2
     path = Path(opts["file"])
+    if opts["--red-by-assertion"]:
+        try:
+            bad = fresh(path, opts["--newer"], opts["--sha256"])
+            bad += red_by_assertion(path.read_text(encoding="utf-8", errors="replace"), opts["--expect"])
+        except (OSError, ET.ParseError) as exc:
+            bad = [f"no JUnit result of the run ({exc.__class__.__name__}): pytest did not get to its tests"]
+        for line in bad:
+            print(f"RED: tests-red {line}")
+        print("RED-BY-ASSERT: no" if bad else "RED-BY-ASSERT: yes")
+        return 1 if bad else 0
     try:
-        bad = fresh(path, opts["--newer"])
+        bad = fresh(path, opts["--newer"], opts["--sha256"])
         c = counts(path.read_text(encoding="utf-8", errors="replace"))
     except (OSError, ET.ParseError) as exc:
         print(f"RED: junit file {path} missing or unreadable ({exc})")

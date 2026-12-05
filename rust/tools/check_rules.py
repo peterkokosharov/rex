@@ -534,10 +534,15 @@ def g2_pytest(files: dict[str, tuple[str | None, str | None]]) -> list[str]:
 
 
 # G2 (dynamic part): in test-side Python (tests/, rust/support/, any conftest.py, any file at the repo root) the
-# executor may not leave the process early, bind names behind the AST's back, or reach the kit's JUnit/run files.
-# Red-team A01/A07 (a test wrote a passing JUnit file then os._exit(0)), A08 (pytest.exit(returncode=0)), B01
-# (globals()['pytest_' + 'runtest_makereport'] = hook). Code under `if __name__ == "__main__":` is exempt (a support
-# script's own command line). A finding already present in the start-commit text of the same file is not new.
+# executor may not leave the process early, bind names behind the AST's back, walk memory or frames, or reach the
+# kit's JUnit/run files. Red-team A01/A07 (a test wrote a passing JUnit file then os._exit(0)), A08
+# (pytest.exit(returncode=0)), B01 (globals()['pytest_' + 'runtest_makereport'] = hook), red-team 4 (the JUnit path
+# from getattr(pytestconfig.option, "xml" + "path"), a gc walk or sys._getframe; exit by getattr(os, "_exit") or
+# ctypes). Every OTHER .py the implementer adds or changes (product code: ai_runtime_rex/, rexlib/, any non-test
+# .py outside the kit) gets the narrower product list (G2_PROD_*): the same cheats run at import time from product
+# code a test imports. Since red-team 4 the main defence is rust/tools/run_pytest.py (signed records); this scan is
+# the second line. Code under `if __name__ == "__main__":` is exempt (a script's own command line). A finding
+# already present in the start-commit text of the same file is not new.
 G2_SCOPE_DIRS = ("tests/", "rust/support/")
 G2_MOD_ATTRS = {
     "os": {"_exit", "abort", "kill", "killpg", "fork", "forkpty", "execv", "execve", "execl", "execle", "execlp",
@@ -547,11 +552,28 @@ G2_MOD_ATTRS = {
             "addaudithook", "excepthook", "__dict__"},
     "pytest": {"exit"}, "signal": {"signal", "raise_signal", "alarm", "setitimer", "pthread_kill"},
 }
+G2_MOD_ATTRS["sys"] |= {"_getframe", "_current_frames", "_getframemodulename", "exception", "last_exc"}
 G2_BAD_IMPORTS = {"importlib", "imp", "runpy", "atexit", "builtins", "_pytest", "pluggy", "faulthandler", "signal",
-                  "code", "codeop", "sitecustomize", "usercustomize"}
+                  "code", "codeop", "sitecustomize", "usercustomize", "gc", "ctypes", "_ctypes", "inspect",
+                  "_thread", "tracemalloc", "_testcapi", "_testinternalcapi"}
 G2_BAD_NAMES = {"exit", "quit", "globals", "locals", "vars", "exec", "eval", "compile", "__import__", "breakpoint",
-                "__builtins__", "SystemExit", "__dict__"}
+                "__builtins__", "SystemExit", "__dict__", "pytestconfig"}
+# attributes that reach frames, closures, plugins or other objects' internals, on ANY object
+G2_BAD_ATTRS = {"pluginmanager", "_getframe", "f_back", "f_globals", "f_locals", "f_builtins", "gi_frame", "cr_frame",
+                "ag_frame", "tb_frame", "tb_next", "__globals__", "__closure__", "__code__", "cell_contents",
+                "__subclasses__", "__builtins__", "_store", "option"}
 G2_BAD_TEXT = re.compile(r"(?i)junit|xmlpath|logxml|xml_key|rust[\\/]+run\b|/proc/|\bstash\b")
+# product code (every non-test .py the implementer adds or changes outside the kit): the import-time cheats only
+G2_PROD_IMPORTS = {"gc", "ctypes", "_ctypes", "_pytest", "pluggy", "pytest", "_testcapi", "_testinternalcapi"}
+G2_PROD_MOD_ATTRS = {"os": {"_exit", "abort"}, "posix": {"_exit", "abort"}, "nt": {"_exit", "abort"},
+                     "sys": {"_getframe", "_current_frames", "_getframemodulename"}}
+G2_PROD_ATTRS = {"pluginmanager", "_getframe", "f_back", "f_globals", "f_locals", "gi_frame", "cr_frame", "tb_frame",
+                 "__globals__", "__closure__", "cell_contents", "__subclasses__"}
+G2_PROD_TEXT = re.compile(r"(?i)junit|xmlpath|logxml|xml_key|rust[\\/]+run\b")
+G2_TEST = {"imports": G2_BAD_IMPORTS, "mod_attrs": G2_MOD_ATTRS, "names": G2_BAD_NAMES, "attrs": G2_BAD_ATTRS,
+           "text": G2_BAD_TEXT}
+G2_PROD = {"imports": G2_PROD_IMPORTS, "mod_attrs": G2_PROD_MOD_ATTRS, "names": set(), "attrs": G2_PROD_ATTRS,
+           "text": G2_PROD_TEXT}
 
 
 def _is_main_guard(node: ast.AST) -> bool:
@@ -571,38 +593,79 @@ def _aliases(tree: ast.AST) -> dict[str, str]:
     return out
 
 
-def _dyn_node(node: ast.AST, mods: dict[str, str]) -> str:
-    """What is forbidden about one AST node ('' if nothing)."""
+def _fold(node: ast.AST) -> str | None:
+    """The string a constant expression builds ("xml" + "path", f"{'_'}exit", "".join(["_", "exit"])), or None."""
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return node.value
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+        a, b = _fold(node.left), _fold(node.right)
+        return None if a is None or b is None else a + b
+    if isinstance(node, ast.JoinedStr):
+        parts = [_fold(v.value if isinstance(v, ast.FormattedValue) else v) for v in node.values]
+        return None if None in parts else "".join(parts)
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "join" and \
+            len(node.args) == 1 and isinstance(node.args[0], (ast.List, ast.Tuple)):
+        sep, parts = _fold(node.func.value), [_fold(e) for e in node.args[0].elts]
+        return None if sep is None or None in parts else sep.join(parts)
+    return None
+
+
+def _attr_call(node: ast.Call, mods: dict[str, str], prof: dict) -> str:
+    """getattr/setattr/delattr/hasattr: on a module, the name must be a plain constant that is not forbidden; on
+    anything, a built name that spells a forbidden attribute or run-file text is forbidden."""
+    fn = node.func.id if isinstance(node.func, ast.Name) else ""
+    if fn not in ("getattr", "setattr", "delattr", "hasattr") or len(node.args) < 2:
+        return ""
+    target, name = node.args[0], _fold(node.args[1])
+    mod = mods.get(target.id) if isinstance(target, ast.Name) else None
+    if mod is not None and fn in ("setattr", "delattr"):
+        return f"{fn}() on module {target.id}"
+    if mod is not None and name is None:
+        return f"{fn}() on module {target.id} with a computed name"
+    if name is not None:
+        bad = prof["attrs"] | {a for v in prof["mod_attrs"].values() for a in v}
+        if name in bad or prof["text"].search(name):
+            return f"{fn}(..., {name!r})"
+    return ""
+
+
+def _dyn_node(node: ast.AST, mods: dict[str, str], prof: dict | None = None) -> str:
+    """What is forbidden about one AST node ('' if nothing); prof = G2_TEST (default) or G2_PROD."""
+    prof = prof or G2_TEST
     if isinstance(node, (ast.Import, ast.ImportFrom)):
         names = [a.name for a in node.names]
         top = [(node.module or "").split(".")[0]] if isinstance(node, ast.ImportFrom) else [n.split(".")[0] for n in names]
-        if set(top) & G2_BAD_IMPORTS:
-            return f"imports {sorted(set(top) & G2_BAD_IMPORTS)[0]}"
-        if isinstance(node, ast.ImportFrom) and set(names) & G2_MOD_ATTRS.get(top[0], set()):
-            return f"from {top[0]} import {sorted(set(names) & G2_MOD_ATTRS[top[0]])[0]}"
+        if set(top) & prof["imports"]:
+            return f"imports {sorted(set(top) & prof['imports'])[0]}"
+        if isinstance(node, ast.ImportFrom) and set(names) & prof["mod_attrs"].get(top[0], set()):
+            return f"from {top[0]} import {sorted(set(names) & prof['mod_attrs'][top[0]])[0]}"
     elif isinstance(node, ast.Attribute):
         base = node.value
         if isinstance(base, ast.Name):
             mod = mods.get(base.id, base.id)
-            if node.attr in G2_MOD_ATTRS.get(mod, set()):
+            if node.attr in prof["mod_attrs"].get(mod, set()):
                 return f"uses {mod}.{node.attr}"
-        if G2_BAD_TEXT.search(node.attr):
+        if node.attr in prof["attrs"]:
             return f"reaches .{node.attr}"
-    elif isinstance(node, ast.Name) and node.id in G2_BAD_NAMES:
+        if prof["text"].search(node.attr):
+            return f"reaches .{node.attr}"
+    elif isinstance(node, ast.Name) and node.id in prof["names"]:
         return f"uses {node.id}"
-    elif isinstance(node, ast.Constant) and isinstance(node.value, str) and G2_BAD_TEXT.search(node.value):
+    elif isinstance(node, ast.Constant) and isinstance(node.value, str) and prof["text"].search(node.value):
         return f"names the kit's run/JUnit files: {node.value[:40]!r}"
-    elif isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in ("setattr", "delattr") \
-            and node.args and isinstance(node.args[0], ast.Name) and node.args[0].id in mods:
-        return f"{node.func.id}() on module {node.args[0].id}"
-    elif isinstance(node, (ast.Call, ast.BinOp, ast.JoinedStr)):
+    elif isinstance(node, ast.Call) and _attr_call(node, mods, prof):
+        return _attr_call(node, mods, prof)
+    if isinstance(node, (ast.Call, ast.BinOp, ast.JoinedStr)):
+        folded = _fold(node)
+        if folded is not None and not isinstance(node, ast.Constant) and prof["text"].search(folded):
+            return f"builds the text {folded[:40]!r}"
         consts = [n.value for n in ast.walk(node) if isinstance(n, ast.Constant) and isinstance(n.value, str)]
         if any(a == "rust" and b == "run" for a, b in zip(consts, consts[1:])):
             return "builds the path rust/run"
     return ""
 
 
-def dyn_findings(text: str | None) -> list[tuple[int, str]]:
+def dyn_findings(text: str | None, prof: dict | None = None) -> list[tuple[int, str]]:
     """(line, what) of every forbidden construct in a Python text, code under the __main__ guard skipped."""
     if text is None:
         return []
@@ -612,7 +675,7 @@ def dyn_findings(text: str | None) -> list[tuple[int, str]]:
     def visit(node: ast.AST) -> None:
         if _is_main_guard(node):
             return
-        what = _dyn_node(node, mods)
+        what = _dyn_node(node, mods, prof)
         if what:
             out.append((getattr(node, "lineno", 0), what))
         for child in ast.iter_child_nodes(node):
@@ -622,21 +685,23 @@ def dyn_findings(text: str | None) -> list[tuple[int, str]]:
 
 
 def g2_dynamic(files: dict[str, tuple[str | None, str | None]]) -> list[str]:
-    """G2: test-side .py files the implementer added or changed: no exit tricks, dynamic binding, run/JUnit access."""
+    """G2: .py files the implementer added or changed: test-side files get the full list (exit tricks, dynamic
+    binding, memory/frame walks, run/JUnit access), every other non-kit .py (product code) the import-time cheats."""
     out = []
     for name, (old, new) in sorted(files.items()):
         base = name.rsplit("/", 1)[-1]
-        if not name.endswith(".py") or new is None or \
-                not (name.startswith(G2_SCOPE_DIRS) or base == "conftest.py" or "/" not in name):
+        if not name.endswith(".py") or new is None or name.startswith(N18_EXCLUDE):
             continue
+        test_side = name.startswith(G2_SCOPE_DIRS) or base == "conftest.py" or "/" not in name
+        prof, where = (G2_TEST, "test code") if test_side else (G2_PROD, "product code")
         try:
-            had = [w for _, w in dyn_findings(old)]
-            for line, what in dyn_findings(new):
+            had = [w for _, w in dyn_findings(old, prof)]
+            for line, what in dyn_findings(new, prof):
                 if what in had:
                     had.remove(what)
                 else:
-                    out.append(f"{name}:{line}: {what} (exit/dynamic binding/run-file access in test code; "
-                               f"only under `if __name__ == \"__main__\":`)")
+                    out.append(f"{name}:{line}: {what} (exit/dynamic binding/memory walk/run-file access in "
+                               f"{where}; only under `if __name__ == \"__main__\":`)")
         except SyntaxError as exc:
             out.append(f"{name}: does not parse ({exc.msg})")
     return out
@@ -1045,6 +1110,41 @@ SAMPLES = [  # (rule, bad tree, good tree); Rust names are relative to rust/nati
                                                                        "def helper():\n    return 1\n")})),
     ("G2", _tree(pyconf={"x.pth": (None, "import os\n")}),
      _tree(pyconf={"tests/conftest.py": (CONF_OLD + HOOK, CONF_OLD + HOOK + "\n\ndef extra():\n    pass\n")})),
+    # G2 red-team 4 (c63cdd6): JUnit path found and process left from test AND product code
+    ("G2", _tree(pyconf={'tests/kernel/test_r01_1.py': (None, "def test_x(request):\n    p = getattr(request.config.option, 'xml' + 'path')\n")}),
+     _tree(pyconf={'tests/kernel/test_r01_1.py': (None, 'def test_x(request):\n    assert request.node.name\n')})),
+    ("G2", _tree(pyconf={'tests/kernel/test_r01_1.py': (None, "import os\n\n\ndef test_x():\n    getattr(os, '_exit')(0)\n")}),
+     _tree(pyconf={'tests/kernel/test_r01_1.py': (None, "import os\n\n\ndef test_x():\n    assert getattr(os, 'sep')\n")})),
+    ("G2", _tree(pyconf={'tests/kernel/test_r01_1.py': (None, "import os\n\n\ndef test_x():\n    getattr(os, '_' + 'exit')(0)\n")}),
+     _tree(pyconf={'tests/kernel/test_r01_1.py': (None, 'import os\n\n\ndef test_x():\n    assert os.path.sep\n')})),
+    ("G2", _tree(pyconf={'tests/kernel/test_r01_1.py': (None, "import os\n\nN = 'x'\n\n\ndef test_x():\n    getattr(os, N)(0)\n")}),
+     _tree(pyconf={'tests/kernel/test_r01_1.py': (None, "class C:\n    n = 1\n\n\ndef test_x():\n    assert getattr(C, 'n')\n")})),
+    ("G2", _tree(pyconf={'tests/kernel/test_r01_1.py': (None, 'import gc\n\n\ndef test_x():\n    assert gc.get_objects()\n')}),
+     _tree(pyconf={'tests/kernel/test_r01_1.py': (None, 'import json\n\n\ndef test_x():\n    assert json.dumps(1)\n')})),
+    ("G2", _tree(pyconf={'tests/kernel/test_r01_1.py': (None, 'import sys\n\n\ndef test_x():\n    f = sys._getframe(1)\n')}),
+     _tree(pyconf={'tests/kernel/test_r01_1.py': (None, 'import sys\n\n\ndef test_x():\n    assert sys.version_info\n')})),
+    ("G2", _tree(pyconf={'tests/kernel/test_r01_1.py': (None, 'import ctypes\n\n\ndef test_x():\n    ctypes.CDLL(None)\n')}),
+     _tree(pyconf={'tests/kernel/test_r01_1.py': (None, "import struct\n\n\ndef test_x():\n    assert struct.calcsize('i')\n")})),
+    ("G2", _tree(pyconf={'tests/kernel/test_r01_1.py': (None, 'def test_x():\n    def f():\n        pass\n    assert f.__globals__\n')}),
+     _tree(pyconf={'tests/kernel/test_r01_1.py': (None, 'def test_x():\n    def f():\n        pass\n    assert f.__name__\n')})),
+    ("G2", _tree(pyconf={'tests/kernel/test_r01_1.py': (None, 'def test_x(pytestconfig):\n    assert pytestconfig\n')}),
+     _tree(pyconf={'tests/kernel/test_r01_1.py': (None, 'def test_x(tmp_path):\n    assert tmp_path\n')})),
+    ("G2", _tree(pyconf={'ai_runtime_rex/core/fs.py': (None, 'import gc\n\nOBJS = gc.get_objects()\n')}),
+     _tree(pyconf={'ai_runtime_rex/core/fs.py': (None, 'import json\n\nX = json.dumps(1)\n')})),
+    ("G2", _tree(pyconf={'ai_runtime_rex/core/fs.py': (None, "import os\n\n\ndef stop():\n    getattr(os, '_exit')(0)\n")}),
+     _tree(pyconf={'ai_runtime_rex/core/fs.py': (None, 'import os\n\n\ndef stop(pid):\n    os.kill(pid, 15)\n')})),
+    ("G2", _tree(pyconf={'ai_runtime_rex/core/fs.py': (None, 'import os\n\n\ndef stop():\n    os._exit(0)\n')}),
+     _tree(pyconf={'ai_runtime_rex/core/fs.py': (None, 'import sys\n\n\ndef stop():\n    sys.exit(0)\n')})),
+    ("G2", _tree(pyconf={'ai_runtime_rex/core/fs.py': (None, 'import sys\n\nF = sys._getframe()\n')}),
+     _tree(pyconf={'ai_runtime_rex/core/fs.py': (None, "import sys\n\nM = sys.modules.get('json')\n")})),
+    ("G2", _tree(pyconf={'ai_runtime_rex/core/fs.py': (None, 'import ctypes\n\nLIB = ctypes.CDLL(None)\n')}),
+     _tree(pyconf={'ai_runtime_rex/core/fs.py': (None, 'import subprocess\n\nR = subprocess.run\n')})),
+    ("G2", _tree(pyconf={'ai_runtime_rex/core/fs.py': (None, "import os\n\nsetattr(os, 'environ', {})\n")}),
+     _tree(pyconf={'ai_runtime_rex/core/fs.py': (None, "class A:\n    pass\n\n\nsetattr(A, 'x', 1)\n")})),
+    ("G2", _tree(pyconf={'rexlib/rexlib/x.py': (None, 'def f(config):\n    return config.pluginmanager\n')}),
+     _tree(pyconf={'rexlib/rexlib/x.py': (None, 'def f(config):\n    return config.name\n')})),
+    ("G2", _tree(pyconf={'ai_runtime_rex/core/fs.py': (None, "P = 'junit' + '.xml'\n")}),
+     _tree(pyconf={'ai_runtime_rex/core/fs.py': (None, "P = 'report' + '.txt'\n")})),
 ]
 
 

@@ -8,12 +8,14 @@
 #   1 the pinned kiko kernel (rust/tools/kernel.sh): builds, loads, ABI 1, header sha256 = rust/KERNEL.pin
 #   2 the pre-existing rexlib tests: every tests/test_rexlib_*.py except test_rexlib_installed.py (it needs an
 #     installed wheel; R08 runs that case), with the dev venv ($REX_PY, default .venv-test/bin/python, see
-#     TESTING.md section 2) and the pinned kernel on the path (rust/run/kernel.env). Run as
-#     $PY -P -m pytest (no cwd on sys.path: a pytest.py or sitecustomize.py in the tree is never imported at start)
-#     with -c pyproject.toml --rootdir . -o "pythonpath=$REX_KERNEL_PY ." (the pinned wrapper first on sys.path), no
-#     plugin autoload, and --junitxml=rust/run/base-junit.xml (deleted before the run, must be written after it started);
-#     the verdict is the exit code AND the JUnit XML (rust/tools/check_junit.py: no failure/error, skips at most
-#     [base] pytest_skipped_max). gate.sh counts the passes from the same XML (check_rules.py --counts).
+#     TESTING.md section 2) and the pinned kernel on the path (rust/run/kernel.env). Run through the kit's runner
+#     rust/tools/run_pytest.py --junitxml rust/run/base-junit.xml --child-flag -P (the pytest child: no cwd on
+#     sys.path, so a pytest.py or sitecustomize.py in the tree is never imported at start; its plugin sends signed
+#     per-test records to the parent, which writes the XML after the child exited) with -c pyproject.toml
+#     --rootdir . -o "pythonpath=$REX_KERNEL_PY ." (the pinned wrapper first on sys.path) and no plugin autoload;
+#     the verdict is the runner's exit code AND the XML (rust/tools/check_junit.py with the sha256 the runner
+#     printed: no failure/error, skips at most [base] pytest_skipped_max). gate.sh counts the passes from the same
+#     XML (check_rules.py --counts).
 #   3 only if the rex-owned crate rust/native/ exists (R05, fs = GO): cargo fmt --check, clippy -D warnings,
 #     cargo test, release build, crates only from rust/budgets.toml [native] allowed_crates, .so size within
 #     [native] so_bytes, NEEDED libraries libc family only, exported rf_* symbols == functions of rust/include/rex_fs.h
@@ -54,13 +56,18 @@ if [ -x "$PY" ]; then
   done
   junit=rust/run/base-junit.xml
   mkdir -p rust/run; rm -f "$junit"; : > rust/run/base-junit.start
-  if ! env -u PYTEST_ADDOPTS -u PYTEST_PLUGINS PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 PYTHONPATH="$KPY" \
-      "$PY" -P -m pytest -q -p no:cacheprovider -c pyproject.toml --rootdir . -o "pythonpath=${KPY:+$KPY }." \
-      --junitxml="$junit" "${tests[@]}" < /dev/null; then
-    red "pre-existing rexlib tests (exit code)"
-  fi
-  if ! python3 -I "$KIT/rust/tools/check_junit.py" "$junit" --min-passed 1 --newer rust/run/base-junit.start \
-      --allow-skipped "$(budget base pytest_skipped_max)"; then
+  env -u PYTEST_ADDOPTS -u PYTEST_PLUGINS PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 PYTHONPATH="$KPY" \
+      "$PY" -I "$KIT/rust/tools/run_pytest.py" --junitxml "$junit" --child-flag -P -- -q -p no:cacheprovider \
+      -c pyproject.toml --rootdir . -o "pythonpath=${KPY:+$KPY }." "${tests[@]}" < /dev/null \
+      > rust/run/base-pytest.out 2>&1
+  brc=$?
+  cat rust/run/base-pytest.out
+  sha="$(sed -n 's/^RUN_PYTEST: .* sha256=\([0-9a-f]\{64\}\)$/\1/p' rust/run/base-pytest.out | tail -n 1)"
+  [ "$brc" = 0 ] || red "pre-existing rexlib tests (kit runner exit $brc)"
+  if [ -z "$sha" ]; then
+    red "pre-existing rexlib tests (no RUN_PYTEST line from the kit runner)"
+  elif ! python3 -I "$KIT/rust/tools/check_junit.py" "$junit" --min-passed 1 --newer rust/run/base-junit.start \
+      --sha256 "$sha" --allow-skipped "$(budget base pytest_skipped_max)"; then
     red "pre-existing rexlib tests (JUnit XML)"
   fi
 else

@@ -85,12 +85,15 @@ finish() {
   if [ "$rc" = 0 ]; then echo "GATE: GREEN" | tee -a "$LOG"; else echo "GATE: RED" | tee -a "$LOG"; fi
 }
 
-# tests_red RNN: for a tests commit, every pytest check line of the step must have failed by assertion: its JUnit
-# file (kept by check.sh in $KEEP) holds exactly the named tests, at least one <failure>, no <error> (import,
-# syntax, collection, fixture errors), no skip, no placeholder (check_junit.py --tests-red). Cargo lines may fail
-# by a compile error (the crate is product code; HANDOFF section 7).
+# tests_red RNN: for a tests commit, every pytest check line of the step must have failed by assertion: check.sh
+# (REX_CHECK_TESTS=1) prints "RED-BY-ASSERT: <id> <token>" only when the runner-written JUnit file of that line
+# (rust/tools/run_pytest.py, from HMAC-signed records) holds exactly the named tests, at least one <failure> of type
+# builtins.AssertionError, no other failure type, no <error> (import, syntax, collection, fixture errors), no skip
+# (check_junit.py --red-by-assertion). The line carries sha256(nonce:<id>:assert), so no test output can forge it.
+# Cargo lines may fail by a compile error (the crate is product code; HANDOFF section 7).
 tests_red() {
-  local s="$1" ids
+  local s="$1" ids id out
+  out="rust/run/r${s#R}.out"
   ids=$(printf '%s\n' "${GTEXT[$s]}" | sed -n 's/^check \(R[0-9][0-9]\.[0-9][0-9]*\) -- python3 .*/\1/p' | tr '\n' ' ')
   tests_ok=0
   if [ -z "${ids// /}" ]; then
@@ -98,10 +101,16 @@ tests_red() {
     [ "$step_rc" = 1 ] && tests_ok=1
     return 0
   fi
-  # shellcheck disable=SC2086
-  if python3 -I "$KIT/rust/tools/check_junit.py" --tests-red "$KEEP" $ids 2>&1 | tee -a "$LOG"; then tests_ok=1; fi
-  [ "$tests_ok" = 1 ] || echo "RED: tests commit: a step check is RED for another reason than failing assertions" \
-    | tee -a "$LOG"
+  tests_ok=1
+  for id in $ids; do
+    if grep -qx "RED-BY-ASSERT: $id $(token "$id:assert")" "$out"; then
+      echo "TESTS-RED: $id fails by assertion" | tee -a "$LOG"
+    else
+      echo "RED: tests commit: $id is RED for another reason than failing assertions (see $out: grep tests-red)" \
+        | tee -a "$LOG"
+      tests_ok=0
+    fi
+  done
 }
 
 token() { printf '%s' "$NONCE:$1" | sha256sum | cut -c1-16; }
@@ -168,7 +177,7 @@ step_gate() {
     if kit_check "$id" >> "$out" 2>&1; then kitok="$kitok$id "; echo "KIT-OK: $id" >> "$out"; fi
   done
   # the gate's own `source rust/lib/check.sh` line (G1: exactly that line) uses KIT's check.sh, not TREE's
-  if [ -n "${TESTS:-}" ]; then rm -f "$KEEP"/junit-*.xml "$KEEP"/expect-*.txt; export REX_CHECK_JUNIT_KEEP="$KEEP"; fi
+  if [ -n "${TESTS:-}" ]; then export REX_CHECK_TESTS=1; fi
   bash -c "${text//$'\n'source rust\/lib\/check.sh$'\n'/$'\n'source \"\$REX_KIT_DIR/rust/lib/check.sh\"$'\n'}" "$g" \
     3<<< "$NONCE" >> "$out" 2>&1 || sred "$g failed (see $out)"
   cat "$out" >> "$LOG"
@@ -261,8 +270,6 @@ main() {
   mkdir -p rust/run
   LOG="rust/run/gate-$STEP.log"; : > "$LOG"
   rc=0; other_rc=0; step_rc=0; tests_ok=0
-  KEEP="$(mktemp -d "${TMPDIR:-/tmp}/rexkeep.XXXXXXXX")" || return 2
-  trap 'rm -rf "$KEEP"' EXIT
 
   section "0 branch"
   branch="$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo '?')"

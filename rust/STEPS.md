@@ -31,7 +31,9 @@ R04 = S17, R05 = S18, R06 = S19, R07 = S20, R08 = S21, R09 = S22.
    top-level test function in it, `cargo test --test rNN_k[_*]` (`rust/native/tests/rNN_k*.rs`) with allowed
    arguments, or `bash rust/gates/gNN.sh` (the reviewer's script of the step, if it wrote one; no arguments)
    (RULES.md G1), e.g. `check R01.1 -- python3 -m pytest -q tests/kernel/test_r01_1_bench.py::test_bench_twice`;
-   only the named tests may run, and a check that passes no test is RED. Only `check` prints OK lines, signed with a per-run token that only `gate.sh` knows. Ids marked
+   only the named tests may run, and a check that passes no test is RED. The kit judges pytest from signed records
+   of its own runner (`rust/tools/run_pytest.py`), never from a file or exit code a test could set; a test that
+   ends the process early is RED. Only `check` prints OK lines, signed with a per-run token that only `gate.sh` knows. Ids marked
    "(kit)" are run by `gate.sh` itself. `rNN.sh` is written in `RNN: tests` and changed later only in `RNN: review fix`
    commits (never in `RNN: code`, never in a commit of another step). Gate scripts run from the rex root with
    `rust/run/kernel.env` exported (`KIKO_KERNEL_LIB`, `REX_KERNEL_PY`); the kit puts the repo root and
@@ -55,7 +57,8 @@ R04 = S17, R05 = S18, R06 = S19, R07 = S20, R08 = S21, R09 = S22.
    packaging tools in `rust/tools-lib/`; the crate `rex-fs` in `rust/native/` (R05 only). New rex tests:
    `tests/kernel/test_rNN_k_*.py` (one file or more per check id `[RNN.k]`; a pre-existing test that must pass on
    the kernel backend is run from such a test in a subprocess, and import-time behaviour is tested in a
-   subprocess too: G2 forbids `importlib`, `sys.modules`, `exec` and early exits in test code). The mock upstream is the pinned kiko
+   subprocess too: G2 forbids `importlib`, `sys.modules`, `exec`, `gc`, `ctypes`, frames and early exits in any
+   spelling in test code, and `gc`, `ctypes`, frames, `os._exit` and `setattr` on modules in product code). The mock upstream is the pinned kiko
    `rust/tests/mock_upstream.py` (`$REX_KERNEL_PY/../tests/`, with kiko's `tests/support/mock_lib.py` routes such
    as `/mock/stats` at the pin); extend it only by importing it from `rust/support/mock_rex.py`, which prints the
    same `listening on HOST:PORT` line. Kit paths (`rust/tools/`,

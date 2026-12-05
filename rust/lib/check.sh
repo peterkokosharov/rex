@@ -8,11 +8,15 @@
 # What and why: an implementer once printed "verified" for checks that did not run, and red-teams made checks
 # green with commands that test nothing (`pytest --co`, `bash -n`, `cargo test --no-run`, `bash rust/lib/check.sh`),
 # with an unrelated test file, with a pytest hook that forced exit 0, with a test that wrote a passing JUnit file
-# and left with os._exit(0), and with a kikokernel.py that shadowed the pinned wrapper. So a check command is one
-# of a few fixed SHAPES bound to its check id (whitelist, below), the command is run by this file with the kit's own
-# options, a pytest run is judged from a JUnit XML file this file chose (random name in a fresh temp dir, outside
-# the repo), deleted before the run and required to be written after the run started, holding EXACTLY the named
-# tests (check_junit.py), plus the exit code; a cargo run from its "test result:" lines plus its exit code.
+# and left with os._exit(0), and with a kikokernel.py that shadowed the pinned wrapper; red-team 4 found pytest's
+# own JUnit path from inside a test (pytestconfig.option, gc, sys._getframe) and forged that file. So a check
+# command is one of a few fixed SHAPES bound to its check id (whitelist, below), the command is run by this file
+# with the kit's own options, and a pytest run goes through rust/tools/run_pytest.py (kit copy): pytest runs in a
+# CHILD process whose plugin sends HMAC-signed per-test records (per-run key handed over a pipe) to the parent; the
+# parent alone judges them (missing/unsigned/short records, a child exit code that does not match = RED) and
+# writes the JUnit XML file (random name in a fresh temp dir outside the repo) after the child exited; check_junit.py
+# then requires EXACTLY the named tests in that file, with the sha256 the parent printed. A cargo run is judged
+# from its "test result:" lines plus its exit code.
 # check_rules.py (rule G1) applies the same whitelist statically.
 # Usage in rNN.sh (exact lines, G1 grammar; see rust/RULES.md G1):
 #   set -euo pipefail
@@ -24,12 +28,13 @@
 #   python3 -m pytest -q FILE::NAME [FILE::NAME ...]   FILE = an existing tests/**/test_rNN_k.py,
 #       tests/**/test_rNN_k_*.py, rust/support/**/test_rNN_k.py or rust/support/**/test_rNN_k_*.py (the files of
 #       THIS check id; ASCII, no ".."), NAME = a top-level test function of FILE (test*), each word once. Run as:
-#       $REX_PY -I -m pytest -q -p no:cacheprovider -c pyproject.toml --rootdir . --import-mode=importlib
-#       -o "pythonpath=$REX_KERNEL_PY ." --junitxml=<fresh temp dir>/junit-<id>-<random>.xml WORDS with
-#       PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 and no PYTEST_ADDOPTS/PYTEST_PLUGINS/PYTHONPATH (-I: no cwd, no PYTHONPATH,
-#       no user site; the pinned kernel wrapper is the first sys.path entry; importlib mode puts no test folder on
-#       sys.path). Needs exit 0 and a JUnit file written by this run whose cases are exactly the named tests
-#       (parametrized ids count as their test), all passed, none skipped/xfail, no placeholder (check_junit.py).
+#       $REX_PY -I $KIT/rust/tools/run_pytest.py --junitxml <fresh temp dir>/junit-<id>-<random>.xml -- -q
+#       -p no:cacheprovider -c pyproject.toml --rootdir . --import-mode=importlib -o "pythonpath=$REX_KERNEL_PY ."
+#       WORDS (the child: $REX_PY -I ... pytest.main) with PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 and no
+#       PYTEST_ADDOPTS/PYTEST_PLUGINS/PYTHONPATH (-I: no cwd, no PYTHONPATH, no user site; the pinned kernel wrapper
+#       is the first sys.path entry; importlib mode puts no test folder on sys.path). Needs exit 0 from the parent
+#       (clean signed record stream, child exit code matching) and its JUnit file (sha256 as printed) holding exactly
+#       the named tests (parametrized ids count as their test), all passed, none skipped/xfail (check_junit.py).
 #   cargo test [ARGS]   ARGS = exactly one --test rNN_k or --test rNN_k_* (rust/native/tests/rNN_k*.rs, the test
 #       target of THIS check id) plus only: --release --locked --offline -q --quiet
 #       --manifest-path rust/native/Cargo.toml (no --lib, no filter). Needs >= 1 passed, 0 failed, 0 ignored,
@@ -41,6 +46,9 @@
 # Token: gate.sh hands a random nonce on file descriptor 3; this file reads it once and closes fd 3, so no test
 # command can see it. Each OK line carries sha256("<nonce>:<id>")[:16]; gate.sh accepts only OK lines with the
 # right token. Run by hand (no fd 3) the token is "manual" and gate.sh would not accept it.
+# REX_CHECK_TESTS=1 (gate.sh --tests-commit only): after a pytest check, check_junit.py --red-by-assertion judges
+# the same runner-written file; if the named tests FAILED by AssertionError (type from the signed records) this
+# file prints "RED-BY-ASSERT: <id> <sha256(nonce:<id>:assert)[:16]>", which gate.sh needs for every pytest line.
 # A failed check prints "FAIL: <id> (...)" and the command's last 20 output lines, and the gate goes on to the
 # next check (so one run shows every failure); check_done then exits 1. The command's own output is indented with
 # "  | ", so no line it prints can look like an OK line. Commands run with stdin from /dev/null.
@@ -144,11 +152,10 @@ _check_shape() {
   esac
 }
 
-# _check_run KIND ID OUT CMD...: run an allowed command the kit's way; exit 0 only if it passed.
-# REX_CHECK_JUNIT_KEEP=DIR (gate.sh only): a copy of each JUnit file goes to DIR/junit-<id>.xml after the verdict, so
-# gate.sh can tell an assertion failure from an import/collection error in a tests commit (rule 6, red-team T1).
+# _check_run KIND ID OUT CMD...: run an allowed command the kit's way; exit 0 only if it passed. With
+# REX_CHECK_TESTS=1 a pytest run that failed by assertion also prints the token-signed RED-BY-ASSERT line.
 _check_run() {
-  local kind="$1" id="$2" out="$3" bin junit rc tmpd w
+  local kind="$1" id="$2" out="$3" bin junit rc tmpd w sha
   local -a expect=()
   shift 3
   case "$kind" in
@@ -158,17 +165,24 @@ _check_run() {
       for w in "$@"; do expect+=(--expect "$w"); done
       tmpd="$(mktemp -d "${TMPDIR:-/tmp}/rexcheck.XXXXXXXX")" || { echo "mktemp failed" > "$out"; return 1; }
       junit="$tmpd/junit-$id-$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n').xml"; rm -f "$junit"
-      if [ -n "${REX_CHECK_JUNIT_KEEP:-}" ]; then rm -f "$REX_CHECK_JUNIT_KEEP/junit-$id.xml" "$REX_CHECK_JUNIT_KEEP/expect-$id.txt"; fi
       : > "$tmpd/start"
-      ( env -u PYTEST_ADDOPTS -u PYTEST_PLUGINS -u PYTHONPATH -u REX_CHECK_JUNIT_KEEP PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 "$bin" -I -m pytest -q \
+      ( env -u PYTEST_ADDOPTS -u PYTEST_PLUGINS -u PYTHONPATH -u REX_CHECK_TESTS PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 \
+          "$bin" -I "$_check_kit/rust/tools/run_pytest.py" --junitxml "$junit" -- -q \
           -p no:cacheprovider -c pyproject.toml --rootdir . --import-mode=importlib \
-          -o "pythonpath=${REX_KERNEL_PY:+$REX_KERNEL_PY }." --junitxml="$junit" "$@" ) < /dev/null > "$out" 2>&1
+          -o "pythonpath=${REX_KERNEL_PY:+$REX_KERNEL_PY }." "$@" ) < /dev/null > "$out" 2>&1
       rc=$?
-      python3 -I "$_check_kit/rust/tools/check_junit.py" "$junit" --min-passed 1 --newer "$tmpd/start" "${expect[@]}" \
-        >> "$out" 2>&1 || { [ "$rc" != 0 ] || rc=1; }
-      if [ -n "${REX_CHECK_JUNIT_KEEP:-}" ] && [ -d "$REX_CHECK_JUNIT_KEEP" ]; then
-        if [ -f "$junit" ]; then cp "$junit" "$REX_CHECK_JUNIT_KEEP/junit-$id.xml"; fi
-        printf '%s\n' "$@" > "$REX_CHECK_JUNIT_KEEP/expect-$id.txt"
+      # the parent's own last line (child lines are relayed with "> " in front, so none can look like it)
+      sha="$(sed -n 's/^RUN_PYTEST: .* sha256=\([0-9a-f]\{64\}\)$/\1/p' "$out" | tail -n 1)"
+      if [ -z "$sha" ]; then
+        echo "RED: no RUN_PYTEST line from the kit runner" >> "$out"; [ "$rc" != 0 ] || rc=1
+      elif ! python3 -I "$_check_kit/rust/tools/check_junit.py" "$junit" --min-passed 1 --newer "$tmpd/start" \
+          --sha256 "$sha" "${expect[@]}" >> "$out" 2>&1; then
+        [ "$rc" != 0 ] || rc=1
+      fi
+      if [ -n "$sha" ] && [ "${REX_CHECK_TESTS:-}" = 1 ] && [ "$rc" != 0 ] && python3 -I \
+          "$_check_kit/rust/tools/check_junit.py" "$junit" --newer "$tmpd/start" --sha256 "$sha" "${expect[@]}" \
+          --red-by-assertion >> "$out" 2>&1; then
+        printf 'RED-BY-ASSERT: %s %s\n' "$id" "$(_check_token "$id:assert")"   # to the gate, not into $out
       fi
       rm -rf "$tmpd" ;;
     cargo)

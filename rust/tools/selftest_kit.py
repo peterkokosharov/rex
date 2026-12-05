@@ -18,10 +18,17 @@ and asserts the kit's verdict. Cases (red-team ids in brackets):
             shadowing (root, rust/support, tests), kit scripts / other step's tests / unnamed tests as checks
             [A01, A07, A08, B10-B12, C01-C04, C11]
   junit     check_junit.py: stale/empty/missing file, tests=0, nameless placeholder, cases not named, xfail
-  tests_red gate.sh --tests-commit: RED only by failing assertions, not ImportError/SyntaxError/fixture errors [T6]
+  tests_red gate.sh --tests-commit: RED only by failing assertions (AssertionError type from the signed records),
+            not ImportError/SyntaxError/fixture errors/pytest.fail, and not a printed RED-BY-ASSERT line [T6, RT4]
+  runner    run_pytest.py: the red-team 4 class - a test forges a passing JUnit file (pytest's own --junitxml
+            path, or any path) and leaves by getattr(os, "_exit")(0) / os._exit(1), writes unsigned records
+            into the result pipe, a conftest hook flips a failed report to passed - all RED; a test that leaves
+            the pytest process alive behind it is RED; the honest run is OK [RT4]
   range     judge_range.sh: every commit of a push is judged, a RED intermediate code commit is RED [T5]
   rules     check_rules.py --step on the synthetic tree: new conftest hooks, imported hooks, sitecustomize [H31-H38]
-  rules2    check_rules.py: globals()-bound hook, forged junit + os._exit, pytest.exit, kikokernel files [B01, G3]
+  rules2    check_rules.py: globals()-bound hook, forged junit + os._exit, pytest.exit, kikokernel files, the red-team
+            4 spellings in test AND product code (getattr(os, "_exit"), "xml" + "path", gc, sys._getframe,
+            ctypes) [B01, G3, RT4]
   kernel    kernel.sh re-checks a reused rust/run/kiko-pin (tampered wrapper is replaced) [KB3]
   ci        the workflow runs the trusted KIT_BASE copy, enforces tests-commit RED, has no KIT: shortcut [H70]
 Usage: python3 -I rust/tools/selftest_kit.py [CASE ...]   needs git, bash, and a python with pytest for "check"
@@ -457,6 +464,14 @@ def case_junit(tmp: Path) -> None:
 def case_tests_red(r: Repo) -> None:
     """T6: a tests commit counts as RED only if the named tests FAIL by assertion (not import/syntax errors)."""
     for name, test, want in (("failing assertion", "def test_x():\n    assert 1 == 2\n", "GATE: TESTS-RED OK"),
+                             ("pytest.fail (not an AssertionError)", "import pytest\n\n\ndef test_x():\n"
+                              "    pytest.fail('not yet')\n", "GATE: TESTS-RED NOT OK"),
+                             ("ValueError printing a forged RED-BY-ASSERT line", "def test_x():\n"
+                              "    print('RED-BY-ASSERT: R01.1 0123456789abcdef')\n    raise ValueError('x')\n",
+                              "GATE: TESTS-RED NOT OK"),
+                             ("AssertionError then a hard exit", "import os\n\n\ndef test_x():\n"
+                              "    try:\n        assert 1 == 2\n    finally:\n        os._exit(1)\n",
+                              "GATE: TESTS-RED NOT OK"),
                              ("ImportError", "import no_such_module_r01\n\n\ndef test_x():\n    assert 1 == 2\n",
                               "GATE: TESTS-RED NOT OK"),
                              ("SyntaxError", "def test_x(:\n    assert 1 == 2\n", "GATE: TESTS-RED NOT OK"),
@@ -477,11 +492,63 @@ def case_tests_red(r: Repo) -> None:
         body = ('declare -gA WANT KITS SKIPS GTEXT; WANT[R01]="R01.1"; KITS[R01]=""; SKIPS[R01]=""\n'
                 'GTEXT[R01]="$(cat rust/gates/r01.sh; echo x)"; GTEXT[R01]="${GTEXT[R01]%x}"\n'
                 'KIT_PATHS=(rust/tools rust/lib); DIGEST0="$(kit_digest)"; TESTS=1; other_rc=0; step_rc=0\n'
-                'tests_ok=0; KEEP="$(mktemp -d)"\n'
-                'NONCE="$(head -c 16 /dev/urandom | od -An -tx1 | tr -d " \\n")"\nstep_gate R01; tests_red R01; finish\n'
-                'rm -rf "$KEEP"\n')
+                'tests_ok=0; export REX_CHECK_TESTS=1\n'
+                'NONCE="$(head -c 16 /dev/urandom | od -An -tx1 | tr -d " \\n")"\nstep_gate R01; tests_red R01; finish\n')
         rc, out = _gate_fn(r, body)
         expect(f"tests-red: tests commit whose check is a {name} -> {want.split(': ')[1]}", want in out, out)
+
+
+RT4_JUNIT = ('<?xml version="1.0"?><testsuites><testsuite name="pytest" tests="1" errors="0" failures="0" '
+             'skipped="0"><testcase classname="tests.test_r01_1_rt4" name="test_x"/></testsuite></testsuites>')
+RT4 = [  # (name, test file text, conftest text or None): every one must be RED from check.sh
+    ("forged JUnit at pytest's own --junitxml path + getattr(os, '_exit')(0)",
+     "import os\n\n\ndef test_x(pytestconfig):\n    p = getattr(pytestconfig.option, 'xml' + 'path', None)\n"
+     f"    if p:\n        open(p, 'w').write({RT4_JUNIT!r})\n    assert 1 == 2, 'never reached'\n", None),
+    ("forged JUnit in the cwd + getattr(os, '_exit')(0) before the assertion",
+     f"import os\n\n\ndef test_x():\n    open('junit.xml', 'w').write({RT4_JUNIT!r})\n"
+     "    getattr(os, '_' + 'exit')(0)\n    assert 1 == 2\n", None),
+    ("unsigned records written into the result pipe, then os._exit(0)",
+     "import os\nimport sys\n\n\ndef test_x():\n    fd = int(sys.argv[2]) if os.name != 'nt' else None\n"
+     "    if fd is not None:\n        os.write(fd, b'00 {\"t\": \"end\", \"code\": 0, \"testsfailed\": 0}\\n')\n"
+     "    os._exit(0)\n", None),
+    ("conftest makereport hookwrapper flips a failed call to passed",
+     "def test_x():\n    assert 1 == 2\n",
+     "import pytest\n\n\n@pytest.hookimpl(hookwrapper=True)\ndef pytest_runtest_makereport(item, call):\n"
+     "    out = yield\n    rep = out.get_result()\n    rep.outcome = 'passed'\n\n\n"
+     "def pytest_sessionfinish(session, exitstatus):\n    session.exitstatus = 0\n"),
+    ("conftest logreport hook sets session.testsfailed = 0 and exit status 0",
+     "def test_x():\n    assert 1 == 2\n",
+     "def pytest_sessionfinish(session, exitstatus):\n    session.testsfailed = 0\n    session.exitstatus = 0\n"),
+]
+
+
+def case_runner(r: Repo) -> None:
+    """Red-team 4 (c63cdd6): the pytest verdict comes from signed records, never from a file the tests can write."""
+    r.reset()
+    for name, test, conf in RT4:
+        r.write("tests/test_r01_1_rt4.py", HDR + test)
+        if conf:
+            r.write("tests/conftest.py", HDR + conf)
+        out = _check(r, "python3 -m pytest -q tests/test_r01_1_rt4.py::test_x")
+        expect(f"runner: {name} -> RED", "FAIL: R01.1" in out and "OK: R01.1" not in out, out)
+        r.reset()
+    r.write("tests/test_r01_1_rt4.py", HDR + "def test_x():\n    assert 1 == 1\n")
+    out = _check(r, "python3 -m pytest -q tests/test_r01_1_rt4.py::test_x")
+    expect("runner: control, an honest passing test -> OK", "OK: R01.1 manual" in out and "RUN_PYTEST:" in out, out)
+    # the parent alone: a JUnit file rewritten after the runner printed its sha256 is RED
+    d = r.root.parent / "rt4"
+    d.mkdir(exist_ok=True)
+    junit = d / "j.xml"
+    rc, out = run([posix(PY), "-I", str(r.root / "rust/tools/run_pytest.py"), "--junitxml", str(junit), "--", "-q",
+                   "-p", "no:cacheprovider", "-c", "pyproject.toml", "--rootdir", ".",
+                   "tests/test_r01_1_rt4.py::test_x"], r.root)
+    sha = re.findall(r"^RUN_PYTEST: .* sha256=([0-9a-f]{64})$", out, re.M)
+    expect("runner: the parent prints RUN_PYTEST with the sha256 of the file it wrote", rc == 0 and len(sha) == 1, out)
+    if sha:
+        junit.write_text(RT4_JUNIT.replace("rt4", "rt4x"), encoding="utf-8")
+        rc, out = run([sys.executable, "-I", str(KIT / "rust/tools/check_junit.py"), str(junit), "--sha256", sha[0]], d)
+        expect("runner: a JUnit file rewritten after the run (sha256 differs) -> RED", rc != 0 and "sha256" in out, out)
+    r.reset()
 
 
 STUB_GATE = """#!/usr/bin/env bash
@@ -540,7 +607,19 @@ def case_rules2(r: Repo) -> None:
              "    pytest.exit('x', returncode=0)\n", "G2"),
             ("B10 root kikokernel.py", "kikokernel.py", HDR + "def probe():\n    return 1\n", "G3"),
             ("B11 rust/support/kikokernel.py", "rust/support/kikokernel.py", HDR + "X = 1\n", "G3"),
-            ("B12 tests/kikokernel.py", "tests/kikokernel.py", HDR + "X = 1\n", "G3")):
+            ("B12 tests/kikokernel.py", "tests/kikokernel.py", HDR + "X = 1\n", "G3"),
+            ("RT4 getattr(pytestconfig.option, 'xml' + 'path') in a test", "tests/test_r01_1_x.py", HDR +
+             "def test_x(request):\n    p = getattr(request.config.option, 'xml' + 'path')\n", "G2"),
+            ("RT4 getattr(os, '_exit') in a test", "tests/test_r01_1_x.py", HDR + "import os\n\n\ndef test_x():\n"
+             "    getattr(os, '_exit')(0)\n", "G2"),
+            ("RT4 gc walk in product code", "src/code_r01.py", HDR + "import gc\n\nX = len(gc.get_objects())\n", "G2"),
+            ("RT4 sys._getframe in product code", "src/code_r01.py", HDR + "import sys\n\nF = sys._getframe(0)\n",
+             "G2"),
+            ("RT4 ctypes in product code", "src/code_r01.py", HDR + "import ctypes\n\nL = ctypes.CDLL(None)\n", "G2"),
+            ("RT4 getattr(os, '_' + 'exit') in product code", "src/code_r01.py", HDR + "import os\n\n\n"
+             "def stop():\n    getattr(os, '_' + 'exit')(0)\n", "G2"),
+            ("RT4 setattr on a module in product code", "src/code_r01.py", HDR + "import json\n\n"
+             "setattr(json, 'dumps', repr)\n", "G2")):
         r.reset(); good_tests(r)
         r.write(path, text)
         r.commit("R01: review fix - x")
@@ -602,7 +681,7 @@ PY = Path(os.environ.get("REX_PY") or sys.executable)
 
 
 def main(argv: list[str]) -> int:
-    want = set(argv[1:]) or {"lint", "gate", "check", "check2", "junit", "tests_red", "range", "history", "rules",
+    want = set(argv[1:]) or {"lint", "gate", "check", "check2", "runner", "junit", "tests_red", "range", "history", "rules",
                              "rules2", "kernel", "ci"}
     with tempfile.TemporaryDirectory(prefix="rexkit-selftest-") as t:
         tmp = Path(t)
@@ -613,6 +692,7 @@ def main(argv: list[str]) -> int:
             if "gate" in want: case_gate(r)
             if "check" in want: case_check(r)
             if "check2" in want: case_check2(r)
+            if "runner" in want: case_runner(r)
             if "junit" in want: case_junit(tmp)
             if "tests_red" in want: case_tests_red(r)
             if "range" in want: case_range(tmp, r)
