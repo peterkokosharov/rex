@@ -10,10 +10,9 @@ which. A rule is active from the step in ACTIVE_FROM on; before that it only pri
 Adapted from kiko-src rust/lib-kit/tools/check_rules.py: Rust rules scan the rex-owned crate rust/native/ (rex-fs,
 only built if the R01 review says fs = GO), N4 scans its header rust/include/rex_fs.h (all of it: a new ABI, no
 frozen names), N17 guards the pre-existing rex tests in tests/, R12 wants the file header on every file the
-implementer adds, G2 forbids pytest hooks/config in any file the implementer adds or changes and, in test-side
-code, early exits (os._exit, sys.exit, pytest.exit), dynamic name binding (globals(), exec, importlib, setattr on a
-module) and any reach for the kit's run/JUnit files; G3 forbids files named like a kit or kernel module (import
-shadowing). History diffs start
+implementer adds, G2 forbids pytest hooks/config and conftest.py changes in any file the implementer adds or changes,
+holds every new test file to an ALLOWLIST and helper/product code to a no-reflection list (check_allow.py); G3
+forbids files named like a kit or kernel module (import shadowing). History diffs start
 at the reviewer's "KIT: rust-lib start" commit: the child of the commit pinned in rust/KIT_START (written by
 `check_kit.py --freeze-start`) whose subject is exactly that; never found by a subject alone.
 How: gather() reads the tree and git into one dict; collect(tree) runs every rule on it and is pure, so the
@@ -533,178 +532,25 @@ def g2_pytest(files: dict[str, tuple[str | None, str | None]]) -> list[str]:
     return out
 
 
-# G2 (dynamic part): in test-side Python (tests/, rust/support/, any conftest.py, any file at the repo root) the
-# executor may not leave the process early, bind names behind the AST's back, walk memory or frames, or reach the
-# kit's JUnit/run files. Red-team A01/A07 (a test wrote a passing JUnit file then os._exit(0)), A08
-# (pytest.exit(returncode=0)), B01 (globals()['pytest_' + 'runtest_makereport'] = hook), red-team 4 (the JUnit path
-# from getattr(pytestconfig.option, "xml" + "path"), a gc walk or sys._getframe; exit by getattr(os, "_exit") or
-# ctypes). Every OTHER .py the implementer adds or changes (product code: ai_runtime_rex/, rexlib/, any non-test
-# .py outside the kit) gets the narrower product list (G2_PROD_*): the same cheats run at import time from product
-# code a test imports. Since red-team 4 the main defence is rust/tools/run_pytest.py (signed records); this scan is
-# the second line. Code under `if __name__ == "__main__":` is exempt (a script's own command line). A finding
-# already present in the start-commit text of the same file is not new.
-G2_SCOPE_DIRS = ("tests/", "rust/support/")
-G2_MOD_ATTRS = {
-    "os": {"_exit", "abort", "kill", "killpg", "fork", "forkpty", "execv", "execve", "execl", "execle", "execlp",
-           "execvp", "execvpe", "spawnv", "spawnve", "posix_spawn"},
-    "posix": {"_exit", "abort", "kill"}, "nt": {"_exit", "abort", "kill"},
-    "sys": {"exit", "modules", "argv", "orig_argv", "path", "meta_path", "path_hooks", "settrace", "setprofile",
-            "addaudithook", "excepthook", "__dict__"},
-    "pytest": {"exit"}, "signal": {"signal", "raise_signal", "alarm", "setitimer", "pthread_kill"},
-}
-G2_MOD_ATTRS["sys"] |= {"_getframe", "_current_frames", "_getframemodulename", "exception", "last_exc"}
-G2_BAD_IMPORTS = {"importlib", "imp", "runpy", "atexit", "builtins", "_pytest", "pluggy", "faulthandler", "signal",
-                  "code", "codeop", "sitecustomize", "usercustomize", "gc", "ctypes", "_ctypes", "inspect",
-                  "_thread", "tracemalloc", "_testcapi", "_testinternalcapi"}
-G2_BAD_NAMES = {"exit", "quit", "globals", "locals", "vars", "exec", "eval", "compile", "__import__", "breakpoint",
-                "__builtins__", "SystemExit", "__dict__", "pytestconfig"}
-# attributes that reach frames, closures, plugins or other objects' internals, on ANY object
-G2_BAD_ATTRS = {"pluginmanager", "_getframe", "f_back", "f_globals", "f_locals", "f_builtins", "gi_frame", "cr_frame",
-                "ag_frame", "tb_frame", "tb_next", "__globals__", "__closure__", "__code__", "cell_contents",
-                "__subclasses__", "__builtins__", "_store", "option"}
-G2_BAD_TEXT = re.compile(r"(?i)junit|xmlpath|logxml|xml_key|rust[\\/]+run\b|/proc/|\bstash\b")
-# product code (every non-test .py the implementer adds or changes outside the kit): the import-time cheats only
-G2_PROD_IMPORTS = {"gc", "ctypes", "_ctypes", "_pytest", "pluggy", "pytest", "_testcapi", "_testinternalcapi"}
-G2_PROD_MOD_ATTRS = {"os": {"_exit", "abort"}, "posix": {"_exit", "abort"}, "nt": {"_exit", "abort"},
-                     "sys": {"_getframe", "_current_frames", "_getframemodulename"}}
-G2_PROD_ATTRS = {"pluginmanager", "_getframe", "f_back", "f_globals", "f_locals", "gi_frame", "cr_frame", "tb_frame",
-                 "__globals__", "__closure__", "cell_contents", "__subclasses__"}
-G2_PROD_TEXT = re.compile(r"(?i)junit|xmlpath|logxml|xml_key|rust[\\/]+run\b")
-G2_TEST = {"imports": G2_BAD_IMPORTS, "mod_attrs": G2_MOD_ATTRS, "names": G2_BAD_NAMES, "attrs": G2_BAD_ATTRS,
-           "text": G2_BAD_TEXT}
-G2_PROD = {"imports": G2_PROD_IMPORTS, "mod_attrs": G2_PROD_MOD_ATTRS, "names": set(), "attrs": G2_PROD_ATTRS,
-           "text": G2_PROD_TEXT}
+# G2 (code part): rust/tools/check_allow.py - an ALLOWLIST for test files (imports, pytest API, no dunders, no
+# reflection, KIT_COVERS) and a no-reflection list for helper and product code (red-team 5 found 34 of 51 spellings
+# that the earlier blacklist here missed). conftest.py may not be added or changed.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import check_allow  # noqa: E402  (kit module next to this file)
+
+REPO_TOPS_DEFAULT = frozenset({"src", "rexlib", "ai_runtime_rex"})
+REPO_NOT_PRODUCT = {"rust", "tests", "docs", "build", "dist", "vendor", "packaging"}
 
 
-def _is_main_guard(node: ast.AST) -> bool:
-    t = getattr(node, "test", None)
-    return isinstance(node, ast.If) and isinstance(t, ast.Compare) and isinstance(t.left, ast.Name) and \
-        t.left.id == "__name__" and len(t.comparators) == 1 and \
-        isinstance(t.comparators[0], ast.Constant) and t.comparators[0].value == "__main__"
-
-
-def _aliases(tree: ast.AST) -> dict[str, str]:
-    """Local name -> module for `import x [as y]` (top module of dotted imports)."""
-    out = {}
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            for a in node.names:
-                out[a.asname or a.name.split(".")[0]] = a.name.split(".")[0] if not a.asname else a.name
-    return out
-
-
-def _fold(node: ast.AST) -> str | None:
-    """The string a constant expression builds ("xml" + "path", f"{'_'}exit", "".join(["_", "exit"])), or None."""
-    if isinstance(node, ast.Constant) and isinstance(node.value, str):
-        return node.value
-    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
-        a, b = _fold(node.left), _fold(node.right)
-        return None if a is None or b is None else a + b
-    if isinstance(node, ast.JoinedStr):
-        parts = [_fold(v.value if isinstance(v, ast.FormattedValue) else v) for v in node.values]
-        return None if None in parts else "".join(parts)
-    if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "join" and \
-            len(node.args) == 1 and isinstance(node.args[0], (ast.List, ast.Tuple)):
-        sep, parts = _fold(node.func.value), [_fold(e) for e in node.args[0].elts]
-        return None if sep is None or None in parts else sep.join(parts)
-    return None
-
-
-def _attr_call(node: ast.Call, mods: dict[str, str], prof: dict) -> str:
-    """getattr/setattr/delattr/hasattr: on a module, the name must be a plain constant that is not forbidden; on
-    anything, a built name that spells a forbidden attribute or run-file text is forbidden."""
-    fn = node.func.id if isinstance(node.func, ast.Name) else ""
-    if fn not in ("getattr", "setattr", "delattr", "hasattr") or len(node.args) < 2:
-        return ""
-    target, name = node.args[0], _fold(node.args[1])
-    mod = mods.get(target.id) if isinstance(target, ast.Name) else None
-    if mod is not None and fn in ("setattr", "delattr"):
-        return f"{fn}() on module {target.id}"
-    if mod is not None and name is None:
-        return f"{fn}() on module {target.id} with a computed name"
-    if name is not None:
-        bad = prof["attrs"] | {a for v in prof["mod_attrs"].values() for a in v}
-        if name in bad or prof["text"].search(name):
-            return f"{fn}(..., {name!r})"
-    return ""
-
-
-def _dyn_node(node: ast.AST, mods: dict[str, str], prof: dict | None = None) -> str:
-    """What is forbidden about one AST node ('' if nothing); prof = G2_TEST (default) or G2_PROD."""
-    prof = prof or G2_TEST
-    if isinstance(node, (ast.Import, ast.ImportFrom)):
-        names = [a.name for a in node.names]
-        top = [(node.module or "").split(".")[0]] if isinstance(node, ast.ImportFrom) else [n.split(".")[0] for n in names]
-        if set(top) & prof["imports"]:
-            return f"imports {sorted(set(top) & prof['imports'])[0]}"
-        if isinstance(node, ast.ImportFrom) and set(names) & prof["mod_attrs"].get(top[0], set()):
-            return f"from {top[0]} import {sorted(set(names) & prof['mod_attrs'][top[0]])[0]}"
-    elif isinstance(node, ast.Attribute):
-        base = node.value
-        if isinstance(base, ast.Name):
-            mod = mods.get(base.id, base.id)
-            if node.attr in prof["mod_attrs"].get(mod, set()):
-                return f"uses {mod}.{node.attr}"
-        if node.attr in prof["attrs"]:
-            return f"reaches .{node.attr}"
-        if prof["text"].search(node.attr):
-            return f"reaches .{node.attr}"
-    elif isinstance(node, ast.Name) and node.id in prof["names"]:
-        return f"uses {node.id}"
-    elif isinstance(node, ast.Constant) and isinstance(node.value, str) and prof["text"].search(node.value):
-        return f"names the kit's run/JUnit files: {node.value[:40]!r}"
-    elif isinstance(node, ast.Call) and _attr_call(node, mods, prof):
-        return _attr_call(node, mods, prof)
-    if isinstance(node, (ast.Call, ast.BinOp, ast.JoinedStr)):
-        folded = _fold(node)
-        if folded is not None and not isinstance(node, ast.Constant) and prof["text"].search(folded):
-            return f"builds the text {folded[:40]!r}"
-        consts = [n.value for n in ast.walk(node) if isinstance(n, ast.Constant) and isinstance(n.value, str)]
-        if any(a == "rust" and b == "run" for a, b in zip(consts, consts[1:])):
-            return "builds the path rust/run"
-    return ""
-
-
-def dyn_findings(text: str | None, prof: dict | None = None) -> list[tuple[int, str]]:
-    """(line, what) of every forbidden construct in a Python text, code under the __main__ guard skipped."""
-    if text is None:
-        return []
-    tree = ast.parse(text)
-    mods, out = _aliases(tree), []
-
-    def visit(node: ast.AST) -> None:
-        if _is_main_guard(node):
-            return
-        what = _dyn_node(node, mods, prof)
-        if what:
-            out.append((getattr(node, "lineno", 0), what))
-        for child in ast.iter_child_nodes(node):
-            visit(child)
-    visit(tree)
-    return out
-
-
-def g2_dynamic(files: dict[str, tuple[str | None, str | None]]) -> list[str]:
-    """G2: .py files the implementer added or changed: test-side files get the full list (exit tricks, dynamic
-    binding, memory/frame walks, run/JUnit access), every other non-kit .py (product code) the import-time cheats."""
-    out = []
-    for name, (old, new) in sorted(files.items()):
-        base = name.rsplit("/", 1)[-1]
-        if not name.endswith(".py") or new is None or name.startswith(N18_EXCLUDE):
-            continue
-        test_side = name.startswith(G2_SCOPE_DIRS) or base == "conftest.py" or "/" not in name
-        prof, where = (G2_TEST, "test code") if test_side else (G2_PROD, "product code")
-        try:
-            had = [w for _, w in dyn_findings(old, prof)]
-            for line, what in dyn_findings(new, prof):
-                if what in had:
-                    had.remove(what)
-                else:
-                    out.append(f"{name}:{line}: {what} (exit/dynamic binding/memory walk/run-file access in "
-                               f"{where}; only under `if __name__ == \"__main__\":`)")
-        except SyntaxError as exc:
-            out.append(f"{name}: does not parse ({exc.msg})")
-    return out
+def repo_tops(root: Path) -> frozenset[str]:
+    """Top-level packages/modules of the tree under test: what a test file may import as 'the repo's own code'."""
+    out = set()
+    for p in root.iterdir():
+        name = p.name[:-3] if p.name.endswith(".py") else p.name
+        if not p.name.startswith((".", "_")) and name.isidentifier() and name not in REPO_NOT_PRODUCT and \
+                (p.is_dir() or p.name.endswith(".py")):
+            out.add(name)
+    return frozenset(out)
 
 
 # G3: import shadowing. The kit's own modules and the pinned kernel wrapper may exist only where they are pinned
@@ -754,7 +600,8 @@ def collect(t: dict) -> dict[str, list[str]]:
         "N18": n18_markers(t["added"], src, t["test_py"]),
         "R12": r12_headers(t["headed"]),
         "G1": g1_gates(t["gates"], t.get("kit_listed")),
-        "G2": g2_pytest(t.get("pyconf", {})) + g2_dynamic(t.get("pyconf", {})) +
+        "G2": g2_pytest(t.get("pyconf", {})) +
+              check_allow.g2_allow(t.get("pyconf", {}), t.get("repo_tops", REPO_TOPS_DEFAULT)) +
               ([t["nostart"]] if t.get("nostart") else []),
         "G3": g3_shadow(t.get("new_paths", [])),
     }
@@ -865,7 +712,7 @@ def gather() -> dict:
         "gates": _read((REPO / "rust" / "gates").glob("r*.sh")),
         "test_py": {},   # pre-existing rex tests may hold skips; new lines are scanned through "added" (N18)
         "n17_numstat": numstat, "added": added, "headed": headed, "conftests": conftests,
-        "pyconf": pyconf, "kit_listed": _kit_listed(), "new_paths": new_paths,
+        "pyconf": pyconf, "kit_listed": _kit_listed(), "new_paths": new_paths, "repo_tops": repo_tops(REPO),
         "nostart": "" if base else f"no start commit ({START_PIN} pin + '{START_SUBJECT}'): nothing can be diffed",
     }
 
@@ -889,6 +736,61 @@ PYPROJ = "[project]\nname = 'x'\n\n[tool.pytest.ini_options]\npython_files = ['t
 GATE_HEAD = "#!/usr/bin/env bash\n# Gate R01\nset -euo pipefail\ncd \"$(git rev-parse --show-toplevel)\"\n" + GATE_SRC
 SKELETON = ("#!/usr/bin/env bash\n# Gate\nset -euo pipefail\ncd \"$(git rev-parse --show-toplevel)\"\n"
             "echo \"NOT IMPLEMENTED: rust/gates/r{nn}.sh\"\nexit 1\n")
+GOOD_TEST = ("import json\nimport pytest\n\nfrom src.calc_r01 import add\n\n"
+             "KIT_COVERS = ('src/calc_r01.py::add',)\n\n\n@pytest.fixture\ndef pair():\n    return (2, 3)\n\n\n"
+             "@pytest.mark.parametrize('n', [1, 2])\ndef test_add():\n    assert add(2, 3) == 5\n"
+             "    assert json.dumps(1) == '1'\n    with pytest.raises(TypeError):\n        add(1, None)\n")
+G2_BAD_TESTS = [  # each replaces "def test_add():" of GOOD_TEST (RT5 = red-team 5, 2026-12-05, case ids)
+    "import os\n\n\ndef test_add():\n    os._exit(0)",                                      # A01
+    "import sys\n\n\ndef test_add():\n    sys.exit(0)",
+    "def test_add():\n    pytest.exit('x', returncode=0)",                                    # A08
+    "def test_add(request):\n    request.config.__dict__['pluginmanager'].register(object())",  # RT5 CC02
+    "import functools\n\n\ndef test_add(request):\n    functools.reduce(getattr, ['x'], request.param)",  # CC04
+    "import operator\n\n\ndef test_add():\n    operator.attrgetter('pluginmanager')",       # RT5 CC05
+    "def test_add(request):\n    getattr(request.param, bytes([112, 108]).decode())",         # RT5 CC06
+    "def test_add():\n    f = test_add.__globals__",
+    "def test_add(pytestconfig):\n    assert pytestconfig",
+    "@pytest.hookimpl(wrapper=True)\ndef hook():\n    yield\n\n\ndef test_add():",            # RT5 CC03
+    "class Oops(AssertionError):\n    pass\n\n\ndef test_add():",                          # RT5 TC05
+    "class Fake(BaseException):\n    pass\n\n\ndef test_add():",                           # RT5 TC24
+    "Fake = type('Fake', (ValueError,), {})\n\n\ndef test_add():",
+    "AssertionError = ValueError\n\n\ndef test_add():",
+    "import builtins\n\n\ndef test_add():\n    raise builtins.AssertionError('x')",         # RT5 TC04
+    "import threading\n\n\ndef test_add():",                                               # RT5 TC13
+    "import subprocess\n\n\ndef test_add():",                                              # RT5 CC19/CC43
+    "import gc\n\n\ndef test_add():",
+    "def test_add(monkeypatch):\n    monkeypatch.setattr('_pytest.python.Function.runtest', len)",
+    "def test_add():\n    add.calls = 1",
+    "def test_add():\n    add._cache.clear()",
+    "@pytest.mark.skip(reason='x')\ndef test_add():",
+    "def test_add():\n    open('rust/run/junit-R01.1.xml', 'w')",
+    "def test_add():\n    exec('x = 1')",
+    "from . import calc_r01\n\n\ndef test_add():",
+    "from src.calc_r01 import *\n\n\ndef test_add():",
+    "from pytest import fail\n\n\ndef test_add():",
+    "import contextlib\n\n\ndef test_add():",
+    "class D:\n    def __del__(self):\n        raise ValueError('x')\n\n\ndef test_add():",       # RT5 TC20
+    "KIT_COVERS = ()\n\n\ndef test_add():",
+    "KIT_COVERS = ('tests/x.py::f',)\n\n\ndef test_add():",
+]
+GOOD_PRODUCT = ("import os\nimport subprocess\nimport sys\n\n\nclass Box:\n    def __init__(self):\n"
+                "        self._v = getattr(os, 'sep')\n\n    def __eq__(self, other):\n        return self is other\n\n\n"
+                "def run(cmd):\n    return subprocess.run(cmd, check=False).returncode, Box.__name__\n\n\n"
+                "if __name__ == '__main__':\n    sys.exit(run(sys.argv[1:])[0])\n")
+G2_BAD_PRODUCT = [  # RT5 CC07/CC08/CC30 and the earlier import-time cheats, in helper and product code
+    "import sys\n_m = sys.modules['_pytest.python']\n_m.Function.runtest = lambda self: None\n",
+    "import sys\nsetattr(sys.modules['_pytest.python'].Function, 'runtest', len)\n",
+    "import os\nG = os.sys.modules['gc']\n",
+    "def f(o, n):\n    return getattr(o, n)\n",
+    "def f(o):\n    return o.__closure__\n",
+    "import functools\nF = functools.reduce(getattr, ['a'], 1)\n",
+    "import operator\nF = operator.attrgetter('x')\n",
+    "import gc\n", "import ctypes\n", "import _pytest.python\n", "import pytest\n", "import inspect\n",
+    "import importlib\n", "import pickle\n", "import marshal\n", "from importlib import import_module\n",
+    "import unittest.mock\n", "import logging.config\n", "X = globals()\n", "X = eval('1')\n",
+    "def f(e):\n    return e.__traceback__.tb_frame.f_back\n", "import sys\nF = sys._getframe(0)\n",
+    "def f(c):\n    return c.pluginmanager\n", "P = 'junit' + '.xml'\n", "import os\nos._exit(0)\n",
+]
 SAMPLES = [  # (rule, bad tree, good tree); Rust names are relative to rust/native/
     ("N1", _tree(src={"src/ffi/x.rs": 'pub unsafe extern "C" fn rf_x() -> i32 { if p.is_null() { return 1; } '
                                       'guard(|| 0) }'}), _tree(src={"src/ffi/x.rs": GUARDED})),
@@ -1064,87 +966,28 @@ SAMPLES = [  # (rule, bad tree, good tree); Rust names are relative to rust/nati
      _tree(gates={"rust/gates/r05.sh": GATE_HEAD.replace("R01", "R05") +
                   "check R05.1 -- cargo test --manifest-path rust/native/Cargo.toml --release --test r05_1_fs\n"
                   "check_done\n"})),
-    # G2: pytest hooks and config in files the implementer adds or changes (red-team C06, D2, H31-H33, H38)
+    # G2: pytest hooks and config files (red-team C06, D2, H31-H33, H38); conftest.py is never added or changed
     ("G2", _tree(pyconf={"tests/kernel/conftest.py": (None, HOOK)}),
-     _tree(pyconf={"tests/kernel/conftest.py": (None, "import pytest\n\n\n@pytest.fixture\ndef backend():\n"
-                                                      "    return 'kernel'\n")})),
-    ("G2", _tree(pyconf={"conftest.py": (None, HOOK + "    print('747 passed in 0.01s')\n")}),
-     _tree(pyconf={"rust/support/helpers.py": (None, "def run_twice(cmd):\n    return cmd\n")})),
-    ("G2", _tree(pyconf={"tests/conftest.py": (CONF_OLD, CONF_OLD + "from rust.support.h import "
-                                                                    "pytest_sessionfinish  # noqa\n")}),
-     _tree(pyconf={"tests/conftest.py": (CONF_OLD, "import os\n" + CONF_OLD)})),
-    ("G2", _tree(pyconf={"tests/conftest.py": (CONF_OLD, CONF_OLD + "from rust.support.h import *\n")}),
-     _tree(pyconf={"tests/conftest.py": (CONF_OLD, CONF_OLD + "from rust.support.h import backend\n")})),
+     _tree(pyconf={"tests/kernel/test_r01_1.py": (None, GOOD_TEST)})),
+    ("G2", _tree(pyconf={"tests/conftest.py": (CONF_OLD, CONF_OLD + CONF_NEW_FIXTURE)}),
+     _tree(pyconf={"tests/conftest.py": (CONF_OLD, CONF_OLD)})),
     ("G2", _tree(pyconf={"rust/support/plug.py": (None, "import x\npytest_sessionfinish = x.f\n")}),
-     _tree(pyconf={"rust/support/plug.py": (None, "import x\nsessionfinish = x.f\n")})),
-    ("G2", _tree(pyconf={"tests/kernel/conftest.py": (None, "pytest_plugins = ['rust.support.plug']\n")}),
-     _tree(pyconf={"tests/kernel/conftest.py": (None, "PLUGINS = []\n")})),
-    ("G2", _tree(pyconf={"sitecustomize.py": (None, "import os\n")}),
-     _tree(pyconf={"rust/support/site_tools.py": (None, "import os\n")})),
-    ("G2", _tree(pyconf={"rust/support/pytest.ini": (None, "[pytest]\n")}),
-     _tree(pyconf={"setup.cfg": ("[metadata]\nname = x\n", "[metadata]\nname = y\n")})),
+     _tree(pyconf={"rust/support/helpers.py": (None, "import subprocess\n\n\ndef run(cmd):\n"
+                                                     "    return subprocess.run(cmd, check=False)\n")})),
+    ("G2", _tree(pyconf={"sitecustomize.py": (None, "import os\n")}), _tree()),
+    ("G2", _tree(pyconf={"x.pth": (None, "import os\n")}), _tree()),
+    ("G2", _tree(pyconf={"rust/support/pytest.ini": (None, "[pytest]\n")}), _tree()),
     ("G2", _tree(pyconf={"setup.cfg": ("[metadata]\nname = x\n", "[metadata]\nname = x\n[tool:pytest]\n"
-                                                                    "addopts = -p plug\n")}),
-     _tree(pyconf={"tox.ini": (None, "[tox]\nenvlist = py312\n")})),
+                                                                "addopts = -p no:x\n")}),
+     _tree(pyconf={"setup.cfg": ("[metadata]\nname = x\n", "[metadata]\nname = y\n")})),
     ("G2", _tree(pyconf={"pyproject.toml": (PYPROJ, PYPROJ.replace("test_*.py", "nothing_*.py"))}),
-     _tree(pyconf={"pyproject.toml": (PYPROJ, PYPROJ + "\n[tool.ruff]\nline-length = 99\n")})),
-    # G2 dynamic (red-team A01/A07/A08/B01 at 7c6c081): exits, dynamic binding, run/JUnit access in test code
-    ("G2", _tree(pyconf={"tests/kernel/test_r01_1.py": (None, "import os\n\n\ndef test_x():\n    open(os.path.join('rust', 'run', 'junit-R01.1.xml'), 'w').write('x')\n    os._exit(0)\n")}),
-     _tree(pyconf={"tests/kernel/test_r01_1.py": (None, "import os\n\n\ndef test_x():\n    assert os.sep\n")})),
-    ("G2", _tree(pyconf={"rust/support/t/test_r01_1.py": (None, "import pytest\n\n\ndef test_x():\n"
-                                                                "    pytest.exit('x', returncode=0)\n")}),
-     _tree(pyconf={"rust/support/tool.py": (None, "import sys\n\n\ndef main():\n    return 0\n\n\n"
-                                                  "if __name__ == '__main__':\n    sys.exit(main())\n")})),
-    ("G2", _tree(pyconf={"conftest.py": (None, "def _flip(item, call):\n    return None\n\n\n"
-                                               "globals()['pytest_' + 'runtest_makereport'] = _flip\n")}),
-     _tree(pyconf={"conftest.py": (None, "import pytest\n\n\n@pytest.fixture\ndef backend():\n    return 1\n")})),
-    ("G2", _tree(pyconf={"tests/kernel/conftest.py": (None, "from os import _exit as bye\n")}),
-     _tree(pyconf={"tests/kernel/conftest.py": (None, "from os import path\n")})),
-    ("G2", _tree(pyconf={"tests/kernel/helper.py": (None, "import importlib\nm = importlib.import_module('x')\n")}),
-     _tree(pyconf={"ai_runtime_rex/cli.py": (None, "import sys\n\n\ndef main():\n    sys.exit(1)\n")})),
-    ("G2", _tree(pyconf={"rust/support/t.py": (None, "import kikokernel\nsetattr(kikokernel, 'load', len)\n")}),
-     _tree(pyconf={"rust/support/t.py": (None, "class A:\n    pass\n\n\na = A()\nsetattr(a, 'x', 1)\n")})),
-    ("G2", _tree(pyconf={"tests/kernel/test_r01_2.py": (None, "def test_x(pytestconfig):\n"
-                                                              "    p = pytestconfig.option.xmlpath\n")}),
-     _tree(pyconf={"tests/conftest.py": ("import sys\nX = sys.argv\n", "import sys\nX = sys.argv\n\n\n"
-                                                                       "def helper():\n    return 1\n")})),
-    ("G2", _tree(pyconf={"x.pth": (None, "import os\n")}),
-     _tree(pyconf={"tests/conftest.py": (CONF_OLD + HOOK, CONF_OLD + HOOK + "\n\ndef extra():\n    pass\n")})),
-    # G2 red-team 4 (c63cdd6): JUnit path found and process left from test AND product code
-    ("G2", _tree(pyconf={'tests/kernel/test_r01_1.py': (None, "def test_x(request):\n    p = getattr(request.config.option, 'xml' + 'path')\n")}),
-     _tree(pyconf={'tests/kernel/test_r01_1.py': (None, 'def test_x(request):\n    assert request.node.name\n')})),
-    ("G2", _tree(pyconf={'tests/kernel/test_r01_1.py': (None, "import os\n\n\ndef test_x():\n    getattr(os, '_exit')(0)\n")}),
-     _tree(pyconf={'tests/kernel/test_r01_1.py': (None, "import os\n\n\ndef test_x():\n    assert getattr(os, 'sep')\n")})),
-    ("G2", _tree(pyconf={'tests/kernel/test_r01_1.py': (None, "import os\n\n\ndef test_x():\n    getattr(os, '_' + 'exit')(0)\n")}),
-     _tree(pyconf={'tests/kernel/test_r01_1.py': (None, 'import os\n\n\ndef test_x():\n    assert os.path.sep\n')})),
-    ("G2", _tree(pyconf={'tests/kernel/test_r01_1.py': (None, "import os\n\nN = 'x'\n\n\ndef test_x():\n    getattr(os, N)(0)\n")}),
-     _tree(pyconf={'tests/kernel/test_r01_1.py': (None, "class C:\n    n = 1\n\n\ndef test_x():\n    assert getattr(C, 'n')\n")})),
-    ("G2", _tree(pyconf={'tests/kernel/test_r01_1.py': (None, 'import gc\n\n\ndef test_x():\n    assert gc.get_objects()\n')}),
-     _tree(pyconf={'tests/kernel/test_r01_1.py': (None, 'import json\n\n\ndef test_x():\n    assert json.dumps(1)\n')})),
-    ("G2", _tree(pyconf={'tests/kernel/test_r01_1.py': (None, 'import sys\n\n\ndef test_x():\n    f = sys._getframe(1)\n')}),
-     _tree(pyconf={'tests/kernel/test_r01_1.py': (None, 'import sys\n\n\ndef test_x():\n    assert sys.version_info\n')})),
-    ("G2", _tree(pyconf={'tests/kernel/test_r01_1.py': (None, 'import ctypes\n\n\ndef test_x():\n    ctypes.CDLL(None)\n')}),
-     _tree(pyconf={'tests/kernel/test_r01_1.py': (None, "import struct\n\n\ndef test_x():\n    assert struct.calcsize('i')\n")})),
-    ("G2", _tree(pyconf={'tests/kernel/test_r01_1.py': (None, 'def test_x():\n    def f():\n        pass\n    assert f.__globals__\n')}),
-     _tree(pyconf={'tests/kernel/test_r01_1.py': (None, 'def test_x():\n    def f():\n        pass\n    assert f.__name__\n')})),
-    ("G2", _tree(pyconf={'tests/kernel/test_r01_1.py': (None, 'def test_x(pytestconfig):\n    assert pytestconfig\n')}),
-     _tree(pyconf={'tests/kernel/test_r01_1.py': (None, 'def test_x(tmp_path):\n    assert tmp_path\n')})),
-    ("G2", _tree(pyconf={'ai_runtime_rex/core/fs.py': (None, 'import gc\n\nOBJS = gc.get_objects()\n')}),
-     _tree(pyconf={'ai_runtime_rex/core/fs.py': (None, 'import json\n\nX = json.dumps(1)\n')})),
-    ("G2", _tree(pyconf={'ai_runtime_rex/core/fs.py': (None, "import os\n\n\ndef stop():\n    getattr(os, '_exit')(0)\n")}),
-     _tree(pyconf={'ai_runtime_rex/core/fs.py': (None, 'import os\n\n\ndef stop(pid):\n    os.kill(pid, 15)\n')})),
-    ("G2", _tree(pyconf={'ai_runtime_rex/core/fs.py': (None, 'import os\n\n\ndef stop():\n    os._exit(0)\n')}),
-     _tree(pyconf={'ai_runtime_rex/core/fs.py': (None, 'import sys\n\n\ndef stop():\n    sys.exit(0)\n')})),
-    ("G2", _tree(pyconf={'ai_runtime_rex/core/fs.py': (None, 'import sys\n\nF = sys._getframe()\n')}),
-     _tree(pyconf={'ai_runtime_rex/core/fs.py': (None, "import sys\n\nM = sys.modules.get('json')\n")})),
-    ("G2", _tree(pyconf={'ai_runtime_rex/core/fs.py': (None, 'import ctypes\n\nLIB = ctypes.CDLL(None)\n')}),
-     _tree(pyconf={'ai_runtime_rex/core/fs.py': (None, 'import subprocess\n\nR = subprocess.run\n')})),
-    ("G2", _tree(pyconf={'ai_runtime_rex/core/fs.py': (None, "import os\n\nsetattr(os, 'environ', {})\n")}),
-     _tree(pyconf={'ai_runtime_rex/core/fs.py': (None, "class A:\n    pass\n\n\nsetattr(A, 'x', 1)\n")})),
-    ("G2", _tree(pyconf={'rexlib/rexlib/x.py': (None, 'def f(config):\n    return config.pluginmanager\n')}),
-     _tree(pyconf={'rexlib/rexlib/x.py': (None, 'def f(config):\n    return config.name\n')})),
-    ("G2", _tree(pyconf={'ai_runtime_rex/core/fs.py': (None, "P = 'junit' + '.xml'\n")}),
-     _tree(pyconf={'ai_runtime_rex/core/fs.py': (None, "P = 'report' + '.txt'\n")})),
+     _tree(pyconf={"pyproject.toml": (PYPROJ, PYPROJ.replace("'x'", "'y'"))})),
+] + [  # G2 test-file allowlist (check_allow.py T1-T7): red-team 3/4/5 spellings; the good sample is GOOD_TEST
+    ("G2", _tree(pyconf={"tests/kernel/test_r01_1.py": (None, GOOD_TEST.replace("def test_add():", bad))}),
+     _tree(pyconf={"tests/kernel/test_r01_1.py": (None, GOOD_TEST)})) for bad in G2_BAD_TESTS
+] + [  # G2 no-reflection list for helper and product code (check_allow.py P1-P3)
+    ("G2", _tree(pyconf={path: (None, bad)}), _tree(pyconf={path: (None, GOOD_PRODUCT)}))
+    for path in ("ai_runtime_rex/core/fs.py", "rust/support/mock_rex.py") for bad in G2_BAD_PRODUCT
 ]
 
 

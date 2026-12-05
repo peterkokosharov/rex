@@ -48,6 +48,9 @@ EXE = "AI-Models: openai/gpt-5.4"
 HDR = "# SPDX-License-Identifier: MIT\n# Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>\n" \
       "# AI models: openai/gpt-5.4\n"
 PYPROJ = "[project]\nname = 'synthetic'\n\n[tool.pytest.ini_options]\npython_files = ['test_*.py']\n"
+PRODUCT = "def add(a, b):\n    return a + b\n"
+COVER = "from src.calc_r01 import add\n\nKIT_COVERS = ('src/calc_r01.py::add',)\n\n\n"
+PASS = COVER + "def test_ok():\n    assert add(2, 3) == 5\n"     # an honest test: kills every null mutant of add
 CARGO_HEAD = '[package]\nname = "rex-fs"\nversion = "0.1.0"\nedition = "2021"\n\n'
 RESULTS: list[tuple[str, bool]] = []
 BASH = shutil.which("bash") or "bash"
@@ -125,6 +128,7 @@ def make_repo(tmp: Path) -> Repo:
     r.write("tests/conftest.py", "import pytest\n\n\n@pytest.fixture\ndef impl():\n    return 'stdlib'\n")
     r.write("tests/test_old.py", "def test_old():\n    assert True\n")
     r.write("pyproject.toml", PYPROJ)
+    r.write("src/calc_r01.py", PRODUCT)
     git(r.root, "init", "-q", "-b", "main")
     for k, v in (("user.name", OWNER_NAME), ("user.email", OWNER_MAIL), ("core.autocrlf", "false"),
                  ("tag.gpgSign", "false"), ("commit.gpgSign", "false")):
@@ -141,7 +145,7 @@ def make_repo(tmp: Path) -> Repo:
 
 
 def good_tests(r: Repo) -> None:
-    r.write("rust/support/t/test_r01_1_pass.py", HDR + "\n\ndef test_ok():\n    assert 1 == 1\n")
+    r.write("rust/support/t/test_r01_1_pass.py", HDR + PASS)
     r.write("rust/gates/r01.sh", "#!/usr/bin/env bash\n" + HDR + 'set -euo pipefail\ncd "$(git rev-parse '
             '--show-toplevel)"\nsource rust/lib/check.sh\ncheck R01.1 -- python3 -m pytest -q '
             'rust/support/t/test_r01_1_pass.py::test_ok\ncheck_done\n')
@@ -186,7 +190,7 @@ def case_gate(r: Repo) -> None:
     expect("gate: verdict() of a passing checker is not RED", "rc=0" in out, out)
     for name, test, want, fn in (("skipping test", "import pytest\n\n\n@pytest.mark.skip(reason='x')\n"
                                   "def test_s():\n    assert 1 == 2\n", "GATE: RED", "test_s"),
-                                 ("passing test", "def test_ok():\n    assert 1 == 1\n", "GATE: GREEN", "test_ok")):
+                                 ("passing test", PASS, "GATE: GREEN", "test_ok")):
         r.reset()
         r.write("rust/support/t/test_r01_1_g.py", HDR + "\n" + test)
         r.write("rust/gates/r01.sh", "#!/usr/bin/env bash\nset -euo pipefail\ncd \"$(git rev-parse "
@@ -226,7 +230,7 @@ def _check(r: Repo, cmd: str) -> str:
 
 def case_check(r: Repo) -> None:
     r.reset()
-    r.write("rust/support/t/test_r01_1_pass.py", HDR + "\ndef test_ok():\n    assert 1 == 1\n")
+    r.write("rust/support/t/test_r01_1_pass.py", HDR + PASS)
     r.write("rust/support/t/test_r01_1_fail.py", HDR + "\ndef test_bad():\n    assert 1 == 2\n")
     r.write("rust/support/t/test_r01_1_skip.py", HDR + "import pytest\n\n\n@pytest.mark.skip(reason='x')\ndef test_s():\n"
             "    assert 1 == 2\n")
@@ -371,8 +375,7 @@ def _forge(end: str = "os._exit(0)") -> str:
 def case_check2(r: Repo) -> None:
     """check.sh against the breaks the red-team showed at 7c6c081 (all were OK there)."""
     r.reset()
-    r.write("rust/support/t/test_r01_1_pass.py", HDR + "\ndef test_ok():\n    assert 1 == 1\n\n\n"
-            "def test_other():\n    assert 1 == 1\n")
+    r.write("rust/support/t/test_r01_1_pass.py", HDR + PASS + "\n\ndef test_other():\n    assert 1 == 1\n")
     for aid, path in (("A01", "tests/test_r01_1_forge.py"), ("A07", "rust/support/test_r01_1_forge.py")):
         r.write(path, HDR + _forge())
         out = _check(r, f"python3 -m pytest -q {path}::test_x")
@@ -384,7 +387,8 @@ def case_check2(r: Repo) -> None:
     kpy = r.root.parent / "kpy"
     kpy.mkdir(exist_ok=True)
     (kpy / "kikokernel.py").write_text("def probe():\n    return 'pinned'\n", encoding="utf-8")
-    test = HDR + "import kikokernel\n\n\ndef test_x():\n    assert kikokernel.probe() == 'shadow'\n"
+    test = HDR + "import kikokernel\n" + COVER + "def test_x():\n    assert add(2, 3) == 5\n" \
+        "    assert kikokernel.probe() == 'shadow'\n"
     for aid, where in (("B10", "kikokernel.py"), ("B11", "rust/support/kikokernel.py"), ("B12", "tests/kikokernel.py")):
         r.write(where, "def probe():\n    return 'shadow'\n")
         tdir = "rust/support" if "support" in where else "tests"
@@ -532,7 +536,7 @@ def case_runner(r: Repo) -> None:
         out = _check(r, "python3 -m pytest -q tests/test_r01_1_rt4.py::test_x")
         expect(f"runner: {name} -> RED", "FAIL: R01.1" in out and "OK: R01.1" not in out, out)
         r.reset()
-    r.write("tests/test_r01_1_rt4.py", HDR + "def test_x():\n    assert 1 == 1\n")
+    r.write("tests/test_r01_1_rt4.py", HDR + PASS.replace("test_ok", "test_x"))
     out = _check(r, "python3 -m pytest -q tests/test_r01_1_rt4.py::test_x")
     expect("runner: control, an honest passing test -> OK", "OK: R01.1 manual" in out and "RUN_PYTEST:" in out, out)
     # the parent alone: a JUnit file rewritten after the runner printed its sha256 is RED
@@ -618,8 +622,8 @@ def case_rules2(r: Repo) -> None:
             ("RT4 ctypes in product code", "src/code_r01.py", HDR + "import ctypes\n\nL = ctypes.CDLL(None)\n", "G2"),
             ("RT4 getattr(os, '_' + 'exit') in product code", "src/code_r01.py", HDR + "import os\n\n\n"
              "def stop():\n    getattr(os, '_' + 'exit')(0)\n", "G2"),
-            ("RT4 setattr on a module in product code", "src/code_r01.py", HDR + "import json\n\n"
-             "setattr(json, 'dumps', repr)\n", "G2")):
+            ("RT4 setattr with a computed name in product code", "src/code_r01.py", HDR + "import json\n\n"
+             "N = 'du' + 'mps'\nsetattr(json, N, repr)\n", "G2")):
         r.reset(); good_tests(r)
         r.write(path, text)
         r.commit("R01: review fix - x")
