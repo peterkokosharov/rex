@@ -29,6 +29,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from ai_runtime_rex.core.permissions.actions import PROFILE_BASH_ALLOW
+
 from .config import ConfigError
 
 BUILTIN_DIR = Path(__file__).with_name("profiles")
@@ -64,7 +66,7 @@ class Profile:
         """Engine settings (``Config.set`` keys) that make this profile active."""
         out: dict[str, Any] = {
             "permissions": {"persist": False, "store_file": None, "allow_buffer_size": None, "ask": [],
-                            "allow": list(self.allow), "profile_bash_allow": True, "deny": list(DENY[self.access]),
+                            "allow": list(self.allow), "profile_bash_allow": PROFILE_BASH_ALLOW, "deny": list(DENY[self.access]),
                             "defaults": {"read": "allow", "guard": "deny", "sandbox": "deny"}},
             "hooks": {},  # a hook can answer an ask; a role has none
             "cli.unsafe_local_tools": bool(self.local_tools),  # pinned either way: the environment cannot flip it

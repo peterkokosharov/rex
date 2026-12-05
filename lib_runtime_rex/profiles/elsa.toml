@@ -8,4 +8,6 @@ layers = "roles/elsa"
 tools = ["bash", "fileops"]
 local_tools = true
 access = "exec"
-allow = ["bash(pytest*)", "bash(python -m pytest*)", "bash(mvn test*)"]
+# Exact commands only: pytest -p / -c would load code from a file, so no trailing *. (python -m ... is never
+# auto-allowed by the scanner, so it is not listed.)
+allow = ["bash(pytest)", "bash(pytest -q)", "bash(pytest tests)", "bash(pytest -q tests)", "bash(mvn test)"]

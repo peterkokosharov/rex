@@ -36,7 +36,7 @@ from pathlib import Path
 from typing import Any, Callable, Mapping, Optional, Protocol
 
 from ..hooks.commands import CommandHookRunner
-from ..permissions.actions import SecurityManager, action_for
+from ..permissions.actions import PROFILE_BASH_ALLOW, SecurityManager, action_for
 from ..permissions.base import PermissionResult
 from ..permissions.rules import (
     MODE_GUARD,
@@ -225,7 +225,7 @@ class PermissionGate:
     def _profile_bash(self) -> bool:
         """True for a role profile (``permissions.profile_bash_allow``): its allow rules for bash come from the
         profile file, the only place that may allow bash until typed capability actions replace them (SM step 12)."""
-        return bool(self._config is not None and self._config.get("permissions.profile_bash_allow"))
+        return self._config is not None and self._config.get("permissions.profile_bash_allow") is PROFILE_BASH_ALLOW
 
     def set_asker(self, asker: Optional[Asker]) -> None:
         self.asker = asker or DenyAsker()
@@ -248,8 +248,8 @@ class PermissionGate:
                 return GateDecision(False, f"Permission denied by hook: {pre.reason}".rstrip(": "), "hook")
             if hook_decision == "ask":
                 decision = PermissionResult.ASK
-            elif hook_decision == "allow" and decision == PermissionResult.ASK:
-                return GateDecision(True, "", "hook")
+            elif hook_decision == "allow" and decision == PermissionResult.ASK and name != "bash":
+                return GateDecision(True, "", "hook")  # bash: a hook may tighten, never allow without a question
 
         if decision != PermissionResult.ASK:
             return GateDecision(True, "", "rule" if verdict.source == "allow" else "default")

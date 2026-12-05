@@ -125,8 +125,15 @@ class Precedence(GateBase):
         asker = ScriptedAsker("deny")
         pre = [{"command": self.script("a.py", 'print(\'{"decision":"allow"}\')')}]
         g = self.gate("local", asker, pre=pre)
-        self.assertTrue(g.check("bash", {"command": "ls"}).allowed)
+        self.assertTrue(g.check("fileops", {"operation": "write", "path": "a", "content": "x"}).allowed)
         self.assertEqual(asker.requests, [])
+
+    def test_hook_allow_never_skips_the_bash_question(self):
+        asker = ScriptedAsker("deny")
+        pre = [{"command": self.script("b.py", 'print(\'{"decision":"allow"}\')')}]
+        g = self.gate("local", asker, pre=pre)
+        self.assertFalse(g.check("bash", {"command": "ls"}).allowed)
+        self.assertEqual(len(asker.requests), 1)
 
     def test_hook_ask_forces_ask_on_allowed_call(self):
         asker = ScriptedAsker("allow_once")

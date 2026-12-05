@@ -70,12 +70,20 @@ def test_a_pre_tool_hook_blocks_in_line_mode(tmp_path):
     assert decide(_call("fileops"), {"operation": "read", "path": "a"})[0] == "allow"
 
 
-def test_a_hook_allow_turns_an_ask_into_an_allow(tmp_path):
+def test_a_hook_allow_never_allows_bash_without_a_question(tmp_path):
     hook = tmp_path / "ok.py"
     hook.write_text("print('{\"decision\": \"allow\"}')\n", encoding="utf-8")
-    data = {"hooks": {"pre_tool": [{"match": "bash", "command": [sys.executable, str(hook)]}]}}
+    data = {"hooks": {"pre_tool": [{"match": "*", "command": [sys.executable, str(hook)]}]}}
     decide = parts.rex_policy(tmp_path, parts.rex_gate(tmp_path, Config(data))).decide
-    assert decide(_call("bash"), {"command": "ls"})[0] == "allow"
+    assert decide(_call("bash"), {"command": "rm -rf ~"})[0] == "ask"  # the question stays; no asker = deny
+    assert decide(_call("fileops"), {"operation": "write", "path": "a", "content": "x"})[0] == "allow"  # other tools: a hook may allow
+    gate = PermissionGate.from_config(Config(data), workspace=str(tmp_path), persist=False)  # no asker
+    assert not gate.check("bash", {"command": "rm -rf ~"}).allowed
+
+
+def test_the_prompt_treats_bash_as_outward_so_no_always():
+    assert "bash" in parts.OUTWARD
+    assert "bash" in parts.options().outward
 
 
 def _webfetch(tools):

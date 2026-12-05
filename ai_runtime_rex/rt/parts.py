@@ -12,7 +12,7 @@
 - ``rex_gate()``: the permission gate built from the config (user rules, hooks) like ``rex rt ARGS``; it also
   checks webfetch redirects (``default_tools(gate)``).
 - ``options()``: the gate as the prompt's policy (local mode: reads allowed, every write or command asks, network
-  asks, user deny/ask/allow rules and pre_tool hooks apply) and webfetch/websearch as outward tools (always ask,
+  asks, user deny/ask/allow rules and pre_tool hooks apply) and webfetch/websearch/bash as outward tools (always ask,
   no "always").
 - ``banner(config)``: the ai-rex start banner (``>> rex 0.4.0 . sonnet via kiko`` and the workspace line).
 """
@@ -35,7 +35,7 @@ GATEWAY_ENV = "AI_REX_GATEWAY"
 BUILT_IN = Path(__file__).with_name("gateway.toml")
 BUILT_IN_KEYED = Path(__file__).with_name("gateway-key.toml")  # the same, every model with key_env = KIKO_API_KEY
 KIKO_KEY_ENV = "KIKO_API_KEY"
-OUTWARD = frozenset({"webfetch", "websearch"})
+OUTWARD = frozenset({"webfetch", "websearch", "bash"})  # bash: always asks, never "always" (SM step 14)
 TOOLS_LINE = ("tools: LOCAL on this machine, no Docker guard in this prompt (docker_guard.* is not used) - "
               "reads allowed, every write or command asks first")
 SYSTEM = ("You are rex, a coding assistant in a terminal. The workspace is {cwd} on {os}. Read files with the tools "

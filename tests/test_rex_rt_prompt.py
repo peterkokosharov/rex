@@ -61,7 +61,7 @@ def test_rex_rules_in_local_mode(tmp_path):
     assert verdict("bash", command="ls") == "ask"
     assert verdict("webfetch", url="https://example.org") == "ask"
     opts = parts.options(tmp_path)
-    assert opts.outward == {"webfetch", "websearch"} and str(tmp_path) in (opts.system or "")
+    assert opts.outward == {"webfetch", "websearch", "bash"} and str(tmp_path) in (opts.system or "")
 
 
 def rexlib_call(name, args):

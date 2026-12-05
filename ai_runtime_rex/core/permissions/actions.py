@@ -82,6 +82,23 @@ def _names_op(rule: Any, op: str) -> bool:
     return rule.tool in ("bash", "git") and bool(op) and spec.startswith(op) and not spec[len(op):][:1].isalnum()
 
 
+class _ProfileBashAllow:
+    """The value of ``permissions.profile_bash_allow`` that only a role profile can write: an object, so a
+    config file, ``.env`` or an environment variable (text, numbers, booleans) can never produce it."""
+
+    def __repr__(self) -> str:
+        return "PROFILE_BASH_ALLOW"
+
+    def __copy__(self) -> "_ProfileBashAllow":
+        return self
+
+    def __deepcopy__(self, memo: Any) -> "_ProfileBashAllow":
+        return self
+
+
+PROFILE_BASH_ALLOW = _ProfileBashAllow()
+
+
 class SecurityManager:
     """``check(action)``: the verdict for an action: the rules' verdict, plus the remote-git check in bash.
 

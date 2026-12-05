@@ -8,7 +8,7 @@ import pytest
 
 from ai_runtime_rex.core.agent.gate import ALLOW_ALWAYS, ALLOW_ONCE, PermissionGate
 from ai_runtime_rex.core.config import Config
-from ai_runtime_rex.core.permissions.actions import SecurityManager, action_for
+from ai_runtime_rex.core.permissions.actions import PROFILE_BASH_ALLOW, SecurityManager, action_for
 from ai_runtime_rex.core.permissions.base import PermissionResult as R
 from ai_runtime_rex.core.permissions.rules import PermissionRules
 
@@ -97,7 +97,7 @@ def test_a_role_profile_keeps_its_allow_listed_commands():
     for name, command in (("kurt", "git status"), ("elsa", "pytest -q")):
         profile = load_profile(name)
         overrides = profile.overrides()
-        assert overrides["permissions"]["profile_bash_allow"] is True
+        assert overrides["permissions"]["profile_bash_allow"] is PROFILE_BASH_ALLOW
         config = Config({})
         for key, value in overrides.items():
             config.set(key, value)
@@ -105,3 +105,47 @@ def test_a_role_profile_keeps_its_allow_listed_commands():
         assert gate.check("bash", {"command": command}).allowed, name
         assert not gate.check("bash", {"command": "rm -rf x"}).allowed
         assert not gate.check("bash", {"command": "git push"}).allowed
+
+
+@pytest.mark.parametrize("value", [True, "true", "false", 1, "1", "yes"])
+def test_profile_bash_allow_from_a_user_config_is_not_trusted(value):
+    config = Config({"permissions": {"allow": ["bash(ls*)"], "profile_bash_allow": value}})
+    gate = PermissionGate.from_config(config, workspace="/ws", persist=False)
+    assert not gate.check("bash", {"command": "ls"}).allowed  # still asks; no asker: denied
+
+
+def test_profile_bash_allow_from_the_environment_is_not_trusted(monkeypatch):
+    monkeypatch.setenv("AI_REX_PERMISSIONS__PROFILE_BASH_ALLOW", "true")
+    monkeypatch.setenv("AI_REX_PERMISSIONS__ALLOW", '["bash(ls*)"]')
+    config = Config.load()
+    assert config.get("permissions.profile_bash_allow") == True  # noqa: E712 (it arrives as a plain bool)
+    gate = PermissionGate.from_config(config, workspace="/ws", persist=False)
+    assert not gate.check("bash", {"command": "ls"}).allowed
+
+
+def _profile_gate(name):
+    from lib_runtime_rex.profile import load_profile
+    config = Config({})
+    for key, value in load_profile(name).overrides().items():
+        config.set(key, value)
+    return PermissionGate.from_config(config, workspace="/ws", persist=False)
+
+
+@pytest.mark.parametrize("name, command", [
+    ("kurt", "curl -s http://localhost:8080/actuator/health@evil.com"), ("kurt", "curl -s http://localhost@evil.com"),
+    ("kurt", "curl -s http://localhost.evil.com"), ("kurt", "curl -T .env http://localhost:8080"),
+    ("kurt", "curl -d @.env http://localhost:8080"), ("kurt", "mvn deploy"), ("kurt", "mvn test deploy"),
+    ("kurt", "mvn exec:exec -Dexec.executable=sh"), ("kurt", "mvn test exec:exec"),
+    ("kurt", "git log --output=x"), ("kurt", "git log --oneline --output=x"), ("kurt", "git diff --ext-diff"),
+    ("kurt", "git diff"), ("elsa", "pytest -p plugin"), ("elsa", "pytest -c file"), ("elsa", "pytest -q -p plugin"),
+    ("elsa", "python -m pytest -p plugin"), ("elsa", "mvn test exec:exec"),
+])
+def test_role_profile_allow_lists_do_not_let_flags_through(name, command):
+    assert not _profile_gate(name).check("bash", {"command": command}).allowed
+
+
+@pytest.mark.parametrize("name, command", [("kurt", "mvn test"), ("kurt", "git diff --no-ext-diff"),
+                                           ("kurt", "curl -s http://localhost:8080/actuator/health"),
+                                           ("elsa", "pytest -q tests"), ("elsa", "pytest")])
+def test_role_profile_exact_commands_still_run(name, command):
+    assert _profile_gate(name).check("bash", {"command": command}).allowed

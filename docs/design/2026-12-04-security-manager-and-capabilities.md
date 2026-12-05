@@ -286,7 +286,7 @@ Both front-ends build the same SM from the same config, rules and hooks; `rex rt
 | 2 | Typed vcs subjects: commit message is no longer part of the subject; one git read-op list (R: `git.py:207` vs `rules.py:94`) | `deny vcs.push` does not deny a commit whose message contains "push"; both lists gone, one remains |
 | 3 | `vcs.push` and `vcs.sync` decided in the SM, in local and guard mode (R: regex at `bash.py:434,:586`, skipped in guard) | push, fetch, pull, remote add are denied in both modes by default |
 | 4 | `rex rt` builds the SM from user rules and hooks; webfetch redirect check (R: `rt/parts.py:63,71`) | a user deny rule and a hook block in `rex rt`; a redirect to a denied host is refused |
-| 14 (DONE 2026-12-05, after 4) | bash as last resort: always ask, no allow patterns, deny without asker; `bash_parse.py` cut to claim check + display, `bash.py` under 500 lines | allow rule for `shell.exec` is rejected at load; non-interactive bash denied; line-count test |
+| 14 (DONE 2026-12-05 for the ask rule; `bash_parse.py` split into three files, NOT cut; `core/tools/bash.py` still 603 lines) | bash as last resort: always ask, no allow patterns, deny without asker; `bash_parse.py` cut to claim check + display, `bash.py` under 500 lines | allow rule for `shell.exec` is rejected at load; non-interactive bash denied; line-count test |
 | 5 | `/tool` goes through the SM (R: `runtime/commands.py:77-103`) | `/tool` of a denied action is refused |
 | 6 | Default DENY: unknown tool, unknown kind, undeclared action = deny; `mcp.trust_readonly` adds no allow | unknown tool denied; MCP read-only claim yields ask, not allow |
 | 7 | One rule store, one "always" memory, one outward notion; legacy role table folded into profiles | duplicates removed; grep test finds one definition each |
@@ -334,6 +334,7 @@ from stdin. It cannot close these, because they need the program's own behaviour
 2. **Interpreters with git inside (d).** `python -c`, `perl -e`, `awk 'BEGIN{system(...)}'`, `vim`, `less` and
    similar can start git (or anything) from inside; their code is not parsed.
 
-Real defences: the guard container has the network off and no host credentials; design step 14 makes `shell.exec`
-always ask (no allow patterns, deny without an asker). Until then treat the scanner as a guard rail against
-accidents, not a security boundary.
+Real defences: the guard container has the network off and no host credentials; design step 14 made `shell.exec`
+always ask (no allow patterns, deny without an asker; hooks may only tighten it; only role profiles, through a
+profile-only switch, keep exact allow-listed commands). The scanner is still a guard rail against accidents, not
+a security boundary: it decides deny and ask rules, never an auto-allow.

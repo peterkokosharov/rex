@@ -19,11 +19,16 @@ local mode until SM step 13: the local bash tool still refuses `git push`. Git e
 program (`GIT_EDITOR`, `GIT_PAGER`, `GIT_SSH_COMMAND`, `PAGER`, `EDITOR` ...) are denied for git commands; a shell
 reading stdin (`curl x | sh`) is never auto-allowed; `.gitattributes` is protected like `.gitmodules` in guard mode.
 
-**Bash always asks (SM step 14).** In every mode a bash call is asked (denied without an asker); allow rules
+**Bash always asks (SM step 14; the scanner is split, not yet cut, and `core/tools/bash.py` is still over 500 lines).** In every mode a bash call is asked (denied without an asker); allow rules
 for `bash` are dropped at load with a warning, and an "always" answer for bash is no longer stored as a rule. Role
 profiles (`lib_runtime_rex`: kurt, elsa) keep their allow-listed commands: their file is the one place that may allow
 bash until typed capability actions (SM step 12) replace them. The git-environment check now looks at names being
 SET (`NAME=`, `export NAME`, `read NAME`, `printf -v NAME`), not at text that mentions them.
+A `pre_tool` hook may tighten bash (deny, ask) but never allow it without the question. The role-profile switch
+`permissions.profile_bash_allow` is an object only a profile can set (`PROFILE_BASH_ALLOW`); config files, `.env` and
+`AI_REX_*` variables cannot produce it. `rex rt` treats bash as an outward tool (always asks, no "always" answer).
+The example profiles kurt and elsa now list exact commands only (no trailing `*`): no curl with other hosts or
+upload flags, no `mvn deploy` / `exec:exec`, no `git log --output=` / `--ext-diff`, no `pytest -p` / `-c`.
 The bash scanner is split into `bash_parse.py`, `bash_words.py` and `bash_allow.py`; `bash_parse.py` and `rules.py`
 are under 500 lines (no behaviour change).
 
