@@ -35,6 +35,10 @@
 #       is the first sys.path entry; importlib mode puts no test folder on sys.path). Needs exit 0 from the parent
 #       (clean signed record stream, child exit code matching) and its JUnit file (sha256 as printed) holding exactly
 #       the named tests (parametrized ids count as their test), all passed, none skipped/xfail (check_junit.py).
+#       Then, on a code commit (REX_CHECK_TESTS unset), the mutation gate rust/tools/mutants.py (rule G4): the same
+#       line in a temp copy of the repo against null mutants of the product functions named in the test files'
+#       KIT_COVERS; a surviving mutant or a named test that catches none = RED "vacuous test" (red-team 5).
+#       run_pytest.py also makes any process the tests started that outlives the test process RED.
 #   cargo test [ARGS]   ARGS = exactly one --test rNN_k or --test rNN_k_* (rust/native/tests/rNN_k*.rs, the test
 #       target of THIS check id) plus only: --release --locked --offline -q --quiet
 #       --manifest-path rust/native/Cargo.toml (no --lib, no filter). Needs >= 1 passed, 0 failed, 0 ignored,
@@ -178,6 +182,14 @@ _check_run() {
       elif ! python3 -I "$_check_kit/rust/tools/check_junit.py" "$junit" --min-passed 1 --newer "$tmpd/start" \
           --sha256 "$sha" "${expect[@]}" >> "$out" 2>&1; then
         [ "$rc" != 0 ] || rc=1
+      fi
+      if [ "$rc" = 0 ] && [ "${REX_CHECK_TESTS:-}" != 1 ]; then
+        # code commit: the mutation gate (rust/tools/mutants.py): the same tests must FAIL on null mutants of the
+        # product functions their KIT_COVERS names, else RED "vacuous test"
+        ( env -u PYTEST_ADDOPTS -u PYTEST_PLUGINS -u PYTHONPATH -u REX_CHECK_TESTS PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 \
+            "$bin" -I "$_check_kit/rust/tools/mutants.py" -- -q -p no:cacheprovider -c pyproject.toml --rootdir . \
+            --import-mode=importlib -o "pythonpath=${REX_KERNEL_PY:+$REX_KERNEL_PY }." "$@" ) < /dev/null >> "$out" 2>&1 \
+          || rc=1
       fi
       if [ -n "$sha" ] && [ "${REX_CHECK_TESTS:-}" = 1 ] && [ "$rc" != 0 ] && python3 -I \
           "$_check_kit/rust/tools/check_junit.py" "$junit" --newer "$tmpd/start" --sha256 "$sha" "${expect[@]}" \
