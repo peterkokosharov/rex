@@ -286,7 +286,7 @@ Both front-ends build the same SM from the same config, rules and hooks; `rex rt
 | 2 | Typed vcs subjects: commit message is no longer part of the subject; one git read-op list (R: `git.py:207` vs `rules.py:94`) | `deny vcs.push` does not deny a commit whose message contains "push"; both lists gone, one remains |
 | 3 | `vcs.push` and `vcs.sync` decided in the SM, in local and guard mode (R: regex at `bash.py:434,:586`, skipped in guard) | push, fetch, pull, remote add are denied in both modes by default |
 | 4 | `rex rt` builds the SM from user rules and hooks; webfetch redirect check (R: `rt/parts.py:63,71`) | a user deny rule and a hook block in `rex rt`; a redirect to a denied host is refused |
-| 14 (DONE 2026-12-05 for the ask rule; `bash_parse.py` split into three files, NOT cut; `core/tools/bash.py` still 603 lines) | bash as last resort: always ask, no allow patterns, deny without asker; `bash_parse.py` cut to claim check + display, `bash.py` under 500 lines | allow rule for `shell.exec` is rejected at load; non-interactive bash denied; line-count test |
+| 14 (DONE 2026-12-05 for the ask rule; `bash_parse.py` split into three files, NOT cut; `core/tools/bash.py` still 602 lines) | bash as last resort: always ask, no allow patterns, deny without asker; `bash_parse.py` cut to claim check + display, `bash.py` under 500 lines | allow rule for `shell.exec` is rejected at load; non-interactive bash denied; line-count test |
 | 5 | `/tool` goes through the SM (R: `runtime/commands.py:77-103`) | `/tool` of a denied action is refused |
 | 6 | Default DENY: unknown tool, unknown kind, undeclared action = deny; `mcp.trust_readonly` adds no allow | unknown tool denied; MCP read-only claim yields ask, not allow |
 | 7 | One rule store, one "always" memory, one outward notion; legacy role table folded into profiles | duplicates removed; grep test finds one definition each |
@@ -302,7 +302,7 @@ Both front-ends build the same SM from the same config, rules and hooks; `rex rt
 
 **Order change (2026-12-04, after three review rounds on step 3):** step 14 moves right after step 4 and is done next. Every round found new holes in the bash text scanner (aliases, env names, interpreters, stdin shells), and each fix invites the next; the structural fix is that bash never auto-allows in guard mode (always asks, no allow patterns, denied without an asker). The numbers stay as they are so that existing references (step 13 removes the bash.py git regex) still hold. Steps 5-13 follow in their order.  
 
-**Step 14 status (2026-12-05):** done in two commits. Bash never auto-allows (`SecurityManager(bash_asks=True)`, denied without an asker), `bash` allow rules are dropped at load, role profiles (kurt, elsa) are exempt through `permissions.profile_bash_allow` until step 12. The scanner was split instead of cut: the deny side (git remote ops, deny/ask rules) still needs the full word scanner, so `bash_parse.py` keeps scan + deny subjects, `bash_words.py` has wrapper stripping and inner commands, `bash_allow.py` the profile-only whitelist; every file is under 500 lines. The shell tool `core/tools/bash.py` (603 lines) is not split here (its tests patch module names; step 13 removes the git-push regex); the real cut to claim check + display comes with the typed actions of step 12.
+**Step 14 status (2026-12-05):** done in two commits. Bash never auto-allows (`SecurityManager(bash_asks=True)`, denied without an asker), `bash` allow rules are dropped at load, role profiles (kurt, elsa) are exempt through `permissions.profile_bash_allow` until step 12. The scanner was split instead of cut: the deny side (git remote ops, deny/ask rules) still needs the full word scanner, so `bash_parse.py` keeps scan + deny subjects, `bash_words.py` has wrapper stripping and inner commands, `bash_allow.py` the profile-only whitelist; every file is under 500 lines. The shell tool `core/tools/bash.py` (602 lines) is not split here (its tests patch module names; step 13 removes the git-push regex); the real cut to claim check + display comes with the typed actions of step 12.
 
 Steps 1-8 fix the review findings without new features; 9-17 add the registry, logging and identity (before any add-on that needs a credential) and backends. Each step is one commit and one
 agent run; the existing permission tests stay green after every step.
@@ -337,4 +337,8 @@ from stdin. It cannot close these, because they need the program's own behaviour
 Real defences: the guard container has the network off and no host credentials; design step 14 made `shell.exec`
 always ask (no allow patterns, deny without an asker; hooks may only tighten it; only role profiles, through a
 profile-only switch, keep exact allow-listed commands). The scanner is still a guard rail against accidents, not
-a security boundary: it decides deny and ask rules, never an auto-allow.
+a security boundary: it decides deny and ask rules, never an auto-allow, except the exact allow-lists of role profiles.
+
+3. **Exact commands still run repo code and config.** An allow-listed `mvn test` loads `pom.xml` plugins, `pytest`
+   loads `conftest.py` and `pytest.ini` addopts, `git status` honours `.git/config` `core.fsmonitor` and
+   `.gitattributes` textconv. Role profiles cannot write files, so exploiting this needs an already hostile repository.

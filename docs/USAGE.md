@@ -245,23 +245,28 @@ In the user config only (never from the repository):
 ```yaml
 permissions:
   defaults: {guard: allow, sandbox: ask}     # local mode always asks
-  allow: ["bash(pytest *)", "fileops(read:**)", "edit(src/**)", "webfetch(domain:docs.python.org)"]
+  allow: ["fileops(read:**)", "edit(src/**)", "webfetch(domain:docs.python.org)"]
   ask:   ["bash(git push*)"]
   deny:  ["bash(rm *)", "edit(**/.env)", "mcp__github__delete_*"]
 ```
 
-Precedence is deny > ask > allow > mode default. **Allow is a whitelist**: a bash command is auto-allowed only for a
-single simple command made of safe characters (ASCII letters, digits, space and `- _ . / , : = + @`, plain quotes only
-around whole words) that an allow rule matches. Everything else asks: `; & |`, redirects, `$`, backticks, backslash,
-globs (`*` `?` `[`), `~`, `!`, `#`, `%`, `^`, grouping, newlines, tabs, non-ASCII characters, unbalanced quotes, and any
-command over 16 KB. So `pytest -q tests/test_x.py` runs without asking, `pytest tests/*` asks.
-In guard mode the container is the boundary: commands run unless a deny/ask rule matches.
-Allow rules are prefix globs: `git status*` also matches `git statusx` and `ls*` matches `lsof` (a first word containing `=`
-or starting with `-` makes the command ask). Wrapper programs run whatever follows them, so never write allow rules
-whose prefix covers wrappers (`time`, `exec`, `env`, `eval`, `command`, `builtin`, `nohup`, `xargs`, `source`/`.`,
-`trap`, `bash`/`sh`): `bash(e*)` or `bash(t*)` is as wide as `bash(*)`. An allowed program keeps its own dangerous options: `bash(git *)` allows
-`git diff --output=FILE` and `git -c core.fsmonitor=... status`, `bash(pytest *)` allows `pytest -p plugin` and
-`pytest --basetemp=DIR`. Write narrow rules.
+**bash always asks** (in every mode, and is denied when there is no one to ask). A `bash(...)` allow rule in the user
+config, or in the stored "allow always" file, is dropped at load with a warning; only the exact-command allow-lists of
+role profiles may allow bash. Deny and ask rules for bash work as before.
+
+Precedence is deny > ask > allow > mode default. For the other tools (fileops, edit, webfetch, MCP) allow rules work
+as written; in guard mode the container is the boundary: commands run unless a deny/ask rule matches.
+
+**Role profiles only:** the allow-list of a role profile (`lib_runtime_rex/profiles/kurt.toml`) is an exact-command
+whitelist. A command is allowed only when it is a single simple command made of safe characters (ASCII letters, digits,
+space and `- _ . / , : = + @`, plain quotes only around whole words) and matches a listed rule exactly. Everything else
+is denied: `; & |`, redirects, `$`, backticks, backslash, globs, `~`, `!`, `#`, `%`, `^`, grouping, newlines, tabs,
+non-ASCII characters, unbalanced quotes, and any command over 16 KB. Write exact commands (`bash(mvn test)`), never a
+trailing `*`: a prefix glob also matches `git statusx`, lets flags through (`git diff --output=FILE`,
+`git -c core.fsmonitor=... status`, `mvn exec:exec`, `mvn deploy`) and wrappers (`time`, `env`, `eval`, `xargs`, `sh`)
+run whatever follows them. Even an exact command runs repo code and config (`pom.xml` plugins, `conftest.py`,
+`pytest.ini` addopts, `.git/config` fsmonitor, `.gitattributes` textconv); profiles cannot write files, so this needs
+an already hostile repository.
 
 **Bash deny rules are best effort**: rex normalises wrappers (`sudo`, `env`, `timeout`, `bash -c`, `eval`, `xargs`,
 ...) and simple expansions before matching, but a deny rule cannot stop code run by an interpreter (`python -c`,

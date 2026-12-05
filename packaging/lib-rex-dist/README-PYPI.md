@@ -57,8 +57,11 @@ A role that must do more says so in its own file, and only there:
 
 ```toml
 access = "exec"                      # "read" (default) | "write" (fileops write/edit) | "exec" (commands)
-allow = ["bash(mvn *)", "bash(git status*)"]   # only these run; everything else is denied
+allow = ["bash(mvn test)", "bash(git status)"]   # only these exact commands run; everything else is denied
 ```
+
+Write exact commands, without a trailing `*`: a wide pattern such as `bash(mvn *)` also lets `mvn exec:exec` and
+`mvn deploy` through. Bash allow rules work only in role profiles; in a normal user config they are dropped at load.
 
 `allow` takes exact tool rules, is checked when the profile loads (a rule for a tool the access level does not
 grant is refused) and the deny list still beats it. Built-in examples, not finished roles: `kurt` (devops) and

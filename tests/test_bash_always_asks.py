@@ -149,3 +149,26 @@ def test_role_profile_allow_lists_do_not_let_flags_through(name, command):
                                            ("elsa", "pytest -q tests"), ("elsa", "pytest")])
 def test_role_profile_exact_commands_still_run(name, command):
     assert _profile_gate(name).check("bash", {"command": command}).allowed
+
+
+def _stored_gate(tmp_path, rules):
+    """The gate an agent loop builds when ``permissions.store_file`` holds legacy allow-always answers."""
+    from ai_runtime_rex.core.agent.loop import AgentLoop
+
+    store = tmp_path / "allow.yml"
+    store.write_text("allow:\n" + "".join(f"  - {r}\n" for r in rules), encoding="utf-8")
+    config = Config({"cli": {"unsafe_local_tools": False}, "permissions": {"store_file": str(store), "persist": False}})
+    notes = []
+    loop = AgentLoop.__new__(AgentLoop)
+    loop.tools, loop.session_manager, loop.config = {}, None, config
+    loop._on_notice = lambda kind, text: notes.append(text)
+    loop._setup_gate(config, None, None)
+    return loop.gate, notes
+
+
+def test_stored_bash_allow_rules_are_dropped_and_git_push_stays_denied(tmp_path):
+    gate, notes = _stored_gate(tmp_path, ["bash(git push*)", "bash(*)", "fileops(read:**)"])
+    assert [r.text for r in gate.rules.allow] == ["fileops(read:**)"]
+    assert any("bash(*)" in n and "always asks" in n for n in notes)
+    decision = gate.check("bash", {"command": "git push origin main"})
+    assert not decision.allowed  # still the default DENY, not an ASK a stored rule could have turned on

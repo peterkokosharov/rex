@@ -33,7 +33,7 @@ from ..guard.copyhooks import turn_end
 from ..session import SessionManager, create_session_manager
 from ..hooks import HookEngine, HookEvent, get_hook_engine
 from ..agent.state import CheckpointManager
-from .gate import Asker, PermissionGate
+from .gate import Asker, PermissionGate, reject_bash_allow
 from .policy import AgentPolicy, LoopOptions, resolve_policy, truthy as _truthy
 from .context import compact_messages, context_tokens, ensure_tool_results
 from .context_status import ContextStatusMixin
@@ -163,6 +163,9 @@ class AgentLoop(ContextStatusMixin):
         store_file = config.get("permissions.store_file") if gate is None else None
         if store_file and hasattr(getattr(self.gate, "rules", None), "use_store_file"):
             self.gate.rules.use_store_file(str(store_file))
+            profile_bash = getattr(self.gate, "_profile_bash", None)
+            if callable(profile_bash) and not profile_bash():  # a stored legacy bash allow must not widen bash
+                reject_bash_allow(self.gate.rules, self._on_notice)
         if gate is not None and asker is not None:
             self.gate.set_asker(asker)
         if gate is None:

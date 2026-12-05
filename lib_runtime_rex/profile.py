@@ -12,7 +12,7 @@
 A role is read-only unless its file says otherwise, and the engine enforces it, not the prompt:
 
     access = "read"           # default: read, list, glob, grep only. "write" adds fileops write/edit, "exec" adds commands
-    allow = ["bash(mvn test*)"]   # only with write/exec: exact tool rules; everything not listed is denied
+    allow = ["bash(mvn test)"]   # only with write/exec: exact tool rules; everything not listed is denied
 
 The profile replaces the engine's ``permissions`` and ``hooks`` sections and pins ``cli.unsafe_local_tools``, so
 no environment variable (``AI_REX_PERMISSIONS*``, ``AI_REX_HOOKS*``, ``AI_REX_CLI__*``), stored "allow always" or
@@ -66,7 +66,8 @@ class Profile:
         """Engine settings (``Config.set`` keys) that make this profile active."""
         out: dict[str, Any] = {
             "permissions": {"persist": False, "store_file": None, "allow_buffer_size": None, "ask": [],
-                            "allow": list(self.allow), "profile_bash_allow": PROFILE_BASH_ALLOW, "deny": list(DENY[self.access]),
+                            "allow": list(self.allow), "profile_bash_allow": PROFILE_BASH_ALLOW,
+                            "deny": list(DENY[self.access]),
                             "defaults": {"read": "allow", "guard": "deny", "sandbox": "deny"}},
             "hooks": {},  # a hook can answer an ask; a role has none
             "cli.unsafe_local_tools": bool(self.local_tools),  # pinned either way: the environment cannot flip it

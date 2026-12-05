@@ -234,7 +234,8 @@ class PermissionGate:
     def check(self, name: str, args: Mapping[str, Any] | None, tool: Optional[Tool] = None) -> GateDecision:
         clean = strip_internal(args)
         mode = self.mode
-        verdict = SecurityManager(self.rules, bash_asks=not self._profile_bash()).check(action_for(name, clean, self.rules.workspace), mode)
+        manager = SecurityManager(self.rules, bash_asks=not self._profile_bash())
+        verdict = manager.check(action_for(name, clean, self.rules.workspace), mode)
         if verdict.decision == PermissionResult.DENY:
             return GateDecision(False, verdict.reason or "Permission denied", "rule")
 
