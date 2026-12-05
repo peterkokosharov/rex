@@ -88,7 +88,8 @@ Read on 2026-12-05 (read-only): `rexlib/rexlib` (0.9.0a1, 6,968 lines), `lib_run
 * Implementer: adapters in `rexlib/rexlib/providers/` and `ai_runtime_rex/core/native/`, the bench in
   `rexlib/bench/`, tests in `tests/kernel/` or `tests/test_rexlib_kernel_*.py`, helpers `rust/support/`, goldens
   `rust/data/`, docs `rust/docs/`, packaging tools `rust/tools-lib/`, the crate `rust/native/` (R05), the gates
-  `rust/gates/rNN.sh`, CI rows `.github/workflows/rex-kernel.yml` (R08). Branch `rust-lib` in rex.
+  `rust/gates/rNN.sh`, CI rows `rust/ci/rex-kernel.yml` (R08; the reviewer installs them as
+  `.github/workflows/rex-kernel.yml`). Branch `rust-lib` in rex.
 * Build: `cargo build --release` with rustup in the user's home; the kernel from the pin via `kernel.sh`. Wheels:
   rexlib and lib-rex stay `py3-none-any` with an extra `[kernel]` naming `kiko-kernel`; `kiko-kernel` wheels are
   kiko's (its S12); a `rex-fs` wheel (`py3-none-<platform>`) only if R05 was built.

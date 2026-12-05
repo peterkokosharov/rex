@@ -9,9 +9,10 @@
 # The kiko kernel comes from the commit pinned in rust/KERNEL.pin, cloned from the repository named by the
 # repository variable KIKO_REPO (owner/name); if that repository is private the owner adds a fine-grained read-only
 # token (contents:read on kiko only) as the secret KIKO_READ_TOKEN. The clone runs in its own step; afterwards the
-# remote URL is reset without the token, and the token is never in the environment of the gate step (where executor
-# code runs). The reviewer cites this run (URL + commit sha) in rust/reviews/RNN-ACCEPT.md and checks on the run page
-# that the workflow file is .github/workflows/rex-kernel-gates.yml at that sha. Logs written by the implementer
+# remote URL is reset without the token (after the pinned commit is checked out), and the token is never in the
+# environment of the gate step (where executor code runs). The last setup step removes passwordless sudo. The
+# reviewer cites this run (URL + commit sha) in rust/reviews/RNN-ACCEPT.md and checks on the run page that the
+# workflow file is .github/workflows/rex-kernel-gates.yml at that sha. Logs written by the implementer
 # (rust/run/) are never evidence. Linux only; other rows live in rex-kernel.yml (R08).
 name: rex-kernel-gates
 
@@ -56,9 +57,16 @@ jobs:
             auth=""
             [ -z "$KIKO_TOKEN" ] || auth="x-access-token:$KIKO_TOKEN@"
             git clone --quiet --filter=blob:none "https://${auth}github.com/$KIKO_REPO.git" "$dest"
-            git -C "$dest" remote set-url origin "https://github.com/$KIKO_REPO.git"
+            # check out the pin while the token still works (a partial clone fetches the blobs at checkout)
             [ "$pin" = PENDING ] || git -C "$dest" checkout --quiet --detach "$pin"
+            git -C "$dest" remote set-url origin "https://github.com/$KIKO_REPO.git"
           fi
+
+      - name: Drop passwordless sudo (last setup step; the gate and executor code run without root)
+        run: |
+          sudo rm -f /etc/sudoers.d/runner
+          if sudo -n true 2> /dev/null; then echo "sudo still works: the gate would run with root"; exit 1; fi
+          echo "sudo: removed"
 
       - name: Gate of the step in the newest commit subject
         run: |

@@ -29,7 +29,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]          # the rex checkout
 NATIVE = REPO / "rust" / "native"                   # the rex-owned crate rex-fs (R05, only if fs = GO)
 BASE_SUBJECT = "rust: rexlib Rust kit (plan, steps, rules, gates)"
-START_SUBJECT = "KIT: rust-lib start"
+START_SUBJECT = "KIT: rust-lib start"   # exact subject (a phrase in a message body never counts)
 # Rust rules start with the crate (R05); the rest from R01. N8/N9/N10 are kernel rules (kiko): not here.
 ACTIVE_FROM = {"N1": 5, "N2": 5, "N3": 5, "N4": 5, "N5": 5, "N6": 5, "N11": 5, "N13": 1, "N14": 1,
                "N16": 5, "N17": 1, "N18": 1, "R12": 1, "G1": 1}
@@ -43,7 +43,7 @@ N17_KIT = ("tests/test_rexlib_rules.py",)   # kit file: changed only in reviewed
 N18_EXCLUDE = ("rust/tools/", "rust/lib/", "rust/reviews/", "rust/include/", "rust/README.md", "rust/PLAN.md",
                "rust/STEPS.md", "rust/RULES.md", "rust/HANDOFF.md", "rust/budgets.toml", "rust/KERNEL.pin",
                "rust/native/clippy.toml", "rust/docs/", "rust/baseline-counts.json", ".github/", N17_KIT[0])
-N18_OWN_CI = ".github/workflows/rex-kernel.yml"   # the one .github file that is the executor's (R08): scanned
+N18_OWN_CI = "rust/ci/rex-kernel.yml"   # the executor's CI rows (R08; the reviewer installs them in .github/): scanned
 BASELINE = "rust/baseline-counts.json"            # kit: minimum passed tests per base-gate suite (repo relative)
 R12_EXT = (".py", ".rs", ".sh")
 
@@ -463,11 +463,18 @@ def _added_lines(diff: str) -> dict[str, list[str]]:
     return out
 
 
+def _by_subject(rng: str, subject: str) -> list[str]:
+    """Shas in rng (newest first) whose SUBJECT is exactly `subject`; the phrase in a message body never counts."""
+    rows = (ln.split(" ", 1) for ln in _git("log", "--format=%H %s", rng).splitlines())
+    return [r[0] for r in rows if len(r) == 2 and r[1] == subject]
+
+
 def _start() -> str:
-    kit = (_git("log", "--format=%H", "-F", f"--grep={BASE_SUBJECT}", "HEAD").split() or [""])[-1]
+    kit = (_by_subject("HEAD", BASE_SUBJECT) or [""])[-1]
     if not kit:
         return ""
-    return _git("log", "-1", "--format=%H", "-F", f"--grep={START_SUBJECT}", f"{kit}..HEAD").strip() or kit
+    start = _by_subject(f"{kit}..HEAD", START_SUBJECT)
+    return start[0] if start else kit
 
 
 def _new_files(base: str) -> dict[str, str]:
@@ -613,7 +620,7 @@ SAMPLES = [  # (rule, bad tree, good tree); Rust names are relative to rust/nati
      _tree(added={"tests/kernel/test_r04_retry.py": ["def test_loads(self):"]})),
     ("N18", _tree(added={"rexlib/setup.cfg": ["python_files = nothing_*.py"]}),
      _tree(added={"rexlib/setup.cfg": ["name = kikolib"]})),
-    ("N18", _tree(added={".github/workflows/rex-kernel.yml": ["      - run: cargo test --skip slow"]}),
+    ("N18", _tree(added={"rust/ci/rex-kernel.yml": ["      - run: cargo test --skip slow"]}),
      _tree(added={".github/workflows/rex-kernel-gates.yml": ["      - run: cargo test --skip slow"]})),
     ("R12", _tree(headed={"src/x.rs": "//! no header\n"}),
      _tree(headed={"src/x.rs": "// SPDX-License-Identifier: MIT\n// Copyright\n// AI models: x\n"})),

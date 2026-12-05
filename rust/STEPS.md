@@ -51,8 +51,8 @@ R04 = S17, R05 = S18, R06 = S19, R07 = S20, R08 = S21, R09 = S22.
    as `/mock/stats` at the pin); extend it only by importing it from `rust/support/mock_rex.py`, which prints the
    same `listening on HOST:PORT` line. Kit paths (`rust/tools/`,
    `rust/lib/`, `rust/reviews/`, `rust/include/`, the `rust/*.md`, `budgets.toml`, `KERNEL.pin`,
-   `native/clippy.toml`, `baseline-counts.json`, `tests/test_rexlib_rules.py`, all of `.github/` except your
-   `.github/workflows/rex-kernel.yml`): never edit, never add.
+   `native/clippy.toml`, `baseline-counts.json`, `tests/test_rexlib_rules.py`, all of `.github/`, every
+   pre-existing test file frozen in the `KIT: rust-lib start` commit): never edit, never add.
 6. **Network**: each step lists the extra hosts it may reach. Always allowed: loopback, the model endpoint of your
    agent, `github.com` (git push of `rust-lib` only), for cargo `crates.io`, `index.crates.io`, `static.crates.io`
    (building the pinned kernel), and `pypi.org`, `files.pythonhosted.org` for the dev venv only. Anything else =
@@ -170,16 +170,18 @@ Build: extras `[kernel]` for `rexlib-py` and `lib-runtime-rex` (they name the `k
 `kiko-kernel` wheel for the tests is built from the PINNED kiko commit by kiko's own `tools-lib/build_wheel.py`
 into `rust/run/` (never committed); if rex-fs exists, its wheel by `rust/tools-lib/build_wheel.py` (stdlib
 `zipfile`, `py3-none-<platform>`); `rexlib/rexlib/container/probe.py` BSD/macOS via `ps -o comm=`; Windows
-untouched; the rexlib wheel stays `py3-none-any`; CI rows in `.github/workflows/rex-kernel.yml` (yours; the other
-workflows are kit). NEVER upload to PyPI or any index (owner has not decided); no `twine`, no token, no publish.
+untouched; the rexlib wheel stays `py3-none-any`; CI rows proposed as `rust/ci/rex-kernel.yml` (yours; all of
+`.github/` is kit and your token cannot push workflow files: the reviewer installs it as
+`.github/workflows/rex-kernel.yml` in the R08 ACCEPT `KIT:` commit). NEVER upload to PyPI or any index (owner has
+not decided); no `twine`, no token, no publish.
 Checks (`rust/gates/r08.sh`):
 - [R08.1] two fresh venvs (with / without the `kiko-kernel` wheel), one prompt against the mock: equal output
 - [R08.2] `rexlib.backend_info()` names the right backend in both
 - [R08.3] the built rexlib wheel tag is `py3-none-any`; `REXLIB_TEST_INSTALLED=1` run of
   `tests/test_rexlib_installed.py` GREEN in the venv with the kernel
-- [R08.4] (kit) `grep -rniE 'twine|pypi-publish|PYPI|repository-url' rust/tools-lib .github/workflows/rex-kernel.yml`
+- [R08.4] (kit) `grep -rniE 'twine|pypi-publish|PYPI|repository-url' rust/tools-lib rust/ci/rex-kernel.yml`
   finds nothing
-- [R08.5] (kit) `check_ci.py .github/workflows/rex-kernel.yml`: no `continue-on-error`, no `|| true` / `|| :`, no
+- [R08.5] (kit) `check_ci.py rust/ci/rex-kernel.yml`: no `continue-on-error`, no `|| true` / `|| :`, no
   `if:` except `if: always()` / `if: failure()`, no test filters, runs `pytest` (and `cargo test` if rex-fs exists)
 
 ## R09 docs + hand-over

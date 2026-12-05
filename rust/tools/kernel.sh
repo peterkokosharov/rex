@@ -16,6 +16,7 @@
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT"
+rm -f rust/run/kernel.env   # a stale (or committed) file never survives a failed run; readers parse it, never source
 fail() { echo "RED: $*"; echo "KERNEL: RED"; exit 1; }
 pin() { python3 -I -c 'import sys,tomllib;print(tomllib.load(open(sys.argv[1],"rb"))["kernel"][sys.argv[2]])' \
           rust/KERNEL.pin "$1"; }

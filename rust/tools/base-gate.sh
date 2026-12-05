@@ -25,10 +25,17 @@ print(" ".join(d) if isinstance(d,list) else d)' "$@"; }
 
 echo "== 1 pinned kiko kernel"
 bash rust/tools/kernel.sh || red "pinned kernel (rust/tools/kernel.sh)"
+# rust/run/kernel.env is parsed, never sourced (gate.sh load_kernel_env has the same pattern): 3 known keys, plain
+# path characters; anything else = RED and no value is used.
 KPY=""
 if [ -f rust/run/kernel.env ]; then
-  set -a; . rust/run/kernel.env; set +a
-  KPY="${REX_KERNEL_PY:-}"
+  if grep -qvE '^(KIKO_KERNEL_LIB|REX_KERNEL_PY|REX_KERNEL_COMMIT)=[A-Za-z0-9_./+:@-]+$' rust/run/kernel.env; then
+    red "rust/run/kernel.env has a line that is not KEY=value (3 known keys, plain path characters)"
+  else
+    KPY="$(sed -n 's/^REX_KERNEL_PY=//p' rust/run/kernel.env | head -n 1)"
+    KIKO_KERNEL_LIB="$(sed -n 's/^KIKO_KERNEL_LIB=//p' rust/run/kernel.env | head -n 1)"
+    export KIKO_KERNEL_LIB REX_KERNEL_PY="$KPY"
+  fi
 fi
 
 echo "== 2 pre-existing rexlib tests"

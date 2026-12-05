@@ -47,8 +47,10 @@ reviewer after the R01 review).
 
 ## Kit paths (never edit, never add files; `rust/tools/check_kit.py`, `rust/KIT.sha256`)
 Folders (everything below them): `rust/tools/`, `rust/lib/`, `rust/reviews/` (the reviewer writes there),
-`rust/include/` (the reviewer writes `rex_fs.h` there), and ALL of the repo's `.github/` except
-`.github/workflows/rex-kernel.yml` (yours from R08; it may not be named `rex-kernel-gates`). Files:
+`rust/include/` (the reviewer writes `rex_fs.h` there), and ALL of the repo's `.github/` (your R08 CI rows are
+`rust/ci/rex-kernel.yml`, which may not be named `rex-kernel-gates`; the reviewer installs them). Also every
+pre-existing test file below `tests/`, `rust/support/`, `rust/data/` (frozen in the `KIT: rust-lib start` commit;
+not `rust/gates/`, not `conftest.py`). Files:
 `rust/README.md`, `rust/PLAN.md`, `rust/STEPS.md`, `rust/RULES.md`, `rust/HANDOFF.md`, `rust/budgets.toml`,
 `rust/baseline-counts.json`, `rust/KERNEL.pin`, `rust/.gitignore`, `rust/native/clippy.toml`,
 `tests/test_rexlib_rules.py`, the `[lints*]` and every `[profile.*]` part of `rust/native/Cargo.toml` (must equal

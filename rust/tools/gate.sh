@@ -22,7 +22,10 @@
 # pass. The evidence the reviewer trusts is the CI run of .github/workflows/rex-kernel-gates.yml, not rust/run/
 # logs. Full log: rust/run/gate-RNN.log. Last line: "GATE: GREEN" or "GATE: RED".
 # The script is functions plus one last line, all parsed before main runs, so editing this file during a run
-# changes nothing in that run.
+# changes nothing in that run. PATH is frozen first thing (freeze_path): system dirs first, the Rust toolchain last,
+# so a python3/git/sha256sum dropped into a writable dir that came early in PATH is never run. rust/run/kernel.env is
+# never sourced: kernel.sh runs before any executor code, its three values are parsed with a strict pattern
+# (load_kernel_env) and kept in memory; the file is not read again after executor code ran.
 
 red() { echo "RED: $*" | tee -a "$LOG"; rc=1; }
 section() { echo "== $*" | tee -a "$LOG"; }
@@ -50,6 +53,35 @@ finish() {
 
 token() { printf '%s' "$NONCE:$1" | sha256sum | cut -c1-16; }
 
+# freeze_path: system dirs (root-owned) first, the rustup toolchain dir last; nothing from the caller's PATH.
+freeze_path() {
+  PATH="/usr/bin:/bin:/usr/sbin:/sbin:/usr/local/bin:$HOME/.cargo/bin"
+  export PATH
+  hash -r
+}
+
+# load_kernel_env FILE: set and export KIKO_KERNEL_LIB, REX_KERNEL_PY, REX_KERNEL_COMMIT from FILE without running
+# it: only `KEY=value` lines with one of those keys and a value of [A-Za-z0-9_./+:@-]; any other line = RED and
+# nothing is set. Never `source` that file: code that ran earlier could have written shell into it.
+load_kernel_env() {
+  local f="$1" line k v n=0
+  local -A val=()
+  KIKO_KERNEL_LIB=""; REX_KERNEL_PY=""; REX_KERNEL_COMMIT=""
+  [ -f "$f" ] || return 0
+  while IFS= read -r line || [ -n "$line" ]; do
+    if [[ "$line" =~ ^(KIKO_KERNEL_LIB|REX_KERNEL_PY|REX_KERNEL_COMMIT)=([A-Za-z0-9_./+:@-]+)$ ]]; then
+      val[${BASH_REMATCH[1]}]="${BASH_REMATCH[2]}"; n=$((n + 1))
+    else
+      red "$f: line not of the form KEY=value (3 known keys, plain path characters): ${line:0:80}"; return 1
+    fi
+  done < "$f"
+  [ "$n" = 3 ] && [ "${#val[@]}" = 3 ] || { red "$f: needs exactly the 3 keys once each"; return 1; }
+  [[ "${val[REX_KERNEL_COMMIT]}" =~ ^[0-9a-f]{40}$ ]] || { red "$f: REX_KERNEL_COMMIT is not a full sha"; return 1; }
+  KIKO_KERNEL_LIB="${val[KIKO_KERNEL_LIB]}"; REX_KERNEL_PY="${val[REX_KERNEL_PY]}"
+  REX_KERNEL_COMMIT="${val[REX_KERNEL_COMMIT]}"
+  export KIKO_KERNEL_LIB REX_KERNEL_PY REX_KERNEL_COMMIT
+}
+
 # kit_check ID: the checks gate.sh runs itself (STEPS.md "(kit)"); exit 0 only when they pass.
 kit_check() {
   local id="$1" ok=1
@@ -57,13 +89,13 @@ kit_check() {
     R05.5) python3 -I rust/tools/check_rules.py --step R05 > /dev/null || ok=0 ;;
     R08.4)
       local paths=() p
-      # only what this plan writes: rust/tools-lib/ and the implementer's rex-kernel.yml (rex's own publish
-      # workflows for rexlib/lib-rex exist since before this plan, are the owner's and are kit files here)
-      for p in rust/tools-lib .github/workflows/rex-kernel.yml; do
+      # only what this plan writes: rust/tools-lib/ and the implementer's proposed rust/ci/rex-kernel.yml (all of
+      # .github/ is kit; the reviewer installs that file there at the R08 ACCEPT)
+      for p in rust/tools-lib rust/ci/rex-kernel.yml; do
         [ -e "$p" ] && paths+=("$p")
       done
       if [ "${#paths[@]}" -gt 0 ] && grep -rniE 'twine|pypi-publish|PYPI|repository-url' "${paths[@]}"; then ok=0; fi ;;
-    R08.5) python3 -I rust/tools/check_ci.py .github/workflows/rex-kernel.yml || ok=0 ;;
+    R08.5) python3 -I rust/tools/check_ci.py rust/ci/rex-kernel.yml || ok=0 ;;
     *) echo "gate.sh has no kit check for $id"; ok=0 ;;
   esac
   [ "$ok" = 1 ]
@@ -112,6 +144,7 @@ check_skips() {
 }
 
 main() {
+  freeze_path
   set -uo pipefail
   local step="${1:-}" all="${2:-}" n steps s i branch name base_skips
   [[ "$step" =~ ^R[0-9][0-9]$ ]] || { echo "usage: gate.sh RNN [--all]"; return 2; }
@@ -153,6 +186,11 @@ main() {
   for s in $steps; do KIT_PATHS+=("rust/gates/r${s#R}.sh"); done
   DIGEST0="$(kit_digest)"
   NONCE="$(head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+  # the pinned kernel, before any executor code: kernel.sh is kit and builds the pinned kiko commit; its failure is
+  # reported by the base gate (section 2), here only the values are taken into memory
+  rm -f rust/run/kernel.env
+  bash rust/tools/kernel.sh > rust/run/kernel.out 2>&1 || true
+  [ -f rust/run/kernel.env ] && load_kernel_env rust/run/kernel.env
 
   section "1 kit files unchanged, commit rules"
   python3 -I rust/tools/check_kit.py > rust/run/kit.out 2>&1 || red "kit changed or commit rules broken (rust/run/kit.out)"
@@ -162,7 +200,6 @@ main() {
   bash rust/tools/base-gate.sh > rust/run/base.out 2>&1 || red "base gate: see rust/run/base.out (grep RED:)"
   cat rust/run/base.out >> "$LOG"; grep -E '^RED:' rust/run/base.out | head -n 20 || true
   same_digest "after the base gate" || { finish; return 1; }
-  [ -f rust/run/kernel.env ] && { set -a; . rust/run/kernel.env; set +a; }
   python3 -I rust/tools/check_rules.py --counts rust/run/base.out | tee -a "$LOG" | grep -q . \
     && red "base gate pass counts below rust/baseline-counts.json"
 

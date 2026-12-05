@@ -13,8 +13,8 @@
 #   R08.1: two fresh venvs (with / without the `kiko-kernel` wheel), one prompt against the mock: equal output
 #   R08.2: `rexlib.backend_info()` names the right backend in both
 #   R08.3: the built rexlib wheel tag is `py3-none-any`; `REXLIB_TEST_INSTALLED=1` run of `tests/test_rexlib_installed.py` GREEN in the venv with the kernel
-#   R08.4: (kit) `grep -rniE 'twine|pypi-publish|PYPI|repository-url' rust/tools-lib .github/workflows/rex-kernel.yml` finds nothing
-#   R08.5: (kit) `check_ci.py .github/workflows/rex-kernel.yml`: no `continue-on-error`, no `|| true` / `|| :`, no `if:` except `if: always()` / `if: failure()`, no test filters, runs `pytest` (and `cargo test` if rex-fs exists)
+#   R08.4: (kit) `grep -rniE 'twine|pypi-publish|PYPI|repository-url' rust/tools-lib rust/ci/rex-kernel.yml` finds nothing
+#   R08.5: (kit) `check_ci.py rust/ci/rex-kernel.yml`: no `continue-on-error`, no `|| true` / `|| :`, no `if:` except `if: always()` / `if: failure()`, no test filters, runs `pytest` (and `cargo test` if rex-fs exists)
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 echo "NOT IMPLEMENTED: rust/gates/r08.sh"
