@@ -32,7 +32,10 @@
 # rust/run/kernel.env is never sourced: kernel.sh runs before any executor code, its three values are parsed with a
 # strict pattern (load_kernel_env) and kept in memory.
 
-red() { echo "RED: $*" | tee -a "$LOG"; rc=1; }
+red() { echo "RED: $*" | tee -a "$LOG"; rc=1; other_rc=1; }
+# sred: a RED that a correct "RNN: tests" commit is expected to show (its step checks fail, a kit id of the step is
+# not built yet, base-gate pass counts may drop); every other RED (red) also fails a tests commit.
+sred() { echo "RED: $*" | tee -a "$LOG"; rc=1; step_rc=1; }
 section() { echo "== $*" | tee -a "$LOG"; }
 
 # verdict DESC CMD...: run a kit checker, show and log its output, RED if it exits non-zero. The exit code is the
@@ -68,7 +71,37 @@ same_digest() {
 
 finish() {
   same_digest "at the end" || true
+  if [ -n "${TESTS:-}" ]; then
+    # tests commit (--tests-commit): the run is right only if nothing but the step's own checks is RED, and those
+    # checks are RED because the named tests FAILED (assertions), not because they errored (tests_red)
+    if [ "$other_rc" = 0 ] && [ "$step_rc" = 1 ] && [ "$tests_ok" = 1 ]; then
+      echo "GATE: TESTS-RED OK (only the step checks are RED, by failing assertions)" | tee -a "$LOG"; rc=0
+    else
+      echo "GATE: TESTS-RED NOT OK (other RED=$other_rc, step RED=$step_rc, assertion RED=$tests_ok)" | tee -a "$LOG"
+      rc=1
+    fi
+    return 0
+  fi
   if [ "$rc" = 0 ]; then echo "GATE: GREEN" | tee -a "$LOG"; else echo "GATE: RED" | tee -a "$LOG"; fi
+}
+
+# tests_red RNN: for a tests commit, every pytest check line of the step must have failed by assertion: its JUnit
+# file (kept by check.sh in $KEEP) holds exactly the named tests, at least one <failure>, no <error> (import,
+# syntax, collection, fixture errors), no skip, no placeholder (check_junit.py --tests-red). Cargo lines may fail
+# by a compile error (the crate is product code; HANDOFF section 7).
+tests_red() {
+  local s="$1" ids
+  ids=$(printf '%s\n' "${GTEXT[$s]}" | sed -n 's/^check \(R[0-9][0-9]\.[0-9][0-9]*\) -- python3 .*/\1/p' | tr '\n' ' ')
+  tests_ok=0
+  if [ -z "${ids// /}" ]; then
+    echo "tests commit: no pytest check line (only cargo/kit lines): the RED cannot be told apart" | tee -a "$LOG"
+    [ "$step_rc" = 1 ] && tests_ok=1
+    return 0
+  fi
+  # shellcheck disable=SC2086
+  if python3 -I "$KIT/rust/tools/check_junit.py" --tests-red "$KEEP" $ids 2>&1 | tee -a "$LOG"; then tests_ok=1; fi
+  [ "$tests_ok" = 1 ] || echo "RED: tests commit: a step check is RED for another reason than failing assertions" \
+    | tee -a "$LOG"
 }
 
 token() { printf '%s' "$NONCE:$1" | sha256sum | cut -c1-16; }
@@ -114,6 +147,11 @@ kit_check() {
       done
       if [ "${#paths[@]}" -gt 0 ] && grep -rniE 'twine|pypi-publish|PYPI|repository-url' "${paths[@]}"; then ok=0; fi ;;
     R08.5) python3 -I "$KIT/rust/tools/check_ci.py" rust/ci/rex-kernel.yml || ok=0 ;;
+    R09.1)  # every earlier gate replayed by this kit copy (no longer a `bash` check line: rust/lib/check.sh G1)
+      local rargs=(R08 --all --repo "$ROOT")
+      [ -z "$KIT_BASE_ARG" ] || rargs+=(--kit-base "$KIT_BASE_ARG")
+      bash "$KIT/rust/tools/gate.sh" "${rargs[@]}" > rust/run/r09-replay.out 2>&1 || ok=0
+      tail -n 1 rust/run/r09-replay.out ;;
     *) echo "gate.sh has no kit check for $id"; ok=0 ;;
   esac
   [ "$ok" = 1 ]
@@ -130,8 +168,9 @@ step_gate() {
     if kit_check "$id" >> "$out" 2>&1; then kitok="$kitok$id "; echo "KIT-OK: $id" >> "$out"; fi
   done
   # the gate's own `source rust/lib/check.sh` line (G1: exactly that line) uses KIT's check.sh, not TREE's
+  if [ -n "${TESTS:-}" ]; then rm -f "$KEEP"/junit-*.xml "$KEEP"/expect-*.txt; export REX_CHECK_JUNIT_KEEP="$KEEP"; fi
   bash -c "${text//$'\n'source rust\/lib\/check.sh$'\n'/$'\n'source \"\$REX_KIT_DIR/rust/lib/check.sh\"$'\n'}" "$g" \
-    3<<< "$NONCE" >> "$out" 2>&1 || red "$g failed (see $out)"
+    3<<< "$NONCE" >> "$out" 2>&1 || sred "$g failed (see $out)"
   cat "$out" >> "$LOG"
   same_digest "after $g" || return 1
   if grep -q 'NOT IMPLEMENTED' "$out"; then red "$g is not implemented yet"; fi
@@ -139,17 +178,17 @@ step_gate() {
   ndecl=$(printf '%s' "$declared" | grep -c . || true)
   for id in $want; do
     case "$kits" in
-      *" $id "*) case "$kitok" in *" $id "*) ;; *) red "$s: kit check $id failed" ;; esac; continue ;;
+      *" $id "*) case "$kitok" in *" $id "*) ;; *) sred "$s: kit check $id failed" ;; esac; continue ;;
     esac
     grep -qx "$id" <<< "$declared" || { red "$g has no line 'check $id -- <command>'"; continue; }
-    if grep -qx "OK: $id $(token "$id")" "$out"; then nok=$((nok + 1)); else red "$s: no 'OK: $id' from check.sh"; fi
+    if grep -qx "OK: $id $(token "$id")" "$out"; then nok=$((nok + 1)); else sred "$s: no 'OK: $id' from check.sh"; fi
   done
   for id in $declared; do
     case " $want " in *" $id "*) case "$kits" in *" $id "*) red "$g checks kit id $id itself" ;; esac ;;
                       *) red "$g checks $id, which is not a check id of $s in rust/STEPS.md" ;; esac
   done
-  [ "$nok" = "$ndecl" ] || red "$g: $ndecl check lines but $nok token-signed OK lines (a check did not run or failed)"
-  grep -qx "CHECKS: DONE $(token DONE)" "$out" || red "$g: check_done did not run to its end"
+  [ "$nok" = "$ndecl" ] || sred "$g: $ndecl check lines but $nok token-signed OK lines (a check did not run or failed)"
+  grep -qx "CHECKS: DONE $(token DONE)" "$out" || sred "$g: check_done did not run to its end"
   verdict "skip markers in $out" python3 -I "$KIT/rust/tools/check_rules.py" --out-markers "$out" || true
   check_skips "$s" "$out"
   return 0
@@ -165,12 +204,13 @@ check_skips() {
 
 # parse_args ARGS: STEP, ALL, REPO_ARG, KIT_BASE_ARG (exit 2 on anything else).
 parse_args() {
-  STEP="${1:-}"; ALL=""; REPO_ARG=""; KIT_BASE_ARG=""
+  STEP="${1:-}"; ALL=""; REPO_ARG=""; KIT_BASE_ARG=""; TESTS=""
   [[ "$STEP" =~ ^R[0-9][0-9]$ ]] || return 2
   shift
   while [ "$#" -gt 0 ]; do
     case "$1" in
       --all) ALL=--all; shift ;;
+      --tests-commit) TESTS=1; shift ;;
       --repo) [ "$#" -ge 2 ] || return 2; REPO_ARG="$2"; shift 2 ;;
       --kit-base) [[ "${2:-}" =~ ^[0-9a-f]{40}$ ]] || return 2; KIT_BASE_ARG="$2"; shift 2 ;;
       *) return 2 ;;
@@ -210,7 +250,8 @@ main() {
   freeze_path
   set -uo pipefail
   local branch i kit_args=()
-  parse_args "$@" || { echo "usage: gate.sh RNN [--all] [--repo PATH] [--kit-base SHA]"; return 2; }
+  parse_args "$@" || { echo "usage: gate.sh RNN [--all] [--tests-commit] [--repo PATH] [--kit-base SHA]"; return 2; }
+  [ -z "$TESTS" ] || [ -z "$ALL" ] || { echo "gate.sh: --tests-commit and --all do not mix"; return 2; }
   N=$((10#${STEP#R}))
   KIT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
   ROOT="$(cd "${REPO_ARG:-$KIT}" && pwd)" || return 2
@@ -219,7 +260,9 @@ main() {
   export REX_PY="${REX_PY:-$ROOT/.venv-test/bin/python}"
   mkdir -p rust/run
   LOG="rust/run/gate-$STEP.log"; : > "$LOG"
-  rc=0
+  rc=0; other_rc=0; step_rc=0; tests_ok=0
+  KEEP="$(mktemp -d "${TMPDIR:-/tmp}/rexkeep.XXXXXXXX")" || return 2
+  trap 'rm -rf "$KEEP"' EXIT
 
   section "0 branch"
   branch="$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo '?')"
@@ -246,8 +289,10 @@ main() {
   bash "$KIT/rust/tools/base-gate.sh" > rust/run/base.out 2>&1 || red "base gate: see rust/run/base.out (grep RED:)"
   cat rust/run/base.out >> "$LOG"; grep -E '^RED:' rust/run/base.out | head -n 20 || true
   same_digest "after the base gate" || { finish; return 1; }
-  verdict "base gate pass counts (JUnit) below rust/baseline-counts.json" \
-    python3 -I "$KIT/rust/tools/check_rules.py" --counts || true
+  if ! python3 -I "$KIT/rust/tools/check_rules.py" --counts 2>&1 | tee -a "$LOG"; then
+    if [ -n "$TESTS" ]; then sred "base gate pass counts (JUnit) below rust/baseline-counts.json (allowed in a tests commit)"
+    else red "base gate pass counts (JUnit) below rust/baseline-counts.json"; fi
+  fi
 
   section "3 rules"
   verdict "rules (grep '^RED' rust/run/gate-$STEP.log)" python3 -I "$KIT/rust/tools/check_rules.py" --step "$STEP" \
@@ -255,6 +300,7 @@ main() {
 
   section "4 step gate rust/gates/r${STEP#R}.sh"
   step_gate "$STEP" || { finish; return 1; }
+  [ -z "$TESTS" ] || tests_red "$STEP"
 
   section "5 skip markers in the base gate output (N18)"
   verdict "skip/xfail/ignored/zero-test markers in rust/run/base.out" \

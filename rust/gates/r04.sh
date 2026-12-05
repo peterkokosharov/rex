@@ -7,7 +7,7 @@
 # commit "R04: tests - ...". Rules (STEPS.md, rules for every step 2): keep this comment block; source
 # rust/lib/check.sh; one 'check <id> -- <command>' per id below that is not marked (kit) (gate.sh runs those
 # itself); then check_done. Never print an OK line yourself. Commands only as RULES.md G1 allows
-# (python3 -m pytest -q FILES, cargo test, bash KITSCRIPT); limits only from rust/budgets.toml; helpers in rust/support/. Runs from the rex root
+# (python3 -m pytest -q test_rNN_k*.py::NAME, cargo test --test rNN_k*, bash rust/gates/gNN.sh; bound to the id); limits only from rust/budgets.toml; helpers in rust/support/. Runs from the rex root
 # with rust/run/kernel.env exported. After the reviewer's ACCEPT of R04 this file is frozen (rust/KIT.sha256).
 # Checks:
 #   R04.1: router tests GREEN both backends

@@ -54,13 +54,25 @@ the kiko commit pinned in `rust/KERNEL.pin`. You never change, commit to, fetch 
    `rust/gates/rNN.sh`. The gate script is exactly the G1 grammar (`rust/RULES.md`): keep the shebang and its
    comment block, keep `set -euo pipefail` and `cd "$(git rev-parse --show-toplevel)"`, replace the
    `NOT IMPLEMENTED` and `exit 1` lines with `source rust/lib/check.sh`, one `check RNN.k -- <command>` per
-   non-"(kit)" id, then `check_done`. Nothing else in that file. A command is ONLY one of
-   `python3 -m pytest -q FILE[::NAME]...` (FILE = `tests/**/test_*.py` or `rust/support/**/test_*.py`, no other
-   option), `cargo test` with arguments from `--release --locked --offline -q --quiet --lib --test NAME
-   --manifest-path rust/native/Cargo.toml`, or `bash <reviewer script listed in rust/KIT.sha256> [args]`
-   (`rust/lib/check.sh`, RULES.md G1). The kit runs pytest itself (`-I`, `-c pyproject.toml`, JUnit XML in
-   `rust/run/`, kernel path on `pythonpath`) and a check is OK only if it passed at least one test and nothing
-   failed, errored or was skipped. Benchmarks and probes are therefore pytest tests that call your support code.
+   non-"(kit)" id, then `check_done`. Nothing else in that file. A command is ONLY one of (RULES.md G1, bound to
+   the line's id):
+   - `python3 -m pytest -q FILE::NAME [FILE::NAME ...]`: FILE is a test file of THIS check id, named
+     `test_rNN_k.py` or `test_rNN_k_<what>.py` below `tests/` or `rust/support/` (e.g. id R03.2 ->
+     `tests/kernel/test_r03_2_cancel.py`), NAME a top-level test function in it (parametrized ids count as it);
+   - `cargo test --test rNN_k[_<what>]` (the test target `rust/native/tests/rNN_k[_<what>].rs` of THIS id) plus
+     only `--release --locked --offline -q --quiet --manifest-path rust/native/Cargo.toml` (no `--lib`);
+   - `bash rust/gates/gNN.sh` (no arguments), only if the reviewer wrote that script for your step.
+   Kit scripts (`rust/lib/*.sh`, `rust/tools/*.sh`) are never check commands. The kit runs pytest itself (`-I`,
+   `-c pyproject.toml`, `--import-mode=importlib`, the pinned `kikokernel` first on `sys.path`, JUnit XML in a fresh
+   temp folder) and a check is OK only if the JUnit file of that run holds exactly the named tests, all passed,
+   none skipped. Benchmarks and probes are therefore pytest tests that call your support code; import your helpers
+   as `rust.support.<module>` / `tests.<...>` (the repo root is on `sys.path`, test folders are not). No early exit
+   (`os._exit`, `sys.exit`, `pytest.exit`), no `globals()`/`exec`/`importlib`/`sys.modules`, no `sys.argv`, nothing
+   that names JUnit or `rust/run` in test code, and no file named like a kit/kernel module (`kikokernel.py`,
+   `pytest.py`, ...) anywhere (G2, G3). In the tests commit each pytest check must fail by ASSERTION (an AssertionError
+   of a named test); a test that cannot even be imported (ImportError, SyntaxError, a fixture error) or that fails
+   by another exception does not count as RED and the CI run fails: import code that does not exist yet inside
+   try/except ImportError and assert on it.
    Never add or remove a line in a test file that existed before (N17): new tests go into new files. Run the gate:
    it must be RED because the code is missing. Commit `RNN: tests - <what>`, push. The CI run succeeds only if
    the gate was RED (the workflow asserts it; a GREEN gate on a tests commit fails the run).
@@ -202,14 +214,29 @@ The kit can only prove what the repository lets it prove. Before the executor ge
   a guide, never evidence. CI runs the trusted KIT_BASE copy of the scripts, but in the same job, as the same user,
   after executor code has run (base gate, checks): that code can still influence the run. The real judge is reviewer
   mode with the reviewer's own KIT_BASE copy (`--reviewer`) plus reading the diff, every time.
-- Known limits, not tested by the selftest: code inside a pytest process can rewrite its own JUnit file (e.g. from
-  an `atexit` handler; G2/N18 refuse the obvious spellings, not every one); a test can read the gate nonce from
+- In-process tampering is still possible. check.sh deletes the JUnit file before the run, writes it to a random
+  name in a fresh temp folder outside the repo, demands that it is newer than the run's start mark and holds
+  exactly the named tests, and G2 refuses the known ways (`os._exit`, `pytest.exit`, `sys.exit`, `globals()`,
+  `exec`, `importlib`, `sys.argv`, `config.option.xmlpath`, any text naming JUnit or `rust/run`). But code running
+  inside the pytest process can still learn the JUnit path (e.g. through a pytest object reached by a spelling the
+  AST scan does not know, `/proc/self/cmdline` built from pieces, or a C extension), write a passing file with the
+  right names and leave without letting pytest overwrite it; a background process it starts can do the same after
+  pytest exits. The reviewer's reading of the diff (every added test and support file, every import) is the final
+  check, not the GREEN line.
+- Other known limits, not tested by the selftest: a test can read the gate nonce from
   `/proc/<gate pid>/fd` or the environment of a parent process on Linux; executor code can patch the dev venv
   (`.venv-test`, e.g. `_pytest` itself) or the trusted copy in `$RUNNER_TEMP` while the gate runs (the digest
   catches changes to kit files, not to the venv) or leave a background process behind; a `cargo test` binary
   prints its own "test result:" line; runtime tampering in general is not exercised by the selftest.
-- Static rules are text/AST scans: dynamic tricks (`globals()[...] = ...`, `importlib`, `exec`) can bind hooks or
-  skip work without matching a pattern. The reviewer reads every added test and support file.
+- Static rules are text/AST scans: G2 now refuses `globals()`, `exec`, `eval`, `importlib`, `sys.modules` and
+  `setattr` on modules in test-side code, but product code imported by a test is outside that scan (it may use
+  `sys.exit` in a CLI), and a determined spelling (attribute chains built at run time) can still bind a hook or
+  skip work. The reviewer reads every added test, support and product file.
+- `cargo test` check lines of a `RNN: tests` commit may be RED by a compile error (the crate is product code), so
+  only pytest check lines prove "RED by failing assertion"; a tests commit with cargo lines only is accepted on
+  any RED of its checks.
+- CI judges every commit of a push (judge_range.sh), but a push with many commits runs many gates in one job (job
+  timeout 360 min); a push that does not fit fails, and the executor then pushes fewer commits at a time.
 - The protection of `.github/` and of the `rex-kit-*` tags depends on the GitHub settings of section 6 (no
   Workflows permission for the executor token, tag ruleset); the kit cannot check those settings itself.
 - N17 guards only test files that existed at the start commit (and files frozen at an ACCEPT); a step's own new

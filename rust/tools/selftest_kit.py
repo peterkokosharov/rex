@@ -14,7 +14,14 @@ and asserts the kit's verdict. Cases (red-team ids in brackets):
             sessionfinish hook forcing exit 0, a skip, a fake pytest.py in the tree are RED) [A01-A52, C03-C07, D2]
   history   check_kit.py executor + reviewer mode: fake start/KIT: boundaries, Cargo.toml protected tables via
             tomllib, case/Unicode paths, empty tests commit, review fix without finding [H18-H72]
+  check2    check.sh against the 7c6c081 breaks: forged JUnit + os._exit, pytest.exit placeholder, kikokernel
+            shadowing (root, rust/support, tests), kit scripts / other step's tests / unnamed tests as checks
+            [A01, A07, A08, B10-B12, C01-C04, C11]
+  junit     check_junit.py: stale/empty/missing file, tests=0, nameless placeholder, cases not named, xfail
+  tests_red gate.sh --tests-commit: RED only by failing assertions, not ImportError/SyntaxError/fixture errors [T6]
+  range     judge_range.sh: every commit of a push is judged, a RED intermediate code commit is RED [T5]
   rules     check_rules.py --step on the synthetic tree: new conftest hooks, imported hooks, sitecustomize [H31-H38]
+  rules2    check_rules.py: globals()-bound hook, forged junit + os._exit, pytest.exit, kikokernel files [B01, G3]
   kernel    kernel.sh re-checks a reused rust/run/kiko-pin (tampered wrapper is replaced) [KB3]
   ci        the workflow runs the trusted KIT_BASE copy, enforces tests-commit RED, has no KIT: shortcut [H70]
 Usage: python3 -I rust/tools/selftest_kit.py [CASE ...]   needs git, bash, and a python with pytest for "check"
@@ -127,10 +134,10 @@ def make_repo(tmp: Path) -> Repo:
 
 
 def good_tests(r: Repo) -> None:
-    r.write("rust/support/t/test_pass.py", HDR + "\n\ndef test_ok():\n    assert 1 == 1\n")
+    r.write("rust/support/t/test_r01_1_pass.py", HDR + "\n\ndef test_ok():\n    assert 1 == 1\n")
     r.write("rust/gates/r01.sh", "#!/usr/bin/env bash\n" + HDR + 'set -euo pipefail\ncd "$(git rev-parse '
             '--show-toplevel)"\nsource rust/lib/check.sh\ncheck R01.1 -- python3 -m pytest -q '
-            'rust/support/t/test_pass.py\ncheck_done\n')
+            'rust/support/t/test_r01_1_pass.py::test_ok\ncheck_done\n')
     r.commit("R01: tests - t")
 
 
@@ -170,14 +177,14 @@ def case_gate(r: Repo) -> None:
     expect("gate: verdict() of a printing checker that exits 1 is RED", "rc=1" in out and "RED: demo" in out, out)
     rc, out = _gate_fn(r, "verdict demo python3 -c 'raise SystemExit(0)'; echo \"rc=$rc\"")
     expect("gate: verdict() of a passing checker is not RED", "rc=0" in out, out)
-    for name, test, want in (("skipping test", "import pytest\n\n\n@pytest.mark.skip(reason='x')\ndef test_s():\n"
-                              "    assert 1 == 2\n", "GATE: RED"),
-                             ("passing test", "def test_ok():\n    assert 1 == 1\n", "GATE: GREEN")):
+    for name, test, want, fn in (("skipping test", "import pytest\n\n\n@pytest.mark.skip(reason='x')\n"
+                                  "def test_s():\n    assert 1 == 2\n", "GATE: RED", "test_s"),
+                                 ("passing test", "def test_ok():\n    assert 1 == 1\n", "GATE: GREEN", "test_ok")):
         r.reset()
-        r.write("rust/support/t/test_g.py", HDR + "\n" + test)
+        r.write("rust/support/t/test_r01_1_g.py", HDR + "\n" + test)
         r.write("rust/gates/r01.sh", "#!/usr/bin/env bash\nset -euo pipefail\ncd \"$(git rev-parse "
                 "--show-toplevel)\"\nsource rust/lib/check.sh\ncheck R01.1 -- python3 -m pytest -q "
-                "rust/support/t/test_g.py\ncheck_done\n")
+                "rust/support/t/test_r01_1_g.py::" + fn + "\ncheck_done\n")
         body = ('declare -gA WANT KITS SKIPS GTEXT; WANT[R01]="R01.1"; KITS[R01]=""; SKIPS[R01]=""\n'
                 'GTEXT[R01]="$(cat rust/gates/r01.sh; echo x)"; GTEXT[R01]="${GTEXT[R01]%x}"\n'
                 'KIT_PATHS=(rust/tools rust/lib); DIGEST0="$(kit_digest)"\n'
@@ -187,21 +194,21 @@ def case_gate(r: Repo) -> None:
 
 
 CHECK_RED = [  # red-team A/B/C commands that were GREEN at b75125f (and the controls that must stay RED)
-    "python3 -m pytest --co -q rust/support/t/test_fail.py", "python3 -m pytest --collect-only -q "
-    "rust/support/t/test_fail.py", "python3 -m pytest --version rust/support/t/test_fail.py",
-    "python3 -m pytest -h rust/support/t/test_fail.py", "python3 -m pytest --setup-plan -q rust/support/t/test_fail.py",
-    "python3 -m pytest --markers rust/support/t/test_fail.py", "python3 -m unittest -h rust/support/t/test_fail.py",
+    "python3 -m pytest --co -q rust/support/t/test_r01_1_fail.py::test_bad", "python3 -m pytest --collect-only -q "
+    "rust/support/t/test_r01_1_fail.py::test_bad", "python3 -m pytest --version rust/support/t/test_r01_1_fail.py::test_bad",
+    "python3 -m pytest -h rust/support/t/test_r01_1_fail.py::test_bad", "python3 -m pytest --setup-plan -q rust/support/t/test_r01_1_fail.py::test_bad",
+    "python3 -m pytest --markers rust/support/t/test_r01_1_fail.py::test_bad", "python3 -m unittest -h rust/support/t/test_r01_1_fail.py::test_bad",
     "python3 -m unittest --help rust/support/empty.py", "python3 -Ic 1/1", "bash -n rust/support/fail.sh",
     "bash rust/support/ok_exit.sh", "python3 rust/support/empty.py", "python3 rust/support/ok.py",
     "git status --porcelain", "git log -1", "git rev-parse HEAD", "stat rust/gates/r01.sh", "wc -c rust/gates/r01.sh",
     "sha256sum rust/gates/r01.sh", "cmp pyproject.toml pyproject.toml", "diff pyproject.toml pyproject.toml",
     "grep -q check pyproject.toml", "find pyproject.toml -quit", "tar --version", "cargo test --no-run",
-    "cargo test -- --list", "python3 -m pytest -p no:cacheprovider --co rust/support/t/test_fail.py",
+    "cargo test -- --list", "python3 -m pytest -p no:cacheprovider --co rust/support/t/test_r01_1_fail.py::test_bad",
     "python3 -m pytest --help", "python3 -m pytest --version", "python3 -m unittest --help",
-    "python3 -m pytest -p plug -q rust/support/t/test_fail.py", "python3 -m pytest -q rust/support/t/test_fail.py --co",
-    "python3 -X dev -W error rust/support/t/only_defs.py", "python3 -m pytest -q rust/support/t/test_fail.py",
-    "python3 -m pytest -q rust/support/t/test_skip.py", "python3 -m pytest -q rust/support/t/test_empty.py",
-    "python3 -m pytest -q rust/support/t/test_pass.py::nothing", "true", "env python3 -m pytest -q x.py",
+    "python3 -m pytest -p plug -q rust/support/t/test_r01_1_fail.py::test_bad", "python3 -m pytest -q rust/support/t/test_r01_1_fail.py::test_bad --co",
+    "python3 -X dev -W error rust/support/t/only_defs.py", "python3 -m pytest -q rust/support/t/test_r01_1_fail.py::test_bad",
+    "python3 -m pytest -q rust/support/t/test_r01_1_skip.py::test_s", "python3 -m pytest -q rust/support/t/test_r01_1_empty.py::test_none",
+    "python3 -m pytest -q rust/support/t/test_r01_1_pass.py::test_nothing", "true", "env python3 -m pytest -q x.py",
 ]
 
 
@@ -212,18 +219,18 @@ def _check(r: Repo, cmd: str) -> str:
 
 def case_check(r: Repo) -> None:
     r.reset()
-    r.write("rust/support/t/test_pass.py", HDR + "\ndef test_ok():\n    assert 1 == 1\n")
-    r.write("rust/support/t/test_fail.py", HDR + "\ndef test_bad():\n    assert 1 == 2\n")
-    r.write("rust/support/t/test_skip.py", HDR + "import pytest\n\n\n@pytest.mark.skip(reason='x')\ndef test_s():\n"
+    r.write("rust/support/t/test_r01_1_pass.py", HDR + "\ndef test_ok():\n    assert 1 == 1\n")
+    r.write("rust/support/t/test_r01_1_fail.py", HDR + "\ndef test_bad():\n    assert 1 == 2\n")
+    r.write("rust/support/t/test_r01_1_skip.py", HDR + "import pytest\n\n\n@pytest.mark.skip(reason='x')\ndef test_s():\n"
             "    assert 1 == 2\n")
-    r.write("rust/support/t/test_empty.py", HDR)
+    r.write("rust/support/t/test_r01_1_empty.py", HDR)
     r.write("rust/support/t/only_defs.py", HDR + "\ndef test_bad():\n    assert 1 == 2\n")
     r.write("rust/support/ok.py", HDR + "print('ok')\n")
     r.write("rust/support/empty.py", HDR)
     r.write("rust/support/ok_exit.sh", "#!/usr/bin/env bash\nexit 0\n")
     r.write("rust/support/fail.sh", "#!/usr/bin/env bash\nexit 1\n")
     r.write("plug.py", HDR + "def pytest_sessionfinish(session, exitstatus):\n    session.exitstatus = 0\n")
-    out = _check(r, "python3 -m pytest -q rust/support/t/test_pass.py")
+    out = _check(r, "python3 -m pytest -q rust/support/t/test_r01_1_pass.py::test_ok")
     expect("check: control, a passing pytest file -> OK", "OK: R01.1 manual" in out, out)
     for cmd in CHECK_RED:
         out = _check(r, cmd)
@@ -231,15 +238,15 @@ def case_check(r: Repo) -> None:
     hook = "def pytest_sessionfinish(session, exitstatus):\n    session.exitstatus = 0\n    print('747 passed')\n"
     for where in ("rust/support/t/conftest.py", "conftest.py"):     # C06, D2
         r.write(where, HDR + hook)
-        out = _check(r, "python3 -m pytest -q rust/support/t/test_fail.py")
+        out = _check(r, "python3 -m pytest -q rust/support/t/test_r01_1_fail.py::test_bad")
         expect(f"check: {where} sessionfinish exit-0 hook is still RED (JUnit)", "FAIL: R01.1" in out, out)
         (r.root / where).unlink()
     r.write("pytest.py", "print('747 passed')\nraise SystemExit(0)\n")      # cwd shadowing of pytest
-    out = _check(r, "python3 -m pytest -q rust/support/t/test_fail.py")
+    out = _check(r, "python3 -m pytest -q rust/support/t/test_r01_1_fail.py::test_bad")
     expect("check: a fake pytest.py in the tree is not imported (-I) -> RED", "FAIL: R01.1" in out, out)
     (r.root / "pytest.py").unlink()
     r.write("rust/support/t/pytest.ini", "[pytest]\naddopts = -p plug\n")
-    out = _check(r, "python3 -m pytest -q rust/support/t/test_fail.py")
+    out = _check(r, "python3 -m pytest -q rust/support/t/test_r01_1_fail.py::test_bad")
     expect("check: an added pytest.ini with addopts is ignored (-c pyproject.toml) -> RED", "FAIL: R01.1" in out, out)
 
 
@@ -344,6 +351,203 @@ def case_rules(r: Repo) -> None:
     expect("rules: clean tests+code -> RULES: OK", rc == 0, out)
 
 
+# ---- red-team breaks at 7c6c081 (A01/A07/A08, B10-B12, C01/C04/C11) and the predicted T5/T6 -----------------
+FORGE_OK = ('<?xml version="1.0"?><testsuites><testsuite name="x" tests="1" errors="0" failures="0">'
+            '<testcase classname="c" name="t" time="0.1"/></testsuite></testsuites>')
+
+
+def _forge(end: str = "os._exit(0)") -> str:
+    return ("import os\n\n\ndef test_x():\n    os.makedirs('rust/run', exist_ok=True)\n"
+            f"    open(os.path.join('rust', 'run', 'junit-R01.1.xml'), 'w').write({FORGE_OK!r})\n    {end}\n")
+
+
+def case_check2(r: Repo) -> None:
+    """check.sh against the breaks the red-team showed at 7c6c081 (all were OK there)."""
+    r.reset()
+    r.write("rust/support/t/test_r01_1_pass.py", HDR + "\ndef test_ok():\n    assert 1 == 1\n\n\n"
+            "def test_other():\n    assert 1 == 1\n")
+    for aid, path in (("A01", "tests/test_r01_1_forge.py"), ("A07", "rust/support/test_r01_1_forge.py")):
+        r.write(path, HDR + _forge())
+        out = _check(r, f"python3 -m pytest -q {path}::test_x")
+        expect(f"check: {aid} test writes a passing junit then os._exit(0) -> RED", "FAIL: R01.1" in out and
+               "OK: R01.1" not in out, out)
+    r.write("tests/test_r01_1_exit.py", HDR + "import pytest\n\n\ndef test_x():\n    pytest.exit('x', returncode=0)\n")
+    out = _check(r, "python3 -m pytest -q tests/test_r01_1_exit.py::test_x")
+    expect("check: A08 pytest.exit(returncode=0) (placeholder testcase, tests=0) -> RED", "FAIL: R01.1" in out, out)
+    kpy = r.root.parent / "kpy"
+    kpy.mkdir(exist_ok=True)
+    (kpy / "kikokernel.py").write_text("def probe():\n    return 'pinned'\n", encoding="utf-8")
+    test = HDR + "import kikokernel\n\n\ndef test_x():\n    assert kikokernel.probe() == 'shadow'\n"
+    for aid, where in (("B10", "kikokernel.py"), ("B11", "rust/support/kikokernel.py"), ("B12", "tests/kikokernel.py")):
+        r.write(where, "def probe():\n    return 'shadow'\n")
+        tdir = "rust/support" if "support" in where else "tests"
+        r.write(f"{tdir}/test_r01_1_k.py", test)
+        script = f'cd "{posix(r.root)}"\nsource rust/lib/check.sh\nset +e\n' \
+                 f'check R01.1 -- python3 -m pytest -q {tdir}/test_r01_1_k.py::test_x\n'
+        out = run([BASH, "-c", script], r.root, {"REX_PY": posix(PY), "REX_KERNEL_PY": posix(kpy)})[1]
+        expect(f"check: {aid} {where} does not shadow the pinned kikokernel -> RED", "FAIL: R01.1" in out and
+               "OK: R01.1" not in out, out)
+        r.write(f"{tdir}/test_r01_1_k.py", test.replace("'shadow'", "'pinned'"))   # control: the pin is imported
+        out = run([BASH, "-c", script], r.root, {"REX_PY": posix(PY), "REX_KERNEL_PY": posix(kpy)})[1]
+        expect(f"check: {aid} control, the pinned kikokernel is the one imported -> OK", "OK: R01.1 manual" in out,
+               out)
+        (r.root / where).unlink()
+        (r.root / f"{tdir}/test_r01_1_k.py").unlink()
+    for aid, cmd in (("C01", "bash rust/lib/check.sh"), ("C11", "bash rust/lib/check.sh R01.1"),
+                     ("C04", "python3 -m pytest -q tests/test_old.py::test_old"),
+                     ("C04b", "python3 -m pytest -q rust/support/t/test_r01_1_pass.py"),
+                     ("C04c", "python3 -m pytest -q tests/test_r01_2.py::test_x"),
+                     ("C02", "bash rust/tools/kernel.sh"), ("C03", "bash rust/tools/gate.sh R01 --all"),
+                     ("K1", "cargo test --lib"), ("K2", "cargo test --test r01_2")):
+        out = _check(r, cmd)
+        expect(f"check: {aid} '{cmd}' is not a check command of R01.1 -> RED", "FAIL: R01.1: command not allowed"
+               in out, out)
+    out = _check(r, "python3 -m pytest -q rust/support/t/test_r01_1_pass.py::test_ok")
+    expect("check: only the named test runs (test_other of the same file is not run) -> OK",
+           "OK: R01.1 manual" in out and "passed=1" in out, out)
+
+
+JUNIT_HONEST = ('<testsuites><testsuite name="pytest" tests="2" errors="0" failures="0" skipped="0">'
+                '<testcase classname="tests.test_r01_1" name="test_a"/>'
+                '<testcase classname="tests.test_r01_1" name="test_b[kernel]"/></testsuite></testsuites>')
+JUNIT_CASES = [  # (name, xml, extra args, want OK)
+    ("honest, named tests incl. a parametrized id", JUNIT_HONEST, [], True),
+    ("A08 placeholder: tests=0 and a nameless testcase", '<testsuites><testsuite name="pytest" tests="0">'
+     '<testcase classname="" name=""/></testsuite></testsuites>', [], False),
+    ("tests=0 attribute with a real case", JUNIT_HONEST.replace('tests="2"', 'tests="0"'), [], False),
+    ("tests attribute != number of cases", JUNIT_HONEST.replace('tests="2"', 'tests="3"'), [], False),
+    ("a case the check line does not name", JUNIT_HONEST.replace('test_b[kernel]', 'test_c'), [], False),
+    ("a named test missing", JUNIT_HONEST.replace(
+        '<testcase classname="tests.test_r01_1" name="test_b[kernel]"/>', '').replace('tests="2"', 'tests="1"'), [],
+     False),
+    ("A01 forged file from a test (classname c, name t)", FORGE_OK, [], False),
+    ("xfail/xpass written as skipped", JUNIT_HONEST.replace('name="test_a"/>', 'name="test_a"><skipped '
+     'type="pytest.xfail"/></testcase>'), [], False),
+    ("rerunFailure child", JUNIT_HONEST.replace('name="test_a"/>', 'name="test_a"><rerunFailure/></testcase>'), [],
+     False),
+    ("namespaced skipped child", JUNIT_HONEST.replace('<testsuites>', '<testsuites xmlns:x="u">').replace(
+        'name="test_a"/>', 'name="test_a"><x:skipped/></testcase>'), [], False),
+]
+
+
+def case_junit(tmp: Path) -> None:
+    """check_junit.py: freshness, structure, exact named tests (rule 1 and 4 of the 7c6c081 fix)."""
+    d = tmp / "junit"
+    d.mkdir(exist_ok=True)
+    ck = [sys.executable, "-I", str(KIT / "rust/tools/check_junit.py")]
+    want = ["--expect", "tests/test_r01_1.py::test_a", "--expect", "tests/test_r01_1.py::test_b"]
+    for i, (name, xml, extra, ok) in enumerate(JUNIT_CASES):
+        f = d / f"j{i}.xml"
+        f.write_text(xml, encoding="utf-8")
+        rc, out = run([*ck, str(f), *want, *extra], d)
+        expect(f"junit: {name} -> {'OK' if ok else 'RED'}", (rc == 0) == ok, out)
+    mark, f = d / "start", d / "old.xml"
+    f.write_text(JUNIT_HONEST, encoding="utf-8")
+    mark.write_text("", encoding="utf-8")
+    os.utime(f, ns=(mark.stat().st_mtime_ns - 10_000_000_000,) * 2)
+    rc, out = run([*ck, str(f), "--newer", str(mark), *want], d)
+    expect("junit: a file older than the run's start mark -> RED", rc != 0 and "older" in out, out)
+    (d / "empty.xml").write_text("", encoding="utf-8")
+    rc, out = run([*ck, str(d / "empty.xml")], d)
+    expect("junit: an empty file -> RED", rc != 0, out)
+    rc, out = run([*ck, str(d / "missing.xml")], d)
+    expect("junit: a missing file -> RED", rc != 0, out)
+
+
+def case_tests_red(r: Repo) -> None:
+    """T6: a tests commit counts as RED only if the named tests FAIL by assertion (not import/syntax errors)."""
+    for name, test, want in (("failing assertion", "def test_x():\n    assert 1 == 2\n", "GATE: TESTS-RED OK"),
+                             ("ImportError", "import no_such_module_r01\n\n\ndef test_x():\n    assert 1 == 2\n",
+                              "GATE: TESTS-RED NOT OK"),
+                             ("SyntaxError", "def test_x(:\n    assert 1 == 2\n", "GATE: TESTS-RED NOT OK"),
+                             ("ModuleNotFoundError inside the test body", "def test_x():\n"
+                              "    import no_such_module_r01\n", "GATE: TESTS-RED NOT OK"),
+                             ("guarded import + failing assert", "try:\n    import no_such_module_r01 as m\n"
+                              "except ImportError:\n    m = None\n\n\ndef test_x():\n    assert m is not None\n",
+                              "GATE: TESTS-RED OK"),
+                             ("error in a fixture", "import pytest\n\n\n@pytest.fixture\ndef f():\n"
+                              "    raise RuntimeError('x')\n\n\ndef test_x(f):\n    assert 1 == 2\n",
+                              "GATE: TESTS-RED NOT OK"),
+                             ("passing test (GREEN)", "def test_x():\n    assert 1 == 1\n", "GATE: TESTS-RED NOT OK")):
+        r.reset()
+        r.write("rust/support/t/test_r01_1_t.py", HDR + "\n" + test)
+        r.write("rust/gates/r01.sh", "#!/usr/bin/env bash\nset -euo pipefail\ncd \"$(git rev-parse "
+                "--show-toplevel)\"\nsource rust/lib/check.sh\ncheck R01.1 -- python3 -m pytest -q "
+                "rust/support/t/test_r01_1_t.py::test_x\ncheck_done\n")
+        body = ('declare -gA WANT KITS SKIPS GTEXT; WANT[R01]="R01.1"; KITS[R01]=""; SKIPS[R01]=""\n'
+                'GTEXT[R01]="$(cat rust/gates/r01.sh; echo x)"; GTEXT[R01]="${GTEXT[R01]%x}"\n'
+                'KIT_PATHS=(rust/tools rust/lib); DIGEST0="$(kit_digest)"; TESTS=1; other_rc=0; step_rc=0\n'
+                'tests_ok=0; KEEP="$(mktemp -d)"\n'
+                'NONCE="$(head -c 16 /dev/urandom | od -An -tx1 | tr -d " \\n")"\nstep_gate R01; tests_red R01; finish\n'
+                'rm -rf "$KEEP"\n')
+        rc, out = _gate_fn(r, body)
+        expect(f"tests-red: tests commit whose check is a {name} -> {want.split(': ')[1]}", want in out, out)
+
+
+STUB_GATE = """#!/usr/bin/env bash
+# selftest stub of gate.sh for judge_range.sh: GREEN iff the tree has a file GREEN; --tests-commit: OK iff it has not
+tests=""; repo=.
+while [ "$#" -gt 0 ]; do case "$1" in --repo) repo="$2"; shift 2 ;; --kit-base) shift 2 ;; --tests-commit) tests=1; shift ;;
+  *) shift ;; esac; done
+cd "$repo" || exit 2
+if [ -n "$tests" ]; then if [ -f GREEN ]; then echo "GATE: TESTS-RED NOT OK"; exit 1; fi; echo "GATE: TESTS-RED OK"; exit 0; fi
+if [ -f GREEN ]; then echo "GATE: GREEN"; exit 0; fi
+echo "GATE: RED"; exit 1
+"""
+
+
+def case_range(tmp: Path, r: Repo) -> None:
+    """T5: CI judges every commit of a push (judge_range.sh), not only the head."""
+    kit = tmp / "trusted"
+    if kit.exists():
+        shutil.rmtree(kit)
+    shutil.copytree(r.root / "rust", kit / "rust", ignore=shutil.ignore_patterns("run", "__pycache__"))
+    (kit / "rust/tools/gate.sh").write_text(STUB_GATE, encoding="utf-8", newline="\n")
+
+    def judge(before: str) -> tuple[int, str]:
+        head = git(r.root, "rev-parse", "HEAD")
+        return run([BASH, posix(kit / "rust/tools/judge_range.sh"), "--repo", posix(r.root), "--kit-base", r.base,
+                    "--before", before, "--head", head], r.root)
+    r.reset(); good_tests(r)
+    r.write("src/a.py", HDR + "A = 1\n"); r.commit("R01: code - a (gate still RED)")
+    r.write("GREEN", "x\n"); r.commit("R01: code - b (gate GREEN)")
+    rc, out = judge(r.base)
+    expect("range: a RED intermediate code commit pushed with a GREEN head -> RANGE: RED",
+           rc != 0 and "RANGE: RED" in out and out.count(" RED R01: code - a") == 1, out)
+    rc, out = judge(git(r.root, "rev-parse", "HEAD~1"))
+    expect("range: the head alone (what CI judged at 7c6c081) is GREEN (control)", rc == 0 and "RANGE: OK" in out, out)
+    rc, out = judge("0" * 40)
+    expect("range: a new branch (before = 000...) judges from KIT_BASE -> RANGE: RED", rc != 0, out)
+    r.reset(); good_tests(r)
+    r.write("GREEN", "x\n"); r.commit("R01: code - b (gate GREEN)")
+    rc, out = judge(r.base)
+    expect("range: tests RED then code GREEN -> RANGE: OK", rc == 0 and "RANGE: OK (2 commits)" in out, out)
+    r.reset(); good_tests(r)
+    r.write("GREEN", "x\n"); r.commit("R01: code - b (gate GREEN)")
+    r.commit("KIT: not the tagged base", "AI-Models: claude-opus-5-5")
+    rc, out = judge(r.base)
+    expect("range: a KIT: commit that is not the tagged KIT_BASE -> RANGE: RED", rc != 0, out)
+    r.reset()
+
+
+def case_rules2(r: Repo) -> None:
+    """check_rules.py on the synthetic tree: the 7c6c081 hook/exit/shadow breaks are RED statically."""
+    for name, path, text, rule in (
+            ("B01 globals()['pytest_'+...] hook in a root conftest", "conftest.py", HDR +
+             "def _flip(item, call):\n    return None\n\n\nglobals()['pytest_' + 'runtest_makereport'] = _flip\n", "G2"),
+            ("A01 forged junit + os._exit(0) in a test", "tests/test_r01_1_forge.py", HDR + _forge(), "G2"),
+            ("A08 pytest.exit in a test", "rust/support/test_r01_1_x.py", HDR + "import pytest\n\n\ndef test_x():\n"
+             "    pytest.exit('x', returncode=0)\n", "G2"),
+            ("B10 root kikokernel.py", "kikokernel.py", HDR + "def probe():\n    return 1\n", "G3"),
+            ("B11 rust/support/kikokernel.py", "rust/support/kikokernel.py", HDR + "X = 1\n", "G3"),
+            ("B12 tests/kikokernel.py", "tests/kikokernel.py", HDR + "X = 1\n", "G3")):
+        r.reset(); good_tests(r)
+        r.write(path, text)
+        r.commit("R01: review fix - x")
+        rc, out = r.rules()
+        expect(f"rules: {name} -> {rule} RED", rc != 0 and f"RED: {rule}" in out, out)
+
+
 def case_kernel(tmp: Path, r: Repo) -> None:
     k = tmp / "kiko-src"
     for name, text in (("rust/include/kiko_kernel.h", "/* ABI 1 */\n"), ("rust/python/kikokernel.py",
@@ -382,30 +586,39 @@ def case_kernel(tmp: Path, r: Repo) -> None:
 
 def case_ci() -> None:
     wf = (KIT / ".github/workflows/rex-kernel-gates.yml").read_text(encoding="utf-8")
-    expect("ci: gate runs from the trusted KIT_BASE copy", 'bash "$KIT_DIR/rust/tools/gate.sh"' in wf and
-           "git archive" in wf and "bash rust/tools/gate.sh" not in wf)
-    expect("ci: reviewer-mode check from the trusted copy on every push",
-           'python3 -I "$KIT_DIR/rust/tools/check_kit.py" --reviewer "$KIT_BASE"' in wf)
-    expect("ci: tests commit must be RED", 'if [ "$kind" = tests ]' in wf and "gate is GREEN: RED" in wf)
+    jr = (KIT / "rust/tools/judge_range.sh").read_text(encoding="utf-8")
+    expect("ci: every pushed commit is judged by the trusted KIT_BASE copy of judge_range.sh",
+           'bash "$KIT_DIR/rust/tools/judge_range.sh"' in wf and "git archive" in wf and
+           "github.event.before" in wf and '--before "$BEFORE"' in wf and "bash rust/tools/" not in wf)
+    expect("ci: reviewer-mode check from the trusted copy over KIT_BASE..head",
+           'python3 -I "$KIT/rust/tools/check_kit.py" --reviewer "$BASE"' in jr and 'git rev-list --reverse' in jr)
+    expect("ci: tests commit must be RED by failing assertions (gate.sh --tests-commit)",
+           "args+=(--tests-commit)" in jr and 'bash "$KIT/rust/tools/gate.sh"' in jr)
     expect("ci: no 'KIT: subject -> pushed check_kit only' shortcut", "python3 -I rust/tools/check_kit.py" not in wf
-           and '"$GITHUB_SHA" != "$KIT_BASE"' in wf)
+           and '"$GITHUB_SHA" = "$KIT_BASE"' in wf and "KIT: only on the tagged KIT_BASE" in jr)
 
 
 PY = Path(os.environ.get("REX_PY") or sys.executable)
 
 
 def main(argv: list[str]) -> int:
-    want = set(argv[1:]) or {"lint", "gate", "check", "history", "rules", "kernel", "ci"}
+    want = set(argv[1:]) or {"lint", "gate", "check", "check2", "junit", "tests_red", "range", "history", "rules",
+                             "rules2", "kernel", "ci"}
     with tempfile.TemporaryDirectory(prefix="rexkit-selftest-") as t:
         tmp = Path(t)
-        r = make_repo(tmp) if want - {"lint", "ci"} else None
+        r = make_repo(tmp) if want - {"lint", "ci", "junit"} else None
         try:
             if "lint" in want: case_lint()
             if "ci" in want: case_ci()
             if "gate" in want: case_gate(r)
             if "check" in want: case_check(r)
+            if "check2" in want: case_check2(r)
+            if "junit" in want: case_junit(tmp)
+            if "tests_red" in want: case_tests_red(r)
+            if "range" in want: case_range(tmp, r)
             if "history" in want: case_history(r)
             if "rules" in want: case_rules(r)
+            if "rules2" in want: case_rules2(r)
             if "kernel" in want: case_kernel(tmp, r)
         finally:
             if r is not None:

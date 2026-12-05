@@ -5,28 +5,38 @@
 #
 # The only way a step gate (rust/gates/rNN.sh) may print "OK: <id>". KIT-OWNED (from the kiko lib kit); the
 # implementer never edits it.
-# What and why: an implementer once printed "verified" for checks that did not run, and a red-team made checks
-# green with commands that test nothing (`pytest --co`, `bash -n`, `git diff --quiet`, `cargo test --no-run`) or
-# with a pytest hook that forced exit 0. So a check command is one of a few fixed SHAPES (whitelist, below), the
-# command is run by this file with the kit's own options, a pytest run is judged from its JUnit XML (written to a
-# file this file chooses) plus its exit code, a cargo run from its "test result:" lines plus its exit code, and a
-# check that ran no passing test is RED. check_rules.py (rule G1) applies the same whitelist statically.
+# What and why: an implementer once printed "verified" for checks that did not run, and red-teams made checks
+# green with commands that test nothing (`pytest --co`, `bash -n`, `cargo test --no-run`, `bash rust/lib/check.sh`),
+# with an unrelated test file, with a pytest hook that forced exit 0, with a test that wrote a passing JUnit file
+# and left with os._exit(0), and with a kikokernel.py that shadowed the pinned wrapper. So a check command is one
+# of a few fixed SHAPES bound to its check id (whitelist, below), the command is run by this file with the kit's own
+# options, a pytest run is judged from a JUnit XML file this file chose (random name in a fresh temp dir, outside
+# the repo), deleted before the run and required to be written after the run started, holding EXACTLY the named
+# tests (check_junit.py), plus the exit code; a cargo run from its "test result:" lines plus its exit code.
+# check_rules.py (rule G1) applies the same whitelist statically.
 # Usage in rNN.sh (exact lines, G1 grammar; see rust/RULES.md G1):
 #   set -euo pipefail
 #   cd "$(git rev-parse --show-toplevel)"
 #   source rust/lib/check.sh
-#   check R01.1 -- python3 -m pytest -q tests/kernel/test_r01_bench.py      # "OK: R01.1 <token>" only if it passed
+#   check R01.1 -- python3 -m pytest -q tests/kernel/test_r01_1_bench.py::test_bench_twice  # "OK: R01.1 <token>"
 #   check_done                                          # last line: exits 1 if any check failed
-# Allowed shapes (nothing else; no other option, no wrapper):
-#   python3 -m pytest -q FILE[::NAME] [FILE[::NAME] ...]   FILE = an existing tests/**/test_*.py or
-#       rust/support/**/test_*.py (ASCII, no ".."). Run as: $REX_PY -I -m pytest -q -p no:cacheprovider
-#       -c pyproject.toml --rootdir . -o "pythonpath=. $REX_KERNEL_PY" --junitxml=rust/run/junit-<id>.xml FILES with
-#       PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 and no PYTEST_ADDOPTS/PYTEST_PLUGINS. Needs >= 1 passed test case, no
-#       failure, error or skip in the XML, and exit 0.
-#   cargo test [ARGS]   ARGS only from: --release --locked --offline -q --quiet --lib --test NAME
-#       --manifest-path rust/native/Cargo.toml. Needs >= 1 passed, 0 failed, 0 ignored, 0 filtered out, exit 0.
-#   bash KITSCRIPT [ARGS]   KITSCRIPT = a reviewer file listed in rust/KIT.sha256 of the kit copy running this
-#       file, with that sha256 now (e.g. bash rust/tools/gate.sh R08 --all). Needs exit 0.
+# Allowed shapes for check id RNN.k (nothing else; no other option, no wrapper):
+#   python3 -m pytest -q FILE::NAME [FILE::NAME ...]   FILE = an existing tests/**/test_rNN_k.py,
+#       tests/**/test_rNN_k_*.py, rust/support/**/test_rNN_k.py or rust/support/**/test_rNN_k_*.py (the files of
+#       THIS check id; ASCII, no ".."), NAME = a top-level test function of FILE (test*), each word once. Run as:
+#       $REX_PY -I -m pytest -q -p no:cacheprovider -c pyproject.toml --rootdir . --import-mode=importlib
+#       -o "pythonpath=$REX_KERNEL_PY ." --junitxml=<fresh temp dir>/junit-<id>-<random>.xml WORDS with
+#       PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 and no PYTEST_ADDOPTS/PYTEST_PLUGINS/PYTHONPATH (-I: no cwd, no PYTHONPATH,
+#       no user site; the pinned kernel wrapper is the first sys.path entry; importlib mode puts no test folder on
+#       sys.path). Needs exit 0 and a JUnit file written by this run whose cases are exactly the named tests
+#       (parametrized ids count as their test), all passed, none skipped/xfail, no placeholder (check_junit.py).
+#   cargo test [ARGS]   ARGS = exactly one --test rNN_k or --test rNN_k_* (rust/native/tests/rNN_k*.rs, the test
+#       target of THIS check id) plus only: --release --locked --offline -q --quiet
+#       --manifest-path rust/native/Cargo.toml (no --lib, no filter). Needs >= 1 passed, 0 failed, 0 ignored,
+#       0 filtered out, exit 0.
+#   bash rust/gates/gNN.sh   (no arguments) the reviewer's own script of THIS step, listed in rust/KIT.sha256 of
+#       the kit copy running this file with that sha256 now. Kit library scripts (rust/lib/*.sh) and the kit tools
+#       (rust/tools/*.sh) are never check commands. Needs exit 0.
 # The binary that runs is resolved (readlink -f) and must be a python / cargo (or rustup) / bash binary.
 # Token: gate.sh hands a random nonce on file descriptor 3; this file reads it once and closes fd 3, so no test
 # command can see it. Each OK line carries sha256("<nonce>:<id>")[:16]; gate.sh accepts only OK lines with the
@@ -78,68 +88,89 @@ _check_listed() {
   [ "$have" = "$want" ]
 }
 
-# _check_test_file WORD: '' if WORD names an allowed pytest target, else the reason.
-_check_test_file() {
-  local w="$1" f="${1%%::*}"
-  [[ "$w" =~ ^[A-Za-z0-9_./-]+\.py(::[A-Za-z0-9_]+)?$ ]] || { echo "'$w' is not FILE.py[::NAME] (ASCII)"; return; }
+# _check_test_word ID WORD: '' if WORD is FILE::NAME of a test file of check id ID, else the reason.
+_check_test_word() {
+  local id="$1" w="$2" nn k f
+  nn="${id:1:2}"; k="${id#*.}"
+  [[ "$w" =~ ^[A-Za-z0-9_./-]+\.py::test[A-Za-z0-9_]*$ ]] || { echo "'$w' is not FILE.py::NAME (ASCII; NAME = a test function)"; return; }
+  f="${w%%::*}"
   case "/$f/" in */../*|*/./*) echo "'$w': no . or .. path parts"; return ;; esac
-  [[ "$f" =~ ^(tests|rust/support)/([A-Za-z0-9_.-]+/)*test_[A-Za-z0-9_]+\.py$ ]] \
-    || { echo "'$f' is not a tests/**/test_*.py or rust/support/**/test_*.py file"; return; }
+  [[ "$f" =~ ^(tests|rust/support)/([A-Za-z0-9_.-]+/)*test_r${nn}_${k}(_[A-Za-z0-9_]+)?\.py$ ]] \
+    || { echo "'$f' is not a test file of $id (tests/**/test_r${nn}_${k}[_*].py or rust/support/**/test_r${nn}_${k}[_*].py)"; return; }
   [ -f "$f" ] || echo "'$f' does not exist"
 }
 
-# _check_shape CMD...: print the kind (pytest|cargo|kit) and return 0, or print the reason and return 1.
+# _check_shape ID CMD...: print the kind (pytest|cargo|kit) and return 0, or print the reason and return 1.
 _check_shape() {
-  local a why prev=""
+  local id="$1" a why prev="" nn k seen=" " ntest=0
+  shift
+  nn="${id:1:2}"; k="${id#*.}"
   case "$1" in
     python3)
       [ "${2:-}" = "-m" ] && [ "${3:-}" = "pytest" ] && [ "${4:-}" = "-q" ] && [ "$#" -ge 5 ] \
-        || { echo "python3: only 'python3 -m pytest -q FILE[::NAME]...' (no other option)"; return 1; }
+        || { echo "python3: only 'python3 -m pytest -q FILE::NAME...' (no other option)"; return 1; }
       shift 4
-      for a in "$@"; do why="$(_check_test_file "$a")"; [ -z "$why" ] || { echo "$why"; return 1; }; done
+      for a in "$@"; do
+        why="$(_check_test_word "$id" "$a")"; [ -z "$why" ] || { echo "$why"; return 1; }
+        case "$seen" in *" $a "*) echo "'$a' named twice"; return 1 ;; esac
+        seen="$seen$a "
+      done
       echo pytest ;;
     cargo)
-      [ "${2:-}" = test ] || { echo "cargo: only 'cargo test [allowed args]'"; return 1; }
+      [ "${2:-}" = test ] || { echo "cargo: only 'cargo test --test r${nn}_${k}[_*] [allowed args]'"; return 1; }
       shift 2
       for a in "$@"; do
         case "$prev" in
-          --test) [[ "$a" =~ ^[a-z0-9_]+$ ]] || { echo "--test NAME: plain name"; return 1; }; prev=""; continue ;;
+          --test) [[ "$a" =~ ^r${nn}_${k}(_[a-z0-9_]+)?$ ]] \
+                    || { echo "--test $a: only the test target r${nn}_${k} or r${nn}_${k}_* of $id"; return 1; }
+                  ntest=$((ntest + 1)); prev=""; continue ;;
           --manifest-path) [ "$a" = rust/native/Cargo.toml ] || { echo "--manifest-path only rust/native/Cargo.toml"; return 1; }
                            prev=""; continue ;;
         esac
         case "$a" in
-          --release|--locked|--offline|-q|--quiet|--lib) ;;
+          --release|--locked|--offline|-q|--quiet) ;;
           --test|--manifest-path) prev="$a" ;;
-          *) echo "cargo test argument '$a' is not allowed (no filter, --no-run, --, --list, features)"; return 1 ;;
+          *) echo "cargo test argument '$a' is not allowed (no --lib, filter, --no-run, --, --list, features)"; return 1 ;;
         esac
       done
       [ -z "$prev" ] || { echo "$prev needs a value"; return 1; }
+      [ "$ntest" = 1 ] || { echo "cargo test needs exactly one --test r${nn}_${k}[_*] (the test target of $id)"; return 1; }
       echo cargo ;;
     bash)
-      [ "$#" -ge 2 ] && [[ "$2" =~ ^rust/[A-Za-z0-9_./-]+\.sh$ ]] && _check_listed "$2" \
-        || { echo "bash: only a reviewer script listed in rust/KIT.sha256 (unchanged)"; return 1; }
-      shift 2
-      for a in "$@"; do [[ "$a" =~ ^[A-Za-z0-9_][A-Za-z0-9_.=-]*$|^--[a-z]+$ ]] || { echo "bash arg '$a'"; return 1; }; done
+      [ "$#" = 2 ] && [ "$2" = "rust/gates/g${nn}.sh" ] && _check_listed "$2" \
+        || { echo "bash: only 'bash rust/gates/g${nn}.sh' (the reviewer's script of this step, listed in rust/KIT.sha256, unchanged, no arguments)"; return 1; }
       echo kit ;;
-    *) echo "'$1' is not an allowed check command (python3 -m pytest -q FILES, cargo test, bash KITSCRIPT)"; return 1 ;;
+    *) echo "'$1' is not an allowed check command (python3 -m pytest -q FILE::NAME..., cargo test --test, bash rust/gates/gNN.sh)"; return 1 ;;
   esac
 }
 
 # _check_run KIND ID OUT CMD...: run an allowed command the kit's way; exit 0 only if it passed.
+# REX_CHECK_JUNIT_KEEP=DIR (gate.sh only): a copy of each JUnit file goes to DIR/junit-<id>.xml after the verdict, so
+# gate.sh can tell an assertion failure from an import/collection error in a tests commit (rule 6, red-team T1).
 _check_run() {
-  local kind="$1" id="$2" out="$3" bin junit rc
+  local kind="$1" id="$2" out="$3" bin junit rc tmpd w
+  local -a expect=()
   shift 3
   case "$kind" in
     pytest)
       bin="$(_check_py)" || { echo "no dev venv python (.venv-test or REX_PY)" > "$out"; return 1; }
       shift 4
-      mkdir -p rust/run
-      junit="rust/run/junit-$id.xml"; rm -f "$junit"
-      ( env -u PYTEST_ADDOPTS -u PYTEST_PLUGINS PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 "$bin" -I -m pytest -q \
-          -p no:cacheprovider -c pyproject.toml --rootdir . -o "pythonpath=. ${REX_KERNEL_PY:-}" \
-          --junitxml="$junit" "$@" ) < /dev/null > "$out" 2>&1
+      for w in "$@"; do expect+=(--expect "$w"); done
+      tmpd="$(mktemp -d "${TMPDIR:-/tmp}/rexcheck.XXXXXXXX")" || { echo "mktemp failed" > "$out"; return 1; }
+      junit="$tmpd/junit-$id-$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n').xml"; rm -f "$junit"
+      if [ -n "${REX_CHECK_JUNIT_KEEP:-}" ]; then rm -f "$REX_CHECK_JUNIT_KEEP/junit-$id.xml" "$REX_CHECK_JUNIT_KEEP/expect-$id.txt"; fi
+      : > "$tmpd/start"
+      ( env -u PYTEST_ADDOPTS -u PYTEST_PLUGINS -u PYTHONPATH -u REX_CHECK_JUNIT_KEEP PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 "$bin" -I -m pytest -q \
+          -p no:cacheprovider -c pyproject.toml --rootdir . --import-mode=importlib \
+          -o "pythonpath=${REX_KERNEL_PY:+$REX_KERNEL_PY }." --junitxml="$junit" "$@" ) < /dev/null > "$out" 2>&1
       rc=$?
-      python3 -I "$_check_kit/rust/tools/check_junit.py" "$junit" --min-passed 1 >> "$out" 2>&1 || { [ "$rc" != 0 ] || rc=1; } ;;
+      python3 -I "$_check_kit/rust/tools/check_junit.py" "$junit" --min-passed 1 --newer "$tmpd/start" "${expect[@]}" \
+        >> "$out" 2>&1 || { [ "$rc" != 0 ] || rc=1; }
+      if [ -n "${REX_CHECK_JUNIT_KEEP:-}" ] && [ -d "$REX_CHECK_JUNIT_KEEP" ]; then
+        if [ -f "$junit" ]; then cp "$junit" "$REX_CHECK_JUNIT_KEEP/junit-$id.xml"; fi
+        printf '%s\n' "$@" > "$REX_CHECK_JUNIT_KEEP/expect-$id.txt"
+      fi
+      rm -rf "$tmpd" ;;
     cargo)
       bin="$(_check_real cargo)" || { echo "cargo not found" > "$out"; return 1; }
       case "${bin##*/}" in cargo|rustup|cargo.exe|rustup.exe) ;; *) echo "cargo resolves to $bin" > "$out"; return 1 ;; esac
@@ -165,7 +196,7 @@ check() {
   _check_seen="$_check_seen$id "
   shift 2
   [ "$#" -gt 0 ] || { echo "FAIL: $id: no command"; _check_failed=1; return 0; }
-  if ! kind=$(_check_shape "$@"); then echo "FAIL: $id: command not allowed: $kind"; _check_failed=1; return 0; fi
+  if ! kind=$(_check_shape "$id" "$@"); then echo "FAIL: $id: command not allowed: $kind"; _check_failed=1; return 0; fi
   out="$(mktemp)"
   set +e
   _check_run "$kind" "$id" "$out" "$@"

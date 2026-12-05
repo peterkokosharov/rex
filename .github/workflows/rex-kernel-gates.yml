@@ -8,8 +8,11 @@
 # history (only the owner can push those tags), extracts the kit files of THAT commit into $RUNNER_TEMP/kit and runs
 # those scripts against the pushed tree (a red-team showed that running the pushed rust/tools/gate.sh lets the
 # executor replace the judge):
-#   every commit: check_kit.py --reviewer KIT_BASE (trusted copy) must pass;
-#   RNN: tests -> the trusted gate must be RED (tests before code), the run then succeeds;
+#   EVERY commit of the push, not only the head (rust/tools/judge_range.sh; a red-team showed that a RED
+#   intermediate "RNN: code" commit pushed together with a GREEN one was never run):
+#   check_kit.py --reviewer KIT_BASE (trusted copy) over KIT_BASE..head must pass;
+#   RNN: tests -> gate.sh --tests-commit: only the step checks RED, and by failing assertions of the named tests
+#   (an ImportError, SyntaxError or collection error is not a proper RED);
 #   RNN: code / review fix -> the trusted gate must be GREEN;  RNN: question -> kit check only;
 #   KIT: subject -> allowed only on the tagged KIT_BASE commit itself, else the run fails.
 # So every executor commit needs a SUCCESSFUL run. The kiko kernel comes from the commit pinned in rust/KERNEL.pin,
@@ -32,7 +35,7 @@ permissions:
 jobs:
   gate:
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 360
     steps:
       - uses: actions/checkout@v4
         with:
@@ -93,46 +96,25 @@ jobs:
           if sudo -n true 2> /dev/null; then echo "sudo still works: the gate would run with root"; exit 1; fi
           echo "sudo: removed"
 
-      - name: Gate of the step in the newest commit subject (trusted kit copy against the pushed tree)
+      - name: Gate of EVERY pushed commit (trusted kit copy, rust/tools/judge_range.sh)
+        env:
+          BEFORE: ${{ github.event.before }}
         run: |
           set -uo pipefail
           git checkout -B rust-lib "$GITHUB_SHA"
-          subject="$(git log -1 --format=%s)"
-          echo "commit $GITHUB_SHA: $subject" | tee -a "$GITHUB_STEP_SUMMARY"
-          case "$subject" in
-            KIT:*)
-              # only the tagged reviewer commit itself may carry a KIT: subject; any other = executor forgery
-              if [ "$GITHUB_SHA" != "$KIT_BASE" ]; then
-                echo "KIT: subject on a commit that is not the tagged KIT_BASE: RED" | tee -a "$GITHUB_STEP_SUMMARY"
-                exit 1
-              fi
-              echo "reviewer KIT_BASE commit: nothing to judge" | tee -a "$GITHUB_STEP_SUMMARY"
-              exit 0 ;;
-          esac
-          step=""; kind=""
-          if [[ "$subject" =~ ^(R[0-9][0-9]):\ (tests|code|review\ fix|question)(\ |$) ]]; then
-            step="${BASH_REMATCH[1]}"; kind="${BASH_REMATCH[2]}"
-          fi
-          if [ -z "$step" ] || [ -z "$kind" ]; then
-            echo "subject does not name a step and kind (RNN: tests|code|review fix|question)" | tee -a "$GITHUB_STEP_SUMMARY"
-            exit 1
-          fi
-          echo "step $step, kind $kind" | tee -a "$GITHUB_STEP_SUMMARY"
-          if ! python3 -I "$KIT_DIR/rust/tools/check_kit.py" --reviewer "$KIT_BASE" --repo "$GITHUB_WORKSPACE"; then
-            echo "reviewer-mode kit check (trusted copy) RED" | tee -a "$GITHUB_STEP_SUMMARY"
-            exit 1
-          fi
-          if [ "$kind" = question ]; then exit 0; fi
-          export KIKO="$RUNNER_TEMP/kiko-src"
-          grc=0   # the step shell runs with -e: keep the gate's exit code instead of stopping here
-          bash "$KIT_DIR/rust/tools/gate.sh" "$step" --repo "$GITHUB_WORKSPACE" --kit-base "$KIT_BASE" || grc=$?
-          if [ "$kind" = tests ]; then
-            # tests before code: this run passes only if the gate was RED (the kit check above passed, so the RED
-            # is the step's, not a broken kit)
-            if [ "$grc" = 0 ]; then echo "tests commit but the gate is GREEN: RED" | tee -a "$GITHUB_STEP_SUMMARY"; exit 1; fi
-            echo "tests commit: gate RED as required" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "push $BEFORE..$GITHUB_SHA: $(git log -1 --format=%s)" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$GITHUB_SHA" = "$KIT_BASE" ]; then
+            # the tagged reviewer commit itself (pushed by the owner): nothing of the executor to judge
+            echo "reviewer KIT_BASE commit: nothing to judge" | tee -a "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
+          export KIKO="$RUNNER_TEMP/kiko-src"
+          # every new commit, oldest first: KIT: subject (not the tagged KIT_BASE) = RED; tests commits must be RED by
+          # failing assertions only (gate.sh --tests-commit); code / review fix commits GREEN; questions: kit check
+          grc=0   # the step shell runs with -e: keep the exit code instead of stopping here
+          bash "$KIT_DIR/rust/tools/judge_range.sh" --repo "$GITHUB_WORKSPACE" --kit-base "$KIT_BASE" \
+            --before "$BEFORE" --head "$GITHUB_SHA" 2>&1 | tee "$RUNNER_TEMP/judge.txt" || grc=$?
+          grep -E '^(JUDGE|RANGE):' "$RUNNER_TEMP/judge.txt" | tee -a "$GITHUB_STEP_SUMMARY" || true
           exit "$grc"
 
       - name: Keep the gate log of this run

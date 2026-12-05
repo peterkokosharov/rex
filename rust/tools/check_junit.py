@@ -4,51 +4,128 @@
 # AI models: claude-opus-5-5
 """Judge a pytest run from its JUnit XML file, not from what the run printed. KIT-OWNED.
 
-What and why: a red-team showed that a conftest/plugin hook can set the exit status to 0 and print "747 passed".
-So every pytest run of the kit (rust/lib/check.sh for check lines, rust/tools/base-gate.sh for the pre-existing
-tests) writes --junitxml=<file in rust/run/ chosen by the kit>; this script counts the <testcase> elements and
-their <failure>/<error>/<skipped> children itself. A run passes only if: the file exists and parses, at least
---min-passed test cases passed, no failure, no error, and at most --allow-skipped skipped cases.
-Usage: python3 -I rust/tools/check_junit.py FILE [--min-passed N] [--allow-skipped N]
+What and why: a red-team showed that a conftest/plugin hook can set the exit status to 0 and print "747 passed",
+that a test can write a passing JUnit file itself and leave with os._exit(0), and that pytest.exit(returncode=0)
+leaves a file with tests="0" and one nameless placeholder <testcase>. So every pytest run of the kit
+(rust/lib/check.sh for check lines, rust/tools/base-gate.sh for the pre-existing tests) writes --junitxml=<a file
+the kit chose and deleted before the run>, and this script counts the <testcase> elements itself. A run passes
+only if:
+  - the file exists, is not empty, parses, and (--newer MARK) was written after MARK (a file the kit touched just
+    before it started pytest): an old or planted file is RED;
+  - every <testsuite> says tests >= 1 and its tests attribute equals its number of <testcase> elements, and every
+    <testcase> has a non-empty name and classname (no placeholder);
+  - no <testcase> has a child other than system-out / system-err / properties counted as passed (failure, error,
+    skipped - which is also how pytest writes xfail and xpass -, rerunFailure, flakyFailure, a namespaced failure
+    all count as not passed); at most --allow-skipped cases are skipped; no suite-level errors/failures;
+  - at least --min-passed cases passed;
+  - (--expect FILE::NAME, repeatable) the cases are EXACTLY the named tests: classname = FILE without .py with
+    "/" -> ".", name = NAME or NAME[params]; every expected test ran and passed, nothing else ran.
+Usage: python3 -I rust/tools/check_junit.py FILE [--min-passed N] [--allow-skipped N] [--newer MARK]
+                                                  [--expect FILE.py::NAME ...]
        python3 -I rust/tools/check_junit.py --cargo OUTPUT   (a `cargo test` output: the "test result:" lines must
        sum to >= 1 passed and show 0 failed, 0 ignored, 0 filtered out; a run without such a line is RED)
-Prints one line "JUNIT: tests=T passed=P failed=F errors=E skipped=S" (and "RED: ..." lines); exit 0 / 1.
-Standard library only. Known limit: code running inside the same pytest process can still rewrite this file
-(see rust/HANDOFF.md "What the checks do NOT guarantee").
+       python3 -I rust/tools/check_junit.py --tests-red DIR ID...   (gate.sh --tests-commit: for each pytest check
+       id, DIR/junit-ID.xml + DIR/expect-ID.txt from check.sh must show the named tests FAILING by assertion: at least
+       one <failure>, every <failure> an AssertionError, no <error> - an ImportError, SyntaxError, collection or fixture
+       error, or any other exception inside a test, is not a proper tests-commit RED)
+Prints one line "JUNIT: tests=T, passed=P, failed=F, errors=E, skipped=S" (and "RED: ..." lines); exit 0 / 1.
+Standard library only. Known limit: code running inside the same pytest process can still write a file that
+passes these checks (see rust/HANDOFF.md section 7); the static rule G2 refuses the known ways to get there.
 """
 import re
 import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+NEUTRAL = {"system-out", "system-err", "properties"}
+ASSERT_RE = re.compile(r"^(assert\b|AssertionError\b)")   # pytest: "assert 1 == 2", "AssertionError: x"
+NAME_RE = re.compile(r"^(test[A-Za-z0-9_]*)(\[.*\])?$", re.S)
 
-def counts(text: str) -> dict[str, int]:
-    """Counts of a JUnit XML text: tests, failed, errors, skipped, passed (by <testcase>, never by attributes)."""
+
+def _local(tag) -> str:
+    return tag.rsplit("}", 1)[-1] if isinstance(tag, str) else ""
+
+
+def _suite_problems(root) -> tuple[list[str], int, int]:
+    """Structural problems of the <testsuite> elements, and the suite-level errors / failures counts."""
+    bad, errors, failed = [], 0, 0
+    suites = [s for s in root.iter() if _local(s.tag) == "testsuite"]
+    if not suites:
+        bad.append("no <testsuite> element")
+    for suite in suites:
+        try:
+            errors = max(errors, int(suite.get("errors", "0") or 0))
+            failed = max(failed, int(suite.get("failures", "0") or 0))
+            declared = int(suite.get("tests", "-1"))
+        except ValueError:
+            bad.append(f"testsuite with a non-integer count attribute: {dict(suite.attrib)}")
+            continue
+        n = sum(1 for c in suite if _local(c.tag) == "testcase")
+        if declared < 1:
+            bad.append(f"testsuite tests={declared} (a run that ran no test, e.g. pytest.exit)")
+        elif declared != n:
+            bad.append(f"testsuite tests={declared} but {n} <testcase> elements")
+    return bad, errors, failed
+
+
+def counts(text: str) -> dict:
+    """Counts of a JUnit XML text: tests, failed, errors, skipped, passed (by <testcase>), the passed cases as
+    (classname, name) pairs, and structural problems (placeholders, suite attributes) in "bad"."""
     root = ET.fromstring(text)
-    cases = list(root.iter("testcase"))
-    out = {"tests": len(cases), "failed": 0, "errors": 0, "skipped": 0}
+    cases = [c for c in root.iter() if _local(c.tag) == "testcase"]
+    out = {"tests": len(cases), "failed": 0, "errors": 0, "skipped": 0, "cases": [], "bad": []}
     for case in cases:
-        tags = {child.tag for child in case}
+        tags = {_local(child.tag) for child in case}
+        name, cls = (case.get("name") or "").strip(), (case.get("classname") or "").strip()
+        if not name or not cls:
+            out["bad"].append(f"testcase without a name or classname (placeholder): name={name!r} classname={cls!r}")
         if "failure" in tags:
             out["failed"] += 1
         elif "error" in tags:
             out["errors"] += 1
         elif "skipped" in tags:
             out["skipped"] += 1
-    # a suite-level error (collection error) has no <testcase>; pytest records it in the suite attributes
-    for suite in root.iter("testsuite"):
-        out["errors"] = max(out["errors"], int(suite.get("errors", "0") or 0))
-        out["failed"] = max(out["failed"], int(suite.get("failures", "0") or 0))
-    out["passed"] = out["tests"] - out["failed"] - out["errors"] - out["skipped"]
+        elif tags - NEUTRAL:
+            out["errors"] += 1
+            out["bad"].append(f"testcase {cls}::{name} has non-pass children {sorted(tags - NEUTRAL)}")
+        elif name and cls:
+            out["cases"].append((cls, name))
+    bad, errors, failed = _suite_problems(root)
+    out["bad"] += bad
+    out["errors"] = max(out["errors"], errors)
+    out["failed"] = max(out["failed"], failed)
+    out["passed"] = len(out["cases"])
     return out
 
 
-def judge(c: dict[str, int], min_passed: int, allow_skipped: int) -> list[str]:
-    bad = []
+def expected(words: list[str]) -> set[tuple[str, str]]:
+    """FILE.py::NAME words -> {(classname, NAME)} as pytest writes them with --rootdir at the repo root."""
+    out = set()
+    for w in words:
+        f, _, name = w.partition("::")
+        out.add((f[:-3].replace("/", "."), name))
+    return out
+
+
+def match(cases: list[tuple[str, str]], want: set[tuple[str, str]]) -> list[str]:
+    """Problems if the passed cases are not exactly the expected tests (parametrized ids NAME[...] count as NAME)."""
+    bad, seen = [], set()
+    for cls, name in cases:
+        m = NAME_RE.match(name)
+        key = (cls, m.group(1) if m else name)
+        if key not in want:
+            bad.append(f"test {cls}::{name} ran but the check line does not name it")
+        seen.add(key)
+    bad += [f"named test {c.replace('.', '/')}.py::{n} did not run and pass" for c, n in sorted(want - seen)]
+    return bad
+
+
+def judge(c: dict, min_passed: int, allow_skipped: int) -> list[str]:
+    bad = list(c["bad"])
     if c["failed"] or c["errors"]:
         bad.append(f"{c['failed']} failed, {c['errors']} errors")
     if c["skipped"] > allow_skipped:
-        bad.append(f"{c['skipped']} skipped (allowed {allow_skipped}); a skip is never a pass (N15/N18)")
+        bad.append(f"{c['skipped']} skipped or xfail/xpass (allowed {allow_skipped}); a skip is never a pass (N18)")
     if c["passed"] < min_passed:
         bad.append(f"{c['passed']} passed test cases, at least {min_passed} needed (a check must run a test)")
     return bad
@@ -71,8 +148,110 @@ def cargo(text: str) -> list[str]:
     return bad
 
 
+USAGE = ("usage: check_junit.py FILE [--min-passed N] [--allow-skipped N] [--newer MARK] "
+         "[--expect FILE.py::NAME ...]\n       check_junit.py --cargo OUTPUT\n"
+         "       check_junit.py --tests-red DIR ID...")
+EXPECT_RE = re.compile(r"^(tests|rust/support)/([A-Za-z0-9_.-]+/)*test_[A-Za-z0-9_]+\.py::test[A-Za-z0-9_]*$")
+
+
+def parse(args: list[str]) -> dict | None:
+    if not args or args[0].startswith("--"):
+        return None
+    opts: dict = {"file": args[0], "--min-passed": "1", "--allow-skipped": "0", "--newer": None, "--expect": []}
+    i = 1
+    while i < len(args):
+        k = args[i]
+        if k not in opts or k == "file" or i + 1 >= len(args):
+            return None
+        v = args[i + 1]
+        if k == "--expect":
+            if not EXPECT_RE.match(v):
+                return None
+            opts[k].append(v)
+        elif k in ("--min-passed", "--allow-skipped") and not v.isdigit():
+            return None
+        else:
+            opts[k] = v
+        i += 2
+    return opts
+
+
+def fresh(path: Path, mark: str | None) -> list[str]:
+    """Problems if the file is empty or (with a mark) not written after the mark file. Raises OSError if missing."""
+    st = path.stat()
+    bad = [] if st.st_size > 0 else [f"junit file {path} is empty"]
+    if mark is not None:
+        try:
+            m = Path(mark).stat().st_mtime_ns
+        except OSError as exc:
+            return bad + [f"start mark {mark} missing ({exc})"]
+        if st.st_mtime_ns < m:
+            bad.append(f"junit file {path} is older than this run (not written by it)")
+    return bad
+
+
+def red_by_assertion(text: str, words: list[str]) -> list[str]:
+    """Problems if a JUnit text is not 'the named tests ran and at least one FAILED by assertion': structure sound,
+    cases exactly the named tests, >= 1 <failure>, no <error> (import/syntax/collection/fixture error), no skip."""
+    root = ET.fromstring(text)
+    bad, _, _ = _suite_problems(root)
+    want, seen, failures = expected(words), set(), 0
+    for case in (c for c in root.iter() if _local(c.tag) == "testcase"):
+        tags = {_local(child.tag) for child in case}
+        name, cls = (case.get("name") or "").strip(), (case.get("classname") or "").strip()
+        m = NAME_RE.match(name)
+        key = (cls, m.group(1) if m else name)
+        if not name or not cls:
+            bad.append("testcase without a name or classname (placeholder)")
+        elif key not in want:
+            bad.append(f"test {cls}::{name} ran but the check line does not name it")
+        seen.add(key)
+        if "error" in tags:
+            bad.append(f"{cls}::{name}: <error> (import, syntax, collection or fixture error), not a failing assertion")
+        elif "skipped" in tags:
+            bad.append(f"{cls}::{name}: skipped/xfail")
+        elif "failure" in tags:
+            msgs = [(f.get("message") or "") for f in case if _local(f.tag) == "failure"]
+            if all(ASSERT_RE.match(m) for m in msgs):
+                failures += 1
+            else:
+                bad.append(f"{cls}::{name}: failed by {msgs[0][:60]!r}, not by an assertion (an exception such as "
+                           f"ModuleNotFoundError inside the test is not a proper tests-commit RED)")
+        elif tags - NEUTRAL:
+            bad.append(f"{cls}::{name}: non-pass children {sorted(tags - NEUTRAL)}")
+    for suite in (s for s in root.iter() if _local(s.tag) == "testsuite"):
+        if (suite.get("errors") or "0") != "0":
+            bad.append(f"testsuite errors={suite.get('errors')} (collection or import error)")
+    bad += [f"named test {c.replace('.', '/')}.py::{n} did not run" for c, n in sorted(want - seen)]
+    if failures < 1:
+        bad.append("no named test failed by assertion")
+    return bad
+
+
+def tests_red(keep: Path, ids: list[str]) -> int:
+    """gate.sh --tests-commit: every pytest check id must be RED by failing assertions (red_by_assertion)."""
+    bad = []
+    for cid in ids:
+        words_f, junit = keep / f"expect-{cid}.txt", keep / f"junit-{cid}.xml"
+        try:
+            words = [w for w in words_f.read_text(encoding="utf-8").split() if w]
+            problems = red_by_assertion(junit.read_text(encoding="utf-8", errors="replace"), words)
+        except (OSError, ET.ParseError) as exc:
+            problems = [f"no JUnit result of the run ({exc.__class__.__name__}): pytest did not get to its tests"]
+        bad += [f"{cid}: {p}" for p in problems]
+    for line in bad:
+        print(f"RED: tests-red {line}")
+    print("TESTS-RED: NOT OK" if bad else f"TESTS-RED: OK ({len(ids)} pytest check lines fail by assertion)")
+    return 1 if bad else 0
+
+
 def main(argv: list[str]) -> int:
     args = argv[1:]
+    if len(args) >= 2 and args[0] == "--tests-red":
+        if not all(re.fullmatch(r"R\d\d\.\d+", a) for a in args[2:]) or len(args) < 3:
+            print(USAGE)
+            return 2
+        return tests_red(Path(args[1]), args[2:])
     if len(args) == 2 and args[0] == "--cargo":
         try:
             bad = cargo(Path(args[1]).read_text(encoding="utf-8", errors="replace"))
@@ -82,24 +261,25 @@ def main(argv: list[str]) -> int:
             print(f"RED: cargo {line}")
         print("CARGO: RED" if bad else "CARGO: OK")
         return 1 if bad else 0
-    if not args or len(args) % 2 == 0:
-        print("usage: check_junit.py FILE [--min-passed N] [--allow-skipped N]")
+    opts = parse(args)
+    if opts is None:
+        print(USAGE)
         return 2
-    opts = dict(zip(args[1::2], args[2::2]))
-    if set(opts) - {"--min-passed", "--allow-skipped"} or not all(v.isdigit() for v in opts.values()):
-        print("usage: check_junit.py FILE [--min-passed N] [--allow-skipped N]")
-        return 2
-    path = Path(args[0])
+    path = Path(opts["file"])
     try:
+        bad = fresh(path, opts["--newer"])
         c = counts(path.read_text(encoding="utf-8", errors="replace"))
     except (OSError, ET.ParseError) as exc:
         print(f"RED: junit file {path} missing or unreadable ({exc})")
         print("JUNIT: none")
         return 1
-    bad = judge(c, int(opts.get("--min-passed", "1")), int(opts.get("--allow-skipped", "0")))
+    bad += judge(c, int(opts["--min-passed"]), int(opts["--allow-skipped"]))
+    if opts["--expect"]:
+        bad += match(c["cases"], expected(opts["--expect"]))
     for line in bad:
         print(f"RED: junit {line}")
-    print(f"JUNIT: tests={c['tests']} passed={c['passed']} failed={c['failed']} errors={c['errors']} "
+    # commas: "errors=1 skipped=0" would read as "1 skipped" to the N18 output-marker scan
+    print(f"JUNIT: tests={c['tests']}, passed={c['passed']}, failed={c['failed']}, errors={c['errors']}, "
           f"skipped={c['skipped']}")
     return 1 if bad else 0
 

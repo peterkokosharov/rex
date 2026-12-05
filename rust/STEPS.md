@@ -25,10 +25,13 @@ R04 = S17, R05 = S18, R06 = S19, R07 = S20, R08 = S21, R09 = S22.
 2. **`rust/gates/rNN.sh`** is exactly the G1 grammar (`rust/RULES.md`): the shebang, its comment block,
    `set -euo pipefail`, `cd "$(git rev-parse --show-toplevel)"`, `source rust/lib/check.sh`, one line
    `check RNN.k -- <command>` per check id `[RNN.k]` below that is not marked "(kit)", then `check_done`; nothing
-   else (no echo, printf, variables, quotes, pipes, functions). A command is only `python3 -m pytest -q FILE...`
-   (FILE = `tests/**/test_*.py` or `rust/support/**/test_*.py`), `cargo test` with allowed arguments, or `bash` of a
-   reviewer script listed in `rust/KIT.sha256` (RULES.md G1), e.g.
-   `check R01.1 -- python3 -m pytest -q rust/support/test_bench_twice.py`; a check that passes no test is RED. Only `check` prints OK lines, signed with a per-run token that only `gate.sh` knows. Ids marked
+   else (no echo, printf, variables, quotes, pipes, functions). A command is only
+   `python3 -m pytest -q FILE::NAME...` with FILE a test file OF THAT CHECK ID (`tests/**/test_rNN_k.py`,
+   `tests/**/test_rNN_k_*.py`, `rust/support/**/test_rNN_k.py`, `rust/support/**/test_rNN_k_*.py`) and NAME a
+   top-level test function in it, `cargo test --test rNN_k[_*]` (`rust/native/tests/rNN_k*.rs`) with allowed
+   arguments, or `bash rust/gates/gNN.sh` (the reviewer's script of the step, if it wrote one; no arguments)
+   (RULES.md G1), e.g. `check R01.1 -- python3 -m pytest -q tests/kernel/test_r01_1_bench.py::test_bench_twice`;
+   only the named tests may run, and a check that passes no test is RED. Only `check` prints OK lines, signed with a per-run token that only `gate.sh` knows. Ids marked
    "(kit)" are run by `gate.sh` itself. `rNN.sh` is written in `RNN: tests` and changed later only in `RNN: review fix`
    commits (never in `RNN: code`, never in a commit of another step). Gate scripts run from the rex root with
    `rust/run/kernel.env` exported (`KIKO_KERNEL_LIB`, `REX_KERNEL_PY`); the kit puts the repo root and
@@ -50,7 +53,9 @@ R04 = S17, R05 = S18, R06 = S19, R07 = S20, R08 = S21, R09 = S22.
    the REAL Python code, by a script in `rust/support/`) in `rust/data/` (the reviewer freezes them at ACCEPT);
    your docs in `rust/docs/` (`WORKLOG.md`, `REXLIB-BASELINE.md`, `COMPAT.md`, `SIZE.md`, `READING-GUIDE.md`);
    packaging tools in `rust/tools-lib/`; the crate `rex-fs` in `rust/native/` (R05 only). New rex tests:
-   `tests/kernel/test_rNN_*.py` or `tests/test_rexlib_kernel_*.py`. The mock upstream is the pinned kiko
+   `tests/kernel/test_rNN_k_*.py` (one file or more per check id `[RNN.k]`; a pre-existing test that must pass on
+   the kernel backend is run from such a test in a subprocess, and import-time behaviour is tested in a
+   subprocess too: G2 forbids `importlib`, `sys.modules`, `exec` and early exits in test code). The mock upstream is the pinned kiko
    `rust/tests/mock_upstream.py` (`$REX_KERNEL_PY/../tests/`, with kiko's `tests/support/mock_lib.py` routes such
    as `/mock/stats` at the pin); extend it only by importing it from `rust/support/mock_rex.py`, which prints the
    same `listening on HOST:PORT` line. Kit paths (`rust/tools/`,
@@ -194,6 +199,6 @@ Build: `rust/docs/READING-GUIDE.md` (how the pieces fit, for the owner); user-gu
 `docs/REX-USER-GUIDE.md` (kikolib kernel reused by rexlib, how to install, how to force stdlib); `rust/docs/
 COMPAT.md` final; `rust/docs/SIZE.md`.
 Checks (`rust/gates/r09.sh`):
-- [R09.1] `bash rust/tools/gate.sh R08 --all` GREEN (every earlier gate replayed)
+- [R09.1] (kit) `bash rust/tools/gate.sh R08 --all` GREEN (every earlier gate replayed; gate.sh runs it itself)
 - [R09.2] every doc link in the new and changed docs resolves to a file
 Review C (phase A release audit) after R09; tags `rexlib-v0.10.0`, `lib-rex-v0.5.0` only by the owner.
