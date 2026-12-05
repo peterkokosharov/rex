@@ -16,7 +16,7 @@
 import_delta_ms = { target = 5, red = 15, better = "lower", how = "python3 -X importtime -c 'import rexlib' cumulative us / 1000, minus baseline", step = "R07" }
 runtime_idle_rss_delta_kb = { target = 4_096, red = 6_144, better = "lower", how = "lib-rex Runtime idle VmRSS minus baseline", step = "R07" }
 cpu_per_1000_chunks_ratio = { target = 0.5, red = 0.8, better = "lower", how = "resource.getrusage user+sys for a 1000-chunk stream, kernel / baseline; above red the HTTP/streaming port is DROPPED", step = "R01" }
-fs_speedup_x = { target = 3.0, red = 2.0, better = "higher", how = "grep+glob on the generated 50,000-file tree, fallback time / native time; below red R05 is DROPPED", step = "R01" }
+fs_speedup_x = { target = 3.0, red = 2.0, better = "higher", how = "grep+glob on the generated 50,000-file tree, min(fallback time, optimised stdlib time: os.scandir + mmap/bytes.find) / native time; below red R05 is DROPPED", step = "R01" }
 soak_rss_growth_kb = { target = 2_048, red = 4_096, better = "lower", how = "1000 streamed turns, VmRSS after 1000 minus after 100", step = "R07" }
 
 [bench]   # stability of measurements (R01, R07)

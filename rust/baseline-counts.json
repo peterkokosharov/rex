@@ -1,0 +1,6 @@
+{
+  "_comment": "KIT-OWNED (H2). Minimum passed tests per suite of the rex base gate (rust/tools/base-gate.sh), read by rust/tools/check_rules.py --counts in gate.sh section 2. A suite = the output lines after the section header that starts with 'section' up to the next '== ' header; passed = sum of 'N passed' plus 'Ran N tests'. Fewer than min_passed = RED (tests lost, filtered or neutralised). Value of 2026-12-05: the pre-existing tests/test_rexlib_*.py (without test_rexlib_installed.py) gave 747 passed, 3 skipped on the owner's Windows machine; the reviewer confirms the Linux count from the first CI run on rust-lib and raises it in KIT commits as accepted steps add base tests (never lowers it without a written reason in rust/reviews/).",
+  "suites": {
+    "rexlib": {"section": "== 2 pre-existing rexlib tests", "min_passed": 747}
+  }
+}

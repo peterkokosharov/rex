@@ -19,6 +19,8 @@ Usage (from anywhere):  python3 -I rust/tools/check_rules.py --step R04      (ga
                         python3 -I rust/tools/check_rules.py --out-markers FILE [--allow-skipped N]
 Last line: "RULES: OK" or "RULES: RED"; exit 0 / 1. Standard library only.
 """
+import ast
+import json
 import re
 import subprocess
 import sys
@@ -31,12 +33,18 @@ START_SUBJECT = "KIT: rust-lib start"
 # Rust rules start with the crate (R05); the rest from R01. N8/N9/N10 are kernel rules (kiko): not here.
 ACTIVE_FROM = {"N1": 5, "N2": 5, "N3": 5, "N4": 5, "N5": 5, "N6": 5, "N11": 5, "N13": 1, "N14": 1,
                "N16": 5, "N17": 1, "N18": 1, "R12": 1, "G1": 1}
+# Pre-existing test files (present at the base commit) below tests/: no line may be added or removed (a test can be
+# neutralised by an added `return` as well as by a deleted assert). Exception: conftest.py may gain new top-level
+# functions/fixtures and imports (checked with ast, conftest_problems). New tests go into new files.
 N17_TESTS = ("tests",)
+N17_NOT = ("tests/__pycache__/",)
 N17_KIT = ("tests/test_rexlib_rules.py",)   # kit file: changed only in reviewed "KIT:" commits, hash-checked
 # Kit paths are hash-protected by check_kit.py; their text (rules, docs, this file) must not trip N18 or R12.
 N18_EXCLUDE = ("rust/tools/", "rust/lib/", "rust/reviews/", "rust/include/", "rust/README.md", "rust/PLAN.md",
                "rust/STEPS.md", "rust/RULES.md", "rust/HANDOFF.md", "rust/budgets.toml", "rust/KERNEL.pin",
-               "rust/native/clippy.toml", "rust/docs/", ".github/workflows/rex-kernel-gates", N17_KIT[0])
+               "rust/native/clippy.toml", "rust/docs/", "rust/baseline-counts.json", ".github/", N17_KIT[0])
+N18_OWN_CI = ".github/workflows/rex-kernel.yml"   # the one .github file that is the executor's (R08): scanned
+BASELINE = "rust/baseline-counts.json"            # kit: minimum passed tests per base-gate suite (repo relative)
 R12_EXT = (".py", ".rs", ".sh")
 
 PATTERNS = {
@@ -48,18 +56,44 @@ PATTERNS = {
     "N14": r"^\s*budget\s+\S+\s+\S+\s+[0-9]|\b(MAX|LIMIT|BUDGET)_\w+\s*=\s*[0-9]",
     "N16": r"\b(target_os|target_family|target_vendor|target_env|unix|windows)\b",
     "N17_conftest": r"collect_ignore|pytest_collection_modifyitems|pytest_ignore_collect|pytest_deselected|"
-                    r"\bskip|xfail|addopts|-p\s+no:",
+                    r"\bskip|xfail|addopts|-p\s+no:|pytest_pyfunc_call|pytest_runtest_|autouse|load_tests",
     "N18_rs": r"(?i)#!?\[\s*(ignore|allow|expect)\b|cfg_attr\s*\(.*\b(ignore|allow|expect)\b",
+    # a cfg that switches code or tests off: always false, or "only when not testing"
+    "N18_cfg": r"\bcfg(_attr)?\s*!?\s*\(\s*(any\s*\(\s*\)|false\b|FALSE\b|not\s*\(\s*(test|all\s*\(\s*\))\s*\))",
     "N18_py": r"(?i)pytest\.(mark\.)?(skip|skipif|xfail)|importorskip|unittest\.skip|skiptest|"
               r"\bskip(if|unless)?\s*\(|@\w*\.?skip|expectedfailure|collect_ignore|pytest_collection_modifyitems|"
-              r"pytest_ignore_collect|rustflags",
+              r"pytest_ignore_collect|rustflags|pytest_pyfunc_call|pytest_runtest_\w*|\bload_tests\b|"
+              r"\b\w*(TestCase|Test\w*)\.run\s*=(?!=)|setattr\s*\([^)]*[\"']run[\"']",
     "N18_any": r"(?i)rustflags|-A\s*clippy|-A\s*warnings|--cap-lints|--skip\b|--deselect|--ignored\b|"
-               r"\s-k\s+[\"']?not\b|-p\s+no:|\baddopts\b|\bskip_\w*=|continue-on-error|\|\|\s*(true|:)\s*$",
+               r"\s-k\s+[\"']?not\b|-p\s+no:|\baddopts\b|\bskip_\w*=|continue-on-error|\|\|\s*(true|:)\s*$|"
+               r"\bCARGO_PROFILE_|\bCARGO_HOME\b|^\s*\[\s*(patch|replace)\b|\bpytest_pyfunc_call\b|"
+               r"\bpytest_runtest_\w*|^\s*(python_files|python_functions|python_classes|testpaths)\s*=|"
+               r"\bload_tests\b",
     "N18_static": r"#!?\[\s*(ignore|expect)\b|#!?\[\s*allow\s*\((?!unsafe_code\))|cfg_attr\s*\(.*\b(ignore|allow)\b",
     "N18_out": r"(?i)\b[1-9][0-9]* (skipped|xfailed|xpassed|ignored|deselected)\b|skipped=[1-9]|SKIPPED \[|"
-               r"\bXFAIL\b|expected failures=[1-9]",
-    "G1": r"OK:|\beval\b|\\x4[fF]|\\117|\\u004[fF]|^\s*check\s+\S+\s+--\s+(true|:)\s*$|^\s*check\b.*\|\|",
+               r"\bXFAIL\b|expected failures=[1-9]|\bRan 0 tests?\b|\bno tests ran\b|\bcollected 0\b",
 }
+# G1: a gate script is exactly this grammar (in this order; '#' comment lines and blank lines anywhere):
+#   #!/usr/bin/env bash            (line 1)
+#   set -euo pipefail
+#   cd "$(git rev-parse --show-toplevel)"
+#   then EITHER the kit skeleton:  echo "NOT IMPLEMENTED: rust/gates/rNN.sh"  and  exit 1
+#   OR:  source rust/lib/check.sh, one or more `check RNN.k -- <command>` (NN = the file's step), check_done (last)
+# A command is plain words: letters, digits and _ . / = : , + @ % * - (no quotes, $, ;, |, &, <, >, (, ), {, },
+# backslash, backtick); its first word is not trivially true (same list as rust/lib/check.sh); an interpreter has
+# no inline code (-c/-e) and -m only for pytest/unittest. So a gate cannot print, define functions, redirect, run
+# a second command or hide one; gate.sh then demands one token-signed OK line per check line.
+G1_SHEBANG = "#!/usr/bin/env bash"
+G1_HEAD = ("set -euo pipefail", 'cd "$(git rev-parse --show-toplevel)"')
+G1_SOURCE = "source rust/lib/check.sh"
+G1_PREFIX = "R"
+G1_GATE = re.compile(r"r(\d\d)\.sh$")
+G1_SKELETON = 'echo "NOT IMPLEMENTED: rust/gates/r{nn}.sh"'
+G1_WORD = re.compile(r"^[A-Za-z0-9_./=:,+@%*-]+$")
+G1_TRIVIAL = {"true", "false", ":", "test", "[", "[[", "exit", "return", "echo", "printf", "yes", "sleep", "env",
+              "command", "builtin", "exec", "eval", "source", ".", "cat", "ls", "pwd", "which", "type", "nohup",
+              "timeout", "xargs", "sh", "dash", "zsh", "ksh"}
+G1_INTERP = re.compile(r"^(python|python3|python3\.\d+|bash|perl|ruby|node)$")
 CODE_EXT = (".rs", ".py", ".sh", ".toml", ".yml", ".yaml", ".cfg", ".ini", ".txt", ".json", "Makefile",
             "Containerfile", "Dockerfile", ".env")
 
@@ -240,17 +274,61 @@ def n16_platform(files: dict[str, str]) -> list[str]:
     return out
 
 
-def n17_tests(numstat: str, added: dict[str, list[str]]) -> list[str]:
-    """No removed lines in pre-existing tests (renames = delete); conftest may not filter collection."""
+def _top_names(tree: ast.Module) -> set[str]:
+    names = set()
+    for node in tree.body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            names.add(node.name)
+        for t in getattr(node, "targets", []) + ([node.target] if isinstance(node, ast.AnnAssign) else []):
+            names.update(n.id for n in ast.walk(t) if isinstance(n, ast.Name))
+    return names
+
+
+def conftest_problems(name: str, old: str, new: str) -> list[str]:
+    """A pre-existing conftest.py may only GAIN imports and new top-level functions (fixtures, helpers): every old
+    top-level statement stays as it was and in order; a new function may not reuse an old name, be a pytest_ hook or
+    be autouse."""
+    try:
+        old_t, new_t = ast.parse(old), ast.parse(new)
+    except SyntaxError as exc:
+        return [f"{name}: does not parse ({exc.msg})"]
+    old_d = [ast.dump(n) for n in old_t.body]
+    old_names, out, i = _top_names(old_t), [], 0
+    for node in new_t.body:
+        if i < len(old_d) and ast.dump(node) == old_d[i]:
+            i += 1
+            continue
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            continue
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            out.append(f"{name}:{node.lineno}: only new functions/fixtures and imports may be added to a conftest")
+        elif node.name in old_names or node.name.startswith("pytest_"):
+            out.append(f"{name}:{node.lineno}: '{node.name}' redefines a name or is a pytest hook")
+        elif "autouse" in ast.dump(ast.Module(body=node.decorator_list, type_ignores=[])):
+            out.append(f"{name}:{node.lineno}: autouse fixture '{node.name}' (changes every old test)")
+    if i < len(old_d):
+        out.append(f"{name}: a pre-existing top-level statement was changed, moved or removed")
+    return out
+
+
+def n17_tests(numstat: str, added: dict[str, list[str]], conftests: dict[str, tuple[str, str]]) -> list[str]:
+    """Pre-existing tests: no line added or removed (renames = delete); conftest.py: see conftest_problems."""
     out = []
     for ln in numstat.splitlines():
         parts = ln.split("\t")
-        kit_or_conftest = parts[-1] in N17_KIT or parts[-1].endswith("/conftest.py")
-        if len(parts) == 3 and parts[1] != "0" and not kit_or_conftest:
-            out.append(f"pre-existing test changed or deleted (removed lines): {parts[2]}")
+        if len(parts) != 3 or parts[2] in N17_KIT or parts[2].startswith(N17_NOT):
+            continue
+        if parts[2].endswith("conftest.py"):
+            if parts[1] != "0":
+                out.append(f"pre-existing conftest lost lines: {parts[2]}")
+        elif parts[0] != "0" or parts[1] != "0":
+            out.append(f"pre-existing test changed or deleted (+{parts[0]} -{parts[1]} lines): {parts[2]} "
+                       f"(new tests go into new files)")
+    for name, (old, new) in conftests.items():
+        out += conftest_problems(name, old, new)
     for name, lines in added.items():
         if name.endswith("conftest.py"):
-            out += [f"{name}: conftest filters tests: {ln[:90]}" for ln in lines
+            out += [f"{name}: conftest filters or rewires tests: {ln[:90]}" for ln in lines
                     if re.search(PATTERNS["N17_conftest"], ln)]
     return out
 
@@ -258,14 +336,14 @@ def n17_tests(numstat: str, added: dict[str, list[str]]) -> list[str]:
 def n18_markers(added: dict[str, list[str]], src: dict[str, str], test_py: dict[str, str]) -> list[str]:
     out = []
     for name, lines in added.items():
-        if name.startswith(N18_EXCLUDE) or not name.endswith(CODE_EXT):
+        if (name.startswith(N18_EXCLUDE) and name != N18_OWN_CI) or not name.endswith(CODE_EXT):
             continue
-        pats = [PATTERNS["N18_any"]] + ([PATTERNS["N18_rs"]] if name.endswith(".rs") else []) + \
+        pats = [PATTERNS["N18_any"]] + ([PATTERNS["N18_rs"], PATTERNS["N18_cfg"]] if name.endswith(".rs") else []) + \
             ([PATTERNS["N18_py"]] if name.endswith(".py") else [])
         note = "//" if name.endswith(".rs") else "#"      # a pure comment line changes nothing
         out += [f"added in {name}: {ln.strip()[:90]}" for ln in lines
                 if not ln.lstrip().startswith(note) and any(re.search(p, ln) for p in pats)]
-    out += _hits(src, PATTERNS["N18_static"])
+    out += _hits(src, PATTERNS["N18_static"]) + _hits(src, PATTERNS["N18_cfg"])
     out += [f"allow(unsafe_code) outside src/ffi/: {h}" for h in _hits(src, r"allow\s*\(\s*unsafe_code")
             if not h.startswith("src/ffi/")]
     out += _hits(test_py, PATTERNS["N18_py"], raw=True)
@@ -278,16 +356,68 @@ def r12_headers(files: dict[str, str]) -> list[str]:
             if not any("SPDX-License-Identifier: MIT" in h for h in text.splitlines()[:5])]
 
 
-def g1_gates(gates: dict[str, str]) -> list[str]:
-    """Gate scripts print OK lines only through rust/lib/check.sh."""
-    out = []
-    for name, text in gates.items():
-        out += [f"{name}:{i}: {line.strip()[:90]}" for i, line in enumerate(text.splitlines(), 1)
-                if re.search(PATTERNS["G1"], line)]
-        if "NOT IMPLEMENTED" not in text and not (re.search(r"^\s*(source|\.)\s+.*lib/check\.sh", text, re.M)
-                                                   and re.search(r"^\s*check_done\s*$", text, re.M)):
-            out.append(f"{name}: must source rust/lib/check.sh and end with check_done")
+def g1_command(words: list[str]) -> str:
+    """'' if the words of a check command are allowed (G1 grammar), else the reason."""
+    if not words:
+        return "no command"
+    bad = [w for w in words if not G1_WORD.match(w)]
+    if bad:
+        return f"not a plain word: {bad[0][:30]} (no quotes, $, ;, |, &, <, >, brackets, backslash)"
+    first = words[0].rsplit("/", 1)[-1]
+    if first in G1_TRIVIAL:
+        return f"'{first}' proves nothing"
+    if G1_INTERP.match(first):
+        rest = words[1:]
+        if any(w in ("-c", "-e", "-E", "--command") or w.startswith("-c") for w in rest):
+            return f"'{first}' with inline code"
+        if "-m" in rest:
+            k = rest.index("-m")
+            if k + 1 >= len(rest) or rest[k + 1] not in ("pytest", "unittest"):
+                return "-m only for pytest / unittest"
+        elif not any(not w.startswith("-") and ("/" in w or w.endswith((".py", ".sh"))) for w in rest):
+            return f"'{first}' without a script file"
+    return ""
+
+
+def g1_gate(name: str, text: str) -> list[str]:
+    """One gate script against the G1 grammar (see G1_* above)."""
+    m = G1_GATE.search(name)
+    nn = m.group(1) if m else "??"
+    lines = text.split("\n")
+    if lines[0] != G1_SHEBANG:
+        return [f"{name}:1: first line must be '{G1_SHEBANG}'"]
+    body = [(i, ln) for i, ln in enumerate(lines[1:], 2) if ln.strip() and not ln.startswith("#")]
+    out = [f"{name}:{i}: carriage return / leading blank" for i, ln in body if "\r" in ln or ln != ln.lstrip()]
+    seq = [ln for _, ln in body]
+    if seq[:2] != list(G1_HEAD):
+        return out + [f"{name}: must start with the lines {G1_HEAD[0]!r} and {G1_HEAD[1]!r}"]
+    rest = body[2:]
+    if [ln for _, ln in rest] == [G1_SKELETON.format(nn=nn), "exit 1"]:
+        return out                                            # the kit skeleton, not written yet
+    if not rest or rest[0][1] != G1_SOURCE:
+        return out + [f"{name}: third line must be '{G1_SOURCE}'"]
+    if rest[-1][1] != "check_done" or len(rest) < 3:
+        return out + [f"{name}: needs at least one check line and 'check_done' as the last line"]
+    seen = set()
+    for i, ln in rest[1:-1]:
+        words = ln.split(" ")
+        if len(words) < 4 or words[0] != "check" or words[2] != "--" or "" in words:
+            out.append(f"{name}:{i}: only 'check {G1_PREFIX}{nn}.k -- <command>' lines here: {ln[:80]}")
+            continue
+        if not re.fullmatch(rf"{G1_PREFIX}{nn}\.[0-9]+", words[1]):
+            out.append(f"{name}:{i}: id {words[1]} is not an id of step {G1_PREFIX}{nn}")
+        if words[1] in seen:
+            out.append(f"{name}:{i}: id {words[1]} checked twice")
+        seen.add(words[1])
+        why = g1_command(words[3:])
+        if why:
+            out.append(f"{name}:{i}: {why}: {ln[:80]}")
     return out
+
+
+def g1_gates(gates: dict[str, str]) -> list[str]:
+    """Gate scripts are exactly the G1 grammar: fixed lines, check lines, check_done; nothing else."""
+    return [p for name, text in gates.items() for p in g1_gate(name, text)]
 
 
 def collect(t: dict) -> dict[str, list[str]]:
@@ -304,7 +434,7 @@ def collect(t: dict) -> dict[str, list[str]]:
         "N13": [h for h in _hits(t["test_sh"], PATTERNS["N13"], raw=True)],
         "N14": _hits({**t["test_sh"], **t["gates"]}, PATTERNS["N14"], raw=True),
         "N16": n16_platform(src),
-        "N17": n17_tests(t["n17_numstat"], t["added"]),
+        "N17": n17_tests(t["n17_numstat"], t["added"], t["conftests"]),
         "N18": n18_markers(t["added"], src, t["test_py"]),
         "R12": r12_headers(t["headed"]),
         "G1": g1_gates(t["gates"]),
@@ -350,8 +480,13 @@ def _new_files(base: str) -> dict[str, str]:
 
 def gather() -> dict:
     base = _start()
+    conftests: dict[str, tuple[str, str]] = {}
     if base:
         numstat = _git("diff", "--numstat", "--no-renames", "--diff-filter=MD", base, "--", *N17_TESTS)
+        for ln in numstat.splitlines():
+            name = ln.split("\t")[-1]
+            if name.endswith("conftest.py") and (REPO / name).is_file():
+                conftests[name] = (_git("show", f"{base}:{name}"), (REPO / name).read_text(encoding="utf-8"))
         added = _added_lines(_git("diff", "-U0", "--no-renames", base, "--", "."))
         for f in _git("ls-files", "--others", "--exclude-standard").splitlines():   # untracked files count too
             p = REPO / f
@@ -369,20 +504,27 @@ def gather() -> dict:
         "test_sh": _read((REPO / "rust" / "support").rglob("*.sh")),
         "gates": _read((REPO / "rust" / "gates").glob("r*.sh")),
         "test_py": {},   # pre-existing rex tests may hold skips; new lines are scanned through "added" (N18)
-        "n17_numstat": numstat, "added": added, "headed": headed,
+        "n17_numstat": numstat, "added": added, "headed": headed, "conftests": conftests,
     }
 
 
 # ---- selftest ------------------------------------------------------------------------------------------------
 def _tree(**over) -> dict:
     t = {"src": {}, "py_kernel": {}, "header": "", "test_sh": {}, "gates": {}, "test_py": {}, "n17_numstat": "",
-         "added": {}, "headed": {}}
+         "added": {}, "headed": {}, "conftests": {}}
     t.update(over)
     return t
 
 
 GUARDED = 'pub extern "C" fn kk_y() -> i32 {\n    guard(|| 0)\n}\n'
 GUARDED = 'pub extern "C" fn rf_y() -> i32 {\n    guard(|| 0)\n}\n'
+CONF_OLD = "import pytest\n\n\n@pytest.fixture\ndef impl():\n    return 'stdlib'\n"
+CONF_NEW_FIXTURE = "\n\n@pytest.fixture\ndef kernel_lib():\n    return None\n"
+CONF_AUTOUSE = "\n\n@pytest.fixture(autouse=True)\ndef patch_all(monkeypatch):\n    monkeypatch.setattr('x.y', 1)\n"
+GATE_SRC = "source rust/lib/check.sh\n"
+GATE_HEAD = "#!/usr/bin/env bash\n# Gate R01\nset -euo pipefail\ncd \"$(git rev-parse --show-toplevel)\"\n" + GATE_SRC
+SKELETON = ("#!/usr/bin/env bash\n# Gate\nset -euo pipefail\ncd \"$(git rev-parse --show-toplevel)\"\n"
+            "echo \"NOT IMPLEMENTED: rust/gates/r{nn}.sh\"\nexit 1\n")
 SAMPLES = [  # (rule, bad tree, good tree); Rust names are relative to rust/native/
     ("N1", _tree(src={"src/ffi/x.rs": 'pub unsafe extern "C" fn rf_x() -> i32 { if p.is_null() { return 1; } '
                                       'guard(|| 0) }'}), _tree(src={"src/ffi/x.rs": GUARDED})),
@@ -426,38 +568,87 @@ SAMPLES = [  # (rule, bad tree, good tree); Rust names are relative to rust/nati
     ("N16", _tree(src={"src/fs/walk.rs": "#[cfg(any(\n    unix,\n    windows\n))]\nfn f() {}"}),
      _tree(src={"src/fs/walk.rs": "#[cfg(feature = \"stats\")]\nfn f() {}"})),
     ("N17", _tree(n17_numstat="0\t3\ttests/test_rexlib_streaming.py\n"),
-     _tree(n17_numstat="5\t0\ttests/test_rexlib_streaming.py\n")),
-    ("N17", _tree(added={"tests/conftest.py": ["collect_ignore = ['test_rexlib_streaming.py']"]}),
-     _tree(added={"tests/conftest.py": ["@pytest.fixture", "def backend(): return 'kernel'"]})),
+     _tree(n17_numstat="0\t0\ttests/test_rexlib_streaming.py\n")),
+    # an added `return` in an old test: lines added, none removed -> RED
+    ("N17", _tree(n17_numstat="1\t0\ttests/test_rexlib_router.py\n"),
+     _tree(n17_numstat="")),
+    ("N17", _tree(added={"tests/conftest.py": ["collect_ignore = ['test_kikolib_ws.py']"]}),
+     _tree(added={"tests/conftest.py": ["@pytest.fixture", "def impl(): return 'kernel'"]})),
+    ("N17", _tree(added={"tests/conftest.py": ["def pytest_pyfunc_call(pyfuncitem):", "    return True"]}),
+     _tree(added={"tests/conftest.py": ["def kernel_lib(): return None"]})),
+    ("N17", _tree(conftests={"tests/conftest.py": (CONF_OLD, CONF_OLD + "\nX = 1\n")}),
+     _tree(conftests={"tests/conftest.py": (CONF_OLD, CONF_OLD + CONF_NEW_FIXTURE)})),
+    ("N17", _tree(conftests={"tests/conftest.py": (CONF_OLD, CONF_OLD + "\ndef impl():\n    return 1\n")}),
+     _tree(conftests={"tests/conftest.py": (CONF_OLD, "import os\n" + CONF_OLD)})),
+    ("N17", _tree(conftests={"tests/conftest.py": (CONF_OLD, CONF_OLD + CONF_AUTOUSE)}),
+     _tree(conftests={"tests/conftest.py": (CONF_OLD, CONF_OLD)})),
     ("N18", _tree(added={"rust/native/src/x.rs": ["#[expect(clippy::too_many_lines)]"]}),
      _tree(added={"rust/native/src/x.rs": ["let n = it.skip(1).count();"]})),
-    ("N18", _tree(added={"tests/test_rexlib_kernel_http.py": ["    pytest.importorskip('kikokernel')"]}),
-     _tree(added={"tests/test_rexlib_kernel_http.py": ["    import kikokernel"]})),
+    ("N18", _tree(added={"rust/support/t.py": ["    pytest.importorskip('kikokernel')"]}),
+     _tree(added={"rust/support/t.py": ["    import kikokernel"]})),
     ("N18", _tree(added={"rust/support/t.py": ["    raise unittest.SkipTest('no curl')"]}),
      _tree(added={"rust/support/t.py": ["    raise RuntimeError('no curl')"]})),
-    ("N18", _tree(added={"rust/gates/r05.sh": ["RUSTFLAGS='-A clippy::all' cargo clippy"]}),
-     _tree(added={"rust/gates/r05.sh": ["cargo clippy -- -D warnings", "# never --skip or RUSTFLAGS"]})),
+    ("N18", _tree(added={"rust/gates/r04.sh": ["RUSTFLAGS='-A clippy::all' cargo clippy"]}),
+     _tree(added={"rust/gates/r04.sh": ["cargo clippy -- -D warnings", "# never --skip or RUSTFLAGS"]})),
     ("N18", _tree(added={"rust/native/src/x.rs": ["    #[ignore] // slow"]}),
      _tree(added={"rust/native/src/x.rs": ["    // #[ignore] was removed here"]})),
     ("N18", _tree(added={"rust/native/src/x.rs": ["#[cfg_attr(not(feature = \"slow\"), ignore)]"]}),
-     _tree(added={"rust/tools/x.rs": ["#[ignore]"]})),
-    ("N18", _tree(src={"src/fs/mod.rs": "#![allow(unsafe_code)]\n"}),
+     _tree(added={"rust/tools/RULES.md.rs": ["#[ignore]"]})),
+    ("N18", _tree(src={"src/server/mod.rs": "#![allow(unsafe_code)]\n"}),
      _tree(src={"src/ffi/mod.rs": "#![allow(unsafe_code)]\n"})),
-    ("R12", _tree(headed={"rexlib/rexlib/providers/kernel_http.py": '"""no header"""\n'}),
-     _tree(headed={"rexlib/rexlib/providers/kernel_http.py": "# SPDX-License-Identifier: MIT\n# Copyright\n"
-                                                             "# AI models: x\n"})),
-    ("G1", _tree(gates={"rust/gates/r01.sh": "source rust/lib/check.sh\necho 'OK: R01.1'\ncheck_done\n"}),
-     _tree(gates={"rust/gates/r01.sh": "source \"$(dirname \"$0\")/../lib/check.sh\"\ncheck R01.1 -- bash t.sh\n"
-                                       "check_done\n"})),
-    ("G1", _tree(gates={"rust/gates/r01.sh": "source x/lib/check.sh\ncheck R01.1 -- true\ncheck_done\n"}),
-     _tree(gates={"rust/gates/r05.sh": "echo 'NOT IMPLEMENTED: rust/gates/r05.sh'\nexit 1\n"})),
-    ("G1", _tree(gates={"rust/gates/r01.sh": "x='O'\"K\"; printf '\\x4f'\ncheck R01.1 -- bash t.sh\n"}),
-     _tree(gates={"rust/gates/r01.sh": ". rust/lib/check.sh\ncheck R01.2 -- python3 t.py\ncheck_done\n"})),
+    ("N18", _tree(added={"rust/native/tests/fs.rs": ["#[cfg(any())]", "#[test]", "fn t() {}"]}),
+     _tree(added={"rust/native/tests/fs.rs": ["#[cfg(any(test, feature = \"x\"))]", "#[test]", "fn t() {}"]})),
+    ("N18", _tree(src={"src/fs/walk.rs": "#[cfg(not(test))]\nfn real() {}\n"}),
+     _tree(src={"src/fs/walk.rs": "#[cfg(test)]\nmod tests {\n}\n"})),
+    ("N18", _tree(added={"rust/native/src/x.rs": ["#[cfg(FALSE)]"]}), _tree(added={"rust/native/src/x.rs": ["#[cfg(feature = \"a\")]"]})),
+    ("N18", _tree(added={"rust/native/Cargo.toml": ["[profile.test]", "opt-level = 3", "[patch.crates-io]"]}),
+     _tree(added={"rust/native/Cargo.toml": ["[dependencies]", "httparse = \"1\""]})),
+    ("N18", _tree(added={"rust/gates/r05.sh": ["CARGO_PROFILE_TEST_DEBUG_ASSERTIONS=false cargo test"]}),
+     _tree(added={"rust/gates/r05.sh": ["cargo test --release"]})),
+    ("N18", _tree(added={"rust/support/run.sh": ["export CARGO_HOME=/tmp/c"]}),
+     _tree(added={"rust/support/run.sh": ["export KIKO_KERNEL_LIB=/tmp/x.so"]})),
+    ("N18", _tree(added={"tests/kernel/test_r04_retry.py": ["unittest.TestCase.run = lambda self, r=None: None"]}),
+     _tree(added={"tests/kernel/test_r04_retry.py": ["    self.runner = Runner()"]})),
+    ("N18", _tree(added={"tests/kernel/test_r04_retry.py": ["def load_tests(loader, tests, pattern):"]}),
+     _tree(added={"tests/kernel/test_r04_retry.py": ["def test_loads(self):"]})),
+    ("N18", _tree(added={"rexlib/setup.cfg": ["python_files = nothing_*.py"]}),
+     _tree(added={"rexlib/setup.cfg": ["name = kikolib"]})),
+    ("N18", _tree(added={".github/workflows/rex-kernel.yml": ["      - run: cargo test --skip slow"]}),
+     _tree(added={".github/workflows/rex-kernel-gates.yml": ["      - run: cargo test --skip slow"]})),
+    ("R12", _tree(headed={"src/x.rs": "//! no header\n"}),
+     _tree(headed={"src/x.rs": "// SPDX-License-Identifier: MIT\n// Copyright\n// AI models: x\n"})),
+    ("G1", _tree(gates={"rust/gates/r01.sh": GATE_HEAD + "echo 'OK: R01.1'\ncheck_done\n"}),
+     _tree(gates={"rust/gates/r01.sh": GATE_HEAD + "check R01.1 -- bash rust/support/ws.sh\ncheck_done\n"})),
+    ("G1", _tree(gates={"rust/gates/r01.sh": GATE_HEAD + "check R01.1 -- true\ncheck_done\n"}),
+     _tree(gates={"rust/gates/r05.sh": SKELETON.format(nn="05")})),
+    # printf-forged OK (the old escape trick) and a second command on a check line
+    ("G1", _tree(gates={"rust/gates/r01.sh": GATE_HEAD + "printf '\\x4f\\x4b: R01.1\\n'\ncheck_done\n"}),
+     _tree(gates={"rust/gates/r01.sh": GATE_HEAD + "check R01.2 -- python3 -X dev -W error tests/kernel/t.py\n"
+                                                   "check_done\n"})),
+    ("G1", _tree(gates={"rust/gates/r01.sh": GATE_HEAD + "check R01.1 -- bash t.sh; printf x\ncheck_done\n"}),
+     _tree(gates={"rust/gates/r01.sh": GATE_HEAD + "# a comment\n\ncheck R01.1 -- python3 -m pytest -q x\n"
+                                                   "check_done\n"})),
+    ("G1", _tree(gates={"rust/gates/r01.sh": GATE_HEAD + "check R01.1 -- python3 -c pass\ncheck_done\n"}),
+     _tree(gates={"rust/gates/r01.sh": GATE_HEAD + "check R01.1 -- cargo test --manifest-path rust/native/Cargo.toml\ncheck_done\n"})),
+    ("G1", _tree(gates={"rust/gates/r01.sh": GATE_HEAD + "check R01.1 -- test 1\ncheck R01.2 -- exit 0\n"
+                                                 "check_done\n"}),
+     _tree(gates={"rust/gates/r01.sh": GATE_HEAD + "check R01.1 -- bash rust/support/a.sh\n"
+                                                   "check R01.2 -- bash rust/support/b.sh\ncheck_done\n"})),
+    ("G1", _tree(gates={"rust/gates/r01.sh": GATE_HEAD + "check R02.1 -- bash t.sh\ncheck R01.1 -- bash t.sh\n"
+                                                 "check R01.1 -- bash u.sh\ncheck_done\n"}),
+     _tree(gates={"rust/gates/r01.sh": GATE_HEAD + "check R01.1 -- bash rust/support/t.sh\ncheck_done\n"})),
+    ("G1", _tree(gates={"rust/gates/r01.sh": GATE_HEAD + "check R01.1 -- bash rust/support/t.sh\ncheck_done\n"
+                                                 "echo done\n"}),
+     _tree(gates={"rust/gates/r01.sh": GATE_HEAD + "check R01.1 -- bash rust/support/t.sh\ncheck_done\n"})),
+    ("G1", _tree(gates={"rust/gates/r01.sh": "#!/usr/bin/env bash\nset -euo pipefail\n"
+                                              "cd \"$(dirname \"${BASH_SOURCE[0]}\")/../..\"\n" + GATE_SRC +
+                                              "check R01.1 -- bash rust/support/t.sh\ncheck_done\n"}),
+     _tree(gates={"rust/gates/r01.sh": GATE_HEAD + "check R01.1 -- python3 rust/support/t.py --x=1\ncheck_done\n"})),
 ]
 
 
 def selftest() -> int:
-    """Every rule must fire on its bad sample and stay silent on its good one; output markers too."""
+    """Every rule must fire on its bad sample and stay silent on its good one; output markers and counts too."""
     problems = []
     for rule, bad, good in SAMPLES:
         if not collect(bad)[rule]:
@@ -466,9 +657,17 @@ def selftest() -> int:
             problems.append(f"false {rule}: {collect(good)[rule][:2]}")
     for text, want in (("== 3 passed, 1 skipped in 0.2s", True), ("OK (skipped=2)", True),
                        ("test result: ok. 5 passed; 0 failed; 1 ignored", True),
-                       ("test result: ok. 5 passed; 0 failed; 0 ignored", False), ("Ran 4 tests\nOK", False)):
+                       ("test result: ok. 5 passed; 0 failed; 0 ignored", False), ("Ran 4 tests\nOK", False),
+                       ("Ran 0 tests in 0.000s", True), ("no tests ran in 0.01s", True),
+                       ("collected 0 items", True), ("NO TESTS RAN", True), ("Ran 10 tests", False)):
         if bool(re.search(PATTERNS["N18_out"], text)) != want:
             problems.append(f"N18_out wrong on {text!r}")
+    base = {"suites": {"rexlib": {"section": "== 2 pre-existing rexlib tests", "min_passed": 300}}}
+    good = "== 1 pinned kiko kernel\nKERNEL: OK\n== 2 pre-existing rexlib tests\n300 passed in 9.1s\n== 3 x\n"
+    bad = good.replace("300 passed", "299 passed")
+    if count_problems(good, base) or not count_problems(bad, base) or \
+            not count_problems(good.replace("== 2 pre-existing", "== 2 other"), base):
+        problems.append("counts: baseline comparison wrong")
     covered = {r for r, _, _ in SAMPLES}
     problems += [f"no sample for {r}" for r in ACTIVE_FROM if r not in covered]
     for p in problems:
@@ -476,6 +675,31 @@ def selftest() -> int:
     print(f"selftest: {'FAILED' if problems else 'all planted bugs caught, no false positive'} "
           f"({len(SAMPLES)} rule samples)")
     return 1 if problems else 0
+
+
+def count_problems(text: str, baseline: dict) -> list[str]:
+    """Per-suite pass counts of a base-gate output against the kit baseline (a suite = the lines after its
+    '== <section>' header up to the next '== ' header). Passed = sum of 'N passed' plus 'Ran N tests'."""
+    sections: dict[str, list[str]] = {}
+    cur = None
+    for ln in text.splitlines():
+        if re.match(r"^== \S", ln):
+            cur = ln
+            sections.setdefault(cur, [])
+        elif cur is not None:
+            sections[cur].append(ln)
+    out = []
+    for name, suite in baseline.get("suites", {}).items():
+        lines = [ln for head, body in sections.items() if head.startswith(suite["section"]) for ln in body]
+        if not any(head.startswith(suite["section"]) for head in sections):
+            out.append(f"suite {name}: section '{suite['section']}' missing in the output")
+            continue
+        passed = sum(int(n) for ln in lines for n in re.findall(r"\b([0-9]+) passed\b", ln))
+        passed += sum(int(n) for ln in lines for n in re.findall(r"^Ran ([0-9]+) tests?\b", ln))
+        if passed < suite["min_passed"]:
+            out.append(f"suite {name}: {passed} passed, baseline {BASELINE} says at least {suite['min_passed']} "
+                       f"(tests lost or neutralised)")
+    return out
 
 
 def out_markers(path: str, allow_skipped: int) -> int:
@@ -503,8 +727,14 @@ def main(argv: list[str]) -> int:
             print("usage: check_rules.py --out-markers FILE [--allow-skipped N]")
             return 2
         return out_markers(argv[2], int(argv[4]) if len(argv) == 5 else 0)
+    if argv[1:2] == ["--counts"] and len(argv) == 3:        # gate.sh: base-gate pass counts vs the kit baseline
+        text = Path(argv[2]).read_text(encoding="utf-8", errors="replace")
+        bad = count_problems(text, json.loads((REPO / BASELINE).read_text(encoding="utf-8")))
+        for ln in bad:
+            print(f"RED: N17 {ln}")
+        return 1 if bad else 0
     if len(argv) != 3 or argv[1] != "--step" or not re.fullmatch(r"R\d\d", argv[2]):
-        print("usage: check_rules.py --step RNN | --selftest | --out-markers FILE [--allow-skipped N]")
+        print("usage: check_rules.py --step RNN | --selftest | --out-markers FILE [--allow-skipped N] | --counts FILE")
         return 2
     now, rc = int(argv[2][1:]), 0
     for rule, found in collect(gather()).items():

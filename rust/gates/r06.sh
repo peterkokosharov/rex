@@ -13,6 +13,6 @@
 #   R06.1: lib-rex e2e (a)-(g) of `docs/design/2026-12-04-lib-rex.md` GREEN on both backends
 #   R06.2: the README five-line example run literally on both; storage rows equal
 set -euo pipefail
-cd "$(dirname "${BASH_SOURCE[0]}")/../.."
+cd "$(git rev-parse --show-toplevel)"
 echo "NOT IMPLEMENTED: rust/gates/r06.sh"
 exit 1

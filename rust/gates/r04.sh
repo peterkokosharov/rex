@@ -13,6 +13,6 @@
 #   R04.1: router tests GREEN both backends
 #   R04.2: mock request counts after 500 / timeout / drop / 429 scenarios equal the router's planned attempts
 set -euo pipefail
-cd "$(dirname "${BASH_SOURCE[0]}")/../.."
+cd "$(git rev-parse --show-toplevel)"
 echo "NOT IMPLEMENTED: rust/gates/r04.sh"
 exit 1

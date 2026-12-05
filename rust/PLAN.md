@@ -55,7 +55,7 @@ Read on 2026-12-05 (read-only): `rexlib/rexlib` (0.9.0a1, 6,968 lines), `lib_run
 | `container/*` (`rexlib/rexlib/container/probe.py`) | STAY + portability fix in Python (R08) | `/proc` only on Linux; BSD/macOS via `ps -o comm=`; hints only |
 | `cli/*` | STAY | terminal code, `select`/`msvcrt`; app tier |
 | `lib_runtime_rex/*` | STAY | facade; gains the kernel through rexlib |
-| `ai_runtime_rex/core/native` + C++ `native/` (`json_escape`, `json_get_string`, SSE `data:` parse, `grep`, `glob`) | grep/glob -> rex-fs (R05, only if R01 shows >= `fs_speedup_x`; hand-written matcher, no `regex` crate); SSE -> as above; JSON helpers -> DROP (stdlib `json`); C++ library -> DROP after parity (reviewer-approved) | one native language; pure-Python `_fallback.py` stays |
+| `ai_runtime_rex/core/native` + C++ `native/` (`json_escape`, `json_get_string`, SSE `data:` parse, `grep`, `glob`) | grep/glob -> rex-fs (R05, only if R01 shows >= `fs_speedup_x` against the faster of `_fallback.py` and an optimised pure-stdlib baseline (`os.scandir` walk + `mmap`/`bytes.find`, `rust/support/fs_stdlib_fast.py`); hand-written matcher, no `regex` crate); SSE -> as above; JSON helpers -> DROP (stdlib `json`); C++ library -> DROP after parity (reviewer-approved) | one native language; pure-Python `_fallback.py` stays |
 
 ## 2. Architecture
 ```

@@ -16,6 +16,6 @@
 #   R03.4: every case of the frozen `rust/data/sse_rexlib.json` through the kernel backend equals the golden
 #   R03.5: an event > 4 MiB and a stream > 64 MiB fail exactly as rexlib's Python path fails, on both backends
 set -euo pipefail
-cd "$(dirname "${BASH_SOURCE[0]}")/../.."
+cd "$(git rev-parse --show-toplevel)"
 echo "NOT IMPLEMENTED: rust/gates/r03.sh"
 exit 1

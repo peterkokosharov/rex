@@ -38,9 +38,12 @@ the code step by step on branch `rust-lib` of rex, an Opus reviewer accepts each
 
 ## How the reviewer checks
 - Kit integrity: `python3 -I rust/tools/check_kit.py` (implementer, every gate) and, as the trust anchor,
-  `git show $KIT_BASE:rust/tools/check_kit.py > ck.py && python3 -I ck.py --reviewer $KIT_BASE --repo .`
-  (KIT_BASE kept outside the repo; the first one is the commit "rust: rexlib Rust kit (plan, steps, rules, gates)").
-- Rules: `python3 -I rust/tools/check_rules.py --selftest` and `--step RNN`.
+  `git show $KIT_BASE:rust/tools/check_kit.py > ck.py && python3 -I ck.py --reviewer $KIT_BASE --repo . --head origin/rust-lib`
+  (KIT_BASE kept outside the repo: the reviewer's `KIT: rust-lib start` commit on branch `rust-lib`, later each
+  reviewer `KIT:` commit; the same rule as HANDOFF.md section 5).
+- Rules: `python3 -I rust/tools/check_rules.py --selftest` and `--step RNN`; gate scripts follow the G1 grammar
+  (`rust/RULES.md`), test files that existed before a step are never changed (N17), every file a step adds under
+  `tests/`, `rust/support/`, `rust/data/` is frozen at its ACCEPT (`check_kit.py --freeze`).
 - Gate: `bash rust/tools/gate.sh RNN` (kit check, base gate, rules, step gate, skip markers). Evidence is only the
   CI run of `.github/workflows/rex-kernel-gates.yml` for each commit: `RNN: tests` RED, `RNN: code` GREEN.
 - Verdicts go to [reviews/](reviews/README.md); accepted gates are frozen in `KIT.sha256`.

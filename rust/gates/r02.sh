@@ -15,6 +15,6 @@
 #   R02.3: plain http to a non-loopback host refused before any byte (both backends)
 #   R02.4: the kernel library missing -> stdlib backend, `backend_info()` says why, one DEBUG log line, no WARNING
 set -euo pipefail
-cd "$(dirname "${BASH_SOURCE[0]}")/../.."
+cd "$(git rev-parse --show-toplevel)"
 echo "NOT IMPLEMENTED: rust/gates/r02.sh"
 exit 1

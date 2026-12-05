@@ -13,6 +13,6 @@
 #   R07.1: every `[a]` budget prints `BUDGET ... OK` against `REXLIB-BASELINE.md`
 #   R07.2: soak `[runs] soak_turns` turns within budget; every gate `r01..r06` run `[runs] flake_repeats` times GREEN
 set -euo pipefail
-cd "$(dirname "${BASH_SOURCE[0]}")/../.."
+cd "$(git rev-parse --show-toplevel)"
 echo "NOT IMPLEMENTED: rust/gates/r07.sh"
 exit 1

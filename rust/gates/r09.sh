@@ -13,6 +13,6 @@
 #   R09.1: `bash rust/tools/gate.sh R08 --all` GREEN (every earlier gate replayed)
 #   R09.2: every doc link in the new and changed docs resolves to a file
 set -euo pipefail
-cd "$(dirname "${BASH_SOURCE[0]}")/../.."
+cd "$(git rev-parse --show-toplevel)"
 echo "NOT IMPLEMENTED: rust/gates/r09.sh"
 exit 1

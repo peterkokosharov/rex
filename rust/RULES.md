@@ -40,20 +40,25 @@ reviewer after the R01 review).
 | N14 budgets only in `rust/budgets.toml` | gates, support scripts | `check_kit.py` (sha256); `check_rules.py` N14 | R01 |
 | N15 a SKIP is never a pass | every gate | `gate.sh` (`[skips]` allow-lists, all empty) | R01 |
 | N16 platform `cfg` only in `src/platform.rs` | rex-fs | `check_rules.py` N16 | R05 |
-| N17 both backends green; pre-existing tests never changed or deleted | rex `tests/` (no removed lines since the kit; `conftest.py` may gain lines but no collection filter); differences go to `rust/docs/COMPAT.md` | `check_rules.py` N17; parity checks R02.1, R03.1, R04.1, R06.1 | R01 |
-| N18 no new allow/ignore/skip/xfail/`RUSTFLAGS`/test filter; no skip marker in test output | lines added since the kit (kit paths excluded), rex-fs `src/`, every gate output (the base run of the pre-existing tests may show at most `[base] pytest_skipped_max` plain skips, 0 today) | `check_rules.py` N18; `gate.sh` sections 4-5; clippy `-D warnings` in `base-gate.sh` | R01 |
-| G1 OK lines only through `rust/lib/check.sh` | `rust/gates/r*.sh` | `check_rules.py` G1; `gate.sh` | R01 |
+| N17 both backends green; pre-existing tests never changed or deleted | rex `tests/`: in files that existed at the base commit (`KIT: rust-lib start`) no line may be added or removed (an added `return` neutralises a test as well as a deleted assert); new tests go into new files. A pre-existing `conftest.py` may only gain imports and new top-level functions/fixtures (ast check: old statements unchanged and in order, no reused name, no `pytest_*` hook, no `autouse`), never `collect_ignore`, `pytest_collection_modifyitems`, `pytest_ignore_collect`, `pytest_pyfunc_call`, `pytest_runtest_*`, `load_tests`; differences go to `rust/docs/COMPAT.md` | `check_rules.py` N17; `gate.sh` section 2: base-gate pass counts >= `rust/baseline-counts.json` (kit; the reviewer raises it in `KIT:` commits); parity checks R02.1, R03.1, R04.1, R06.1 | R01 |
+| N18 no new allow/ignore/skip/xfail/`RUSTFLAGS`/test filter, no `cfg(any())`/`cfg(false)`/`cfg(not(test))`, no `CARGO_PROFILE_*`/`CARGO_HOME`, no `[patch]`/`[replace]`, no pytest ini options or hooks that change collection (`python_files`, `python_functions`, `python_classes`, `testpaths`, `addopts`, `load_tests`, `TestCase.run` assignments, `pytest_pyfunc_call`, `pytest_runtest_*`); no skip marker and no zero-test run (`Ran 0 tests`, `no tests ran`, `collected 0`) in test output | lines added since the base commit (kit paths excluded), rex-fs `src/`, every gate output (the base run of the pre-existing tests may show at most `[base] pytest_skipped_max` plain skips, 0 today) | `check_rules.py` N18; `gate.sh` sections 4-5; clippy `-D warnings` in `base-gate.sh` | R01 |
+| G1 a gate script is exactly this grammar: line 1 `#!/usr/bin/env bash`; `#` comment and blank lines anywhere; `set -euo pipefail`, `cd "$(git rev-parse --show-toplevel)"`, `source rust/lib/check.sh`, one or more `check RNN.k -- <command>` (NN = the file's step, each id once), `check_done` last. A command is plain words (no quotes, `$`, `;`, `|`, `&`, `<`, `>`, brackets, backslash), not trivially true (`true`, `:`, `test`, `exit`, `echo`, `printf`, `env`, `sh`, an interpreter without a script file or with `-c`/`-e`; `-m` only `pytest`/`unittest`) | `rust/gates/r*.sh` | `check_rules.py` G1; `rust/lib/check.sh` refuses the same at run time; `gate.sh`: ids, kit ids, skips and the gate text frozen before executor code runs, the text run from memory, one nonce-signed OK line per check line, kit digest re-checked after every executor run | R01 |
 | R12 file header (SPDX, Copyright, AI models) | every `.py`/`.rs`/`.sh` file the implementer adds | `check_rules.py` R12 | R01 |
 
 ## Kit paths (never edit, never add files; `rust/tools/check_kit.py`, `rust/KIT.sha256`)
 Folders (everything below them): `rust/tools/`, `rust/lib/`, `rust/reviews/` (the reviewer writes there),
-`rust/include/` (the reviewer writes `rex_fs.h` there). Files: `rust/README.md`, `rust/PLAN.md`, `rust/STEPS.md`,
-`rust/RULES.md`, `rust/HANDOFF.md`, `rust/budgets.toml`, `rust/KERNEL.pin`, `rust/.gitignore`,
-`rust/native/clippy.toml`, `tests/test_rexlib_rules.py`, `.github/workflows/build.yml`,
-`.github/workflows/publish-lib-rex.yml`, `.github/workflows/publish-rexlib.yml`, `.github/workflows/rex-kernel*.yml`
-except `.github/workflows/rex-kernel.yml` (yours from R08), the `[lints*]`/`[profile.release]` part of
-`rust/native/Cargo.toml` (must equal `rust/tools/cargo-protected.toml`; no `build =`, `rustflags`,
-`cargo-features`, `[target.*]`). Forbidden to exist unless the reviewer makes them: `build.rs`, `.cargo/`,
-`.clippy.toml`, `rustfmt.toml`, `.rustfmt.toml`, `rust-toolchain(.toml)` (in `rust/native/`, `rust/` and the rex
-root). An accepted step's `rust/gates/rNN.sh` and frozen `rust/data/` goldens join the list (reviewer, "KIT:"
-commit). Need a change in one of them? Write a question file (HANDOFF.md section 3).
+`rust/include/` (the reviewer writes `rex_fs.h` there), and ALL of the repo's `.github/` except
+`.github/workflows/rex-kernel.yml` (yours from R08; it may not be named `rex-kernel-gates`). Files:
+`rust/README.md`, `rust/PLAN.md`, `rust/STEPS.md`, `rust/RULES.md`, `rust/HANDOFF.md`, `rust/budgets.toml`,
+`rust/baseline-counts.json`, `rust/KERNEL.pin`, `rust/.gitignore`, `rust/native/clippy.toml`,
+`tests/test_rexlib_rules.py`, the `[lints*]` and every `[profile.*]` part of `rust/native/Cargo.toml` (must equal
+`rust/tools/cargo-protected.toml`; no `build =`, `rustflags`, `cargo-features`, `[target.*]`, `[patch.*]`,
+`[replace]`). Forbidden to exist unless the reviewer makes them: `build.rs`, `.cargo/`, `.clippy.toml`,
+`rustfmt.toml`, `.rustfmt.toml`, `rust-toolchain(.toml)` (in `rust/native/`, `rust/` and the rex root). At a step's
+ACCEPT the reviewer freezes every file the step added under `tests/`, `rust/support/`, `rust/data/` and its
+`rust/gates/rNN.sh` with `check_kit.py --freeze` ("KIT:" commit): from then on they are kit files. Need a change in
+one of them? Write a question file (HANDOFF.md section 3).
+
+Commit kinds (checked per commit by `check_kit.py`, both modes): `RNN: tests` touches only `tests/`,
+`rust/support/`, `rust/data/`, `rust/gates/`; `RNN: question N` only `rust/questions/`; `RNN: code` nothing in those
+four folders; `RNN: review fix` anything that is not kit.

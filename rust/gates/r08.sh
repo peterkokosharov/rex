@@ -16,6 +16,6 @@
 #   R08.4: (kit) `grep -rniE 'twine|pypi-publish|PYPI|repository-url' rust/tools-lib .github/workflows/rex-kernel.yml` finds nothing
 #   R08.5: (kit) `check_ci.py .github/workflows/rex-kernel.yml`: no `continue-on-error`, no `|| true` / `|| :`, no `if:` except `if: always()` / `if: failure()`, no test filters, runs `pytest` (and `cargo test` if rex-fs exists)
 set -euo pipefail
-cd "$(dirname "${BASH_SOURCE[0]}")/../.."
+cd "$(git rev-parse --show-toplevel)"
 echo "NOT IMPLEMENTED: rust/gates/r08.sh"
 exit 1

@@ -7,51 +7,50 @@
 # lib kit's lib-kit/tools/gate.sh.
 # Usage (from anywhere, on branch rust-lib only):  bash rust/tools/gate.sh R01          one step
 #                                                 bash rust/tools/gate.sh R08 --all    plus every earlier gate
-# Runs: 0 branch is rust-lib, 1 kit unchanged + commit rules (check_kit.py), 2 the rex base gate
-# (rust/tools/base-gate.sh: pinned kiko kernel, pre-existing rexlib tests, the rex-fs crate if it exists),
-# 3 rules (check_rules.py), 4 the step gate: the "(kit)" ids of the step are run here, every other id [RNN.k] of
-# STEPS.md needs a line "check RNN.k -- ..." in rust/gates/rNN.sh and the line "OK: RNN.k" that rust/lib/check.sh
-# prints, 5 no skip/xfail/ignored marker in any test output (N18; the base run of the pre-existing tests may have
-# at most budgets.toml [base] pytest_skipped_max plain skips), 6 SKIPPED lines only from the step's allow-list in
-# budgets.toml [skips] (N15). A SKIP is never a pass.
-# The evidence the reviewer trusts is the CI run of .github/workflows/rex-kernel-gates.yml, not rust/run/ logs.
-# Full log: rust/run/gate-RNN.log. Last line: "GATE: GREEN" or "GATE: RED".
-set -uo pipefail
-step="${1:?usage: gate.sh RNN [--all]}"; all="${2:-}"
-[[ "$step" =~ ^R[0-9][0-9]$ ]] || { echo "usage: gate.sh RNN [--all]"; exit 2; }
-n=$((10#${step#R}))
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-cd "$ROOT"
-mkdir -p rust/run
-LOG="rust/run/gate-$step.log"; : > "$LOG"
-rc=0
+# Runs: 0 branch is rust-lib; then, BEFORE any executor code runs, it freezes its inputs in memory: the check ids
+# and "(kit)" ids of the step(s) from rust/STEPS.md, the [skips] allow-lists and [base] pytest_skipped_max from
+# rust/budgets.toml, the text of each rust/gates/rNN.sh, and a sha256 digest of every kit file (and of the rNN.sh
+# files it will run). 1 kit unchanged + commit rules (check_kit.py), 2 the rex base gate (rust/tools/base-gate.sh:
+# pinned kiko kernel, pre-existing rexlib tests, the rex-fs crate if it exists) and its pass counts against
+# rust/baseline-counts.json, 3 rules (check_rules.py), 4 the step gate: the "(kit)" ids are run here; the frozen
+# rNN.sh text runs from memory (bash -c) with a random nonce on fd 3 (rust/lib/check.sh); every other id needs
+# exactly one `check` line and one OK line carrying the right token, and the number of token-signed OK lines must
+# equal the number of check lines, 5 no skip/xfail/ignored/zero-test marker in any test output (N18; the base run of
+# the pre-existing tests may have at most [base] pytest_skipped_max plain skips), 6 SKIPPED lines only from the
+# step's frozen allow-list (N15). After every run of executor code (base gate, each rNN.sh) and at the end the kit
+# digest is compared with the one taken at the start: a kit file changed during the run = RED. A SKIP is never a
+# pass. The evidence the reviewer trusts is the CI run of .github/workflows/rex-kernel-gates.yml, not rust/run/
+# logs. Full log: rust/run/gate-RNN.log. Last line: "GATE: GREEN" or "GATE: RED".
+# The script is functions plus one last line, all parsed before main runs, so editing this file during a run
+# changes nothing in that run.
+
 red() { echo "RED: $*" | tee -a "$LOG"; rc=1; }
 section() { echo "== $*" | tee -a "$LOG"; }
 
-section "0 branch"
-branch="$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo '?')"
-if [ "$branch" != "rust-lib" ]; then
-  red "gate runs only on branch rust-lib (current: $branch)"
-  echo "GATE: RED" | tee -a "$LOG"; exit 1
-fi
+# kit_digest: one sha256 over every file below KIT_PATHS (frozen list); coreutils only, no repo code.
+kit_digest() {
+  local p
+  for p in "${KIT_PATHS[@]}"; do
+    [ -e "$p" ] || continue
+    find "$p" -type f ! -path '*/__pycache__/*' ! -name '*.pyc' -print0
+  done | sort -zu | xargs -0 -r sha256sum | sha256sum | cut -c1-64
+}
 
-section "1 kit files unchanged, commit rules"
-python3 -I rust/tools/check_kit.py > rust/run/kit.out 2>&1 || red "kit changed or commit rules broken (rust/run/kit.out)"
-cat rust/run/kit.out >> "$LOG"; grep -E '^RED' rust/run/kit.out | head -n 20; tail -n 1 rust/run/kit.out
+# same_digest WHEN: RED (and false) if a kit file or a frozen gate script changed since the start.
+same_digest() {
+  [ "$(kit_digest)" = "$DIGEST0" ] && return 0
+  red "a kit file or gate script was changed while the gate ran ($1): the run proves nothing"
+  return 1
+}
 
-section "2 rex base gate (rust/tools/base-gate.sh)"
-bash rust/tools/base-gate.sh > rust/run/base.out 2>&1 || red "base gate: see rust/run/base.out (grep RED:)"
-cat rust/run/base.out >> "$LOG"; grep -E '^RED:' rust/run/base.out | head -n 20 || true
-[ -f rust/run/kernel.env ] && { set -a; . rust/run/kernel.env; set +a; }
+finish() {
+  same_digest "at the end" || true
+  if [ "$rc" = 0 ]; then echo "GATE: GREEN" | tee -a "$LOG"; else echo "GATE: RED" | tee -a "$LOG"; fi
+}
 
-section "3 rules"
-python3 -I rust/tools/check_rules.py --step "$step" > rust/run/rules.out 2>&1 || red "rules (grep '^RED' rust/run/rules.out)"
-cat rust/run/rules.out >> "$LOG"; grep -E '^RED' rust/run/rules.out | head -n 20
+token() { printf '%s' "$NONCE:$1" | sha256sum | cut -c1-16; }
 
-# kit_ids RNN: the check ids of RNN that STEPS.md marks "(kit)".
-kit_ids() { sed -n "/^## $1 /,/^## R[0-9]/p" rust/STEPS.md | grep -oE "^- \[$1\.[0-9]+\] \(kit\)" | grep -oE "$1\.[0-9]+"; }
-
-# kit_check ID: the checks gate.sh runs itself (STEPS.md "(kit)"); prints "OK: ID" only when they pass.
+# kit_check ID: the checks gate.sh runs itself (STEPS.md "(kit)"); exit 0 only when they pass.
 kit_check() {
   local id="$1" ok=1
   case "$id" in
@@ -67,54 +66,124 @@ kit_check() {
     R08.5) python3 -I rust/tools/check_ci.py .github/workflows/rex-kernel.yml || ok=0 ;;
     *) echo "gate.sh has no kit check for $id"; ok=0 ;;
   esac
-  [ "$ok" = 1 ] && echo "OK: $id"
+  [ "$ok" = 1 ]
+}
+
+# step_gate RNN: kit checks + the frozen rNN.sh text; every id of STEPS.md needs its (token-signed) OK line.
+step_gate() {
+  local s="$1" g out id kits want text declared ndecl nok=0 kitok=" "
+  g="rust/gates/r${s#R}.sh"; out="rust/run/r${s#R}.out"; : > "$out"
+  text="${GTEXT[$s]}"; want="${WANT[$s]}"; kits=" ${KITS[$s]} "
+  [ -n "$text" ] || { red "$g missing"; return 0; }
+  [ -n "${want// /}" ] || red "no check ids for $s in rust/STEPS.md"
+  for id in ${KITS[$s]}; do
+    if kit_check "$id" >> "$out" 2>&1; then kitok="$kitok$id "; echo "KIT-OK: $id" >> "$out"; fi
+  done
+  bash -c "$text" "$g" 3<<< "$NONCE" >> "$out" 2>&1 || red "$g failed (see $out)"
+  cat "$out" >> "$LOG"
+  same_digest "after $g" || return 1
+  grep -q 'NOT IMPLEMENTED' "$out" && red "$g is not implemented yet"
+  declared=$(printf '%s\n' "$text" | sed -n 's/^check \(R[0-9][0-9]\.[0-9][0-9]*\) -- .*/\1/p')
+  ndecl=$(printf '%s' "$declared" | grep -c . || true)
+  for id in $want; do
+    case "$kits" in
+      *" $id "*) case "$kitok" in *" $id "*) ;; *) red "$s: kit check $id failed" ;; esac; continue ;;
+    esac
+    grep -qx "$id" <<< "$declared" || { red "$g has no line 'check $id -- <command>'"; continue; }
+    if grep -qx "OK: $id $(token "$id")" "$out"; then nok=$((nok + 1)); else red "$s: no 'OK: $id' from check.sh"; fi
+  done
+  for id in $declared; do
+    case " $want " in *" $id "*) case "$kits" in *" $id "*) red "$g checks kit id $id itself" ;; esac ;;
+                      *) red "$g checks $id, which is not a check id of $s in rust/STEPS.md" ;; esac
+  done
+  [ "$nok" = "$ndecl" ] || red "$g: $ndecl check lines but $nok token-signed OK lines (a check did not run or failed)"
+  grep -qx "CHECKS: DONE $(token DONE)" "$out" || red "$g: check_done did not run to its end"
+  python3 -I rust/tools/check_rules.py --out-markers "$out" | tee -a "$LOG" | grep -q . && red "skip markers in $out"
+  check_skips "$s" "$out"
   return 0
 }
 
-# step_gate RNN: kit checks + rust/gates/rNN.sh; every id of STEPS.md needs its OK line.
-step_gate() {
-  local s="$1" g out want kits id
-  g="rust/gates/r${s#R}.sh"; out="rust/run/r${s#R}.out"
-  [ -f "$g" ] || { red "$g missing"; return; }
-  kits=$(kit_ids "$s" | tr '\n' ' ')
-  { for id in $kits; do kit_check "$id"; done; } > "$out" 2>&1
-  bash "$g" >> "$out" 2>&1 || red "$g failed (see $out)"
-  cat "$out" >> "$LOG"
-  grep -q 'NOT IMPLEMENTED' "$out" && red "$g is not implemented yet"
-  want=$(sed -n "/^## $s /,/^## R[0-9]/p" rust/STEPS.md | grep -oE "\[$s\.[0-9]+\]" | tr -d '[]' | sort -u)
-  [ -n "$want" ] || red "no check ids for $s in rust/STEPS.md"
-  for id in $want; do
-    grep -qx "OK: $id" "$out" || red "$s: no 'OK: $id'"
-    case " $kits " in *" $id "*) continue ;; esac
-    grep -qE "^[[:space:]]*check[[:space:]]+${id//./\\.}[[:space:]]+--[[:space:]]" "$g" \
-      || red "$g has no line 'check $id -- <command>'"
-  done
-  python3 -I rust/tools/check_rules.py --out-markers "$out" | tee -a "$LOG" | grep -q . && red "skip markers in $out"
-  check_skips "$s" "$out"
-}
-
-# check_skips RNN FILE: every "SKIPPED: x" in FILE must be allowed for RNN in budgets.toml [skips].
+# check_skips RNN FILE: every "SKIPPED: x" in FILE must be in the frozen [skips] allow-list of RNN.
 check_skips() {
-  local s="$1" f="$2" allowed line
-  allowed=$(python3 -I -c "import tomllib,sys;print('\n'.join(tomllib.load(open('rust/budgets.toml','rb'))['skips'].get(sys.argv[1],[])))" "$s")
+  local s="$1" f="$2" line
   while IFS= read -r line; do
-    grep -qxF "${line#*SKIPPED: }" <<< "$allowed" || red "not allowed for $s: $line"
+    grep -qxF "${line#*SKIPPED: }" <<< "${SKIPS[$s]:-}" || red "not allowed for $s: $line"
   done < <(grep -oE 'SKIPPED: .*' "$f" || true)
 }
 
-section "4 step gate rust/gates/r${step#R}.sh"
-step_gate "$step"
+main() {
+  set -uo pipefail
+  local step="${1:-}" all="${2:-}" n steps s i branch name base_skips
+  [[ "$step" =~ ^R[0-9][0-9]$ ]] || { echo "usage: gate.sh RNN [--all]"; return 2; }
+  n=$((10#${step#R}))
+  ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+  cd "$ROOT" || return 2
+  mkdir -p rust/run
+  LOG="rust/run/gate-$step.log"; : > "$LOG"
+  rc=0
 
-section "5 skip markers in the base gate output (N18)"
-base_skips=$(python3 -I -c "import tomllib;print(tomllib.load(open('rust/budgets.toml','rb'))['base']['pytest_skipped_max'])")
-python3 -I rust/tools/check_rules.py --out-markers rust/run/base.out --allow-skipped "$base_skips" | tee -a "$LOG" \
-  | grep -q . && red "skip/xfail/ignored markers in rust/run/base.out"
-check_skips "$step" rust/run/base.out
+  section "0 branch"
+  branch="$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo '?')"
+  if [ "$branch" != "rust-lib" ]; then
+    red "gate runs only on branch rust-lib (current: $branch)"
+    echo "GATE: RED" | tee -a "$LOG"; return 1
+  fi
 
-if [ "$all" = "--all" ]; then
-  section "6 replay of earlier step gates"
-  for i in $(seq 1 $((n - 1))); do step_gate "$(printf 'R%02d' "$i")"; done
-fi
+  # ---- frozen inputs (read before any executor code runs) ----
+  steps="$step"
+  if [ "$all" = "--all" ]; then for i in $(seq 1 $((n - 1))); do steps="$steps $(printf 'R%02d' "$i")"; done; fi
+  declare -gA WANT KITS SKIPS GTEXT
+  for s in $steps; do
+    WANT[$s]=$(sed -n "/^## $s /,/^## R[0-9]/p" rust/STEPS.md | grep -oE "\[$s\.[0-9]+\]" | tr -d '[]' | sort -u \
+               | tr '\n' ' ')
+    KITS[$s]=$(sed -n "/^## $s /,/^## R[0-9]/p" rust/STEPS.md | grep -oE "^- \[$s\.[0-9]+\] \(kit\)" \
+               | grep -oE "$s\.[0-9]+" | tr '\n' ' ')
+    SKIPS[$s]=$(python3 -I -c "import tomllib,sys;print('\n'.join(tomllib.load(open('rust/budgets.toml','rb'))['skips'].get(sys.argv[1],[])))" "$s")
+    GTEXT[$s]=""
+    if [ -f "rust/gates/r${s#R}.sh" ]; then GTEXT[$s]="$(cat "rust/gates/r${s#R}.sh"; echo x)"; GTEXT[$s]="${GTEXT[$s]%x}"; fi
+  done
+  base_skips=$(python3 -I -c "import tomllib;print(tomllib.load(open('rust/budgets.toml','rb'))['base']['pytest_skipped_max'])")
+  KIT_PATHS=(rust/tools rust/lib rust/reviews rust/include .github rust/README.md rust/PLAN.md rust/STEPS.md
+             rust/RULES.md rust/HANDOFF.md rust/budgets.toml rust/KERNEL.pin rust/.gitignore rust/native/clippy.toml
+             rust/native/Cargo.toml rust/baseline-counts.json tests/test_rexlib_rules.py rust/native/build.rs
+             rust/native/.cargo rust/.cargo .cargo rust/native/.clippy.toml rust/native/rustfmt.toml
+             rust/native/.rustfmt.toml rust/native/rust-toolchain rust/native/rust-toolchain.toml rust-toolchain
+             rust-toolchain.toml)
+  while read -r _ name; do KIT_PATHS+=("$name"); done < <(grep -vE '^(#|$)' rust/KIT.sha256)
+  for s in $steps; do KIT_PATHS+=("rust/gates/r${s#R}.sh"); done
+  DIGEST0="$(kit_digest)"
+  NONCE="$(head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n')"
 
-if [ "$rc" = 0 ]; then echo "GATE: GREEN" | tee -a "$LOG"; else echo "GATE: RED" | tee -a "$LOG"; fi
-exit "$rc"
+  section "1 kit files unchanged, commit rules"
+  python3 -I rust/tools/check_kit.py > rust/run/kit.out 2>&1 || red "kit changed or commit rules broken (rust/run/kit.out)"
+  cat rust/run/kit.out >> "$LOG"; grep -E '^RED' rust/run/kit.out | head -n 20; tail -n 1 rust/run/kit.out
+
+  section "2 rex base gate (rust/tools/base-gate.sh)"
+  bash rust/tools/base-gate.sh > rust/run/base.out 2>&1 || red "base gate: see rust/run/base.out (grep RED:)"
+  cat rust/run/base.out >> "$LOG"; grep -E '^RED:' rust/run/base.out | head -n 20 || true
+  same_digest "after the base gate" || { finish; return 1; }
+  [ -f rust/run/kernel.env ] && { set -a; . rust/run/kernel.env; set +a; }
+  python3 -I rust/tools/check_rules.py --counts rust/run/base.out | tee -a "$LOG" | grep -q . \
+    && red "base gate pass counts below rust/baseline-counts.json"
+
+  section "3 rules"
+  python3 -I rust/tools/check_rules.py --step "$step" > rust/run/rules.out 2>&1 || red "rules (grep '^RED' rust/run/rules.out)"
+  cat rust/run/rules.out >> "$LOG"; grep -E '^RED' rust/run/rules.out | head -n 20
+
+  section "4 step gate rust/gates/r${step#R}.sh"
+  step_gate "$step" || { finish; return 1; }
+
+  section "5 skip markers in the base gate output (N18)"
+  python3 -I rust/tools/check_rules.py --out-markers rust/run/base.out --allow-skipped "$base_skips" | tee -a "$LOG" \
+    | grep -q . && red "skip/xfail/ignored/zero-test markers in rust/run/base.out"
+  check_skips "$step" rust/run/base.out
+
+  if [ "$all" = "--all" ]; then
+    section "6 replay of earlier step gates"
+    for i in $(seq 1 $((n - 1))); do step_gate "$(printf 'R%02d' "$i")" || { finish; return 1; }; done
+  fi
+  finish
+  return "$rc"
+}
+
+main "$@"; exit $?

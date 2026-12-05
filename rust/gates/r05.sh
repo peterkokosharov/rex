@@ -16,6 +16,6 @@
 #   R05.4: free mid-iteration stops the walk < 1 s
 #   R05.5: (kit) `check_rules.py --step R05` prints `RULES: OK` (the Rust rules are active from here)
 set -euo pipefail
-cd "$(dirname "${BASH_SOURCE[0]}")/../.."
+cd "$(git rev-parse --show-toplevel)"
 echo "NOT IMPLEMENTED: rust/gates/r05.sh"
 exit 1

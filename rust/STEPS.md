@@ -16,10 +16,18 @@ R04 = S17, R05 = S18, R06 = S19, R07 = S20, R08 = S21, R09 = S22.
    and the `rust/docs/WORKLOG.md` line; gate GREEN. Later fixes: `RNN: review fix - <what>`. Questions:
    `RNN: question N`. No other subject form; no merge commits; author AND committer
    `Peter Kokosharov <peter.kokosharov@gmail.com>`; trailer line `AI-Models: openai/gpt-5.4` in every commit message.
-2. **`rust/gates/rNN.sh`** keeps its comment block, sources `rust/lib/check.sh` and runs one
-   `check RNN.k -- <command>` per check id `[RNN.k]` below that is not marked "(kit)", then `check_done`. Only
-   `check` may print an OK line; the literal text `OK:` in a gate script is RED (rule G1). Ids marked "(kit)" are
-   run by `gate.sh` itself. `rNN.sh` is written in `RNN: tests` and changed later only in `RNN: review fix`
+   Files per kind (checked per commit): `RNN: tests` touches only `tests/`, `rust/support/`, `rust/data/`,
+   `rust/gates/`; `RNN: question N` only `rust/questions/`; `RNN: code` nothing in those four folders;
+   `RNN: review fix` anything that is not kit. Never add or remove a line in a test file that existed before the
+   step: new tests go into new files (N17). At ACCEPT the reviewer freezes every file your step added under
+   `tests/`, `rust/support/` and `rust/data/` (and the gate script).
+2. **`rust/gates/rNN.sh`** is exactly the G1 grammar (`rust/RULES.md`): the shebang, its comment block,
+   `set -euo pipefail`, `cd "$(git rev-parse --show-toplevel)"`, `source rust/lib/check.sh`, one line
+   `check RNN.k -- <command>` per check id `[RNN.k]` below that is not marked "(kit)", then `check_done`; nothing
+   else (no echo, printf, variables, quotes, pipes, functions). A command is a test script or test runner with plain
+   arguments, e.g. `check R01.1 -- python3 -X dev -W error rust/support/bench_twice.py`; trivially true commands
+   are refused. Only `check` prints OK lines, signed with a per-run token that only `gate.sh` knows. Ids marked
+   "(kit)" are run by `gate.sh` itself. `rNN.sh` is written in `RNN: tests` and changed later only in `RNN: review fix`
    commits (never in `RNN: code`, never in a commit of another step). Gate scripts run from the rex root with
    `rust/run/kernel.env` exported (`KIKO_KERNEL_LIB`, `REX_KERNEL_PY`: put it first on `PYTHONPATH` to import
    `kikokernel`).
@@ -30,7 +38,8 @@ R04 = S17, R05 = S18, R06 = S19, R07 = S20, R08 = S21, R09 = S22.
 4. New Python tests run as `python3 -X dev -W error` (N12) with the dev venv (`.venv-test`, TESTING.md). "Both
    backends" = every such test runs once with the stdlib HTTP backend and once with the kernel backend (pytest
    fixture `backend` in a NEW conftest under `tests/kernel/` or a parametrized fixture in your new test files; the
-   pre-existing `tests/conftest.py` may only gain lines, never a collection filter, N17). Budgets only from
+   pre-existing `tests/conftest.py` may only gain imports and new fixtures/functions, never a hook, an autouse
+   fixture or a collection filter, N17). Budgets only from
    `rust/budgets.toml` (stdlib `tomllib`), never a number limit in a script (N14). `SKIPPED:` lines only as
    `budgets.toml [skips]` allows (all empty). Any skip/xfail/ignore marker in test output makes the gate RED (N18).
 5. **Your files**: helpers (mock routes, generators, small scripts) in `rust/support/`; generated goldens (from
@@ -42,7 +51,8 @@ R04 = S17, R05 = S18, R06 = S19, R07 = S20, R08 = S21, R09 = S22.
    as `/mock/stats` at the pin); extend it only by importing it from `rust/support/mock_rex.py`, which prints the
    same `listening on HOST:PORT` line. Kit paths (`rust/tools/`,
    `rust/lib/`, `rust/reviews/`, `rust/include/`, the `rust/*.md`, `budgets.toml`, `KERNEL.pin`,
-   `native/clippy.toml`, `tests/test_rexlib_rules.py`, the existing `.github/workflows/*.yml`): never edit, never add.
+   `native/clippy.toml`, `baseline-counts.json`, `tests/test_rexlib_rules.py`, all of `.github/` except your
+   `.github/workflows/rex-kernel.yml`): never edit, never add.
 6. **Network**: each step lists the extra hosts it may reach. Always allowed: loopback, the model endpoint of your
    agent, `github.com` (git push of `rust-lib` only), for cargo `crates.io`, `index.crates.io`, `static.crates.io`
    (building the pinned kernel), and `pypi.org`, `files.pythonhosted.org` for the dev venv only. Anything else =
@@ -66,11 +76,17 @@ Python parser over `kk_resp_next_line`) and prints `SSEDIFF <case> <path> equal|
 `rust/docs/REXLIB-BASELINE.md`: the numbers and one GO/DROP for each of three ports: (1) HTTP transport + line
 streaming (by `[a] cpu_per_1000_chunks_ratio`), (2) kernel SSE events (GO only if every SSEDIFF of
 `kk_resp_next_event` is `equal`, or the only differences are limits the Python adapter enforces before handing an
-event on, each named), else rexlib parses SSE in Python over kernel lines, (3) fs search (by `[a] fs_speedup_x`).
+event on, each named), else rexlib parses SSE in Python over kernel lines, (3) fs search (by `[a] fs_speedup_x`,
+measured against the BEST pure-stdlib baseline, not only today's `_fallback.py`: `rust/support/fs_stdlib_fast.py`
+walks with `os.scandir` and searches literal patterns with `mmap` / `bytes.find` (no per-line regex); the bench
+prints `BENCH fs_fallback_ms`, `BENCH fs_stdlib_fast_ms` and `BENCH fs_native_ms`, and fs_speedup_x = the faster of
+the two Python times / native time. If the optimised stdlib version alone is good enough, port 3 = DROP and rex
+keeps Python).
 rexlib logic (router, costs, loop, wires, storage) stays Python: no GO/DROP row for it.
 Checks (`rust/gates/r01.sh`):
 - [R01.1] bench prints `BENCH <name> <value> <unit>` lines; two runs within `[bench] max_spread_pct`
-- [R01.2] `rust/docs/REXLIB-BASELINE.md` has a number for every `[a]` key and one GO/DROP per port (three rows)
+- [R01.2] `rust/docs/REXLIB-BASELINE.md` has a number for every `[a]` key and one GO/DROP per port (three rows);
+  the fs row names both Python times (fallback and `fs_stdlib_fast.py`) and uses the faster one
 - [R01.3] `rust/data/sse_rexlib.json` is regenerated byte-equal from the real `wire/sse.py` by the support script,
   and the probe prints one `SSEDIFF` line per case and path
 Review A (go/no-go per port) after R01. The reviewer then, in `KIT:` commits: freezes `rust/data/sse_rexlib.json`;
