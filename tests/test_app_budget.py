@@ -83,7 +83,7 @@ ENGINE = {
     *_files("ai_runtime_rex/core/logging", "__init__"),
     *_files("ai_runtime_rex/core/mcp", "__init__"),
     *_files("ai_runtime_rex/core/native", "__init__", "_fallback"),
-    *_files("ai_runtime_rex/core/permissions", "__init__", "allow_buffer", "base", "bash_parse", "git_opts", "git_paths",
+    *_files("ai_runtime_rex/core/permissions", "__init__", "allow_buffer", "base", "bash_allow", "bash_parse", "bash_words", "git_opts", "git_paths",
              "globs", "path_norm", "real_paths", "rules", "store", "actions", "git_subject", "vcs_remote"),
     *_files("ai_runtime_rex/core/profiles", "__init__"),
     *_files("ai_runtime_rex/core/security", "__init__", "sanitizer"),

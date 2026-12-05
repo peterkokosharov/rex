@@ -9,44 +9,27 @@ r"""Configurable permission rules (allow / ask / deny) for tool calls.
 Rule grammar: ``Tool(spec)`` or a bare ``Tool``. ``Tool`` is a tool name or an
 fnmatch-style glob. The spec depends on the tool:
 
-* bash       - command glob (``bash(pytest *)``)
-* fileops    - ``op:path-glob`` (``fileops(write:**/.env)``), or just a path glob
-* edit       - path glob (``edit(src/**)``)
-* git        - ``op *`` (``git(push*)``)
-* webfetch   - ``domain:host`` (suffix match) or a URL glob
-* MCP tools  - no spec (``mcp__github__delete_*``)
+* bash - command glob (``bash(pytest *)``); fileops - ``op:path-glob`` (``fileops(write:**/.env)``) or a path glob
+* edit - path glob; git - ``op *`` (``git(push*)``); webfetch - ``domain:host`` or a URL glob; MCP tools - no spec
 
-Precedence: deny > ask > allow > allow buffer (paths, see allow_buffer.py) > mode default. ALLOW is a whitelist (local
-and sandbox mode; in guard mode the container is the boundary and commands run unless a
-deny/ask rule matches): a bash
-command is auto-allowed by an allow rule only if it is a single simple command
-made only of ASCII letters, digits, space and ``- _ . / , : = + @`` (plain
-quotes only around whole words; see :func:`allow_blocker`); then the rule's
-prefix match applies. Anything else (``; & | < > $ ` \ * ? ( ) { }``, newline,
-non-ASCII, a command over 16 KB ...) asks at least; no shell syntax has to be
-understood for ALLOW.
+Precedence: deny > ask > allow > allow buffer (paths, see allow_buffer.py) > mode default. A bash allow rule
+(only role profiles still have them; SM step 14 rejects the rest) auto-allows a command only if it is a single
+simple command of ASCII letters, digits, space and ``- _ . / , : = + @`` (plain quotes only around whole words; see
+:func:`allow_blocker` in :mod:`.bash_allow`); anything else asks at least.
 
-Bash DENY is best effort: deny and ask rules see every part of a compound command,
-normalised and unwrapped (see :mod:`.bash_parse` and :func:`deny_subjects`). A
-command that is "too complex to check" is decided before any full scan, never
-allowed, and denied only when a deny rule hits its first 4 KB; otherwise it asks.
-The Docker guard is the real boundary; use it or allow-lists for anything that
-matters.
+Bash DENY is best effort: deny and ask rules see every part of a compound command, normalised and unwrapped (see
+:mod:`.bash_parse`, :mod:`.bash_words` and :func:`deny_subjects`). A command "too complex to check" is never allowed
+and denied only when a deny rule hits its first 4 KB; otherwise it asks. The Docker guard is the real boundary.
 
-fileops ``list`` / ``glob`` / ``grep`` are also checked as a read of their
-search root and of any entry below it, so a root inside a path whose reading is
-denied is denied. Known limit: a search whose root is ABOVE a denied path
-(``grep`` in ``.`` with ``fileops(read:secrets/**)`` denied) is not refused by
-the rules; deny the search ops too, or rely on the guard.
-
-Paths are normalised relative to the workspace before matching. Mode defaults
-(see :func:`mode_default`): local mode asks for every write, exec, network and
-MCP call unless an allow rule matches, whatever the config says.
+fileops ``list`` / ``glob`` / ``grep`` are also checked as a read of their search root and of any entry below it.
+Known limit: a search whose root is ABOVE a denied path is not refused by the rules; deny the search ops too, or
+rely on the guard. Paths are normalised relative to the workspace before matching. Mode defaults (see
+:func:`mode_default`): local mode asks for every write, exec, network and MCP call unless an allow rule matches.
 
 Public entry point: :class:`PermissionRules` (``evaluate`` and
 ``add_allow_always``). Pure stdlib, no I/O except the allow-always store
-(:mod:`.store`). Bash scanning lives in :mod:`.bash_parse`; both modules' names
-are re-exported here, so every old ``rules.X`` import keeps working.
+(:mod:`.store`). Bash scanning lives in :mod:`.bash_parse` / :mod:`.bash_words` / :mod:`.bash_allow`; their
+names are re-exported here, so every old ``rules.X`` import keeps working.
 """
 
 from __future__ import annotations
@@ -61,14 +44,16 @@ from urllib.parse import urlsplit
 
 from .base import PermissionResult
 # Re-exports: these names lived here before cleanup step 9; rules.X imports keep working.
+from .bash_allow import _SAFE_CHARS, allow_blocker  # noqa: F401
 from .bash_parse import (  # noqa: F401
-    _ASSIGN, _DASH_C, _DYNAMIC_WORDS, _FUNC_DEF, _INTERPRETERS, _REDIRECT_WORD, _RESERVED, _SAFE_CHARS,
-    _SHELL_ARG_OPTS, _SHELLS, _WRAPPER_POSITIONALS, _WRAPPERS, _XARGS_ARG_OPTS, MAX_BODIES, MAX_COMMAND_CHARS,
-    MAX_NEST_DEPTH, MAX_PARTS, MAX_SUBST_DEPTH, PREFIX_SCAN_CHARS, BashScan, _basename, _dash_c_value,
-    _deny_parts, _env_split, _expand_variants, _herestring, _inner_commands, _quote_blind_parts,
-    _reads_stdin_code, _shell_c_arg, _strip_wrappers, _stronger, _substitution_bodies, _substitutions, _words,
-    allow_blocker, deny_subjects, dynamic_command_word, join_continuations, quote_mask, scan_bash, split_bash,
-    too_complex, config_injection,
+    _DYNAMIC_WORDS, _REDIRECT_WORD, MAX_BODIES, MAX_COMMAND_CHARS, MAX_PARTS, MAX_SUBST_DEPTH, PREFIX_SCAN_CHARS,
+    BashScan, _deny_parts, _expand_variants, _quote_blind_parts, _stronger, _substitution_bodies, _substitutions,
+    deny_subjects, dynamic_command_word, join_continuations, scan_bash, split_bash, too_complex, config_injection,
+)
+from .bash_words import (  # noqa: F401
+    _ASSIGN, _DASH_C, _FUNC_DEF, _INTERPRETERS, _RESERVED, _SHELL_ARG_OPTS, _SHELLS, _WRAPPER_POSITIONALS,
+    _WRAPPERS, _XARGS_ARG_OPTS, MAX_NEST_DEPTH, _basename, _dash_c_value, _env_split, _herestring,
+    _inner_commands, _reads_stdin_code, _shell_c_arg, _strip_wrappers, _words, quote_mask,
 )
 from .globs import _cmd_match, _glob_bracket, _glob_match, _glob_to_regex, escape_glob  # noqa: F401
 from .git_subject import git_subject
