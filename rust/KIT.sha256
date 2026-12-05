@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
+# AI models: claude-opus-5-5
+# Kit files and their sha256, paths relative to the rex repo root (CRLF read as LF). Every file under a kit path must
+# be listed here (rust/tools/check_kit.py); this list is changed only by the reviewer in a "KIT:" commit
+# (check_kit.py --update), which then becomes the new KIT_BASE.
+75767370c3fda32f83296a960a2597eb3994fd00b87288a7fb537388ef4a6a52  .github/workflows/build.yml
+659ea104d95141443ba62d328b2c7c9ee044a0092442ba7aabd14345e650a0e4  .github/workflows/publish-lib-rex.yml
+b4808881a90f4bb98fd5f8e745b21a14fbb40c88a6fb49c99bd883aaaf6e9043  .github/workflows/publish-rexlib.yml
+048c4e370133ca75a9fe332c20bb07374a0097540b2d2c432c7aa8a7f36b4955  .github/workflows/rex-kernel-gates.yml
+1e886b115935dca7217213aef86ed4c4ba5f140b9c8a96f5610fd5858f0bfed9  rust/.gitignore
+5ef840f27f9b78a457775ed2b5073ae9b93599a8a80ac18c249d60a26a27aa3b  rust/HANDOFF.md
+aa5a948fc0d90c289925f692495557374e983b4c0de3a29fca96cdea2a735ec7  rust/KERNEL.pin
+5c0100b01e758b3c4e6a6fd0ccb976e56b4c26261688955e46d36bf6fa248f25  rust/PLAN.md
+a1e4d119f8013544ae766462f382a405dce2347512aa7b3011a439d81d1a4824  rust/README.md
+10f4facd07a5734b3db74f210c004bc2d34cb7184c3d0e79d45acb8fc00e9e6b  rust/RULES.md
+4367c754a30ca83cf80f643f797d5c2819ec6198277a6bbf51208d69e44a7543  rust/STEPS.md
+f034df567a4bb794e27cdf2bf90b67a61367c071df2b2808adde9ea18eb27a0d  rust/budgets.toml
+599a5c85de88782ee01940f8fb22ad756c22afab40a66af9be3c2bacf904a98e  rust/lib/check.sh
+3d7a889d5361cdfd7f05ba99fc58c1f2490aac61f85f5abff8d026f8f398f212  rust/native/clippy.toml
+605f33f9be494e22d39f3746a5774969931b1311bac84624464b6a6c434f10a5  rust/reviews/README.md
+b30a6e4e8dd098cee0553de58ed0b7deaa5df117a2e888d73535c04bb7171cc2  rust/tools/base-gate.sh
+b68572b8f294cf8e33488a5e23089229a8babf0c8a6eb11134a2a52a5e01d756  rust/tools/cargo-protected.toml
+5eabc86f204a03b4106f688b757e06f58963d1910fa8b1193c12ea2dcb6232c0  rust/tools/check_ci.py
+58ededbc51814fa3b9b0178ddc20eda59fb8ab6a866f73ba7a93f5fce950737b  rust/tools/check_kit.py
+ffa2279d2dda7da6e77eaa18cb071f4cbcab9519f36b5c11ef35182084786d7a  rust/tools/check_rules.py
+5496dd10d11afe87097c6fc012852e82f9800b44e95ab7b7aeea0683f278c235  rust/tools/gate.sh
+cd94937412cbc8b4846136d8f1da3072051bb605c1353f1780aba27c8fd878fd  rust/tools/kernel.sh
+76be5cfee8eb0920504ca5aee6cab9f5dab8ba983c6c97aa1ebb54fc5669363f  tests/test_rexlib_rules.py
