@@ -27,10 +27,12 @@ Usage: python3 -I rust/tools/check_junit.py FILE [--min-passed N] [--allow-skipp
        python3 -I rust/tools/check_junit.py --cargo OUTPUT   (a `cargo test` output: the "test result:" lines must
        sum to >= 1 passed and show 0 failed, 0 ignored, 0 filtered out; a run without such a line is RED)
        --red-by-assertion (check.sh in a tests commit, gate.sh --tests-commit): instead of "passed", the file must show
-       the named tests FAILING by assertion: at least one <failure>, every <failure> of type builtins.AssertionError
-       (the type comes from run_pytest.py's signed records, never from a message text), no <error> - an ImportError,
-       SyntaxError, collection or fixture error, or any other exception inside a test, is not a proper tests-commit
-       RED. Prints "RED-BY-ASSERT: yes" or "RED-BY-ASSERT: no" and exits 0 / 1.
+       EVERY named test FAILING by assertion: each case has a <failure> of type builtins.AssertionError, which
+       run_pytest.py writes only for exactly AssertionError (class identity, no subclass) raised in a frame of the
+       test file itself (from its signed records, never from a message text or a class name); no passed case
+       (partial RED), no <error> - an ImportError, SyntaxError, collection or fixture error, an assert inside product
+       or helper code, or any other exception inside a test, is not a proper tests-commit RED. Prints
+       "RED-BY-ASSERT: yes" or "RED-BY-ASSERT: no" and exits 0 / 1.
 Prints one line "JUNIT: tests=T, passed=P, failed=F, errors=E, skipped=S" (and "RED: ..." lines); exit 0 / 1.
 Standard library only. Known limit: code running inside the pytest child could still find the per-run key in its
 own memory and forge records (see rust/HANDOFF.md section 7); the static rule G2 refuses the known ways there.
@@ -228,10 +230,13 @@ def red_by_assertion(text: str, words: list[str]) -> list[str]:
             if all(t == ASSERT_TYPE for t in types):
                 failures += 1
             else:
-                bad.append(f"{cls}::{name}: failed by {types[0][:60]!r}, not by an AssertionError (an exception such "
-                           f"as ModuleNotFoundError inside the test is not a proper tests-commit RED)")
+                bad.append(f"{cls}::{name}: failed by {types[0][:60]!r}, not by a plain AssertionError raised in the "
+                           f"test file itself (a subclass, an assert in product/helper code, ModuleNotFoundError or "
+                           f"pytest.fail is not a proper tests-commit RED)")
         elif tags - NEUTRAL:
             bad.append(f"{cls}::{name}: non-pass children {sorted(tags - NEUTRAL)}")
+        else:
+            bad.append(f"{cls}::{name}: passed (partial RED: every named test must fail by its own assertion)")
     for suite in (s for s in root.iter() if _local(s.tag) == "testsuite"):
         if (suite.get("errors") or "0") != "0":
             bad.append(f"testsuite errors={suite.get('errors')} (collection or import error)")

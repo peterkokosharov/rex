@@ -77,11 +77,32 @@ def _open_inherited(name: str, flags: int) -> int:
 
 
 # ---- child ----------------------------------------------------------------------------------------------------
-def _typename(excinfo) -> str:
+_ASSERT = AssertionError      # bound when this file is loaded, before any test or product code runs
+ASSERT_TYPE, RAISES_TYPE = "builtins.AssertionError", "kit.pytest-raises"
+
+
+def _frame_files(tb) -> list[str]:
+    out = []
+    while tb is not None:
+        out.append(os.path.normcase(os.path.realpath(tb.tb_frame.f_code.co_filename)))
+        tb = tb.tb_next
+    return out
+
+
+def _typename(excinfo, test_file: str, failed_type: type) -> str:
+    """Failure type for the signed record, by class IDENTITY and origin, never by a name the class carries:
+    ASSERT_TYPE only for exactly AssertionError (no subclass) raised in a frame of the test file itself (its own
+    assert, not a product or helper module); RAISES_TYPE for exactly pytest's Failed (pytest.raises "DID NOT RAISE",
+    pytest.approx) with a test-file frame on the way; anything else is "other:<module.qualname>"."""
     if excinfo is None:
         return ""
-    t = excinfo.type
-    return f"{getattr(t, '__module__', '?')}.{getattr(t, '__qualname__', '?')}"
+    t, files = type(excinfo.value), _frame_files(excinfo.tb)
+    mine = os.path.normcase(os.path.realpath(test_file))
+    if t is _ASSERT and files and files[-1] == mine:
+        return ASSERT_TYPE
+    if t is failed_type and mine in files:
+        return RAISES_TYPE
+    return f"other:{t.__module__}.{t.__qualname__}"
 
 
 def child(res_name: str, key_name: str, args: list[str]) -> int:
@@ -100,6 +121,7 @@ def child(res_name: str, key_name: str, args: list[str]) -> int:
             data = data[os.write(res_fd, data):]
 
     import pytest
+    failed_type = pytest.fail.Exception
 
     def make_plugin():
         types: dict[tuple[str, str], str] = {}
@@ -116,7 +138,7 @@ def child(res_name: str, key_name: str, args: list[str]) -> int:
             @pytest.hookimpl(tryfirst=True)
             def pytest_runtest_makereport(self, item, call):
                 if call.excinfo is not None:
-                    types[(item.nodeid, call.when)] = _typename(call.excinfo)
+                    types[(item.nodeid, call.when)] = _typename(call.excinfo, str(item.path), failed_type)
                 return None          # the report itself is made by pytest
 
             @pytest.hookimpl(tryfirst=True)
@@ -251,14 +273,34 @@ def _collect(fd: int, sink: list[bytes]) -> None:
             sink.append(chunk)
 
 
+def _records(chunks: list[bytes], key: bytes, bad: list[str]) -> list[dict]:
+    records = []
+    for raw in b"".join(chunks).split(b"\n"):
+        if not raw:
+            continue
+        tag, _, payload = raw.partition(b" ")
+        if not hmac.compare_digest(tag, _sign(key, payload)):
+            bad.append("a result record without the run's key (written by test code?)")
+            continue
+        records.append(json.loads(payload))
+    return records
+
+
 def parent(out: Path, flag: str, args: list[str]) -> int:
     out.unlink(missing_ok=True)
     key = secrets.token_bytes(32)
+    bad: list[str] = []
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import proctree                   # kit module next to this file (parent only; the child never imports it)
+    tree = proctree.Watch()           # before the child: every descendant of it is watched (job / subreaper)
+    if not tree.ok:
+        bad.append(f"cannot watch the processes the tests start ({tree.why})")
     res_r, res_w = os.pipe()
     key_r, key_w = os.pipe()
     kw, names = _inherit([res_w, key_r])
     cmd = [sys.executable, flag, str(Path(__file__).resolve()), "--child", *names, "--", *args]
-    proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, **kw)
+    proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                            **kw, **tree.popen_kw())
     os.close(res_w)
     os.close(key_r)
     os.write(key_w, key.hex().encode())
@@ -269,20 +311,16 @@ def parent(out: Path, flag: str, args: list[str]) -> int:
     for t in threads:
         t.start()
     code = proc.wait()
-    bad = []
+    left = tree.survivors(proc.pid)   # D: a descendant alive after the test process ended = RED, then killed
+    if left:
+        bad.append(f"{len(left)} process(es) started by the tests outlived the test process (pids {left[:5]}; "
+                   f"killed): a detached child can act after the verdict")
+        tree.kill(proc.pid, left)
     for t in threads:
         t.join(GRACE)
         if t.is_alive():
             bad.append("a process left behind by the tests still holds the test output or result pipe")
-    records = []
-    for raw in b"".join(chunks).split(b"\n"):
-        if not raw:
-            continue
-        tag, _, payload = raw.partition(b" ")
-        if not hmac.compare_digest(tag, _sign(key, payload)):
-            bad.append("a result record without the run's key (written by test code?)")
-            continue
-        records.append(json.loads(payload))
+    records = _records(chunks, key, bad)
     outcomes, problems = judge(records, sorted(set(bad)), code)
     sha = write_xml(out, outcomes, problems)
     for p in problems:
