@@ -12,11 +12,12 @@ failure or be skipped: no `continue-on-error`, no `|| true` / `|| :` / `|| exit 
 Usage: python3 -I rust/tools/check_ci.py FILE.yml [...]   Last line "CI: OK" or "CI: RED"; exit 0 / 1.
 Standard library only (a line scan, no YAML parser; comments are ignored).
 """
+import os
 import re
 import sys
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[2]          # the rex checkout
+REPO = Path(os.environ.get("REX_REPO") or Path(__file__).resolve().parents[2])   # the tree under test
 NATIVE_CARGO = REPO / "rust" / "native" / "Cargo.toml"
 BAD = [
     (r"continue-on-error", "continue-on-error"),

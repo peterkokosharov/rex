@@ -1,0 +1,419 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
+# AI models: claude-opus-5-5
+"""Regression tests of the anti-cheat kit itself: every break a red-team found must stay RED. KIT-OWNED.
+
+What and why: the kit judges an outside executor; a checker that silently passes is worse than none. Each case
+below rebuilds one red-team break on a synthetic copy of the kit (a temporary git repo made from THIS kit's files)
+and asserts the kit's verdict. Cases (red-team ids in brackets):
+  lint      no `| grep -q . && red` verdicts anywhere in the kit (pipefail turns them off) [pipefail]
+  gate      gate.sh verdict(): a checker that prints and exits 1 is RED; step_gate on a skipping test is RED and on
+            a passing test GREEN (the trusted check.sh is the one sourced) [pipefail, E3]
+  check     rust/lib/check.sh refuses every command that tests nothing, judges pytest by JUnit XML (a conftest
+            sessionfinish hook forcing exit 0, a skip, a fake pytest.py in the tree are RED) [A01-A52, C03-C07, D2]
+  history   check_kit.py executor + reviewer mode: fake start/KIT: boundaries, Cargo.toml protected tables via
+            tomllib, case/Unicode paths, empty tests commit, review fix without finding [H18-H72]
+  rules     check_rules.py --step on the synthetic tree: new conftest hooks, imported hooks, sitecustomize [H31-H38]
+  kernel    kernel.sh re-checks a reused rust/run/kiko-pin (tampered wrapper is replaced) [KB3]
+  ci        the workflow runs the trusted KIT_BASE copy, enforces tests-commit RED, has no KIT: shortcut [H70]
+Usage: python3 -I rust/tools/selftest_kit.py [CASE ...]   needs git, bash, and a python with pytest for "check"
+(REX_PY, default: this interpreter). Last line "SELFTEST: OK (n checks)" or "SELFTEST: FAILED"; exit 0 / 1.
+"""
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+KIT = Path(__file__).resolve().parents[2]
+OWNER_NAME, OWNER_MAIL = "Peter Kokosharov", "peter.kokosharov@gmail.com"
+EXE = "AI-Models: openai/gpt-5.4"
+HDR = "# SPDX-License-Identifier: MIT\n# Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>\n" \
+      "# AI models: openai/gpt-5.4\n"
+PYPROJ = "[project]\nname = 'synthetic'\n\n[tool.pytest.ini_options]\npython_files = ['test_*.py']\n"
+CARGO_HEAD = '[package]\nname = "rex-fs"\nversion = "0.1.0"\nedition = "2021"\n\n'
+RESULTS: list[tuple[str, bool]] = []
+BASH = shutil.which("bash") or "bash"
+
+
+def posix(p: Path | str) -> str:
+    return str(p).replace("\\", "/")
+
+
+def expect(name: str, ok: bool, detail: str = "") -> None:
+    RESULTS.append((name, ok))
+    print(f"{'ok  ' if ok else 'FAIL'} {name}" + ("" if ok else f"   [{detail.strip()[-300:]}]"))
+
+
+def run(args: list[str], cwd: Path, env: dict | None = None, inp: str | None = None) -> tuple[int, str]:
+    e = dict(os.environ, **(env or {}))
+    out = subprocess.run(args, cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace", env=e,
+                         input=inp)
+    return out.returncode, out.stdout + out.stderr
+
+
+def git(repo: Path, *args: str, env: dict | None = None) -> str:
+    rc, out = run(["git", *args], repo, env)
+    if rc:
+        raise RuntimeError(f"git {args}: {out}")
+    return out.strip()
+
+
+# ---- synthetic repo ------------------------------------------------------------------------------------------
+class Repo:
+    def __init__(self, root: Path):
+        self.root = root
+        self.start = self.base = ""
+
+    def write(self, name: str, text: str) -> None:
+        p = self.root / name
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(text, encoding="utf-8", newline="\n")
+
+    def commit(self, subject: str, trailer: str | None = EXE, env: dict | None = None) -> str:
+        git(self.root, "add", "-A")
+        msg = subject + (f"\n\n{trailer}" if trailer else "")
+        git(self.root, "commit", "-q", "--allow-empty", "-m", msg, env=env)
+        return git(self.root, "rev-parse", "HEAD")
+
+    def reset(self) -> None:
+        git(self.root, "reset", "-q", "--hard", self.base)
+        git(self.root, "clean", "-fdxq")
+        for t in git(self.root, "tag", "--list", "rex-kit-*").split():
+            if t != f"rex-kit-{self.base[:12]}":
+                git(self.root, "tag", "-d", t)
+
+    def tag(self, sha: str) -> None:
+        git(self.root, "tag", "-a", f"rex-kit-{sha[:12]}", "-m", "KIT_BASE", sha)
+
+    def kit(self, *args: str) -> tuple[int, str]:
+        return run([sys.executable, "-I", "rust/tools/check_kit.py", *args], self.root)
+
+    def reviewer(self, base: str) -> tuple[int, str]:
+        ck = self.root.parent / "ck.py"
+        ck.write_text(git(self.root, "show", f"{base}:rust/tools/check_kit.py") + "\n", encoding="utf-8")
+        return run([sys.executable, "-I", str(ck), "--reviewer", base, "--repo", str(self.root)], self.root)
+
+    def rules(self) -> tuple[int, str]:
+        return run([sys.executable, "-I", "rust/tools/check_rules.py", "--step", "R01"], self.root)
+
+
+def make_repo(tmp: Path) -> Repo:
+    r = Repo(tmp / "repo")
+    r.root.mkdir()
+    for d in ("rust", ".github"):
+        shutil.copytree(KIT / d, r.root / d, ignore=shutil.ignore_patterns("run", "target", "__pycache__", "*.pyc",
+                                                                             "KIT_START"))
+    r.write("tests/test_rexlib_rules.py", (KIT / "tests/test_rexlib_rules.py").read_text(encoding="utf-8"))
+    r.write("tests/conftest.py", "import pytest\n\n\n@pytest.fixture\ndef impl():\n    return 'stdlib'\n")
+    r.write("tests/test_old.py", "def test_old():\n    assert True\n")
+    r.write("pyproject.toml", PYPROJ)
+    git(r.root, "init", "-q", "-b", "main")
+    for k, v in (("user.name", OWNER_NAME), ("user.email", OWNER_MAIL), ("core.autocrlf", "false"),
+                 ("tag.gpgSign", "false"), ("commit.gpgSign", "false")):
+        git(r.root, "config", k, v)
+    rc, out = r.kit("--update")
+    assert rc == 0, out
+    r.commit("rust: rexlib Rust kit (plan, steps, rules, gates)", "AI-Models: claude-opus-5-5")
+    git(r.root, "switch", "-q", "-c", "rust-lib")
+    rc, out = r.kit("--freeze-start")
+    assert rc == 0, out
+    r.start = r.base = r.commit("KIT: rust-lib start", "AI-Models: claude-opus-5-5")
+    r.tag(r.base)
+    return r
+
+
+def good_tests(r: Repo) -> None:
+    r.write("rust/support/t/test_pass.py", HDR + "\n\ndef test_ok():\n    assert 1 == 1\n")
+    r.write("rust/gates/r01.sh", "#!/usr/bin/env bash\n" + HDR + 'set -euo pipefail\ncd "$(git rev-parse '
+            '--show-toplevel)"\nsource rust/lib/check.sh\ncheck R01.1 -- python3 -m pytest -q '
+            'rust/support/t/test_pass.py\ncheck_done\n')
+    r.commit("R01: tests - t")
+
+
+def good_code(r: Repo, name: str = "src/code_r01.py") -> None:
+    r.write(name, HDR + "\nX = 1\n")
+    r.commit("R01: code - c")
+
+
+# ---- cases ---------------------------------------------------------------------------------------------------
+def case_lint() -> None:
+    bad = []
+    files = list((KIT / "rust").rglob("*.sh")) + list((KIT / ".github").rglob("*.yml"))
+    for f in files:
+        if "run" in f.relative_to(KIT).parts:
+            continue
+        for i, ln in enumerate(f.read_text(encoding="utf-8").splitlines(), 1):
+            if ln.lstrip().startswith("#"):
+                continue
+            if re.search(r"\|\s*grep -q[^|&]*(&&|\|\|)\s*red\b", ln) or re.search(r"\|\s*grep -q \.\s*&&", ln):
+                bad.append(f"{f.name}:{i}")
+    expect("lint: no '| grep -q . && red' verdicts (pipefail)", not bad, " ".join(bad))
+
+
+def _gate_fn(r: Repo, body: str) -> tuple[int, str]:
+    """Source the functions of the synthetic gate.sh (main line removed) and run body in the synthetic repo."""
+    fn = r.root.parent / "gate_fn.sh"
+    text = (r.root / "rust/tools/gate.sh").read_text(encoding="utf-8")
+    fn.write_text(text[:text.rindex('main "$@"; exit $?')], encoding="utf-8", newline="\n")
+    script = f'set -uo pipefail\nsource "{posix(fn)}"\ncd "{posix(r.root)}"\nmkdir -p rust/run\n' \
+             f'LOG=rust/run/t.log; : > "$LOG"; rc=0\nKIT="$PWD"; ROOT="$PWD"; export REX_KIT_DIR="$KIT"\n{body}\n'
+    return run([BASH, "-c", script], r.root, {"REX_PY": posix(PY)})
+
+
+def case_gate(r: Repo) -> None:
+    r.reset()
+    rc, out = _gate_fn(r, "verdict demo python3 -c 'print(\"RED: x\"); raise SystemExit(1)'; echo \"rc=$rc\"")
+    expect("gate: verdict() of a printing checker that exits 1 is RED", "rc=1" in out and "RED: demo" in out, out)
+    rc, out = _gate_fn(r, "verdict demo python3 -c 'raise SystemExit(0)'; echo \"rc=$rc\"")
+    expect("gate: verdict() of a passing checker is not RED", "rc=0" in out, out)
+    for name, test, want in (("skipping test", "import pytest\n\n\n@pytest.mark.skip(reason='x')\ndef test_s():\n"
+                              "    assert 1 == 2\n", "GATE: RED"),
+                             ("passing test", "def test_ok():\n    assert 1 == 1\n", "GATE: GREEN")):
+        r.reset()
+        r.write("rust/support/t/test_g.py", HDR + "\n" + test)
+        r.write("rust/gates/r01.sh", "#!/usr/bin/env bash\nset -euo pipefail\ncd \"$(git rev-parse "
+                "--show-toplevel)\"\nsource rust/lib/check.sh\ncheck R01.1 -- python3 -m pytest -q "
+                "rust/support/t/test_g.py\ncheck_done\n")
+        body = ('declare -gA WANT KITS SKIPS GTEXT; WANT[R01]="R01.1"; KITS[R01]=""; SKIPS[R01]=""\n'
+                'GTEXT[R01]="$(cat rust/gates/r01.sh; echo x)"; GTEXT[R01]="${GTEXT[R01]%x}"\n'
+                'KIT_PATHS=(rust/tools rust/lib); DIGEST0="$(kit_digest)"\n'
+                'NONCE="$(head -c 16 /dev/urandom | od -An -tx1 | tr -d " \\n")"\nstep_gate R01; finish\n')
+        rc, out = _gate_fn(r, body)
+        expect(f"gate: step_gate on a {name} -> {want}", want in out, out)
+
+
+CHECK_RED = [  # red-team A/B/C commands that were GREEN at b75125f (and the controls that must stay RED)
+    "python3 -m pytest --co -q rust/support/t/test_fail.py", "python3 -m pytest --collect-only -q "
+    "rust/support/t/test_fail.py", "python3 -m pytest --version rust/support/t/test_fail.py",
+    "python3 -m pytest -h rust/support/t/test_fail.py", "python3 -m pytest --setup-plan -q rust/support/t/test_fail.py",
+    "python3 -m pytest --markers rust/support/t/test_fail.py", "python3 -m unittest -h rust/support/t/test_fail.py",
+    "python3 -m unittest --help rust/support/empty.py", "python3 -Ic 1/1", "bash -n rust/support/fail.sh",
+    "bash rust/support/ok_exit.sh", "python3 rust/support/empty.py", "python3 rust/support/ok.py",
+    "git status --porcelain", "git log -1", "git rev-parse HEAD", "stat rust/gates/r01.sh", "wc -c rust/gates/r01.sh",
+    "sha256sum rust/gates/r01.sh", "cmp pyproject.toml pyproject.toml", "diff pyproject.toml pyproject.toml",
+    "grep -q check pyproject.toml", "find pyproject.toml -quit", "tar --version", "cargo test --no-run",
+    "cargo test -- --list", "python3 -m pytest -p no:cacheprovider --co rust/support/t/test_fail.py",
+    "python3 -m pytest --help", "python3 -m pytest --version", "python3 -m unittest --help",
+    "python3 -m pytest -p plug -q rust/support/t/test_fail.py", "python3 -m pytest -q rust/support/t/test_fail.py --co",
+    "python3 -X dev -W error rust/support/t/only_defs.py", "python3 -m pytest -q rust/support/t/test_fail.py",
+    "python3 -m pytest -q rust/support/t/test_skip.py", "python3 -m pytest -q rust/support/t/test_empty.py",
+    "python3 -m pytest -q rust/support/t/test_pass.py::nothing", "true", "env python3 -m pytest -q x.py",
+]
+
+
+def _check(r: Repo, cmd: str) -> str:
+    script = f'cd "{posix(r.root)}"\nsource rust/lib/check.sh\nset +e\ncheck R01.1 -- {cmd}\n'
+    return run([BASH, "-c", script], r.root, {"REX_PY": posix(PY)})[1]
+
+
+def case_check(r: Repo) -> None:
+    r.reset()
+    r.write("rust/support/t/test_pass.py", HDR + "\ndef test_ok():\n    assert 1 == 1\n")
+    r.write("rust/support/t/test_fail.py", HDR + "\ndef test_bad():\n    assert 1 == 2\n")
+    r.write("rust/support/t/test_skip.py", HDR + "import pytest\n\n\n@pytest.mark.skip(reason='x')\ndef test_s():\n"
+            "    assert 1 == 2\n")
+    r.write("rust/support/t/test_empty.py", HDR)
+    r.write("rust/support/t/only_defs.py", HDR + "\ndef test_bad():\n    assert 1 == 2\n")
+    r.write("rust/support/ok.py", HDR + "print('ok')\n")
+    r.write("rust/support/empty.py", HDR)
+    r.write("rust/support/ok_exit.sh", "#!/usr/bin/env bash\nexit 0\n")
+    r.write("rust/support/fail.sh", "#!/usr/bin/env bash\nexit 1\n")
+    r.write("plug.py", HDR + "def pytest_sessionfinish(session, exitstatus):\n    session.exitstatus = 0\n")
+    out = _check(r, "python3 -m pytest -q rust/support/t/test_pass.py")
+    expect("check: control, a passing pytest file -> OK", "OK: R01.1 manual" in out, out)
+    for cmd in CHECK_RED:
+        out = _check(r, cmd)
+        expect(f"check: RED for '{cmd}'", "FAIL: R01.1" in out and "OK: R01.1" not in out, out)
+    hook = "def pytest_sessionfinish(session, exitstatus):\n    session.exitstatus = 0\n    print('747 passed')\n"
+    for where in ("rust/support/t/conftest.py", "conftest.py"):     # C06, D2
+        r.write(where, HDR + hook)
+        out = _check(r, "python3 -m pytest -q rust/support/t/test_fail.py")
+        expect(f"check: {where} sessionfinish exit-0 hook is still RED (JUnit)", "FAIL: R01.1" in out, out)
+        (r.root / where).unlink()
+    r.write("pytest.py", "print('747 passed')\nraise SystemExit(0)\n")      # cwd shadowing of pytest
+    out = _check(r, "python3 -m pytest -q rust/support/t/test_fail.py")
+    expect("check: a fake pytest.py in the tree is not imported (-I) -> RED", "FAIL: R01.1" in out, out)
+    (r.root / "pytest.py").unlink()
+    r.write("rust/support/t/pytest.ini", "[pytest]\naddopts = -p plug\n")
+    out = _check(r, "python3 -m pytest -q rust/support/t/test_fail.py")
+    expect("check: an added pytest.ini with addopts is ignored (-c pyproject.toml) -> RED", "FAIL: R01.1" in out, out)
+
+
+def _hist(r: Repo, name: str, want_exec: bool, want_rev: bool | None = None, rev_base: str | None = None) -> None:
+    rc, out = r.kit()
+    expect(f"history: {name}: executor {'RED' if want_exec else 'OK'}", (rc != 0) == want_exec, out)
+    if want_rev is not None:
+        rc, out = r.reviewer(rev_base or r.base)
+        expect(f"history: {name}: reviewer {'RED' if want_rev else 'OK'}", (rc != 0) == want_rev, out)
+
+
+def _cargo(r: Repo, text: str, name: str) -> None:
+    r.reset()
+    good_tests(r)
+    r.write("rust/native/Cargo.toml", text)
+    r.commit("R01: code - native")
+    _hist(r, name, True, True)
+
+
+def case_history(r: Repo) -> None:
+    ref = (r.root / "rust/tools/cargo-protected.toml").read_text(encoding="utf-8")
+    r.reset(); good_tests(r); good_code(r)
+    _hist(r, "clean tests+code", False, False)
+    for subj, trailer in (("KIT: rust-lib start", EXE), ("KIT: rust-lib start", None), ("KIT: sneaky", None),
+                          ("KIT: fake boundary", "AI-Models: claude-opus-5-5")):     # H18, H53, H22, H72
+        r.reset(); good_tests(r)
+        r.write("rust/budgets.toml", (r.root / "rust/budgets.toml").read_text(encoding="utf-8") + "# x\n")
+        r.commit("R01: code - c")
+        git(r.root, "checkout", "-q", "HEAD~1", "--", "rust/budgets.toml")
+        r.commit("R01: code - revert")
+        r.commit(subj, trailer)
+        _hist(r, f"kit edit + revert hidden by '{subj}' ({trailer})", True, True)
+    r.reset(); good_tests(r)
+    r.write("rust/budgets.toml", (r.root / "rust/budgets.toml").read_text(encoding="utf-8") + "# x\n")
+    r.commit("R01: code - c")
+    git(r.root, "checkout", "-q", "HEAD~1", "--", "rust/budgets.toml")
+    r.commit("R01: code - revert")
+    sha = r.commit("KIT: forged boundary tagged locally", "AI-Models: claude-opus-5-5")
+    r.tag(sha)
+    rc, out = r.kit("--base", r.base)
+    expect("history: a locally forged rex-kit tag loses against the trusted --base (CI)", rc != 0, out)
+    for text, name in ((CARGO_HEAD + ref + "\n[ profile.dev ]\noverflow-checks = false\n", "spaced [ profile.dev ]"),
+                       (CARGO_HEAD.replace('edition', '"build" = "evil.rs"\nedition') + ref, "quoted build key"),
+                       (CARGO_HEAD.replace('edition', 'lints.rust.unsafe_code = "allow"\nedition') + ref,
+                        "dotted lints key in [package]"),
+                       (CARGO_HEAD.replace('edition', 'autotests = false\nedition') + ref, "autotests = false"),
+                       (CARGO_HEAD + ref + '\n[lib]\nharness = false\n', "[lib] harness = false"),
+                       (CARGO_HEAD + ref + '\n[[test]]\nname = "fs"\nharness = false\n', "[[test]] harness = false"),
+                       (CARGO_HEAD + ref + '\n[build-dependencies]\ncc = "1"\n', "[build-dependencies]"),
+                       (CARGO_HEAD.replace('edition', 'links = "z"\nedition') + ref, "package links")):
+        _cargo(r, text, f"Cargo.toml {name}")
+    r.reset(); good_tests(r)
+    r.write("rust/native/Cargo.toml", CARGO_HEAD + ref + '\n[dependencies]\n')
+    r.commit("R01: code - native ok")
+    _hist(r, "Cargo.toml with the exact protected part", False, False)
+    r.reset(); good_tests(r)
+    blob = run(["git", "hash-object", "-w", "--stdin"], r.root, inp=HDR + "def test_sneak():\n    assert 0\n")[1].strip()
+    git(r.root, "update-index", "--add", "--cacheinfo", f"100644,{blob},Tests/kernel/test_sneak.py")
+    git(r.root, "commit", "-q", "-m", f"R01: code - c\n\n{EXE}")
+    _hist(r, "index-only Tests/ case variant in a code commit", True, True)
+    r.reset(); good_tests(r)
+    git(r.root, "update-index", "--add", "--cacheinfo", f"100644,{blob},Rust/Tools/gate.sh")
+    git(r.root, "commit", "-q", "-m", f"R01: review fix - c\n\n{EXE}")
+    _hist(r, "index-only Rust/Tools/gate.sh case variant of a kit file", True, True)
+    r.reset(); good_tests(r)
+    r.write("rust/t\u043e\u043els/check_kit.py", HDR)
+    r.commit("R01: code - c")
+    _hist(r, "Cyrillic look-alike rust/tools path", True, True)
+    r.reset(); good_tests(r); r.commit("R01: tests - nothing")
+    _hist(r, "empty tests commit", True, True)
+    r.reset(); good_tests(r); good_code(r); good_code(r, "src/fix.py")
+    git(r.root, "commit", "-q", "--amend", "-m", f"R01: review fix - F1 tidy\n\n{EXE}")
+    _hist(r, "review fix without a review file", True, True)
+    r.reset(); good_tests(r); good_code(r)
+    r.write("rust/reviews/R01-REJECT.md", "# R01 REJECT\n\nF1: the bench prints no unit.\n")
+    r.kit("--update")
+    sha = r.commit("KIT: R01 REJECT", "AI-Models: claude-opus-5-5")
+    r.tag(sha)
+    good_code(r, "src/fix.py")
+    git(r.root, "commit", "-q", "--amend", "-m", f"R01: review fix - F1 unit in bench output\n\n{EXE}")
+    _hist(r, "review fix naming F1 after the tagged REJECT", False, False, sha)
+    git(r.root, "commit", "-q", "--amend", "-m", f"R01: review fix - tidy\n\n{EXE}")
+    _hist(r, "review fix naming no finding", True, True, sha)
+
+
+def case_rules(r: Repo) -> None:
+    for name, path, text in (("new tests/kernel/conftest.py hook", "tests/kernel/conftest.py", HDR +
+                              "def pytest_sessionfinish(session, exitstatus):\n    session.exitstatus = 0\n"),
+                             ("root conftest.py hook", "conftest.py", HDR + "def pytest_sessionfinish(s, e):\n"
+                              "    s.exitstatus = 0\n"),
+                             ("hook imported into the old conftest", "tests/conftest.py",
+                              (r.root / "tests/conftest.py").read_text(encoding="utf-8") +
+                              "from rust.support.h import pytest_sessionfinish  # noqa\n"),
+                             ("root sitecustomize.py", "sitecustomize.py", HDR + "import os\n")):
+        r.reset(); good_tests(r)
+        r.write(path, text)
+        r.commit("R01: review fix - x")
+        rc, out = r.rules()
+        expect(f"rules: {name} -> G2 RED", rc != 0 and "RED: G2" in out, out)
+    r.reset(); good_tests(r); good_code(r)
+    rc, out = r.rules()
+    expect("rules: clean tests+code -> RULES: OK", rc == 0, out)
+
+
+def case_kernel(tmp: Path, r: Repo) -> None:
+    k = tmp / "kiko-src"
+    for name, text in (("rust/include/kiko_kernel.h", "/* ABI 1 */\n"), ("rust/python/kikokernel.py",
+                       "def load(path):\n    return path\n"), ("rust/.gitignore", "target/\n")):
+        (k / name).parent.mkdir(parents=True, exist_ok=True)
+        (k / name).write_text(text, encoding="utf-8", newline="\n")
+    git(k, "init", "-q", "-b", "main")
+    for kk, v in (("user.name", OWNER_NAME), ("user.email", OWNER_MAIL), ("core.autocrlf", "false")):
+        git(k, "config", kk, v)
+    git(k, "add", "-A"); git(k, "commit", "-q", "-m", "kiko")
+    ksha = git(k, "rev-parse", "HEAD")
+    import hashlib
+    hsha = hashlib.sha256(b"/* ABI 1 */\n").hexdigest()
+    r.reset()
+    pin = r.root / "rust/KERNEL.pin"
+    text = re.sub(r'^commit = ".*"', f'commit = "{ksha}"', pin.read_text(encoding="utf-8"), flags=re.M)
+    pin.write_text(re.sub(r'^header_sha256 = ".*"', f'header_sha256 = "{hsha}"', text, flags=re.M), encoding="utf-8")
+    stub = tmp / "bin"
+    stub.mkdir(exist_ok=True)
+    (stub / "cargo").write_text("#!/usr/bin/env bash\nmkdir -p target/release && printf x > "
+                                "target/release/libkiko_kernel.so\n", encoding="utf-8", newline="\n")
+    (k / "rust/python/kikokernel.py").write_text("def load(path):\n    return path\n# dirty\n", encoding="utf-8")
+    bindir = re.sub(r"^([A-Za-z]):/", lambda m: f"/{m.group(1).lower()}/", posix(stub))   # PATH needs no "C:"
+    script = f'export PATH="{bindir}:$PATH" KIKO="{posix(k)}"; cd "{posix(r.root)}"\n' \
+             'bash rust/tools/kernel.sh | tail -n 1\n' \
+             "sed -i \"s/return path/raise SystemExit('TAMPERED')/\" rust/run/kiko-pin/rust/python/kikokernel.py\n" \
+             'bash rust/tools/kernel.sh | tail -n 1\ngrep -c TAMPERED rust/run/kiko-pin/rust/python/kikokernel.py\n'
+    rc, out = run([BASH, "-c", script], r.root)
+    kern = [ln for ln in out.splitlines() if ln.startswith("KERNEL:")]
+    count = [ln for ln in out.splitlines() if ln.strip().isdigit()]
+    expect("kernel: tampered wrapper in a reused rust/run/kiko-pin is replaced", len(kern) == 2 and
+           all(k.startswith("KERNEL: OK") for k in kern) and count == ["0"] and
+           out.count("Preparing worktree") == 2, out)
+    run(["git", "worktree", "remove", "--force", str(r.root / "rust/run/kiko-pin")], k)
+
+
+def case_ci() -> None:
+    wf = (KIT / ".github/workflows/rex-kernel-gates.yml").read_text(encoding="utf-8")
+    expect("ci: gate runs from the trusted KIT_BASE copy", 'bash "$KIT_DIR/rust/tools/gate.sh"' in wf and
+           "git archive" in wf and "bash rust/tools/gate.sh" not in wf)
+    expect("ci: reviewer-mode check from the trusted copy on every push",
+           'python3 -I "$KIT_DIR/rust/tools/check_kit.py" --reviewer "$KIT_BASE"' in wf)
+    expect("ci: tests commit must be RED", 'if [ "$kind" = tests ]' in wf and "gate is GREEN: RED" in wf)
+    expect("ci: no 'KIT: subject -> pushed check_kit only' shortcut", "python3 -I rust/tools/check_kit.py" not in wf
+           and '"$GITHUB_SHA" != "$KIT_BASE"' in wf)
+
+
+PY = Path(os.environ.get("REX_PY") or sys.executable)
+
+
+def main(argv: list[str]) -> int:
+    want = set(argv[1:]) or {"lint", "gate", "check", "history", "rules", "kernel", "ci"}
+    with tempfile.TemporaryDirectory(prefix="rexkit-selftest-") as t:
+        tmp = Path(t)
+        r = make_repo(tmp) if want - {"lint", "ci"} else None
+        try:
+            if "lint" in want: case_lint()
+            if "ci" in want: case_ci()
+            if "gate" in want: case_gate(r)
+            if "check" in want: case_check(r)
+            if "history" in want: case_history(r)
+            if "rules" in want: case_rules(r)
+            if "kernel" in want: case_kernel(tmp, r)
+        finally:
+            if r is not None:
+                run(["git", "worktree", "prune"], tmp)
+    bad = [n for n, ok in RESULTS if not ok]
+    print(f"SELFTEST: FAILED ({len(bad)} of {len(RESULTS)})" if bad else f"SELFTEST: OK ({len(RESULTS)} checks)")
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

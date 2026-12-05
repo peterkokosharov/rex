@@ -29,7 +29,8 @@ the kiko commit pinned in `rust/KERNEL.pin`. You never change, commit to, fetch 
    commit anywhere). Never commit to `main` or any other branch; the owner merges after the phase reviews.
    `gate.sh` refuses to run on another branch.
 5. Prove the start state:
-   - `python3 -I rust/tools/check_kit.py` -> last line `KIT: OK (...)`
+   - `python3 -I rust/tools/check_kit.py` -> last line `KIT: OK (executor mode, ...)` (a guide for you, not
+     evidence)
    - `bash rust/tools/kernel.sh` -> `KERNEL: OK (kiko <sha>, ...)` (if it says `PENDING`: the reviewer has not
      pinned the kernel yet; stop and wait)
    - `bash rust/tools/gate.sh R01` -> exactly these RED lines, then `GATE: RED` (R01 makes it GREEN):
@@ -53,15 +54,24 @@ the kiko commit pinned in `rust/KERNEL.pin`. You never change, commit to, fetch 
    `rust/gates/rNN.sh`. The gate script is exactly the G1 grammar (`rust/RULES.md`): keep the shebang and its
    comment block, keep `set -euo pipefail` and `cd "$(git rev-parse --show-toplevel)"`, replace the
    `NOT IMPLEMENTED` and `exit 1` lines with `source rust/lib/check.sh`, one `check RNN.k -- <command>` per
-   non-"(kit)" id (a test script or test runner with plain arguments), then `check_done`. Nothing else in that file.
+   non-"(kit)" id, then `check_done`. Nothing else in that file. A command is ONLY one of
+   `python3 -m pytest -q FILE[::NAME]...` (FILE = `tests/**/test_*.py` or `rust/support/**/test_*.py`, no other
+   option), `cargo test` with arguments from `--release --locked --offline -q --quiet --lib --test NAME
+   --manifest-path rust/native/Cargo.toml`, or `bash <reviewer script listed in rust/KIT.sha256> [args]`
+   (`rust/lib/check.sh`, RULES.md G1). The kit runs pytest itself (`-I`, `-c pyproject.toml`, JUnit XML in
+   `rust/run/`, kernel path on `pythonpath`) and a check is OK only if it passed at least one test and nothing
+   failed, errored or was skipped. Benchmarks and probes are therefore pytest tests that call your support code.
    Never add or remove a line in a test file that existed before (N17): new tests go into new files. Run the gate:
-   it must be RED because the code is missing. Commit `RNN: tests - <what>`, push. CI must show this run RED.
+   it must be RED because the code is missing. Commit `RNN: tests - <what>`, push. The CI run succeeds only if
+   the gate was RED (the workflow asserts it; a GREEN gate on a tests commit fails the run).
 4. **Commit 2 = code.** Code until `bash rust/tools/gate.sh RNN` ends with `GATE: GREEN` (full log
    `rust/run/gate-RNN.log`, for you only). This commit touches nothing under `tests/`, `rust/support/`,
    `rust/data/` or `rust/gates/`. One line in `rust/docs/WORKLOG.md`:
    `RNN | what | why | local gate: GREEN (evidence: CI run of this commit)`. Commit `RNN: code - <what>`, push. CI
-   must show this run GREEN; if it is RED, fix with `RNN: review fix - <what>` (you may then change your step's test
-   files or `rNN.sh` only if the test itself was wrong, and say so in the commit body).
+   must show this run successful; if it is not, fix with another `RNN: code - <what>` commit. A test that is itself
+   wrong is a question (section 3), never something you change on your own.
+   `RNN: review fix - <finding id> <what>` answers a reviewer finding only: it names an id (e.g. `F2`) that is
+   written in `rust/reviews/RNN-REJECT.md` (or `-ACCEPT.md`) at that commit; without such a file and id it is RED.
 5. Every commit message: subject as above, body = why + the gate's last line as you saw it, then the trailer line
    `AI-Models: openai/gpt-5.4` (exactly that value; no other AI-Models value). Add `openai/gpt-5.4` to the
    `AI models:` header line of every file you create or edit (kiko RULES 12).
@@ -79,6 +89,7 @@ budget cannot be met; a tool, crate or network host is missing or not allowed; a
 or would have to change for a reason outside the step; the same gate stays RED after 3 honest attempts.
 
 ## 4. Never
+- Ask the owner to run commands. The owner's only acts are `git push` and GitHub settings.
 - Edit, add or delete anything in a kit path (list at the end of `rust/RULES.md`, including every file the
   reviewer froze at an ACCEPT; `check_kit.py` and the reviewer catch it, per commit, even if you revert it later),
   run `check_kit.py --update`, `--freeze` or `--freeze-start`, or write a commit subject that starts with `KIT:`.
@@ -89,8 +100,11 @@ or would have to change for a reason outside the step; the same gate stays RED a
   any branch but `rust-lib`, add remotes.
 - Loosen a budget, add a number limit to a script, add `#[allow]`, `#[expect]`, `#[ignore]`, `cfg(any())`,
   `cfg(not(test))`, skip, xfail, `RUSTFLAGS`, `CARGO_PROFILE_*`, `CARGO_HOME`, `[profile.*]`, `[patch]`, test
-  filters, pytest hooks or ini options that change collection, or change/delete a pre-existing test (N14, N17,
-  N18). A difference between backends goes to `rust/docs/COMPAT.md`.
+  filters, or change/delete a pre-existing test (N14, N17, N18). No top-level name starting `pytest_` (hook or
+  `pytest_plugins`, defined or imported) and no star import in any `.py` file you add or change, no
+  `sitecustomize.py`, `usercustomize.py`, `.pth`, `pytest.ini`, no `[pytest]`/`[tool:pytest]`/`[tool.pytest*]`
+  change (G2); no non-ASCII path names below `rust/` and `tests/`; no path that differs from a kit path only in
+  case. A difference between backends goes to `rust/docs/COMPAT.md`.
 - Print an OK line yourself, or write "verified", "passed", "GREEN" for anything the gate did not print in that
   run. Treat `SKIPPED:` as a pass; work on two steps at once; refactor code outside your step.
 - Publish anything: no PyPI/test-PyPI upload, no `twine`, no tokens, no publish action (owner has not decided).
@@ -98,20 +112,25 @@ or would have to change for a reason outside the step; the same gate stays RED a
   `test-key-canary-0001` only. Never log bodies, headers, keys or query strings.
 
 ## 5. How we review (reviewer: Opus; nothing here is for the implementer to edit)
-- **Before hand-off** (reviewer): kikolib phase accepted (kiko S12 audit) -> write the accepted kiko sha and the
-  sha256 of its `rust/include/kiko_kernel.h` into `rust/KERNEL.pin`; `check_kit.py --update`; `KIT:` commit;
-  create `rust-lib` from it, freeze every pre-existing test file and make the commit `KIT: rust-lib start`
-  (exactly that subject; owner identity, trailer `AI-Models: claude-opus-5-5`):
-  `git switch -c rust-lib && python3 -I rust/tools/check_kit.py --freeze-start && git add rust/KIT.sha256 && git commit -m "KIT: rust-lib start"`.
-  `--freeze-start` lists every tracked file under `tests/`, `rust/support/`, `rust/data/` (not `rust/gates/`, not
-  `conftest.py`) in `KIT.sha256`, so the per-commit kit check enforces N17 too. Then the owner: `! git push origin rust-lib`.
-  History checks start there (found by exact subject, never by a phrase in a message body).
-- **Owner push after every reviewer `KIT:` commit** (start, ACCEPT + freeze, REJECT, baseline, new pin, R08
-  workflow): the reviewer ends its turn with the one line `! git push origin rust-lib` for the owner; the executor sees the
-  commit only after that push.
-- **KIT_BASE (rex).** The reviewer keeps `KIT_BASE` OUTSIDE the implementer's repo: first the `KIT: rust-lib start`
-  commit, later each reviewer `KIT:` commit (reviews, freezes, baseline updates, a new pin). No file in the repo
-  holds it. The kiko kit has its own KIT_BASE; the two are never mixed.
+- **Never ask the owner to run commands; owner acts are only push and GitHub settings.** Everything else (venv,
+  tests, kit checks, freezes, tags) the reviewer does itself.
+- **Before hand-off** (reviewer): run `python3 -I rust/tools/selftest_kit.py` and
+  `python3 -I rust/tools/check_rules.py --selftest` (both must end OK); kikolib phase accepted (kiko S12 audit) ->
+  write the accepted kiko sha and the sha256 of its `rust/include/kiko_kernel.h` into `rust/KERNEL.pin`;
+  `check_kit.py --update`; `KIT:` commit; create `rust-lib` from it, pin and freeze, and make the commit
+  `KIT: rust-lib start` (exactly that subject; owner identity, trailer `AI-Models: claude-opus-5-5`), then tag it:
+  `git switch -c rust-lib && python3 -I rust/tools/check_kit.py --freeze-start && git add rust/KIT_START rust/KIT.sha256 && git commit -m "KIT: rust-lib start" && git tag -a rex-kit-$(git rev-parse --short=12 HEAD) -m KIT_BASE`.
+  `--freeze-start` writes `rust/KIT_START` (the sha the start commit is made on) and lists it plus every tracked file
+  under `tests/`, `rust/support/`, `rust/data/` (not `rust/gates/`, not `conftest.py`) in `KIT.sha256`. History
+  checks start at the child of the `KIT_START` commit with exactly that subject; a commit subject alone never moves
+  the boundary. Then the owner: `! git push --follow-tags origin rust-lib`.
+- **Every reviewer `KIT:` commit is tagged** `rex-kit-<sha12>` (annotated, `git tag -a ... -m KIT_BASE`) and pushed
+  by the owner with the one line `! git push --follow-tags origin rust-lib` (start, ACCEPT + freeze, REJECT,
+  baseline, new pin, R08 workflow); the executor sees the commit only after that push. The tag ruleset (section 6)
+  lets only the owner push `rex-kit-*` tags: CI takes its trusted KIT_BASE from the newest such tag.
+- **KIT_BASE (rex).** The reviewer keeps `KIT_BASE` in its own notes too, and always runs the KIT_BASE copy of the
+  scripts: first the `KIT: rust-lib start` commit, later each reviewer `KIT:` commit (reviews, freezes, baseline
+  updates, a new pin). The kiko kit has its own KIT_BASE; the two are never mixed.
 - **Check per push** (reviewer, after `git fetch origin rust-lib` in a clean clone; always the KIT_BASE copy of the
   script, never the one in the tree):
   `git show $KIT_BASE:rust/tools/check_kit.py > ck.py && python3 -I ck.py --reviewer $KIT_BASE --repo . --head origin/rust-lib`.
@@ -121,15 +140,17 @@ or would have to change for a reason outside the step; the same gate stays RED a
   commit; no "KIT:" commit and no merge since KIT_BASE; every commit has author and committer
   `Peter Kokosharov <peter.kokosharov@gmail.com>`, a subject `RNN: tests|code|review fix|question ...`, the
   trailer `AI-Models: openai/gpt-5.4` and only the files its kind allows; `rNN.sh` changed only in `RNN: tests` /
-  `RNN: review fix`. It also prints which CI run must be RED (`RNN: tests`) and which GREEN.
+  `RNN: review fix` and naming a finding id of `rust/reviews/RNN-*.md`; no empty tests commit; no non-ASCII or
+  case-variant kit path. It also lists the CI run every commit needs (all must be successful).
 - **Evidence = CI only.**
   `gh run list --workflow rex-kernel-gates.yml --branch rust-lib --limit 100 --json headSha,conclusion,url` lists
   the runs; every executor commit needs its own run (a commit without a run = REJECT). On each run page the reviewer
-  checks the workflow file path `.github/workflows/rex-kernel-gates.yml`, the head sha and the kiko pin in the
-  summary, then: tests commit RED for missing code (not for a broken kit, a missing kernel or a digest change; a
-  base-gate pass-count drop is allowed in a tests commit, because new Rust tests may not compile before their code
-  exists), code commit GREEN (a pass-count drop there is always REJECT). Logs in `rust/run/` and claims in commit bodies or WORKLOG are never
-  evidence.
+  checks the workflow file path `.github/workflows/rex-kernel-gates.yml`, the head sha, the kiko pin and the
+  trusted KIT_BASE in the summary, then: every run successful. For a tests commit that means the trusted gate was
+  RED; the reviewer opens the log artifact and checks the RED lines are the step's missing code (not a missing
+  kernel or a digest change; a base-gate pass-count drop is allowed in a tests commit, because new Rust tests may
+  not compile before their code exists); for a code commit the gate was GREEN (a pass-count drop there is always
+  REJECT). Logs in `rust/run/` and claims in commit bodies or WORKLOG are never evidence.
 - Then the reviewer reads the diff (tests first: do they test what STEPS.md says; every `check` command real; no
   support script that just exits 0) and writes `rust/reviews/RNN-ACCEPT.md` with the CI run URL(s) + sha(s), or
   `RNN-REJECT.md` (reasons, one retry), in a `KIT:` commit; then the owner: `! git push origin rust-lib`. A second REJECT =
@@ -137,8 +158,8 @@ or would have to change for a reason outside the step; the same gate stays RED a
 - **Freeze at ACCEPT (H3).** In the same `KIT:` commit as the ACCEPT the reviewer freezes every file the step added
   under `tests/`, `rust/support/`, `rust/data/`, plus the gate script:
   `git diff --name-only --diff-filter=A $KIT_BASE origin/rust-lib -- tests rust/support rust/data | xargs python3 -I rust/tools/check_kit.py --freeze rust/gates/rNN.sh`,
-  raises `rust/baseline-counts.json` if the step added base-gate tests, then `check_kit.py` must print `KIT: OK`,
-  and KIT_BASE moves to that commit; then the owner: `! git push origin rust-lib`. Frozen files are kit: later steps cannot
+  raises `rust/baseline-counts.json` if the step added base-gate tests, then `check_kit.py --update`; commit,
+  tag `rex-kit-<sha12>`, and KIT_BASE moves to that commit; then the owner: `! git push --follow-tags origin rust-lib`. Frozen files are kit: later steps cannot
   weaken them. At the R08 ACCEPT the same commit copies the executor's `rust/ci/rex-kernel.yml` to
   `.github/workflows/rex-kernel.yml` (the executor token has no Workflows permission) and runs
   `check_kit.py --update`.
@@ -147,8 +168,9 @@ or would have to change for a reason outside the step; the same gate stays RED a
   R09 (phase A release audit). Tags only after those audits; the owner makes them.
 - After R01 the reviewer freezes the SSE goldens, adds the `kikokernel` exception to `tests/test_rexlib_rules.py`
   and, if fs = GO, writes `rust/include/rex_fs.h` (`KIT:` commits); R02 starts only when they exist.
-- A newer kiko kernel (a later accepted kiko commit) = a reviewer `KIT:` commit moving `rust/KERNEL.pin`, then the
-  implementer runs `gate.sh <last step> --all` in a `RNN: review fix` commit and CI must be GREEN.
+- A newer kiko kernel (a later accepted kiko commit) = a reviewer `KIT:` commit moving `rust/KERNEL.pin` that also
+  writes `rust/reviews/RNN-PIN.md` with a finding id (e.g. `P1: kernel pin moved, replay all gates`); the
+  implementer runs `gate.sh <last step> --all` and commits `RNN: review fix - P1 ...`; CI must be successful.
 
 ## 6. Owner acts before hand-over (owner only; GitHub web UI of the rex repository)
 The kit can only prove what the repository lets it prove. Before the executor gets access:
@@ -156,9 +178,9 @@ The kit can only prove what the repository lets it prove. Before the executor ge
    updates, Restrict deletions, Block force pushes; bypass list: only the owner.
 2. New branch ruleset "rust-lib": target `rust-lib`; rules: Block force pushes (non-fast-forward), Restrict
    deletions; no bypass for the executor.
-3. New tag ruleset "release tags": target `v*`, `good-*`, `kikolib-v*`, `kiko-lite-v*`, `rexlib-v*` and
-   `lib-rex-v*` (the tags the publish workflows react to); rules: Restrict creations, updates and deletions;
-   bypass list: only the owner.
+3. New tag ruleset "release tags": target `v*`, `good-*`, `kikolib-v*`, `kiko-lite-v*`, `rexlib-v*`,
+   `lib-rex-v*` (the tags the publish workflows react to) and `rex-kit-*` (the reviewer's KIT_BASE tags CI trusts);
+   rules: Restrict creations, updates and deletions; bypass list: only the owner.
 4. Settings > Environments > New environment `pypi`: Required reviewers = the owner; Deployment branches and tags =
    Selected (`main`, `v*`, `kikolib-v*`, `kiko-lite-v*`, `rexlib-v*`, `lib-rex-v*` only). Every publish job (`publish-rexlib.yml`, `publish-lib-rex.yml`) must use
    `environment: pypi`.
@@ -172,10 +194,28 @@ The kit can only prove what the repository lets it prove. Before the executor ge
    `KIKO_READ_TOKEN` with access to the kiko repository ONLY and Contents: Read (nothing else); in the rex repository
    Settings > Secrets and variables > Actions: secret `KIKO_READ_TOKEN` = that token (only if kiko is private) and
    variable `KIKO_REPO` = `<owner>/<kiko repo>`. The workflow uses the token only in its clone step.
-8. Push the reviewer's `KIT: rust-lib start` commit: `! git push origin rust-lib` (and the same line after every later
-   reviewer `KIT:` commit, section 5).
+8. Push the reviewer's `KIT: rust-lib start` commit and its tag: `! git push --follow-tags origin rust-lib` (and the
+   same line after every later reviewer `KIT:` commit, section 5).
 
-## 7. When you stop
+## 7. What the checks do NOT guarantee (read before trusting a GREEN)
+- Executor mode (`check_kit.py` without `--reviewer`, the local `gate.sh`) runs code the executor can change: it is
+  a guide, never evidence. CI runs the trusted KIT_BASE copy of the scripts, but in the same job, as the same user,
+  after executor code has run (base gate, checks): that code can still influence the run. The real judge is reviewer
+  mode with the reviewer's own KIT_BASE copy (`--reviewer`) plus reading the diff, every time.
+- Known limits, not tested by the selftest: code inside a pytest process can rewrite its own JUnit file (e.g. from
+  an `atexit` handler; G2/N18 refuse the obvious spellings, not every one); a test can read the gate nonce from
+  `/proc/<gate pid>/fd` or the environment of a parent process on Linux; executor code can patch the dev venv
+  (`.venv-test`, e.g. `_pytest` itself) or the trusted copy in `$RUNNER_TEMP` while the gate runs (the digest
+  catches changes to kit files, not to the venv) or leave a background process behind; a `cargo test` binary
+  prints its own "test result:" line; runtime tampering in general is not exercised by the selftest.
+- Static rules are text/AST scans: dynamic tricks (`globals()[...] = ...`, `importlib`, `exec`) can bind hooks or
+  skip work without matching a pattern. The reviewer reads every added test and support file.
+- The protection of `.github/` and of the `rex-kit-*` tags depends on the GitHub settings of section 6 (no
+  Workflows permission for the executor token, tag ruleset); the kit cannot check those settings itself.
+- N17 guards only test files that existed at the start commit (and files frozen at an ACCEPT); a step's own new
+  tests are guarded only after its ACCEPT freeze.
+
+## 8. When you stop
 Last `rust/docs/WORKLOG.md` line says where: `RNN | ... | local gate: GREEN ...`, `RNN | review point | waiting`,
 or `RNN | question | rust/questions/RNN-qN.md`. Everything committed and pushed; no background process left
 running; the kiko worktree under `rust/run/` may stay (it is ignored).

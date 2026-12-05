@@ -3,17 +3,23 @@
 # AI models: claude-opus-5-5
 #
 # rex-kernel-gates: the evidence for the rexlib Rust steps (rust/STEPS.md). KIT-OWNED (rust/tools/check_kit.py);
-# only the reviewer changes it, in a "KIT:" commit. On every push to rust-lib it runs, on Linux, the gate of the
-# step named in the newest commit subject ("RNN: tests|code|review fix|question ..."):
-#   RNN: tests -> the run must FAIL (tests before code);  RNN: code / review fix -> the run must PASS.
-# The kiko kernel comes from the commit pinned in rust/KERNEL.pin, cloned from the repository named by the
-# repository variable KIKO_REPO (owner/name); if that repository is private the owner adds a fine-grained read-only
-# token (contents:read on kiko only) as the secret KIKO_READ_TOKEN. The clone runs in its own step; afterwards the
-# remote URL is reset without the token (after the pinned commit is checked out), and the token is never in the
+# only the reviewer changes it, in a "KIT:" commit (the executor token has no Workflows permission, so this file is
+# what GitHub runs). On every push to rust-lib it takes KIT_BASE = the newest annotated tag rex-kit-* on the pushed
+# history (only the owner can push those tags), extracts the kit files of THAT commit into $RUNNER_TEMP/kit and runs
+# those scripts against the pushed tree (a red-team showed that running the pushed rust/tools/gate.sh lets the
+# executor replace the judge):
+#   every commit: check_kit.py --reviewer KIT_BASE (trusted copy) must pass;
+#   RNN: tests -> the trusted gate must be RED (tests before code), the run then succeeds;
+#   RNN: code / review fix -> the trusted gate must be GREEN;  RNN: question -> kit check only;
+#   KIT: subject -> allowed only on the tagged KIT_BASE commit itself, else the run fails.
+# So every executor commit needs a SUCCESSFUL run. The kiko kernel comes from the commit pinned in rust/KERNEL.pin,
+# cloned from the repository named by the repository variable KIKO_REPO (owner/name); if that repository is private
+# the owner adds a fine-grained read-only token (contents:read on kiko only) as the secret KIKO_READ_TOKEN. The
+# clone runs in its own step; afterwards the remote URL is reset without the token, and the token is never in the
 # environment of the gate step (where executor code runs). The last setup step removes passwordless sudo. The
 # reviewer cites this run (URL + commit sha) in rust/reviews/RNN-ACCEPT.md and checks on the run page that the
-# workflow file is .github/workflows/rex-kernel-gates.yml at that sha. Logs written by the implementer
-# (rust/run/) are never evidence. Linux only; other rows live in rex-kernel.yml (R08).
+# workflow file is .github/workflows/rex-kernel-gates.yml at that sha and the summary's KIT_BASE is its own.
+# Logs written by the implementer (rust/run/) are never evidence. Linux only; other rows live in rex-kernel.yml.
 name: rex-kernel-gates
 
 on:
@@ -44,13 +50,32 @@ jobs:
           python3 --version
           cargo --version
 
+      - name: Trusted kit copy at KIT_BASE (the newest reviewer tag rex-kit-* on this history)
+        run: |
+          set -euo pipefail
+          # KIT_BASE comes from an annotated tag that only the owner can push (tag ruleset, rust/HANDOFF.md 6); the
+          # gate scripts that judge this push are taken from THAT commit, never from the pushed tree.
+          best=""; depth=-1
+          while read -r type sha; do
+            [ "$type" = tag ] && [ -n "$sha" ] || continue
+            n="$(git rev-list --count "$sha")"
+            if [ "$n" -gt "$depth" ]; then best="$sha"; depth="$n"; fi
+          done < <(git for-each-ref --merged "$GITHUB_SHA" --format='%(objecttype) %(*objectname)' 'refs/tags/rex-kit-*')
+          if [ -z "$best" ]; then echo "no annotated rex-kit-* tag on this history: no trusted KIT_BASE"; exit 1; fi
+          kit="$RUNNER_TEMP/kit"
+          mkdir -p "$kit"
+          git archive "$best" rust .github tests/test_rexlib_rules.py | tar -x -C "$kit"
+          echo "KIT_BASE=$best" >> "$GITHUB_ENV"
+          echo "KIT_DIR=$kit" >> "$GITHUB_ENV"
+          echo "trusted KIT_BASE $best" | tee -a "$GITHUB_STEP_SUMMARY"
+
       - name: Clone the pinned kiko kernel (token only in this step)
         env:
           KIKO_REPO: ${{ vars.KIKO_REPO }}
           KIKO_TOKEN: ${{ secrets.KIKO_READ_TOKEN }}
         run: |
           set -euo pipefail
-          pin="$(python3 -I -c 'import tomllib;print(tomllib.load(open("rust/KERNEL.pin","rb"))["kernel"]["commit"])')"
+          pin="$(python3 -I -c 'import sys,tomllib;print(tomllib.load(open(sys.argv[1],"rb"))["kernel"]["commit"])' "$KIT_DIR/rust/KERNEL.pin")"
           echo "kiko pin $pin" | tee -a "$GITHUB_STEP_SUMMARY"
           dest="$RUNNER_TEMP/kiko-src"
           if [ -n "$KIKO_REPO" ]; then
@@ -68,26 +93,47 @@ jobs:
           if sudo -n true 2> /dev/null; then echo "sudo still works: the gate would run with root"; exit 1; fi
           echo "sudo: removed"
 
-      - name: Gate of the step in the newest commit subject
+      - name: Gate of the step in the newest commit subject (trusted kit copy against the pushed tree)
         run: |
-          set -euo pipefail
+          set -uo pipefail
           git checkout -B rust-lib "$GITHUB_SHA"
           subject="$(git log -1 --format=%s)"
-          step="$(printf '%s\n' "$subject" | sed -n 's/^\(R[0-9][0-9]\): .*/\1/p')"
           echo "commit $GITHUB_SHA: $subject" | tee -a "$GITHUB_STEP_SUMMARY"
           case "$subject" in
             KIT:*)
-              echo "kit commit: kit check only" | tee -a "$GITHUB_STEP_SUMMARY"
-              python3 -I rust/tools/check_kit.py
+              # only the tagged reviewer commit itself may carry a KIT: subject; any other = executor forgery
+              if [ "$GITHUB_SHA" != "$KIT_BASE" ]; then
+                echo "KIT: subject on a commit that is not the tagged KIT_BASE: RED" | tee -a "$GITHUB_STEP_SUMMARY"
+                exit 1
+              fi
+              echo "reviewer KIT_BASE commit: nothing to judge" | tee -a "$GITHUB_STEP_SUMMARY"
               exit 0 ;;
           esac
-          if [ -z "$step" ]; then
-            echo "subject does not name a step (RNN: ...)" | tee -a "$GITHUB_STEP_SUMMARY"
+          step=""; kind=""
+          if [[ "$subject" =~ ^(R[0-9][0-9]):\ (tests|code|review\ fix|question)(\ |$) ]]; then
+            step="${BASH_REMATCH[1]}"; kind="${BASH_REMATCH[2]}"
+          fi
+          if [ -z "$step" ] || [ -z "$kind" ]; then
+            echo "subject does not name a step and kind (RNN: tests|code|review fix|question)" | tee -a "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
-          echo "step $step" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "step $step, kind $kind" | tee -a "$GITHUB_STEP_SUMMARY"
+          if ! python3 -I "$KIT_DIR/rust/tools/check_kit.py" --reviewer "$KIT_BASE" --repo "$GITHUB_WORKSPACE"; then
+            echo "reviewer-mode kit check (trusted copy) RED" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          if [ "$kind" = question ]; then exit 0; fi
           export KIKO="$RUNNER_TEMP/kiko-src"
-          bash rust/tools/gate.sh "$step"
+          grc=0   # the step shell runs with -e: keep the gate's exit code instead of stopping here
+          bash "$KIT_DIR/rust/tools/gate.sh" "$step" --repo "$GITHUB_WORKSPACE" --kit-base "$KIT_BASE" || grc=$?
+          if [ "$kind" = tests ]; then
+            # tests before code: this run passes only if the gate was RED (the kit check above passed, so the RED
+            # is the step's, not a broken kit)
+            if [ "$grc" = 0 ]; then echo "tests commit but the gate is GREEN: RED" | tee -a "$GITHUB_STEP_SUMMARY"; exit 1; fi
+            echo "tests commit: gate RED as required" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          exit "$grc"
 
       - name: Keep the gate log of this run
         if: always()

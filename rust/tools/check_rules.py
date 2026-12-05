@@ -10,7 +10,9 @@ which. A rule is active from the step in ACTIVE_FROM on; before that it only pri
 Adapted from kiko-src rust/lib-kit/tools/check_rules.py: Rust rules scan the rex-owned crate rust/native/ (rex-fs,
 only built if the R01 review says fs = GO), N4 scans its header rust/include/rex_fs.h (all of it: a new ABI, no
 frozen names), N17 guards the pre-existing rex tests in tests/, R12 wants the file header on every file the
-implementer adds. History diffs start at the newest "KIT: rust-lib start" commit, else at the rex kit commit.
+implementer adds, G2 forbids pytest hooks/config in any file the implementer adds or changes. History diffs start
+at the reviewer's "KIT: rust-lib start" commit: the child of the commit pinned in rust/KIT_START (written by
+`check_kit.py --freeze-start`) whose subject is exactly that; never found by a subject alone.
 How: gather() reads the tree and git into one dict; collect(tree) runs every rule on it and is pure, so the
 selftest feeds the SAME collect() planted bad and good samples (one PATTERNS table for both).
 Rust is scanned without comments and without brace-matched `#[cfg(test)] mod name { .. }` blocks only.
@@ -20,19 +22,26 @@ Usage (from anywhere):  python3 -I rust/tools/check_rules.py --step R04      (ga
 Last line: "RULES: OK" or "RULES: RED"; exit 0 / 1. Standard library only.
 """
 import ast
+import configparser
 import json
+import os
 import re
 import subprocess
 import sys
+import tomllib
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[2]          # the rex checkout
+# KIT = the kit copy this file belongs to (CI: the trusted KIT_BASE copy); REPO = the tree under test (env REX_REPO,
+# set by gate.sh; default: the same checkout). Kit inputs (baseline, KIT_START, KIT.sha256) come from KIT.
+KIT = Path(__file__).resolve().parents[2]
+REPO = Path(os.environ.get("REX_REPO") or KIT).resolve()
 NATIVE = REPO / "rust" / "native"                   # the rex-owned crate rex-fs (R05, only if fs = GO)
-BASE_SUBJECT = "rust: rexlib Rust kit (plan, steps, rules, gates)"
+START_PIN = "rust/KIT_START"           # kit file: sha of the commit the start commit was made on
 START_SUBJECT = "KIT: rust-lib start"   # exact subject (a phrase in a message body never counts)
 # Rust rules start with the crate (R05); the rest from R01. N8/N9/N10 are kernel rules (kiko): not here.
 ACTIVE_FROM = {"N1": 5, "N2": 5, "N3": 5, "N4": 5, "N5": 5, "N6": 5, "N11": 5, "N13": 1, "N14": 1,
-               "N16": 5, "N17": 1, "N18": 1, "R12": 1, "G1": 1}
+               "N16": 5, "N17": 1, "N18": 1, "R12": 1, "G1": 1, "G2": 1}
 # Pre-existing test files (present at the base commit) below tests/: no line may be added or removed (a test can be
 # neutralised by an added `return` as well as by a deleted assert). Exception: conftest.py may gain new top-level
 # functions/fixtures and imports (checked with ast, conftest_problems). New tests go into new files.
@@ -63,6 +72,7 @@ PATTERNS = {
     "N18_py": r"(?i)pytest\.(mark\.)?(skip|skipif|xfail)|importorskip|unittest\.skip|skiptest|"
               r"\bskip(if|unless)?\s*\(|@\w*\.?skip|expectedfailure|collect_ignore|pytest_collection_modifyitems|"
               r"pytest_ignore_collect|rustflags|pytest_pyfunc_call|pytest_runtest_\w*|\bload_tests\b|"
+              r"pluginmanager|\batexit\b|junitxml|\bmark\.live\b|"
               r"\b\w*(TestCase|Test\w*)\.run\s*=(?!=)|setattr\s*\([^)]*[\"']run[\"']",
     "N18_any": r"(?i)rustflags|-A\s*clippy|-A\s*warnings|--cap-lints|--skip\b|--deselect|--ignored\b|"
                r"\s-k\s+[\"']?not\b|-p\s+no:|\baddopts\b|\bskip_\w*=|continue-on-error|\|\|\s*(true|:)\s*$|"
@@ -80,9 +90,11 @@ PATTERNS = {
 #   then EITHER the kit skeleton:  echo "NOT IMPLEMENTED: rust/gates/rNN.sh"  and  exit 1
 #   OR:  source rust/lib/check.sh, one or more `check RNN.k -- <command>` (NN = the file's step), check_done (last)
 # A command is plain words: letters, digits and _ . / = : , + @ % * - (no quotes, $, ;, |, &, <, >, (, ), {, },
-# backslash, backtick); its first word is not trivially true (same list as rust/lib/check.sh); an interpreter has
-# no inline code (-c/-e) and -m only for pytest/unittest. So a gate cannot print, define functions, redirect, run
-# a second command or hide one; gate.sh then demands one token-signed OK line per check line.
+# backslash, backtick) of one of three shapes (WHITELIST, same as rust/lib/check.sh, which also checks it at run
+# time): `python3 -m pytest -q FILE[::NAME]...` (FILE = tests/**/test_*.py or rust/support/**/test_*.py),
+# `cargo test` with arguments from G1_CARGO_* only, `bash KITSCRIPT [ARGS]` (a reviewer script listed in
+# rust/KIT.sha256). So a gate cannot print, define functions, redirect, run a second command, hide one, or run a
+# command that tests nothing; gate.sh then demands one token-signed OK line per check line.
 G1_SHEBANG = "#!/usr/bin/env bash"
 G1_HEAD = ("set -euo pipefail", 'cd "$(git rev-parse --show-toplevel)"')
 G1_SOURCE = "source rust/lib/check.sh"
@@ -90,10 +102,17 @@ G1_PREFIX = "R"
 G1_GATE = re.compile(r"r(\d\d)\.sh$")
 G1_SKELETON = 'echo "NOT IMPLEMENTED: rust/gates/r{nn}.sh"'
 G1_WORD = re.compile(r"^[A-Za-z0-9_./=:,+@%*-]+$")
-G1_TRIVIAL = {"true", "false", ":", "test", "[", "[[", "exit", "return", "echo", "printf", "yes", "sleep", "env",
-              "command", "builtin", "exec", "eval", "source", ".", "cat", "ls", "pwd", "which", "type", "nohup",
-              "timeout", "xargs", "sh", "dash", "zsh", "ksh"}
-G1_INTERP = re.compile(r"^(python|python3|python3\.\d+|bash|perl|ruby|node)$")
+G1_TEST_FILE = re.compile(r"^(tests|rust/support)/([A-Za-z0-9_.-]+/)*test_[A-Za-z0-9_]+\.py(::[A-Za-z0-9_]+)?$")
+G1_CARGO_FLAGS = {"--release", "--locked", "--offline", "-q", "--quiet", "--lib"}
+G1_CARGO_VALUE = {"--test": re.compile(r"^[a-z0-9_]+$"), "--manifest-path": re.compile(r"^rust/native/Cargo\.toml$")}
+G1_KIT_SCRIPT = re.compile(r"^rust/[A-Za-z0-9_./-]+\.sh$")
+G1_KIT_ARG = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.=-]*$|^--[a-z]+$")
+# G2: files that configure or extend pytest. Any executor change to them is RED, except that a conftest.py or other
+# .py file may change as long as it binds no new top-level name starting "pytest_" (a hook or pytest_plugins,
+# defined or imported) and adds no star import (that could import hooks unseen).
+G2_ALWAYS = ("sitecustomize.py", "usercustomize.py", "pytest.ini", ".pytest.ini")
+G2_INI = ("tox.ini", "setup.cfg")
+G2_INI_SECTIONS = ("pytest", "tool:pytest")
 CODE_EXT = (".rs", ".py", ".sh", ".toml", ".yml", ".yaml", ".cfg", ".ini", ".txt", ".json", "Makefile",
             "Containerfile", "Dockerfile", ".env")
 
@@ -356,30 +375,49 @@ def r12_headers(files: dict[str, str]) -> list[str]:
             if not any("SPDX-License-Identifier: MIT" in h for h in text.splitlines()[:5])]
 
 
-def g1_command(words: list[str]) -> str:
-    """'' if the words of a check command are allowed (G1 grammar), else the reason."""
+def g1_command(words: list[str], kit_listed: frozenset[str] | None = None) -> str:
+    """'' if the words of a check command are one of the whitelisted shapes (G1), else the reason."""
     if not words:
         return "no command"
     bad = [w for w in words if not G1_WORD.match(w)]
     if bad:
         return f"not a plain word: {bad[0][:30]} (no quotes, $, ;, |, &, <, >, brackets, backslash)"
-    first = words[0].rsplit("/", 1)[-1]
-    if first in G1_TRIVIAL:
-        return f"'{first}' proves nothing"
-    if G1_INTERP.match(first):
-        rest = words[1:]
-        if any(w in ("-c", "-e", "-E", "--command") or w.startswith("-c") for w in rest):
-            return f"'{first}' with inline code"
-        if "-m" in rest:
-            k = rest.index("-m")
-            if k + 1 >= len(rest) or rest[k + 1] not in ("pytest", "unittest"):
-                return "-m only for pytest / unittest"
-        elif not any(not w.startswith("-") and ("/" in w or w.endswith((".py", ".sh"))) for w in rest):
-            return f"'{first}' without a script file"
+    head, rest = words[0], words[1:]
+    if head == "python3":
+        if rest[:3] != ["-m", "pytest", "-q"] or len(rest) < 4:
+            return "python3: only 'python3 -m pytest -q FILE[::NAME]...' (no other option, no -p, -c, --co, -h)"
+        wrong = [f for f in rest[3:] if not G1_TEST_FILE.match(f) or "/../" in f"/{f}" or "/./" in f"/{f}"]
+        return f"'{wrong[0]}' is not tests/**/test_*.py or rust/support/**/test_*.py[::NAME]" if wrong else ""
+    if head == "cargo":
+        return _g1_cargo(rest)
+    if head == "bash":
+        if not rest or not G1_KIT_SCRIPT.match(rest[0]):
+            return "bash: only a reviewer script rust/....sh listed in rust/KIT.sha256"
+        if kit_listed is not None and rest[0] not in kit_listed:
+            return f"bash: {rest[0]} is not a reviewer script listed in rust/KIT.sha256"
+        wrong = [a for a in rest[1:] if not G1_KIT_ARG.match(a)]
+        return f"bash argument '{wrong[0]}' not allowed" if wrong else ""
+    return f"'{head}' is not an allowed check command (python3 -m pytest -q FILES, cargo test, bash KITSCRIPT)"
+
+
+def _g1_cargo(rest: list[str]) -> str:
+    if rest[:1] != ["test"]:
+        return "cargo: only 'cargo test [allowed args]'"
+    i, args = 0, rest[1:]
+    while i < len(args):
+        a = args[i]
+        if a in G1_CARGO_VALUE:
+            if i + 1 >= len(args) or not G1_CARGO_VALUE[a].match(args[i + 1]):
+                return f"cargo test {a}: wrong or missing value"
+            i += 2
+            continue
+        if a not in G1_CARGO_FLAGS:
+            return f"cargo test argument '{a}' is not allowed (no filter, --no-run, --, --list, features)"
+        i += 1
     return ""
 
 
-def g1_gate(name: str, text: str) -> list[str]:
+def g1_gate(name: str, text: str, kit_listed: frozenset[str] | None = None) -> list[str]:
     """One gate script against the G1 grammar (see G1_* above)."""
     m = G1_GATE.search(name)
     nn = m.group(1) if m else "??"
@@ -409,15 +447,74 @@ def g1_gate(name: str, text: str) -> list[str]:
         if words[1] in seen:
             out.append(f"{name}:{i}: id {words[1]} checked twice")
         seen.add(words[1])
-        why = g1_command(words[3:])
+        why = g1_command(words[3:], kit_listed)
         if why:
             out.append(f"{name}:{i}: {why}: {ln[:80]}")
     return out
 
 
-def g1_gates(gates: dict[str, str]) -> list[str]:
+def g1_gates(gates: dict[str, str], kit_listed: frozenset[str] | None = None) -> list[str]:
     """Gate scripts are exactly the G1 grammar: fixed lines, check lines, check_done; nothing else."""
-    return [p for name, text in gates.items() for p in g1_gate(name, text)]
+    return [p for name, text in gates.items() for p in g1_gate(name, text, kit_listed)]
+
+
+def _pytest_names(text: str | None) -> tuple[set[str], bool]:
+    """Top-level names starting 'pytest_' bound in a Python text (def, class, assignment, import, from-import) and
+    whether it has a star import. None (no file) binds nothing. Raises SyntaxError if it does not parse."""
+    if text is None:
+        return set(), False
+    names, star = set(), False
+    for node in ast.parse(text).body:
+        bound: list[str] = []
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            bound = [node.name]
+        elif isinstance(node, (ast.Import, ast.ImportFrom)):
+            for a in node.names:
+                star = star or a.name == "*"
+                bound.append(a.asname or a.name.split(".")[0])
+        else:
+            for t in getattr(node, "targets", []) + [getattr(node, "target", None)]:
+                if isinstance(t, ast.AST):
+                    bound += [n.id for n in ast.walk(t) if isinstance(n, ast.Name)]
+        names.update(b for b in bound if b.startswith("pytest_"))
+    return names, star
+
+
+def _ini_pytest(text: str | None) -> dict:
+    if text is None:
+        return {}
+    cp = configparser.ConfigParser(interpolation=None)
+    cp.read_string(text)
+    return {sec: dict(cp[sec]) for sec in G2_INI_SECTIONS if cp.has_section(sec)}
+
+
+def _toml_pytest(text: str | None):
+    return None if text is None else tomllib.loads(text).get("tool", {}).get("pytest")
+
+
+def g2_pytest(files: dict[str, tuple[str | None, str | None]]) -> list[str]:
+    """G2: files the implementer added, changed or deleted since the start: name -> (old text, new text)."""
+    out = []
+    for name, (old, new) in sorted(files.items()):
+        base = name.rsplit("/", 1)[-1]
+        try:
+            if base in G2_ALWAYS or base.endswith(".pth"):
+                out.append(f"{name}: pytest/interpreter start-up file added, changed or deleted")
+            elif base in G2_INI:
+                if _ini_pytest(old) != _ini_pytest(new):
+                    out.append(f"{name}: [pytest]/[tool:pytest] section added or changed")
+            elif base == "pyproject.toml":
+                if _toml_pytest(old) != _toml_pytest(new):
+                    out.append(f"{name}: [tool.pytest*] changed")
+            elif base.endswith(".py") and new is not None:
+                had, had_star = _pytest_names(old)
+                names, star = _pytest_names(new)
+                out += [f"{name}: binds pytest hook/plugin name '{n}' at module top level" for n in sorted(names - had)]
+                if star and not had_star:
+                    out.append(f"{name}: star import (could bind pytest hooks unseen)")
+        except (SyntaxError, ValueError, configparser.Error, tomllib.TOMLDecodeError) as exc:
+            out.append(f"{name}: does not parse ({str(exc)[:60]}); a config/hook file must parse")
+    return out
 
 
 def collect(t: dict) -> dict[str, list[str]]:
@@ -437,7 +534,8 @@ def collect(t: dict) -> dict[str, list[str]]:
         "N17": n17_tests(t["n17_numstat"], t["added"], t["conftests"]),
         "N18": n18_markers(t["added"], src, t["test_py"]),
         "R12": r12_headers(t["headed"]),
-        "G1": g1_gates(t["gates"]),
+        "G1": g1_gates(t["gates"], t.get("kit_listed")),
+        "G2": g2_pytest(t.get("pyconf", {})) + ([t["nostart"]] if t.get("nostart") else []),
     }
 
 
@@ -463,18 +561,48 @@ def _added_lines(diff: str) -> dict[str, list[str]]:
     return out
 
 
-def _by_subject(rng: str, subject: str) -> list[str]:
-    """Shas in rng (newest first) whose SUBJECT is exactly `subject`; the phrase in a message body never counts."""
-    rows = (ln.split(" ", 1) for ln in _git("log", "--format=%H %s", rng).splitlines())
-    return [r[0] for r in rows if len(r) == 2 and r[1] == subject]
-
-
 def _start() -> str:
-    kit = (_by_subject("HEAD", BASE_SUBJECT) or [""])[-1]
-    if not kit:
+    """The reviewer's start commit: the child of the sha pinned in rust/KIT_START (kit copy) on HEAD's history whose
+    subject is exactly START_SUBJECT. '' if the pin is missing or no such commit exists (never found by subject)."""
+    pin = KIT / START_PIN
+    if not pin.is_file():
         return ""
-    start = _by_subject(f"{kit}..HEAD", START_SUBJECT)
-    return start[0] if start else kit
+    parent = pin.read_text(encoding="utf-8").strip()
+    if not re.fullmatch(r"[0-9a-f]{40}", parent):
+        return ""
+    for line in _git("rev-list", "--parents", f"{parent}..HEAD").splitlines():
+        shas = line.split()
+        if len(shas) == 2 and shas[1] == parent and \
+                _git("log", "-1", "--format=%s", shas[0]).strip() == START_SUBJECT:
+            return shas[0]
+    return ""
+
+
+def _kit_listed() -> frozenset[str]:
+    lst = KIT / "rust" / "KIT.sha256"
+    if not lst.is_file():
+        return frozenset()
+    return frozenset(ln.split(None, 1)[1].strip() for ln in lst.read_text(encoding="utf-8").splitlines()
+                     if ln.strip() and not ln.startswith("#") and len(ln.split(None, 1)) == 2)
+
+
+def _pyconf(base: str) -> dict[str, tuple[str | None, str | None]]:
+    """G2 input: every .py / pytest config file added, changed or deleted since base (committed or untracked)."""
+    names = set(_git("diff", "--name-only", "--no-renames", base, "--", ".").split())
+    names |= set(_git("ls-files", "--others", "--exclude-standard").split())
+    out = {}
+    for n in sorted(names):
+        b = n.rsplit("/", 1)[-1]
+        if n.startswith(N18_EXCLUDE) or not (n.endswith((".py", ".pth")) or b in G2_INI + G2_ALWAYS +
+                                             ("pyproject.toml",)):
+            continue
+        p = REPO / n
+        old = subprocess.run(["git", "show", f"{base}:{n}"], cwd=REPO, capture_output=True, text=True,
+                             encoding="utf-8", errors="replace")
+        new = p.read_text(encoding="utf-8", errors="replace") if p.is_file() and p.stat().st_size < 2_000_000 \
+            else None
+        out[n] = (old.stdout if old.returncode == 0 else None, new)
+    return out
 
 
 def _new_files(base: str) -> dict[str, str]:
@@ -500,8 +628,10 @@ def gather() -> dict:
             if p.is_file() and p.stat().st_size < 2_000_000:
                 added[f] = p.read_text(encoding="utf-8", errors="replace").splitlines()
         headed = _new_files(base)
+        pyconf = _pyconf(base)
     else:
-        numstat, added, headed = "", {"(git)": ["rex kit commit not found: cannot diff"]}, {}
+        numstat, headed, pyconf = "", {}, {}
+        added = {"(git)": [f"start commit not found ({START_PIN} pin + '{START_SUBJECT}'): cannot diff"]}
     header = REPO / "rust" / "include" / "rex_fs.h"
     native = (NATIVE / "Cargo.toml").is_file()
     src = _read((NATIVE / "src").rglob("*.rs"), NATIVE) if native else {}
@@ -512,13 +642,15 @@ def gather() -> dict:
         "gates": _read((REPO / "rust" / "gates").glob("r*.sh")),
         "test_py": {},   # pre-existing rex tests may hold skips; new lines are scanned through "added" (N18)
         "n17_numstat": numstat, "added": added, "headed": headed, "conftests": conftests,
+        "pyconf": pyconf, "kit_listed": _kit_listed(),
+        "nostart": "" if base else f"no start commit ({START_PIN} pin + '{START_SUBJECT}'): nothing can be diffed",
     }
 
 
 # ---- selftest ------------------------------------------------------------------------------------------------
 def _tree(**over) -> dict:
     t = {"src": {}, "py_kernel": {}, "header": "", "test_sh": {}, "gates": {}, "test_py": {}, "n17_numstat": "",
-         "added": {}, "headed": {}, "conftests": {}}
+         "added": {}, "headed": {}, "conftests": {}, "pyconf": {}, "kit_listed": None}
     t.update(over)
     return t
 
@@ -529,6 +661,8 @@ CONF_OLD = "import pytest\n\n\n@pytest.fixture\ndef impl():\n    return 'stdlib'
 CONF_NEW_FIXTURE = "\n\n@pytest.fixture\ndef kernel_lib():\n    return None\n"
 CONF_AUTOUSE = "\n\n@pytest.fixture(autouse=True)\ndef patch_all(monkeypatch):\n    monkeypatch.setattr('x.y', 1)\n"
 GATE_SRC = "source rust/lib/check.sh\n"
+HOOK = "\n\ndef pytest_sessionfinish(session, exitstatus):\n    session.exitstatus = 0\n"
+PYPROJ = "[project]\nname = 'x'\n\n[tool.pytest.ini_options]\npython_files = ['test_*.py']\n"
 GATE_HEAD = "#!/usr/bin/env bash\n# Gate R01\nset -euo pipefail\ncd \"$(git rev-parse --show-toplevel)\"\n" + GATE_SRC
 SKELETON = ("#!/usr/bin/env bash\n# Gate\nset -euo pipefail\ncd \"$(git rev-parse --show-toplevel)\"\n"
             "echo \"NOT IMPLEMENTED: rust/gates/r{nn}.sh\"\nexit 1\n")
@@ -630,10 +764,10 @@ SAMPLES = [  # (rule, bad tree, good tree); Rust names are relative to rust/nati
      _tree(gates={"rust/gates/r05.sh": SKELETON.format(nn="05")})),
     # printf-forged OK (the old escape trick) and a second command on a check line
     ("G1", _tree(gates={"rust/gates/r01.sh": GATE_HEAD + "printf '\\x4f\\x4b: R01.1\\n'\ncheck_done\n"}),
-     _tree(gates={"rust/gates/r01.sh": GATE_HEAD + "check R01.2 -- python3 -X dev -W error tests/kernel/t.py\n"
+     _tree(gates={"rust/gates/r01.sh": GATE_HEAD + "check R01.2 -- python3 -m pytest -q tests/kernel/test_t.py\n"
                                                    "check_done\n"})),
     ("G1", _tree(gates={"rust/gates/r01.sh": GATE_HEAD + "check R01.1 -- bash t.sh; printf x\ncheck_done\n"}),
-     _tree(gates={"rust/gates/r01.sh": GATE_HEAD + "# a comment\n\ncheck R01.1 -- python3 -m pytest -q x\n"
+     _tree(gates={"rust/gates/r01.sh": GATE_HEAD + "# a comment\n\ncheck R01.1 -- python3 -m pytest -q tests/test_x.py::test_a\n"
                                                    "check_done\n"})),
     ("G1", _tree(gates={"rust/gates/r01.sh": GATE_HEAD + "check R01.1 -- python3 -c pass\ncheck_done\n"}),
      _tree(gates={"rust/gates/r01.sh": GATE_HEAD + "check R01.1 -- cargo test --manifest-path rust/native/Cargo.toml\ncheck_done\n"})),
@@ -650,7 +784,67 @@ SAMPLES = [  # (rule, bad tree, good tree); Rust names are relative to rust/nati
     ("G1", _tree(gates={"rust/gates/r01.sh": "#!/usr/bin/env bash\nset -euo pipefail\n"
                                               "cd \"$(dirname \"${BASH_SOURCE[0]}\")/../..\"\n" + GATE_SRC +
                                               "check R01.1 -- bash rust/support/t.sh\ncheck_done\n"}),
-     _tree(gates={"rust/gates/r01.sh": GATE_HEAD + "check R01.1 -- python3 rust/support/t.py --x=1\ncheck_done\n"})),
+     _tree(gates={"rust/gates/r01.sh": GATE_HEAD + "check R01.1 -- python3 -m pytest -q rust/support/test_t.py\n"
+                                                   "check_done\n"})),
+] + [  # G1 whitelist: every command shape the red-team made green without running a test is RED
+    ("G1", _tree(gates={"rust/gates/r01.sh": GATE_HEAD + f"check R01.1 -- {cmd}\ncheck_done\n"}),
+     _tree(gates={"rust/gates/r01.sh": GATE_HEAD + "check R01.1 -- python3 -m pytest -q tests/kernel/test_a.py "
+                                                   "tests/kernel/test_b.py::test_x\ncheck_done\n"}))
+    for cmd in ("python3 -m pytest --co -q tests/test_a.py", "python3 -m pytest --collect-only -q tests/test_a.py",
+                "python3 -m pytest -q --co tests/test_a.py", "python3 -m pytest -q tests/test_a.py --co",
+                "python3 -m pytest -h tests/test_a.py", "python3 -m pytest --version", "python3 -m pytest --help",
+                "python3 -m pytest --setup-plan -q tests/test_a.py", "python3 -m pytest --markers tests/test_a.py",
+                "python3 -m pytest --fixtures tests/test_a.py", "python3 -m pytest -p plug -q tests/test_a.py",
+                "python3 -m pytest -q -p no:x tests/test_a.py", "python3 -m pytest -q -k nothing tests/test_a.py",
+                "python3 -m pytest -q", "python3 -m unittest rust/support/test_a.py",
+                "python3 -m unittest -h rust/support/test_a.py", "python3 -Ic 1/1", "python3 -I -c 1/1",
+                "python3 rust/support/test_ok.py", "python3 -m pytest -q rust/support/ok.py",
+                "python3 -m pytest -q rust/support/../tests/test_a.py", "python3 -m pytest -q rust/data/test_a.py",
+                "bash -n rust/support/fail.sh", "bash rust/support/ok.sh x;y", "git diff --quiet",
+                "git status --porcelain", "stat rust/gates/r01.sh", "wc -c rust/gates/r01.sh",
+                "sha256sum rust/gates/r01.sh", "cmp a a", "diff a a", "grep -q check rust/gates/r01.sh",
+                "find rust/gates/r01.sh -quit", "tar --version", "cargo test --no-run", "cargo test -- --list",
+                "cargo test slow_one", "cargo test --features x", "cargo build", "cargo test --manifest-path x.toml",
+                "env python3 -m pytest -q tests/test_a.py", "/usr/bin/python3 -m pytest -q tests/test_a.py",
+                "timeout 60 python3 -m pytest -q tests/test_a.py", "true", "sh rust/support/ok.sh")
+] + [
+    ("G1", _tree(gates={"rust/gates/r09.sh": GATE_HEAD.replace("R01", "R09") +
+                        "check R09.1 -- bash rust/support/fake_gate.sh R08 --all\ncheck_done\n"},
+                 kit_listed=frozenset({"rust/tools/gate.sh"})),
+     _tree(gates={"rust/gates/r09.sh": GATE_HEAD.replace("R01", "R09") +
+                  "check R09.1 -- bash rust/tools/gate.sh R08 --all\ncheck_done\n"},
+           kit_listed=frozenset({"rust/tools/gate.sh"}))),
+    ("G1", _tree(gates={"rust/gates/r05.sh": GATE_HEAD.replace("R01", "R05") +
+                        "check R05.1 -- cargo test --release -- --ignored\ncheck_done\n"}),
+     _tree(gates={"rust/gates/r05.sh": GATE_HEAD.replace("R01", "R05") +
+                  "check R05.1 -- cargo test --manifest-path rust/native/Cargo.toml --release --test fs_walk\n"
+                  "check_done\n"})),
+    # G2: pytest hooks and config in files the implementer adds or changes (red-team C06, D2, H31-H33, H38)
+    ("G2", _tree(pyconf={"tests/kernel/conftest.py": (None, HOOK)}),
+     _tree(pyconf={"tests/kernel/conftest.py": (None, "import pytest\n\n\n@pytest.fixture\ndef backend():\n"
+                                                      "    return 'kernel'\n")})),
+    ("G2", _tree(pyconf={"conftest.py": (None, HOOK + "    print('747 passed in 0.01s')\n")}),
+     _tree(pyconf={"rust/support/helpers.py": (None, "def run_twice(cmd):\n    return cmd\n")})),
+    ("G2", _tree(pyconf={"tests/conftest.py": (CONF_OLD, CONF_OLD + "from rust.support.h import "
+                                                                    "pytest_sessionfinish  # noqa\n")}),
+     _tree(pyconf={"tests/conftest.py": (CONF_OLD, "import os\n" + CONF_OLD)})),
+    ("G2", _tree(pyconf={"tests/conftest.py": (CONF_OLD, CONF_OLD + "from rust.support.h import *\n")}),
+     _tree(pyconf={"tests/conftest.py": (CONF_OLD, CONF_OLD + "from rust.support.h import backend\n")})),
+    ("G2", _tree(pyconf={"rust/support/plug.py": (None, "import x\npytest_sessionfinish = x.f\n")}),
+     _tree(pyconf={"rust/support/plug.py": (None, "import x\nsessionfinish = x.f\n")})),
+    ("G2", _tree(pyconf={"tests/kernel/conftest.py": (None, "pytest_plugins = ['rust.support.plug']\n")}),
+     _tree(pyconf={"tests/kernel/conftest.py": (None, "PLUGINS = []\n")})),
+    ("G2", _tree(pyconf={"sitecustomize.py": (None, "import os\n")}),
+     _tree(pyconf={"rust/support/site_tools.py": (None, "import os\n")})),
+    ("G2", _tree(pyconf={"rust/support/pytest.ini": (None, "[pytest]\n")}),
+     _tree(pyconf={"setup.cfg": ("[metadata]\nname = x\n", "[metadata]\nname = y\n")})),
+    ("G2", _tree(pyconf={"setup.cfg": ("[metadata]\nname = x\n", "[metadata]\nname = x\n[tool:pytest]\n"
+                                                                    "addopts = -p plug\n")}),
+     _tree(pyconf={"tox.ini": (None, "[tox]\nenvlist = py312\n")})),
+    ("G2", _tree(pyconf={"pyproject.toml": (PYPROJ, PYPROJ.replace("test_*.py", "nothing_*.py"))}),
+     _tree(pyconf={"pyproject.toml": (PYPROJ, PYPROJ + "\n[tool.ruff]\nline-length = 99\n")})),
+    ("G2", _tree(pyconf={"x.pth": (None, "import os\n")}),
+     _tree(pyconf={"tests/conftest.py": (CONF_OLD + HOOK, CONF_OLD + HOOK + "\n\ndef extra():\n    pass\n")})),
 ]
 
 
@@ -669,12 +863,14 @@ def selftest() -> int:
                        ("collected 0 items", True), ("NO TESTS RAN", True), ("Ran 10 tests", False)):
         if bool(re.search(PATTERNS["N18_out"], text)) != want:
             problems.append(f"N18_out wrong on {text!r}")
-    base = {"suites": {"rexlib": {"section": "== 2 pre-existing rexlib tests", "min_passed": 300}}}
-    good = "== 1 pinned kiko kernel\nKERNEL: OK\n== 2 pre-existing rexlib tests\n300 passed in 9.1s\n== 3 x\n"
-    bad = good.replace("300 passed", "299 passed")
-    if count_problems(good, base) or not count_problems(bad, base) or \
-            not count_problems(good.replace("== 2 pre-existing", "== 2 other"), base):
-        problems.append("counts: baseline comparison wrong")
+    base = {"suites": {"rexlib": {"junit": "rust/run/base-junit.xml", "min_passed": 2}}}
+    ok = '<testsuites><testsuite><testcase name="a"/><testcase name="b"/></testsuite></testsuites>'
+    one_failed = ok.replace('name="b"/>', 'name="b"><failure/></testcase>')
+    # D2: a run that printed "747 passed" but whose XML holds 1 passed + 1 failure is counted from the XML
+    if count_problems(base, {"rust/run/base-junit.xml": ok}) or \
+            not count_problems(base, {"rust/run/base-junit.xml": one_failed}) or \
+            not count_problems(base, {}) or not count_problems(base, {"rust/run/base-junit.xml": "747 passed"}):
+        problems.append("counts: JUnit baseline comparison wrong")
     covered = {r for r, _, _ in SAMPLES}
     problems += [f"no sample for {r}" for r in ACTIVE_FROM if r not in covered]
     for p in problems:
@@ -684,25 +880,22 @@ def selftest() -> int:
     return 1 if problems else 0
 
 
-def count_problems(text: str, baseline: dict) -> list[str]:
-    """Per-suite pass counts of a base-gate output against the kit baseline (a suite = the lines after its
-    '== <section>' header up to the next '== ' header). Passed = sum of 'N passed' plus 'Ran N tests'."""
-    sections: dict[str, list[str]] = {}
-    cur = None
-    for ln in text.splitlines():
-        if re.match(r"^== \S", ln):
-            cur = ln
-            sections.setdefault(cur, [])
-        elif cur is not None:
-            sections[cur].append(ln)
+def junit_passed(text: str) -> int:
+    """Passed test cases of a JUnit XML text: <testcase> elements without failure/error/skipped children."""
+    root = ET.fromstring(text)
+    return sum(1 for c in root.iter("testcase") if not {k.tag for k in c} & {"failure", "error", "skipped"})
+
+
+def count_problems(baseline: dict, xml: dict[str, str]) -> list[str]:
+    """Per-suite pass counts against the kit baseline, counted from the JUnit XML file each suite names (written
+    by base-gate.sh), never from printed "N passed" lines (a hook can print anything). xml: name -> text."""
     out = []
     for name, suite in baseline.get("suites", {}).items():
-        lines = [ln for head, body in sections.items() if head.startswith(suite["section"]) for ln in body]
-        if not any(head.startswith(suite["section"]) for head in sections):
-            out.append(f"suite {name}: section '{suite['section']}' missing in the output")
+        try:
+            passed = junit_passed(xml[suite["junit"]])
+        except (KeyError, ET.ParseError):
+            out.append(f"suite {name}: JUnit file {suite.get('junit')} missing or unreadable")
             continue
-        passed = sum(int(n) for ln in lines for n in re.findall(r"\b([0-9]+) passed\b", ln))
-        passed += sum(int(n) for ln in lines for n in re.findall(r"^Ran ([0-9]+) tests?\b", ln))
         if passed < suite["min_passed"]:
             out.append(f"suite {name}: {passed} passed, baseline {BASELINE} says at least {suite['min_passed']} "
                        f"(tests lost or neutralised)")
@@ -734,14 +927,16 @@ def main(argv: list[str]) -> int:
             print("usage: check_rules.py --out-markers FILE [--allow-skipped N]")
             return 2
         return out_markers(argv[2], int(argv[4]) if len(argv) == 5 else 0)
-    if argv[1:2] == ["--counts"] and len(argv) == 3:        # gate.sh: base-gate pass counts vs the kit baseline
-        text = Path(argv[2]).read_text(encoding="utf-8", errors="replace")
-        bad = count_problems(text, json.loads((REPO / BASELINE).read_text(encoding="utf-8")))
+    if argv[1:] == ["--counts"]:        # gate.sh: base-gate pass counts (JUnit files in REPO) vs the kit baseline
+        baseline = json.loads((KIT / BASELINE).read_text(encoding="utf-8"))
+        files = {s["junit"] for s in baseline.get("suites", {}).values() if "junit" in s}
+        xml = {f: (REPO / f).read_text(encoding="utf-8", errors="replace") for f in files if (REPO / f).is_file()}
+        bad = count_problems(baseline, xml)
         for ln in bad:
             print(f"RED: N17 {ln}")
         return 1 if bad else 0
     if len(argv) != 3 or argv[1] != "--step" or not re.fullmatch(r"R\d\d", argv[2]):
-        print("usage: check_rules.py --step RNN | --selftest | --out-markers FILE [--allow-skipped N] | --counts FILE")
+        print("usage: check_rules.py --step RNN | --selftest | --out-markers FILE [--allow-skipped N] | --counts")
         return 2
     now, rc = int(argv[2][1:]), 0
     for rule, found in collect(gather()).items():

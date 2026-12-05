@@ -12,34 +12,38 @@ R04 = S17, R05 = S18, R06 = S19, R07 = S20, R08 = S21, R09 = S22.
 
 ## Rules for every step
 1. **Two commits per step, in this order.** `RNN: tests - <what>`: the tests and `rust/gates/rNN.sh`, no product
-   code; the gate MUST be RED at this commit (the reviewer checks the CI run). Then `RNN: code - <what>`: the code
-   and the `rust/docs/WORKLOG.md` line; gate GREEN. Later fixes: `RNN: review fix - <what>`. Questions:
+   code; the gate MUST be RED at this commit (the CI run asserts it and succeeds only then). Then `RNN: code - <what>`: the code
+   and the `rust/docs/WORKLOG.md` line; gate GREEN (more `RNN: code` commits until CI is green). A reviewer finding:
+   `RNN: review fix - <finding id> <what>` (the id must be in `rust/reviews/RNN-*.md`). Questions:
    `RNN: question N`. No other subject form; no merge commits; author AND committer
    `Peter Kokosharov <peter.kokosharov@gmail.com>`; trailer line `AI-Models: openai/gpt-5.4` in every commit message.
    Files per kind (checked per commit): `RNN: tests` touches only `tests/`, `rust/support/`, `rust/data/`,
    `rust/gates/`; `RNN: question N` only `rust/questions/`; `RNN: code` nothing in those four folders;
-   `RNN: review fix` anything that is not kit. Never add or remove a line in a test file that existed before the
+   `RNN: review fix` anything that is not kit; an empty tests commit is RED. Never add or remove a line in a test file that existed before the
    step: new tests go into new files (N17). At ACCEPT the reviewer freezes every file your step added under
    `tests/`, `rust/support/` and `rust/data/` (and the gate script).
 2. **`rust/gates/rNN.sh`** is exactly the G1 grammar (`rust/RULES.md`): the shebang, its comment block,
    `set -euo pipefail`, `cd "$(git rev-parse --show-toplevel)"`, `source rust/lib/check.sh`, one line
    `check RNN.k -- <command>` per check id `[RNN.k]` below that is not marked "(kit)", then `check_done`; nothing
-   else (no echo, printf, variables, quotes, pipes, functions). A command is a test script or test runner with plain
-   arguments, e.g. `check R01.1 -- python3 -X dev -W error rust/support/bench_twice.py`; trivially true commands
-   are refused. Only `check` prints OK lines, signed with a per-run token that only `gate.sh` knows. Ids marked
+   else (no echo, printf, variables, quotes, pipes, functions). A command is only `python3 -m pytest -q FILE...`
+   (FILE = `tests/**/test_*.py` or `rust/support/**/test_*.py`), `cargo test` with allowed arguments, or `bash` of a
+   reviewer script listed in `rust/KIT.sha256` (RULES.md G1), e.g.
+   `check R01.1 -- python3 -m pytest -q rust/support/test_bench_twice.py`; a check that passes no test is RED. Only `check` prints OK lines, signed with a per-run token that only `gate.sh` knows. Ids marked
    "(kit)" are run by `gate.sh` itself. `rNN.sh` is written in `RNN: tests` and changed later only in `RNN: review fix`
    commits (never in `RNN: code`, never in a commit of another step). Gate scripts run from the rex root with
-   `rust/run/kernel.env` exported (`KIKO_KERNEL_LIB`, `REX_KERNEL_PY`: put it first on `PYTHONPATH` to import
-   `kikokernel`).
+   `rust/run/kernel.env` exported (`KIKO_KERNEL_LIB`, `REX_KERNEL_PY`); the kit puts the repo root and
+   `REX_KERNEL_PY` on pytest's `pythonpath`, so tests `import kikokernel` directly.
 3. **Evidence is CI, not your logs.** Every push to `rust-lib` runs `.github/workflows/rex-kernel-gates.yml` (kit):
-   the gate of the step named in the newest commit subject, on Linux, against the pinned kiko commit. Your
+   the gate of the step named in the newest commit subject, from the trusted KIT_BASE copy of the kit, on Linux,
+   against the pinned kiko commit. Your
    `rust/run/` logs are for you; the reviewer never trusts them. Never write "verified", "passed" or "GREEN"
    anywhere unless the gate printed it in that run.
-4. New Python tests run as `python3 -X dev -W error` (N12) with the dev venv (`.venv-test`, TESTING.md). "Both
+4. New Python tests are pytest files run by the kit with the dev venv (`.venv-test`, TESTING.md); N12's
+   `-X dev -W error` strictness goes into the test itself (`warnings.simplefilter("error")` in a fixture). "Both
    backends" = every such test runs once with the stdlib HTTP backend and once with the kernel backend (pytest
    fixture `backend` in a NEW conftest under `tests/kernel/` or a parametrized fixture in your new test files; the
    pre-existing `tests/conftest.py` may only gain imports and new fixtures/functions, never a hook, an autouse
-   fixture or a collection filter, N17). Budgets only from
+   fixture or a collection filter, N17; no `pytest_*` name in any file you add or change, G2). Budgets only from
    `rust/budgets.toml` (stdlib `tomllib`), never a number limit in a script (N14). `SKIPPED:` lines only as
    `budgets.toml [skips]` allows (all empty). Any skip/xfail/ignore marker in test output makes the gate RED (N18).
 5. **Your files**: helpers (mock routes, generators, small scripts) in `rust/support/`; generated goldens (from
