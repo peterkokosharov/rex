@@ -69,17 +69,25 @@ the kiko commit pinned in `rust/KERNEL.pin`. You never change, commit to, fetch 
    named tests, all passed, none skipped, and the child process ended normally with the matching exit code (a
    test that ends the process early is RED). Benchmarks and probes are therefore pytest tests that call your
    support code; import your helpers as `rust.support.<module>` / `tests.<...>` (the repo root is on `sys.path`,
-   test folders are not). No early exit (`os._exit` in any spelling, `sys.exit`, `pytest.exit`), no
-   `globals()`/`exec`/`importlib`/`sys.modules`/`getattr` on modules with a built name, no `gc`, `ctypes`,
-   `inspect`, frames (`sys._getframe`, `f_back`, `__globals__`, `__closure__`), no `pytestconfig`/`pluginmanager`,
-   no `sys.argv`, nothing that names JUnit or `rust/run` in test code (G2); product code you add or change may not
-   use `gc`, `ctypes`, `sys._getframe`, frames/closures, `pluginmanager`, `os._exit`/`os.abort` in any spelling,
-   or `setattr` on modules either (G2, product list); and no file named like a kit/kernel module
-   (`kikokernel.py`, `pytest.py`, ...) anywhere (G3). In the tests commit each pytest check must fail by ASSERTION
-   (an `AssertionError` raised in a named test, as the signed record reports it); a test that cannot even be
-   imported (ImportError, SyntaxError, a fixture error) or that fails by another exception (also `pytest.fail`)
-   does not count as RED and the CI run fails: import code that does not exist yet inside try/except ImportError
-   and assert on it.
+   test folders are not). A test file may use only what the G2 ALLOWLIST lists (`rust/RULES.md` G2,
+   `rust/tools/check_allow.py`; anything else is RED with its rule id): `pytest.raises/mark.parametrize/fixture/
+   approx/param`, a fixed set of stdlib modules (no `os`, `sys`, `subprocess`, `threading`, `gc`, `ctypes`,
+   `importlib`, `inspect`, `functools`, `operator`, `types`, `contextlib`, ...), your product packages,
+   `kikokernel`, `rust.support.*`, `tests.*`; no dunder or private attribute, no `getattr`/`setattr`/`eval`/
+   `exec`, no exception classes, no attribute assignment except on `self`, no conftest.py at all (fixtures go into
+   the test file). Subprocesses, servers and threads live in helpers below `rust/support/` that a test calls;
+   helpers and product code may not use reflection (no `gc`, `ctypes`, `importlib`, `pytest`, `sys.modules`,
+   frames, dunders, computed `getattr`; G2). No file named like a kit/kernel module (`kikokernel.py`,
+   `pytest.py`, ...) anywhere (G3). Every test file declares the product functions it tests:
+   `KIT_COVERS = ("rexlib/rexlib/wire/sse.py::parse", ...)`; on the code commit the kit runs each pytest check line
+   again against null versions of those functions (`return None`, a zero value, a raise) and the line is RED
+   ("vacuous test", G4) unless every mutant makes a named test fail by its own assertion and every named test
+   catches at least one mutant that way. A process your tests start must have ended when the test process ends.
+   In the tests commit EVERY named test of each pytest check must fail by its own ASSERTION (exactly
+   `AssertionError`, raised in the test file itself, as the signed record reports it); a test that cannot even be
+   imported (ImportError, SyntaxError, a fixture error), that fails by another exception (also `pytest.fail` or an
+   assert inside product or helper code) or that passes does not count as RED and the CI run fails: import code
+   that does not exist yet inside try/except ImportError and assert on it.
    Never add or remove a line in a test file that existed before (N17): new tests go into new files. Run the gate:
    it must be RED because the code is missing. Commit `RNN: tests - <what>`, push. The CI run succeeds only if
    the gate was RED (the workflow asserts it; a GREEN gate on a tests commit fails the run).
@@ -133,8 +141,9 @@ or would have to change for a reason outside the step; the same gate stays RED a
 ## 5. How we review (reviewer: Opus; nothing here is for the implementer to edit)
 - **Never ask the owner to run commands; owner acts are only push and GitHub settings.** Everything else (venv,
   tests, kit checks, freezes, tags) the reviewer does itself.
-- **Before hand-off** (reviewer): run `python3 -I rust/tools/selftest_kit.py` and
-  `python3 -I rust/tools/check_rules.py --selftest` (both must end OK); kikolib phase accepted (kiko S12 audit) ->
+- **Before hand-off** (reviewer): run `python3 -I rust/tools/selftest_kit.py`,
+  `python3 -I rust/tools/selftest_cheats.py` and `python3 -I rust/tools/check_rules.py --selftest` (all must end
+  OK); kikolib phase accepted (kiko S12 audit) ->
   write the accepted kiko sha and the sha256 of its `rust/include/kiko_kernel.h` into `rust/KERNEL.pin`;
   `check_kit.py --update`; `KIT:` commit; create `rust-lib` from it, pin and freeze, and make the commit
   `KIT: rust-lib start` (exactly that subject; owner identity, trailer `AI-Models: claude-opus-5-5`), then tag it:
@@ -228,32 +237,50 @@ The kit can only prove what the repository lets it prove. Before the executor ge
   count) over an inherited pipe, keyed by a random per-run key that travels over a second pipe (never env or
   argv). The parent rejects a missing, unsigned, short or contradicting record set and a child exit code that
   does not match, writes the JUnit file itself after the child exited and prints its sha256, which check_junit.py
-  verifies. A tests-commit RED counts only with the type `builtins.AssertionError` from those records. Still
-  possible in-process: code running inside the child (a test, a conftest, product code it imports) shares memory
-  with the plugin and could find the key (gc, frames, ctypes) and forge the whole record stream; a conftest
-  hookwrapper can rewrite a report before the plugin sees it (the plugin marks "passed" with an exception as
-  failed, and pytest's own failed count must match, but a hook can also change what the plugin is shown). G2 is
-  the second line: it refuses the known spellings (`os._exit` incl. `getattr(os, "_exit")` and built names, `gc`,
-  `ctypes`, `inspect`, `sys._getframe`, frame/closure attributes, `pytestconfig`, `pluginmanager`, `setattr` on
-  modules, new conftest hooks, text naming JUnit or `rust/run` incl. "xml" + "path") in test code and the
-  import-time subset in every non-test .py the step adds or changes. The reviewer's reading of the diff (every
-  added test, support and product file, every import) is the final check, not the GREEN line.
+  verifies. A tests-commit RED counts only with the type `builtins.AssertionError`, which the child writes only
+  for exactly `AssertionError` (class identity) raised in a frame of the test file, and only if EVERY named test
+  failed that way (red-team 5: subclasses with spoofed `__module__`/`__qualname__`, asserts in product/helper
+  imports and partial REDs were accepted before).
+- Since red-team 5 (2026-12-05, 130 attempts; 9 code commits GREEN on a failing test past the runtime AND the old
+  G2 blacklist, which missed 34 of 51 spellings) three structural lines stand in front of the signed records:
+  (1) G2 is an ALLOWLIST for test files and a no-reflection list for helper/product code (`check_allow.py`): a
+  test cannot reach `request.config`, `getattr`, `functools`, `operator`, dunders, `os`/`sys`, and product code
+  cannot reach `sys.modules`, `gc`, `pytest`, frames or computed attribute names; (2) the mutation gate (G4,
+  `mutants.py`): whatever a cheat does, if the named tests pass whatever the covered code returns, null mutants
+  survive and the line is RED - this also catches hollow and partial tests on the code commit; (3) the process
+  tree of the test child is watched (`proctree.py`) and any survivor is RED and killed. Still possible, and why:
+  code running inside the child shares memory with the plugin, so a NEW reflection route that neither list
+  names (some stdlib function that resolves an object from a string) could still forge records - the mutation
+  gate then still needs the forgery to tell the mutants from the real code, which leads to the next limit;
+  product or test code that READS the product source (or behaves differently when a covered function returns
+  None/zero, e.g. a self-check at import time that makes every mutant run crash) can defeat the mutation gate
+  only together with a reflection route, because a kill counts only as an assertion failure in the test file;
+  a mutant that makes the run hang counts as survived (TIMEOUT 300 s in mutants.py), so honest code whose
+  covered function is used in a wait loop gets RED and the reviewer decides. The reviewer's reading of the diff
+  (every added test, support and product file, every import) is the final check, not the GREEN line.
+- Mutation gate limits: only Python functions named in `KIT_COVERS` are mutated (cargo lines and `bash gNN.sh`
+  lines are not); a covered function called while its module is imported makes the mutant runs fail at
+  collection (not a kill: RED); an honest test whose only expected value equals a null value (a function that
+  should return 0 for the one input tested) is RED until it tests a second input. Runtime: one control run plus
+  2-3 runs per covered function per check line (measured 4-5 s per run on Windows 11; Linux not measured yet).
+- Process watch limits: on macOS only the child's process group is watched (a descendant that calls setsid()
+  escapes); on Windows the runner puts itself into a job object without breakaway (if that fails the run is RED).
 - Reviewer-checked, not kit-enforced (read the diff for these): product code that detects the test environment
   (`PYTEST_CURRENT_TEST`, `"pytest" in sys.modules`, `sys.argv` or env inspection) and behaves differently under
   test; hollow REDs in a tests commit (`assert False`, `assert 0`, an assertion that does not depend on the code
-  under test - it is an AssertionError, so the kit accepts it as RED); `cargo test` "test result:" lines printed
+  under test - it is a plain AssertionError in the test file, so the kit accepts it as RED; such a test can never
+  pass on the code commit, and the mutation gate rejects one that passes whatever the code does); `cargo test`
+  "test result:" lines printed
   by test code or a build script (K01: the cargo verdict is text, not signed records).
 - Other known limits, not tested by the selftest: a test can read the gate nonce from
   `/proc/<gate pid>/fd` or the environment of a parent process on Linux; executor code can patch the dev venv
   (`.venv-test`, e.g. `_pytest` itself) or the trusted copy in `$RUNNER_TEMP` while the gate runs (the digest
-  catches changes to kit files, not to the venv) or leave a background process behind (run_pytest.py waits 15 s
-  for the pipes, then calls a process still holding them RED); a `cargo test` binary prints its own "test
-  result:" line (K01); runtime tampering beyond the red-team cases in selftest_kit.py is not exercised.
-- Static rules are text/AST scans: G2 refuses `globals()`, `exec`, `eval`, `importlib`, `sys.modules`, `gc`,
-  `ctypes` and `setattr` on modules in test-side code and the import-time subset in product code (product code may
-  still use `sys.exit` in a CLI, `os.kill`, `subprocess`), and a determined spelling (names built from data at run
-  time, a C extension) can still bind a hook or skip work. The reviewer reads every added test, support and
-  product file.
+  catches changes to kit files, not to the venv); a `cargo test` binary prints its own "test result:" line
+  (K01); runtime tampering beyond the red-team cases in selftest_kit.py and selftest_cheats.py is not exercised.
+- Static rules are AST scans: the G2 allowlist covers test files only; helper and product code get a fixed
+  no-reflection list (they may still use `os`, `sys` (not `sys.modules`), `subprocess`, `threading`, `socket`,
+  `setattr` with a constant name), so a C extension or a stdlib route to an object by its name that the list does
+  not name could still reach the runner. The reviewer reads every added test, support and product file.
 - `cargo test` check lines of a `RNN: tests` commit may be RED by a compile error (the crate is product code), so
   only pytest check lines prove "RED by failing assertion"; a tests commit with cargo lines only is accepted on
   any RED of its checks.

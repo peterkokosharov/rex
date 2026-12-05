@@ -44,9 +44,13 @@ the code step by step on branch `rust-lib` of rex, an Opus reviewer accepts each
   pushed tree; HANDOFF.md section 5; limits in HANDOFF.md section 7).
 - Rules: `python3 -I rust/tools/check_rules.py --selftest` and `--step RNN`; gate scripts follow the G1 grammar
   (`rust/RULES.md`), test files that existed before a step are never changed (N17), every file a step adds under
-  `tests/`, `rust/support/`, `rust/data/` is frozen at its ACCEPT (`check_kit.py --freeze`).
+  `tests/`, `rust/support/`, `rust/data/` is frozen at its ACCEPT (`check_kit.py --freeze`). Test files follow an
+  ALLOWLIST and helper/product code a no-reflection list (G2, `tools/check_allow.py`); on a code commit every
+  pytest check line must also fail on null mutants of the product functions its tests name in `KIT_COVERS`
+  (G4 mutation gate, `tools/mutants.py`); a process the tests leave running is RED (`tools/proctree.py`).
 - Gate: `bash rust/tools/gate.sh RNN` (kit check, base gate, rules, step gate, skip markers). Evidence is only the
   CI run of `.github/workflows/rex-kernel-gates.yml` for each commit, always successful (for `RNN: tests` the
   workflow asserts the gate was RED), plus reviewer mode and reading the diff. Kit self-test:
-  `python3 -I rust/tools/selftest_kit.py` (every red-team break of 2026-12-05 stays RED).
+  `python3 -I rust/tools/selftest_kit.py` and `python3 -I rust/tools/selftest_cheats.py` (every red-team break
+  of 2026-12-05, red-team 5 included, stays RED).
 - Verdicts go to [reviews/](reviews/README.md); accepted gates are frozen in `KIT.sha256`.

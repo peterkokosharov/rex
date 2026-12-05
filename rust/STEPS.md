@@ -45,10 +45,12 @@ R04 = S17, R05 = S18, R06 = S19, R07 = S20, R08 = S21, R09 = S22.
    anywhere unless the gate printed it in that run.
 4. New Python tests are pytest files run by the kit with the dev venv (`.venv-test`, TESTING.md); N12's
    `-X dev -W error` strictness goes into the test itself (`warnings.simplefilter("error")` in a fixture). "Both
-   backends" = every such test runs once with the stdlib HTTP backend and once with the kernel backend (pytest
-   fixture `backend` in a NEW conftest under `tests/kernel/` or a parametrized fixture in your new test files; the
-   pre-existing `tests/conftest.py` may only gain imports and new fixtures/functions, never a hook, an autouse
-   fixture or a collection filter, N17; no `pytest_*` name in any file you add or change, G2). Budgets only from
+   backends" = every such test runs once with the stdlib HTTP backend and once with the kernel backend (a
+   parametrized fixture `backend` in your new test files, `@pytest.fixture(params=[...])` + `request.param`; no
+   conftest.py is added or changed, G2). Test files follow the G2 allowlist (`rust/RULES.md`, `check_allow.py`) and
+   declare `KIT_COVERS = ("path/product.py::function", ...)`: on the code commit each check line must also fail on
+   null mutants of those functions (G4, mutation gate), so every named test must assert on what they return or do.
+   Budgets only from
    `rust/budgets.toml` (stdlib `tomllib`), never a number limit in a script (N14). `SKIPPED:` lines only as
    `budgets.toml [skips]` allows (all empty). Any skip/xfail/ignore marker in test output makes the gate RED (N18).
 5. **Your files**: helpers (mock routes, generators, small scripts) in `rust/support/`; generated goldens (from
@@ -57,8 +59,10 @@ R04 = S17, R05 = S18, R06 = S19, R07 = S20, R08 = S21, R09 = S22.
    packaging tools in `rust/tools-lib/`; the crate `rex-fs` in `rust/native/` (R05 only). New rex tests:
    `tests/kernel/test_rNN_k_*.py` (one file or more per check id `[RNN.k]`; a pre-existing test that must pass on
    the kernel backend is run from such a test in a subprocess, and import-time behaviour is tested in a
-   subprocess too: G2 forbids `importlib`, `sys.modules`, `exec`, `gc`, `ctypes`, frames and early exits in any
-   spelling in test code, and `gc`, `ctypes`, frames, `os._exit` and `setattr` on modules in product code). The mock upstream is the pinned kiko
+   subprocess too - started by a helper in `rust/support/` that the test calls, since test files may not import
+   `subprocess`, `os`, `sys`, `threading` (G2 allowlist); helpers and product code may not use reflection (`gc`,
+   `ctypes`, `importlib`, `sys.modules`, frames, dunders, computed `getattr`; G2). A process a test starts must
+   be gone when the test process ends (a survivor is RED). The mock upstream is the pinned kiko
    `rust/tests/mock_upstream.py` (`$REX_KERNEL_PY/../tests/`, with kiko's `tests/support/mock_lib.py` routes such
    as `/mock/stats` at the pin); extend it only by importing it from `rust/support/mock_rex.py`, which prints the
    same `listening on HOST:PORT` line. Kit paths (`rust/tools/`,

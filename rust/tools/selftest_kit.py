@@ -544,8 +544,8 @@ def case_runner(r: Repo) -> None:
     d.mkdir(exist_ok=True)
     junit = d / "j.xml"
     rc, out = run([posix(PY), "-I", str(r.root / "rust/tools/run_pytest.py"), "--junitxml", str(junit), "--", "-q",
-                   "-p", "no:cacheprovider", "-c", "pyproject.toml", "--rootdir", ".",
-                   "tests/test_r01_1_rt4.py::test_x"], r.root)
+                   "-p", "no:cacheprovider", "-c", "pyproject.toml", "--rootdir", ".", "--import-mode=importlib",
+                   "-o", "pythonpath=.", "tests/test_r01_1_rt4.py::test_x"], r.root)
     sha = re.findall(r"^RUN_PYTEST: .* sha256=([0-9a-f]{64})$", out, re.M)
     expect("runner: the parent prints RUN_PYTEST with the sha256 of the file it wrote", rc == 0 and len(sha) == 1, out)
     if sha:
