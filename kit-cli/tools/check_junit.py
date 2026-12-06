@@ -24,8 +24,6 @@ prints its sha256; this script counts the <testcase> elements of that file. A ru
     "/" -> ".", name = NAME or NAME[params]; every expected test ran and passed, nothing else ran.
 Usage: python3 -I kit-cli/tools/check_junit.py FILE [--min-passed N] [--allow-skipped N] [--newer MARK]
                                     [--sha256 HEX] [--expect FILE.py::NAME ...] [--red-by-assertion]
-       python3 -I kit-cli/tools/check_junit.py --cargo OUTPUT   (a `cargo test` output: the "test result:" lines must
-       sum to >= 1 passed and show 0 failed, 0 ignored, 0 filtered out; a run without such a line is RED)
        --red-by-assertion (check.sh in a tests commit, gate.sh --tests-commit): instead of "passed", the file must show
        EVERY named test FAILING by assertion: each case has a <failure> of type builtins.AssertionError, which
        run_pytest.py writes only for exactly AssertionError (class identity, no subclass) raised in a frame of the
@@ -137,26 +135,9 @@ def judge(c: dict, min_passed: int, allow_skipped: int) -> list[str]:
     return bad
 
 
-CARGO_RESULT = re.compile(r"^test result: (\w+)\. (\d+) passed; (\d+) failed; (\d+) ignored; (\d+) measured; "
-                          r"(\d+) filtered out", re.M)
-
-
-def cargo(text: str) -> list[str]:
-    """Problems of a `cargo test` output (empty = passed at least one test, nothing failed, ignored or filtered)."""
-    rows = CARGO_RESULT.findall(text)
-    if not rows:
-        return ["no 'test result:' line (no test binary ran)"]
-    passed = sum(int(r[1]) for r in rows)
-    bad = [f"'test result: {r[0]}. {r[1]} passed; {r[2]} failed; {r[3]} ignored; ... {r[5]} filtered out'"
-           for r in rows if r[0] != "ok" or int(r[2]) or int(r[3]) or int(r[5])]
-    if passed < 1:
-        bad.append("0 tests passed (a check must run a test)")
-    return bad
-
-
 USAGE = ("usage: check_junit.py FILE [--min-passed N] [--allow-skipped N] [--newer MARK] [--sha256 HEX] "
-         "[--expect FILE.py::NAME ...] [--red-by-assertion]\n       check_junit.py --cargo OUTPUT")
-EXPECT_RE = re.compile(r"^(tests|rust/support)/([A-Za-z0-9_.-]+/)*test_[A-Za-z0-9_]+\.py::test[A-Za-z0-9_]*$")
+         "[--expect FILE.py::NAME ...] [--red-by-assertion]")
+EXPECT_RE = re.compile(r"^(tests/cli|kit-cli/support)/([A-Za-z0-9_.-]+/)*test_[A-Za-z0-9_]+\.py::test[A-Za-z0-9_]*$")
 
 
 def parse(args: list[str]) -> dict | None:
@@ -248,15 +229,6 @@ def red_by_assertion(text: str, words: list[str]) -> list[str]:
 
 def main(argv: list[str]) -> int:
     args = argv[1:]
-    if len(args) == 2 and args[0] == "--cargo":
-        try:
-            bad = cargo(Path(args[1]).read_text(encoding="utf-8", errors="replace"))
-        except OSError as exc:
-            bad = [f"output unreadable ({exc})"]
-        for line in bad:
-            print(f"RED: cargo {line}")
-        print("CARGO: RED" if bad else "CARGO: OK")
-        return 1 if bad else 0
     opts = parse(args)
     if opts is None:
         print(USAGE)

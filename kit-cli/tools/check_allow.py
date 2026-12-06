@@ -9,9 +9,9 @@ What and why: red-team 5 (2026-12-05, 130 attempts) found 34 of 51 spellings tha
 bytes, product code patching _pytest at import, a gc walk through os.sys.modules). A blacklist of spellings never
 ends, so test files now get an allowlist: what is not listed is RED.
 
-TEST FILES (test_*.py below tests/ or rust/support/):
+TEST FILES (test_*.py below tests/ or kit-cli/support/):
   T1 imports: `import pytest` / `from pytest import raises, mark, fixture, approx, param`; the stdlib modules in
-     TEST_STDLIB; the repo's own packages (product, `kikokernel`, `rust.support.*`, `tests.*`); nothing else, no
+     TEST_STDLIB; the repo's own packages (product, `tests.*`); nothing else, no
      relative or star import.
   T2 `pytest` only as pytest.raises / mark.parametrize / fixture / approx / param; decorators only pytest.fixture
      and pytest.mark.parametrize (plus property, staticmethod, classmethod).
@@ -30,7 +30,7 @@ TEST FILES (test_*.py below tests/ or rust/support/):
      on a raw file descriptor; what a test can REACH is closed by check_reach.py (R1 modules only as `mod.name`,
      R2 every attribute path / from-import resolved: no route to a module off the allowlist, R3 no format paths);
      weak-test shapes are refused by check_weak.py (W1-W6).
-OTHER PYTHON (helpers below tests/ or rust/support/, product code): no reflection:
+OTHER PYTHON (helpers below tests/ or kit-cli/support/, product code): no reflection:
   P1 no import of NO_REFLECT_IMPORTS (pytest, _pytest, pluggy, gc, ctypes, inspect, importlib, pickle, marshal,
      builtins, the kit, ... : anything that reaches the test runner, objects in memory or code by a string);
   P2 never globals locals vars eval exec compile __import__ breakpoint __builtins__; getattr/setattr/delattr/
@@ -62,7 +62,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_reach  # noqa: E402  (kit modules next to this file)
 import check_weak  # noqa: E402
 
-TEST_DIRS = ("tests/", "rust/support/")
+TEST_DIRS = ("tests/", "kit-cli/support/")
 KIT_DIRS = ("kit-cli/tools/", "kit-cli/lib/", "kit-cli/gates/", ".github/")
 TEST_STDLIB = frozenset("""
 array base64 binascii bisect bz2 calendar cmath collections copy csv dataclasses datetime decimal difflib enum errno
@@ -79,7 +79,7 @@ NO_REFLECT_IMPORTS = {"pytest", "_pytest", "pluggy", "py", "gc", "ctypes", "_cty
                       "runpy", "pkgutil", "pydoc", "code", "codeop", "builtins", "marshal", "pickle", "_pickle",
                       "shelve", "copyreg", "tracemalloc", "_testcapi", "_testinternalcapi", "sitecustomize",
                       "usercustomize", "unittest", "logging.config", "run_pytest", "check_junit", "check_rules",
-                      "check_allow", "check_kit", "mutants", "rust.tools", "rust.lib",
+                      "check_allow", "check_kit", "mutants", "kitconf", "check_reach", "check_weak",
                       # red-team 7: modules that turn a string into code (or load code past the import system)
                       "annotationlib", "timeit", "trace", "pdb", "bdb", "profile", "cProfile", "doctest",
                       "rlcompleter", "site", "zipimport", "idlelib"}
@@ -118,7 +118,7 @@ PROD_BAD_ATTRS = {"fexecve", "walk_stack", "walk_tb", "extract_stack", "format_s
                   "get_annotations", "call_annotate_function"}
 EXEC_RE = re.compile(r"^(exec[lv]p?e?|spawn[lv]p?e?)$")
 PROD_BAD_KEYWORDS = {"creationflags", "preexec_fn", "capture_locals"}
-KIT_TEXT = re.compile(r"(?i)junit|xmlpath|logxml|xml_key|rust[\\/]+run\b|rust[\\/]+(tools|lib)(?![\w-])|/proc/|"
+KIT_TEXT = re.compile(r"(?i)junit|xmlpath|logxml|xml_key|kit-cli[\\/]+run\b|kit-cli[\\/]+(tools|lib)(?![\w-])|/proc/|"
                       r"_KitRecords|run_pytest")
 COVER_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_./-]*\.py::[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)?$")
 
@@ -159,9 +159,7 @@ def covers(text: str) -> list[str] | None:
 
 def _product_import(mod: str, repo_tops: frozenset[str]) -> bool:
     top = mod.split(".")[0]
-    if top == "rust":
-        return mod == "rust.support" or mod.startswith("rust.support.")
-    return top in repo_tops or top in ("kikokernel", "tests")
+    return top in repo_tops or top == "tests"
 
 
 def _test_import(node: ast.AST, repo_tops: frozenset[str]) -> str:
@@ -424,7 +422,7 @@ def _allowed(repo_tops: frozenset[str]):
 
 
 def _is_product(repo_tops: frozenset[str]):
-    return lambda mod: _product_import(mod, repo_tops) and mod.split(".")[0] not in ("rust", "tests", "kikokernel")
+    return lambda mod: _product_import(mod, repo_tops) and mod.split(".")[0] != "tests"
 
 
 def findings(name: str, text: str | None, repo_tops: frozenset[str], root: Path | None = None) -> list[tuple[int, str]]:

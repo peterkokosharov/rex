@@ -6,20 +6,20 @@
 # Judge EVERY commit of a push, not only its head. KIT-OWNED; the implementer never edits it.
 # What and why: a push event names only the new head, and a CI job that ran the gate on the head alone never ran
 # an intermediate commit: "C01: code - a" (RED) followed by "C01: code - b" (GREEN) pushed together looked like a
-# successful run for both (red-team T5). So the CI workflow (.github/workflows/rex-cli-gates.yml) calls this
+# successful run for both (red-team T5). So the CI workflow (.github/workflows/rex-cli-kit.yml) calls this
 # script from the trusted KIT_BASE copy with the range of the push, and this script judges each new commit, oldest
 # first, by its subject:
 #   KIT: ...                     RED (only the tagged KIT_BASE itself is a reviewer commit; it is never in the range)
-#   RNN: question N              nothing beyond the reviewer-mode kit check
-#   RNN: tests - ...             gate.sh RNN --tests-commit must say "TESTS-RED OK" (only the step checks RED, and by
+#   CNN: question N              nothing beyond the reviewer-mode kit check
+#   CNN: tests - ...             gate.sh CNN --tests-commit must say "TESTS-RED OK" (only the step checks RED, and by
 #                                failing assertions of the named tests, not by import/collection errors)
-#   RNN: code / review fix ...   gate.sh RNN must be GREEN
+#   CNN: code / review fix ...   gate.sh CNN must be GREEN
 #   anything else                RED
 # First, once: check_kit.py --reviewer KIT_BASE --head HEAD (per-commit history rules over KIT_BASE..HEAD).
 # Range: BEFORE..HEAD when BEFORE is a commit that has KIT_BASE as ancestor and is an ancestor of HEAD; otherwise
 # (new branch, BEFORE = 000..., a push that also brings the KIT_BASE commit, a rewritten history) KIT_BASE..HEAD.
 # Each commit is checked out in TREE as branch rex-cli (git checkout -f -B rex-cli SHA; untracked and ignored
-# files of the previous commit are removed, the dev venv, kit-cli/run/kiko-pin and kit-cli/run/judge/ kept) before its
+# files of the previous commit are removed, the dev venv and kit-cli/run/judge/ kept) before its
 # gate runs; each gate log goes to kit-cli/run/judge/<n>-<sha12>.log (for reading, never evidence).
 # Usage: bash $KIT/kit-cli/tools/judge_range.sh --repo TREE --kit-base SHA --before SHA --head SHA
 # Prints "JUDGE: <sha12> <verdict> <subject>" per commit and last "RANGE: OK (n commits)" or "RANGE: RED"; exit 0/1.
@@ -61,10 +61,10 @@ for c in "${commits[@]}"; do
   n=$((n + 1))
   subject="$(git log -1 --format=%s "$c")"
   verdict=OK
-  if [[ "$subject" =~ ^(R[0-9][0-9]):\ (tests|code|review\ fix|question)(\ |$) ]]; then
+  if [[ "$subject" =~ ^(C[0-9][0-9]):\ (tests|code|review\ fix|question)(\ |$) ]]; then
     step="${BASH_REMATCH[1]}"; kind="${BASH_REMATCH[2]}"
     if [ "$kind" != question ]; then
-      git checkout -q -f -B rex-cli "$c" && git clean -q -ffdx -e .venv-test -e kit-cli/run/kiko-pin -e kit-cli/run/judge \
+      git checkout -q -f -B rex-cli "$c" && git clean -q -ffdx -e .venv-test -e kit-cli/run/judge \
         || { echo "RED: checkout of $c failed"; verdict=RED; }
       if [ "$verdict" = OK ]; then
         args=("$step" --repo "$TREE" --kit-base "$BASE")
@@ -76,7 +76,7 @@ for c in "${commits[@]}"; do
       fi
     fi
   else
-    echo "RED: $c: subject is not 'RNN: tests|code|review fix|question ...' (KIT: only on the tagged KIT_BASE)"
+    echo "RED: $c: subject is not 'CNN: tests|code|review fix|question ...' (KIT: only on the tagged KIT_BASE)"
     verdict=RED
   fi
   echo "JUDGE: ${c:0:12} $verdict $subject"

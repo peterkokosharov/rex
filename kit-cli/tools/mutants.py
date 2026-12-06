@@ -10,7 +10,7 @@ same: the named tests pass no matter what the product code does. So on a code co
 file after a check line passed:
   1. Every test file of the line declares what it covers (rule G2/T7, check_allow.py):
          KIT_COVERS = ("rexlib/rexlib/wire/sse.py::parse", "rexlib/rexlib/x.py::Client.send")
-     path = a product .py of the repo (not tests/, rust/support/ or the kit), name = a function or Class.method in
+     path = a product .py of the repo (not tests/, kit-cli/support/ or the kit), name = a function or Class.method in
      it, body on its own lines (not on the `def` line), not called while the module is imported.
   2. The repo (git ls-files -co --exclude-standard, without kit-cli/run/) is copied to a fresh temp dir. CONTROL: the
      line's tests run there unchanged (same runner, same options) and must all pass.
@@ -44,8 +44,8 @@ file after a check line passed:
 Usage (check.sh, cwd = repo root, the dev venv python):
     $REX_PY -I kit-cli/tools/mutants.py -- PYTEST_ARGS... FILE::NAME...
 Last line "MUTANTS: OK (...)" or "MUTANTS: RED (...)"; exit 0 / 1. Standard library only.
-Known limits (kit-cli/HANDOFF.md section 7): only Python functions are mutated (cargo lines and `bash gNN.sh` lines are
-not); product code that keeps its own copy of a covered function and compares results can still tell a mutant by
+Known limits (kit-cli/HANDOFF.md section 7): only Python functions are mutated (`bash gNN.sh` lines are not);
+product code that keeps its own copy of a covered function and compares results can still tell a mutant by
 behaviour; a forgery that triggers only on the exact wrong value (e.g. `r == 42`) is not seen by any mutant; an
 honest test that checks only part of a result (one key of a dict, the length of a list) can leave "plus" alive.
 """

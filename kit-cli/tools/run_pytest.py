@@ -157,7 +157,7 @@ def _reader_is_product(cwd: str, venv: list[str], stdlib: list[str]) -> bool:
             p = _norm(name)
             if not _under(p, [cwd]) or _under(p, venv):
                 return False                       # pytest, the venv, the kit runner outside the repo
-            return not os.path.relpath(p, cwd).replace(os.sep, "/").startswith(("tests/", "rust/"))
+            return not os.path.relpath(p, cwd).replace(os.sep, "/").startswith(("tests/", "kit-cli/support/"))
         f = f.f_back
     return False
 

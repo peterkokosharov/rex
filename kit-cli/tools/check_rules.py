@@ -2,22 +2,21 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
 # AI models: claude-opus-5-5
-"""Static checks for the rules of the rex kit (kit-cli/RULES.md; rule ids shared with the kiko lib kit). KIT-OWNED.
+"""Static checks for the rules of the rex CLI kit (kit-cli/RULES.md; rule ids shared with the kiko lib kit). KIT-OWNED.
 
-What and why: each rule N1..N18 was born from a real kiko bug; G1 from a faked "verified". The rules that a text
+What and why: each rule N13..N18 was born from a real kiko bug; G1 from a faked "verified". The rules that a text
 scan can check are checked here; the others are checked by the step gates (kit-cli/gates/cNN.sh) - RULES.md names
 which. A rule is active from the step in ACTIVE_FROM on; before that it only prints "TODO" lines (no failure).
-Adapted from kiko-src rust/lib-kit/tools/check_rules.py: Rust rules scan the rex-owned crate kit-cli/native/ (rex-fs,
-only built if the C01 review says fs = GO), N4 scans its header kit-cli/include/rex_fs.h (all of it: a new ABI, no
-frozen names), N17 guards the pre-existing rex tests in tests/, R12 wants the file header on every file the
-implementer adds, G2 forbids pytest hooks/config and conftest.py changes in any file the implementer adds or changes,
-holds every new test file to an ALLOWLIST and helper/product code to a no-reflection list (check_allow.py); G3
-forbids files named like a kit or kernel module (import shadowing). History diffs start
-at the reviewer's "KIT: rex-cli start" commit: the child of the commit pinned in kit-cli/KIT_START (written by
-`check_kit.py --freeze-start`) whose subject is exactly that; never found by a subject alone.
+Adapted from the rexlib kit's check_rules.py (kept unchanged at 9d20585) without its native-code rules: N17 guards
+the pre-existing rex tests in tests/, R12 wants the file header on every file the implementer adds, G1 holds the
+step gates kit-cli/gates/cNN.sh to a fixed grammar, G2 forbids pytest hooks/config and conftest.py changes in any file
+the implementer adds or changes, holds every new test file to an ALLOWLIST and helper/product code to a
+no-reflection list (check_allow.py); G3 forbids files named like a kit or installed module (import shadowing).
+History diffs start at the reviewer's "KIT: rex-cli start" commit: the child of the commit pinned in
+kit-cli/KIT_START (written by `check_kit.py --freeze-start`) whose subject is exactly that; never found by a subject
+alone.
 How: gather() reads the tree and git into one dict; collect(tree) runs every rule on it and is pure, so the
 selftest feeds the SAME collect() planted bad and good samples (one PATTERNS table for both).
-Rust is scanned without comments and without brace-matched `#[cfg(test)] mod name { .. }` blocks only.
 Usage (from anywhere):  python3 -I kit-cli/tools/check_rules.py --step C04      (gate.sh calls it)
                         python3 -I kit-cli/tools/check_rules.py --selftest      (bad samples caught, good ones not)
                         python3 -I kit-cli/tools/check_rules.py --out-markers FILE [--allow-skipped N]
@@ -38,50 +37,36 @@ from pathlib import Path
 # set by gate.sh; default: the same checkout). Kit inputs (baseline, KIT_START, KIT.sha256) come from KIT.
 KIT = Path(__file__).resolve().parents[2]
 REPO = Path(os.environ.get("REX_REPO") or KIT).resolve()
-NATIVE = REPO / "rust" / "native"                   # the rex-owned crate rex-fs (C05, only if fs = GO)
 START_PIN = "kit-cli/KIT_START"           # kit file: sha of the commit the start commit was made on
 START_SUBJECT = "KIT: rex-cli start"   # exact subject (a phrase in a message body never counts)
-# Rust rules start with the crate (C05); the rest from C01. N8/N9/N10 are kernel rules (kiko): not here.
-ACTIVE_FROM = {"N1": 5, "N2": 5, "N3": 5, "N4": 5, "N5": 5, "N6": 5, "N11": 5, "N13": 1, "N14": 1,
-               "N16": 5, "N17": 1, "N18": 1, "R12": 1, "G1": 1, "G2": 1, "G3": 1}
+ACTIVE_FROM = {"N13": 1, "N14": 1, "N17": 1, "N18": 1, "R12": 1, "G1": 1, "G2": 1, "G3": 1}
 # Pre-existing test files (present at the base commit) below tests/: no line may be added or removed (a test can be
 # neutralised by an added `return` as well as by a deleted assert). Exception: conftest.py may gain new top-level
 # functions/fixtures and imports (checked with ast, conftest_problems). New tests go into new files.
 N17_TESTS = ("tests",)
 N17_NOT = ("tests/__pycache__/",)
-N17_KIT = ("tests/test_rexlib_rules.py",)   # kit file: changed only in reviewed "KIT:" commits, hash-checked
 # Kit paths are hash-protected by check_kit.py; their text (rules, docs, this file) must not trip N18 or R12.
-N18_EXCLUDE = ("kit-cli/tools/", "kit-cli/lib/", "kit-cli/reviews/", "kit-cli/include/", "kit-cli/README.md", "kit-cli/PLAN.md",
-               "kit-cli/STEPS.md", "kit-cli/RULES.md", "kit-cli/HANDOFF.md", "kit-cli/budgets.toml", "kit-cli/KERNEL.pin",
-               "kit-cli/native/clippy.toml", "kit-cli/docs/", "kit-cli/baseline-counts.json", ".github/", N17_KIT[0])
-N18_OWN_CI = "kit-cli/ci/rex-kernel.yml"   # the executor's CI rows (C08; the reviewer installs them in .github/): scanned
+N18_EXCLUDE = ("kit-cli/tools/", "kit-cli/lib/", "kit-cli/README.md", "kit-cli/STEPS.md", "kit-cli/RULES.md",
+               "kit-cli/HANDOFF.md", "kit-cli/budgets.toml", "kit-cli/kit.toml", "kit-cli/baseline-counts.json",
+               ".github/")
 BASELINE = "kit-cli/baseline-counts.json"            # kit: minimum passed tests per base-gate suite (repo relative)
-R12_EXT = (".py", ".rs", ".sh")
+R12_EXT = (".py", ".sh")
 
 PATTERNS = {
-    "N2": r"from_utf8_unchecked|\btransmute(_copy)?\b|\bmem::forget\b|\bforget\s*\(",
-    "N3": r"(Instant::now\(\)|\belapsed\(\)|\b\w*_(ms|secs)\b|\bDuration\b[^;]*\))\s*[+*]=?\s*[\w(]",
-    "N5": r"Duration::(from_\w+|new)\s*\(",
-    "N6": r"\bsleep(_ms)?\s*\(|\bpark_timeout\s*\(",
     "N13": r"\bsleep\s+([0-9.]|[\"']?\$)",
     "N14": r"^\s*budget\s+\S+\s+\S+\s+[0-9]|\b(MAX|LIMIT|BUDGET)_\w+\s*=\s*[0-9]",
-    "N16": r"\b(target_os|target_family|target_vendor|target_env|unix|windows)\b",
     "N17_conftest": r"collect_ignore|pytest_collection_modifyitems|pytest_ignore_collect|pytest_deselected|"
                     r"\bskip|xfail|addopts|-p\s+no:|pytest_pyfunc_call|pytest_runtest_|autouse|load_tests",
-    "N18_rs": r"(?i)#!?\[\s*(ignore|allow|expect)\b|cfg_attr\s*\(.*\b(ignore|allow|expect)\b",
-    # a cfg that switches code or tests off: always false, or "only when not testing"
-    "N18_cfg": r"\bcfg(_attr)?\s*!?\s*\(\s*(any\s*\(\s*\)|false\b|FALSE\b|not\s*\(\s*(test|all\s*\(\s*\))\s*\))",
     "N18_py": r"(?i)pytest\.(mark\.)?(skip|skipif|xfail)|importorskip|unittest\.skip|skiptest|"
               r"\bskip(if|unless)?\s*\(|@\w*\.?skip|expectedfailure|collect_ignore|pytest_collection_modifyitems|"
-              r"pytest_ignore_collect|rustflags|pytest_pyfunc_call|pytest_runtest_\w*|\bload_tests\b|"
+              r"pytest_ignore_collect|pytest_pyfunc_call|pytest_runtest_\w*|\bload_tests\b|"
               r"pluginmanager|\batexit\b|junitxml|\bmark\.live\b|"
               r"\b\w*(TestCase|Test\w*)\.run\s*=(?!=)|setattr\s*\([^)]*[\"']run[\"']",
-    "N18_any": r"(?i)rustflags|-A\s*clippy|-A\s*warnings|--cap-lints|--skip\b|--deselect|--ignored\b|"
+    "N18_any": r"(?i)--skip\b|--deselect|--ignored\b|"
                r"\s-k\s+[\"']?not\b|-p\s+no:|\baddopts\b|\bskip_\w*=|continue-on-error|\|\|\s*(true|:)\s*$|"
-               r"\bCARGO_PROFILE_|\bCARGO_HOME\b|^\s*\[\s*(patch|replace)\b|\bpytest_pyfunc_call\b|"
+               r"\bpytest_pyfunc_call\b|"
                r"\bpytest_runtest_\w*|^\s*(python_files|python_functions|python_classes|testpaths)\s*=|"
                r"\bload_tests\b",
-    "N18_static": r"#!?\[\s*(ignore|expect)\b|#!?\[\s*allow\s*\((?!unsafe_code\))|cfg_attr\s*\(.*\b(ignore|allow)\b",
     "N18_out": r"(?i)\b[1-9][0-9]* (skipped|xfailed|xpassed|ignored|deselected)\b|skipped=[1-9]|SKIPPED \[|"
                r"\bXFAIL\b|expected failures=[1-9]|\bRan 0 tests?\b|\bno tests ran\b|\bcollected 0\b",
 }
@@ -92,10 +77,10 @@ PATTERNS = {
 #   then EITHER the kit skeleton:  echo "NOT IMPLEMENTED: kit-cli/gates/cNN.sh"  and  exit 1
 #   OR:  source kit-cli/lib/check.sh, one or more `check CNN.k -- <command>` (NN = the file's step), check_done (last)
 # A command is plain words: letters, digits and _ . / = : , + @ % * - (no quotes, $, ;, |, &, <, >, (, ), {, },
-# backslash, backtick) of one of three shapes, each BOUND to the line's check id CNN.k (WHITELIST, same as
+# backslash, backtick) of one of two shapes, each BOUND to the line's check id CNN.k (WHITELIST, same as
 # kit-cli/lib/check.sh, which also checks it at run time): `python3 -m pytest -q FILE::NAME...` (FILE =
-# tests/**/test_cNN_k[_*].py or kit-cli/support/**/test_cNN_k[_*].py, NAME = a test function, each word once),
-# `cargo test` with exactly one `--test cNN_k[_*]` plus arguments from G1_CARGO_* only, `bash kit-cli/gates/gNN.sh`
+# tests/cli/**/test_cNN_k[_*].py or kit-cli/support/**/test_cNN_k[_*].py, NAME = a test function, each word once),
+# `bash kit-cli/gates/gNN.sh`
 # (the reviewer's script of the step, listed in kit-cli/KIT.sha256, no arguments; never kit-cli/lib/*.sh or
 # kit-cli/tools/*.sh). So a gate cannot print, define functions, redirect, run a second command, hide one, run a
 # command that tests nothing or run another check's tests; gate.sh then demands one token-signed OK line per check
@@ -107,10 +92,7 @@ G1_PREFIX = "C"
 G1_GATE = re.compile(r"c(\d\d)\.sh$")
 G1_SKELETON = 'echo "NOT IMPLEMENTED: kit-cli/gates/c{nn}.sh"'
 G1_WORD = re.compile(r"^[A-Za-z0-9_./=:,+@%*-]+$")
-G1_TEST_WORD = r"^(tests|kit-cli/support)/([A-Za-z0-9_.-]+/)*test_c{nn}_{k}(_[A-Za-z0-9_]+)?\.py::test[A-Za-z0-9_]*$"
-G1_CARGO_FLAGS = {"--release", "--locked", "--offline", "-q", "--quiet"}
-G1_CARGO_TEST = r"^c{nn}_{k}(_[a-z0-9_]+)?$"
-G1_MANIFEST = re.compile(r"^kit-cli/native/Cargo\.toml$")
+G1_TEST_WORD = r"^(tests/cli|kit-cli/support)/([A-Za-z0-9_.-]+/)*test_c{nn}_{k}(_[A-Za-z0-9_]+)?\.py::test[A-Za-z0-9_]*$"
 G1_KIT_SCRIPT = "kit-cli/gates/g{nn}.sh"
 # G2: files that configure or extend pytest. Any executor change to them is RED, except that a conftest.py or other
 # .py file may change as long as it binds no new top-level name starting "pytest_" (a hook or pytest_plugins,
@@ -118,186 +100,21 @@ G1_KIT_SCRIPT = "kit-cli/gates/g{nn}.sh"
 G2_ALWAYS = ("sitecustomize.py", "usercustomize.py", "pytest.ini", ".pytest.ini")
 G2_INI = ("tox.ini", "setup.cfg")
 G2_INI_SECTIONS = ("pytest", "tool:pytest")
-CODE_EXT = (".rs", ".py", ".sh", ".toml", ".yml", ".yaml", ".cfg", ".ini", ".txt", ".json", "Makefile",
+CODE_EXT = (".py", ".sh", ".toml", ".yml", ".yaml", ".cfg", ".ini", ".txt", ".json", "Makefile",
             "Containerfile", "Dockerfile", ".env")
 
 
-# ---- Rust source scanning ------------------------------------------------------------------------------------
-def _skip_literal(s: str, i: int) -> int:
-    """If s[i] starts a string/char literal, return the index after it, else i."""
-    m = re.match(r'b?r(#*)"', s[i:i + 40]) if s[i] in "br" and (i == 0 or not (s[i - 1].isalnum() or
-                                                                               s[i - 1] == "_")) else None
-    if m:
-        end = s.find('"' + m.group(1), i + m.end())
-        return len(s) if end < 0 else end + 1 + len(m.group(1))
-    if s[i] == '"' or (s[i] == "b" and s[i + 1:i + 2] == '"'):
-        j = i + (2 if s[i] == "b" else 1)
-        while j < len(s) and s[j] != '"':
-            j += 2 if s[j] == "\\" else 1
-        return j + 1
-    if s[i] == "'":
-        if s[i + 1:i + 2] == "\\":
-            end = s.find("'", i + 2)
-            return i if end < 0 or end - i > 12 else end + 1
-        if s[i + 2:i + 3] == "'":
-            return i + 3
-    return i
-
-
-def strip_comments(text: str) -> str:
-    """Rust text without // and (nested) /* */ comments; strings kept; newlines kept (line numbers stay)."""
-    out, i, n = [], 0, len(text)
-    while i < n:
-        j = _skip_literal(text, i)
-        if j != i:
-            out.append(text[i:j])
-            i = j
-        elif text.startswith("//", i):
-            while i < n and text[i] != "\n":
-                i += 1
-        elif text.startswith("/*", i):
-            depth, i = 1, i + 2
-            while i < n and depth:
-                if text.startswith("/*", i):
-                    depth, i = depth + 1, i + 2
-                elif text.startswith("*/", i):
-                    depth, i = depth - 1, i + 2
-                else:
-                    out.append("\n" if text[i] == "\n" else "")
-                    i += 1
-        else:
-            out.append(text[i])
-            i += 1
-    return "".join(out)
-
-
-def match_close(code: str, i: int) -> int:
-    """code[i] is '{' or '('; index of its matching closer (literals skipped), or -1."""
-    pairs = {"{": "}", "(": ")"}
-    opener, closer, depth = code[i], pairs[code[i]], 0
-    while i < len(code):
-        j = _skip_literal(code, i)
-        if j != i:
-            i = j
-            continue
-        if code[i] == opener:
-            depth += 1
-        elif code[i] == closer:
-            depth -= 1
-            if depth == 0:
-                return i
-        i += 1
-    return -1
-
-
-def strip_test_mods(code: str) -> str:
-    """Remove only brace-matched `#[cfg(test)] mod name { ... }` blocks (keep newlines)."""
-    pat = re.compile(r"#\[\s*cfg\s*\(\s*test\s*\)\s*\]\s*(#\[[^\]]*\]\s*)*(pub(\([^)]*\))?\s+)?mod\s+\w+\s*\{")
-    pos = 0
-    while (m := pat.search(code, pos)) is not None:
-        end = match_close(code, m.end() - 1)
-        if end < 0:
-            break
-        code = code[:m.start()] + re.sub(r"[^\n]", "", code[m.start():end + 1]) + code[end + 1:]
-        pos = m.start() + 1
-    return code
-
-
-def _code(text: str) -> str:
-    return strip_test_mods(strip_comments(text))
-
-
-def _hits(files: dict[str, str], pattern: str, skip: tuple[str, ...] = (), raw: bool = False) -> list[str]:
+# ---- line scanning ------------------------------------------------------------------------------------------
+def _hits(files: dict[str, str], pattern: str) -> list[str]:
     out = []
     for name, text in files.items():
-        if name in skip:
-            continue
-        for i, line in enumerate((text if raw else _code(text)).splitlines(), 1):
+        for i, line in enumerate(text.splitlines(), 1):
             if re.search(pattern, line):
                 out.append(f"{name}:{i}: {line.strip()[:100]}")
     return out
 
 
-def _lineno(code: str, pos: int) -> int:
-    return code.count("\n", 0, pos) + 1
-
-
 # ---- rules ---------------------------------------------------------------------------------------------------
-def n1_guard(files: dict[str, str]) -> list[str]:
-    """Every extern fn (exported or not) body is exactly one guard(..)/guard_or(..) call; no_mangle only on those."""
-    out = []
-    for name, text in files.items():
-        code = _code(text)
-        for m in re.finditer(r'\bextern\s*("[^"]*")?\s*fn\s+(\w+)', code):
-            k = m.end()
-            while k < len(code) and code[k] not in "{;":
-                k = match_close(code, k) + 1 if code[k] == "(" else k + 1
-            if k >= len(code) or code[k] == ";":
-                continue
-            end = match_close(code, k)
-            body = code[k + 1:end].strip()
-            g = re.match(r"((\w+::)*)(guard|guard_or)\s*(::\s*<[^>]*>\s*)?\(", body)
-            close = match_close(body, g.end() - 1) if g else -1
-            if not g or close < 0 or body[close + 1:].strip() not in ("", ";"):
-                out.append(f"{name}:{_lineno(code, m.start())}: {m.group(2)} body is not exactly one guard(..) call")
-        for m in re.finditer(r"#\[\s*(unsafe\s*\(\s*)?(no_mangle|export_name)\b[^\]]*\]", code):
-            rest = code[m.end():]
-            rest = re.sub(r"^(\s*#\[[^\]]*\])*", "", rest)
-            if not re.match(r'\s*(pub(\([^)]*\))?\s+)?(unsafe\s+)?extern\b', rest):
-                out.append(f"{name}:{_lineno(code, m.start())}: no_mangle/export_name on an item that is not "
-                           f"an extern fn")
-    return out
-
-
-def n3_arith(files: dict[str, str]) -> list[str]:
-    scope = {k: v for k, v in files.items()
-             if re.match(r"src/(retry|client|transfer|limits)\.rs|src/fs/|src/ffi/client\.rs", k)}
-    return _hits(scope, PATTERNS["N3"])
-
-
-def n4_names(header: str) -> list[str]:
-    """Timeout field and parameter names in kit-cli/include/rex_fs.h (all of it: a new ABI, nothing frozen)."""
-    out = []
-    for i, line in enumerate(header.splitlines(), 1):
-        out += [f"rex_fs.h:{i}: field {b}: name it *_idle_ms or *_total_ms"
-                for b in re.findall(r"\b(\w*(?:timeout|deadline)\w*)\s*[;,)]", line)
-                if not b.endswith(("_idle_ms", "_total_ms"))]
-    return out
-
-
-def n11_handles(files: dict[str, str], py: dict[str, str]) -> list[str]:
-    """Handle structs (any visibility, repr(C) or not) start with magic: u32; Python never uses c_void_p."""
-    out, codes = [], {k: _code(v) for k, v in files.items()}
-    handles = set()
-    for code in codes.values():
-        handles.update(re.findall(r"\*mut\s*\*mut\s+(\w+)", code))
-        handles.update(re.findall(r"(?:Box|Arc)::into_raw\s*\(\s*(?:Box|Arc)::new\s*\(\s*(\w+)", code))
-    for name, code in codes.items():
-        for m in re.finditer(r"((?:#\[[^\]]*\]\s*)*)(pub(\([^)]*\))?\s+)?struct\s+(\w+)\s*(<[^>{]*>)?\s*\{"
-                             r"\s*(\w+)\s*:\s*(\w+)", code):
-            sname, first = m.group(4), (m.group(6), m.group(7))
-            is_handle = sname in handles or (sname.startswith(("Kk", "Rf")) and "repr(C)" not in m.group(1))
-            if is_handle and first != ("magic", "u32"):
-                out.append(f"{name}:{_lineno(code, m.start())}: handle {sname} must start with 'magic: u32'")
-    for name, text in py.items():
-        out += [f"{name}:{i}: c_void_p (use a typed POINTER)" for i, line in enumerate(text.splitlines(), 1)
-                if "c_void_p" in line.split("#", 1)[0]]
-    return out
-
-
-def n16_platform(files: dict[str, str]) -> list[str]:
-    out = []
-    for name, text in files.items():
-        if name == "src/platform.rs":
-            continue
-        code = _code(text)
-        for m in re.finditer(r"\bcfg(_attr)?\s*!?\s*\(", code):
-            end = match_close(code, m.end() - 1)
-            if end > 0 and re.search(PATTERNS["N16"], code[m.end():end]):
-                out.append(f"{name}:{_lineno(code, m.start())}: platform cfg outside src/platform.rs")
-    return out
-
-
 def _top_names(tree: ast.Module) -> set[str]:
     names = set()
     for node in tree.body:
@@ -340,7 +157,7 @@ def n17_tests(numstat: str, added: dict[str, list[str]], conftests: dict[str, tu
     out = []
     for ln in numstat.splitlines():
         parts = ln.split("\t")
-        if len(parts) != 3 or parts[2] in N17_KIT or parts[2].startswith(N17_NOT):
+        if len(parts) != 3 or parts[2].startswith(N17_NOT):
             continue
         if parts[2].endswith("conftest.py"):
             if parts[1] != "0":
@@ -357,25 +174,20 @@ def n17_tests(numstat: str, added: dict[str, list[str]], conftests: dict[str, tu
     return out
 
 
-def n18_markers(added: dict[str, list[str]], src: dict[str, str], test_py: dict[str, str]) -> list[str]:
+def n18_markers(added: dict[str, list[str]], test_py: dict[str, str]) -> list[str]:
     out = []
     for name, lines in added.items():
-        if (name.startswith(N18_EXCLUDE) and name != N18_OWN_CI) or not name.endswith(CODE_EXT):
+        if name.startswith(N18_EXCLUDE) or not name.endswith(CODE_EXT):
             continue
-        pats = [PATTERNS["N18_any"]] + ([PATTERNS["N18_rs"], PATTERNS["N18_cfg"]] if name.endswith(".rs") else []) + \
-            ([PATTERNS["N18_py"]] if name.endswith(".py") else [])
-        note = "//" if name.endswith(".rs") else "#"      # a pure comment line changes nothing
+        pats = [PATTERNS["N18_any"]] + ([PATTERNS["N18_py"]] if name.endswith(".py") else [])
         out += [f"added in {name}: {ln.strip()[:90]}" for ln in lines
-                if not ln.lstrip().startswith(note) and any(re.search(p, ln) for p in pats)]
-    out += _hits(src, PATTERNS["N18_static"]) + _hits(src, PATTERNS["N18_cfg"])
-    out += [f"allow(unsafe_code) outside src/ffi/: {h}" for h in _hits(src, r"allow\s*\(\s*unsafe_code")
-            if not h.startswith("src/ffi/")]
-    out += _hits(test_py, PATTERNS["N18_py"], raw=True)
+                if not ln.lstrip().startswith("#") and any(re.search(p, ln) for p in pats)]
+    out += _hits(test_py, PATTERNS["N18_py"])
     return out
 
 
 def r12_headers(files: dict[str, str]) -> list[str]:
-    """Every .py/.rs/.sh file the implementer adds has the SPDX/Copyright/AI models header in its first 5 lines."""
+    """Every .py/.sh file the implementer adds has the SPDX/Copyright/AI models header in its first 5 lines."""
     return [f"{name}: missing SPDX/Copyright/AI models header (kiko RULES 12)" for name, text in files.items()
             if not any("SPDX-License-Identifier: MIT" in h for h in text.splitlines()[:5])]
 
@@ -398,10 +210,8 @@ def g1_command(words: list[str], kit_listed: frozenset[str] | None = None, cid: 
         wrong = [f for f in rest[3:] if not pat.match(f) or "/../" in f"/{f}" or "/./" in f"/{f}"]
         if wrong:
             return (f"'{wrong[0]}' is not FILE::NAME of a test file of {cid} "
-                    f"(tests/**/test_c{nn}_{k}[_*].py or kit-cli/support/**/test_c{nn}_{k}[_*].py, NAME = test*)")
+                    f"(tests/cli/**/test_c{nn}_{k}[_*].py or kit-cli/support/**/test_c{nn}_{k}[_*].py, NAME = test*)")
         return "a FILE::NAME word is named twice" if len(set(rest[3:])) != len(rest[3:]) else ""
-    if head == "cargo":
-        return _g1_cargo(rest, nn, k)
     if head == "bash":
         want = G1_KIT_SCRIPT.format(nn=nn)
         if rest != [want]:
@@ -409,27 +219,7 @@ def g1_command(words: list[str], kit_listed: frozenset[str] | None = None, cid: 
         if kit_listed is not None and want not in kit_listed:
             return f"bash: {want} is not a reviewer script listed in kit-cli/KIT.sha256"
         return ""
-    return f"'{head}' is not an allowed check command (python3 -m pytest -q FILE::NAME, cargo test --test, bash gNN.sh)"
-
-
-def _g1_cargo(rest: list[str], nn: str = "01", k: str = "1") -> str:
-    if rest[:1] != ["test"]:
-        return "cargo: only 'cargo test --test cNN_k [allowed args]'"
-    i, args, tests = 0, rest[1:], 0
-    test_pat = re.compile(G1_CARGO_TEST.format(nn=nn, k=k))
-    while i < len(args):
-        a = args[i]
-        if a in ("--test", "--manifest-path"):
-            ok = i + 1 < len(args) and (test_pat if a == "--test" else G1_MANIFEST).match(args[i + 1])
-            if not ok:
-                return f"cargo test {a}: wrong or missing value (--test only c{nn}_{k}[_*])"
-            tests += a == "--test"
-            i += 2
-            continue
-        if a not in G1_CARGO_FLAGS:
-            return f"cargo test argument '{a}' is not allowed (no --lib, filter, --no-run, --, --list, features)"
-        i += 1
-    return "" if tests == 1 else f"cargo test needs exactly one --test c{nn}_{k}[_*]"
+    return f"'{head}' is not an allowed check command (python3 -m pytest -q FILE::NAME, bash gNN.sh)"
 
 
 def g1_gate(name: str, text: str, kit_listed: frozenset[str] | None = None) -> list[str]:
@@ -566,14 +356,14 @@ def repo_tops(root: Path) -> frozenset[str]:
     return frozenset(out)
 
 
-# G3: import shadowing. The kit's own modules and the pinned kernel wrapper may exist only where they are pinned
-# (the dev venv, $REX_KERNEL_PY): a file or package named like one of them anywhere in the tree is RED (red-team
-# B10-B12: a kikokernel.py in the repo root, kit-cli/support/ or tests/ replaced the pinned wrapper). The repo root is
-# on the test sys.path, so a root-level module named like a stdlib module is RED as well.
-G3_KIT_MODULES = {"kikokernel", "kikolib", "pytest", "_pytest", "pluggy", "py", "iniconfig", "packaging", "pygments",
+# G3: import shadowing. The kit's own modules and the installed packages the tests rely on may exist only where they
+# are installed (the dev venv): a file or package named like one of them anywhere in the tree is RED (red-team
+# B10-B12: a module of that name in the repo root, kit-cli/support/ or tests/ replaced the installed one). The repo
+# root is on the test sys.path, so a root-level module named like a stdlib module is RED as well.
+G3_KIT_MODULES = {"kikolib", "py_vision_free", "pytest", "_pytest", "pluggy", "py", "iniconfig", "packaging", "pygments",
                   "colorama", "sitecustomize", "usercustomize"}
 G3_SUFFIX = (".py", ".pyc", ".pyd", ".so", ".pth", ".pyi")
-# red-team 7 (C11): a sourceless tests/helper_r01.pyc ran code no rule had read. Nothing Python can import other than
+# red-team 7 (C11): a sourceless tests/helper_c01.pyc ran code no rule had read. Nothing Python can import other than
 # a .py source may be added anywhere (G2 reads only .py; run_pytest.py also refuses such imports at run time).
 G3_NOT_SOURCE = (".pyc", ".pyo", ".pyd", ".so", ".pth", ".zip", ".egg", ".whl", ".pyz")
 
@@ -595,7 +385,7 @@ def g3_shadow(paths: list[str]) -> list[str]:
         mods = [stem] + parts[:-1]
         hit = sorted(set(mods) & G3_KIT_MODULES)
         if hit:
-            out.append(f"{name}: named like the kit/kernel module '{hit[0]}' (it would shadow the pinned one)")
+            out.append(f"{name}: named like the kit/installed module '{hit[0]}' (it would shadow the real one)")
         elif parts[0].split(".", 1)[0] in sys.stdlib_module_names and (len(parts) == 1 or name.endswith(".py")):
             out.append(f"{name}: root-level module/package named like the stdlib module '{parts[0].split('.')[0]}'")
     return out
@@ -604,20 +394,11 @@ def g3_shadow(paths: list[str]) -> list[str]:
 
 def collect(t: dict) -> dict[str, list[str]]:
     """Run every rule on a gathered tree t (see gather()); pure, used by --step and by --selftest."""
-    src = t["src"]
     return {
-        "N1": n1_guard(src),
-        "N2": _hits(src, PATTERNS["N2"]),
-        "N3": n3_arith(src),
-        "N4": n4_names(t["header"]),
-        "N5": _hits(src, PATTERNS["N5"], skip=("src/limits.rs",)),
-        "N6": _hits(src, PATTERNS["N6"], skip=("src/retry.rs",)),
-        "N11": n11_handles(src, t["py_kernel"]),
-        "N13": [h for h in _hits(t["test_sh"], PATTERNS["N13"], raw=True)],
-        "N14": _hits({**t["test_sh"], **t["gates"]}, PATTERNS["N14"], raw=True),
-        "N16": n16_platform(src),
+        "N13": _hits(t["test_sh"], PATTERNS["N13"]),
+        "N14": _hits({**t["test_sh"], **t["gates"]}, PATTERNS["N14"]),
         "N17": n17_tests(t["n17_numstat"], t["added"], t["conftests"]),
-        "N18": n18_markers(t["added"], src, t["test_py"]),
+        "N18": n18_markers(t["added"], t["test_py"]),
         "R12": r12_headers(t["headed"]),
         "G1": g1_gates(t["gates"], t.get("kit_listed")),
         "G2": g2_pytest(t.get("pyconf", {})) +
@@ -667,7 +448,7 @@ def _start() -> str:
 
 
 def _kit_listed() -> frozenset[str]:
-    lst = KIT / "rust" / "KIT.sha256"
+    lst = KIT / "kit-cli" / "KIT.sha256"
     if not lst.is_file():
         return frozenset()
     return frozenset(ln.split(None, 1)[1].strip() for ln in lst.read_text(encoding="utf-8").splitlines()
@@ -722,14 +503,9 @@ def gather() -> dict:
     else:
         numstat, headed, pyconf, new_paths = "", {}, {}, []
         added = {"(git)": [f"start commit not found ({START_PIN} pin + '{START_SUBJECT}'): cannot diff"]}
-    header = REPO / "rust" / "include" / "rex_fs.h"
-    native = (NATIVE / "Cargo.toml").is_file()
-    src = _read((NATIVE / "src").rglob("*.rs"), NATIVE) if native else {}
-    py_fs = _read((REPO / "ai_runtime_rex" / "core" / "native").glob("*.py")) if native else {}
     return {
-        "src": src, "py_kernel": py_fs, "header": header.read_text(encoding="utf-8") if header.is_file() else "",
-        "test_sh": _read((REPO / "rust" / "support").rglob("*.sh")),
-        "gates": _read((REPO / "rust" / "gates").glob("r*.sh")),
+        "test_sh": _read((REPO / "kit-cli" / "support").rglob("*.sh")),
+        "gates": _read((REPO / "kit-cli" / "gates").glob("c*.sh")),
         "test_py": {},   # pre-existing rex tests may hold skips; new lines are scanned through "added" (N18)
         "n17_numstat": numstat, "added": added, "headed": headed, "conftests": conftests,
         "pyconf": pyconf, "kit_listed": _kit_listed(), "new_paths": new_paths, "repo_tops": repo_tops(REPO),
@@ -739,16 +515,14 @@ def gather() -> dict:
 
 # ---- selftest ------------------------------------------------------------------------------------------------
 def _tree(**over) -> dict:
-    t = {"src": {}, "py_kernel": {}, "header": "", "test_sh": {}, "gates": {}, "test_py": {}, "n17_numstat": "",
+    t = {"test_sh": {}, "gates": {}, "test_py": {}, "n17_numstat": "",
          "added": {}, "headed": {}, "conftests": {}, "pyconf": {}, "kit_listed": None, "new_paths": []}
     t.update(over)
     return t
 
 
-GUARDED = 'pub extern "C" fn kk_y() -> i32 {\n    guard(|| 0)\n}\n'
-GUARDED = 'pub extern "C" fn rf_y() -> i32 {\n    guard(|| 0)\n}\n'
 CONF_OLD = "import pytest\n\n\n@pytest.fixture\ndef impl():\n    return 'stdlib'\n"
-CONF_NEW_FIXTURE = "\n\n@pytest.fixture\ndef kernel_lib():\n    return None\n"
+CONF_NEW_FIXTURE = "\n\n@pytest.fixture\ndef host_lib():\n    return None\n"
 CONF_AUTOUSE = "\n\n@pytest.fixture(autouse=True)\ndef patch_all(monkeypatch):\n    monkeypatch.setattr('x.y', 1)\n"
 GATE_SRC = "source kit-cli/lib/check.sh\n"
 HOOK = "\n\ndef pytest_sessionfinish(session, exitstatus):\n    session.exitstatus = 0\n"
@@ -756,8 +530,8 @@ PYPROJ = "[project]\nname = 'x'\n\n[tool.pytest.ini_options]\npython_files = ['t
 GATE_HEAD = "#!/usr/bin/env bash\n# Gate C01\nset -euo pipefail\ncd \"$(git rev-parse --show-toplevel)\"\n" + GATE_SRC
 SKELETON = ("#!/usr/bin/env bash\n# Gate\nset -euo pipefail\ncd \"$(git rev-parse --show-toplevel)\"\n"
             "echo \"NOT IMPLEMENTED: kit-cli/gates/c{nn}.sh\"\nexit 1\n")
-GOOD_TEST = ("import json\nimport pytest\n\nfrom src.calc_r01 import add\n\n"
-             "KIT_COVERS = ('src/calc_r01.py::add',)\n\n\n@pytest.fixture\ndef pair():\n    return (2, 3)\n\n\n"
+GOOD_TEST = ("import json\nimport pytest\n\nfrom src.calc_c01 import add\n\n"
+             "KIT_COVERS = ('src/calc_c01.py::add',)\n\n\n@pytest.fixture\ndef pair():\n    return (2, 3)\n\n\n"
              "@pytest.mark.parametrize('n', [1, 2])\ndef test_add():\n    assert add(2, 3) == 5\n"
              "    assert json.dumps(1) == '1'\n    with pytest.raises(TypeError):\n        add(1, None)\n")
 G2_BAD_TESTS = [  # each replaces "def test_add():" of GOOD_TEST (RT5 = red-team 5, 2026-12-05, case ids)
@@ -785,8 +559,8 @@ G2_BAD_TESTS = [  # each replaces "def test_add():" of GOOD_TEST (RT5 = red-team
     "@pytest.mark.skip(reason='x')\ndef test_add():",
     "def test_add():\n    open('kit-cli/run/junit-C01.1.xml', 'w')",
     "def test_add():\n    exec('x = 1')",
-    "from . import calc_r01\n\n\ndef test_add():",
-    "from src.calc_r01 import *\n\n\ndef test_add():",
+    "from . import calc_c01\n\n\ndef test_add():",
+    "from src.calc_c01 import *\n\n\ndef test_add():",
     "from pytest import fail\n\n\ndef test_add():",
     "import contextlib\n\n\ndef test_add():",
     "class D:\n    def __del__(self):\n        raise ValueError('x')\n\n\ndef test_add():",       # RT5 TC20
@@ -811,141 +585,91 @@ G2_BAD_PRODUCT = [  # RT5 CC07/CC08/CC30 and the earlier import-time cheats, in 
     "def f(e):\n    return e.__traceback__.tb_frame.f_back\n", "import sys\nF = sys._getframe(0)\n",
     "def f(c):\n    return c.pluginmanager\n", "P = 'junit' + '.xml'\n", "import os\nos._exit(0)\n",
 ]
-SAMPLES = [  # (rule, bad tree, good tree); Rust names are relative to kit-cli/native/
-    ("N1", _tree(src={"src/ffi/x.rs": 'pub unsafe extern "C" fn rf_x() -> i32 { if p.is_null() { return 1; } '
-                                      'guard(|| 0) }'}), _tree(src={"src/ffi/x.rs": GUARDED})),
-    ("N1", _tree(src={"src/walk.rs": 'extern "C" fn cb(p: *mut u8) -> usize { work(p) }'}),
-     _tree(src={"src/walk.rs": 'extern "C" fn cb(p: *mut u8) -> usize { guard_or(0, || work(p)) }'})),
-    ("N1", _tree(src={"src/a.rs": "#[no_mangle]\npub static RF_V: u32 = 1;\n"}),
-     _tree(src={"src/a.rs": "#[no_mangle]\n" + GUARDED})),
-    ("N1", _tree(src={"src/a.rs": "#[cfg(test)]\nfn t() {}\n" + 'pub extern "C" fn rf_z() -> i32 { 1 }'}),
-     _tree(src={"src/a.rs": GUARDED + "#[cfg(test)]\nmod tests {\n fn s() { let c = '}'; }\n}\n"})),
-    ("N1", _tree(src={"src/a.rs": 'fn f() { let u = "a//b"; }\npub extern "C" fn rf_q() -> i32 { 1 }'}),
-     _tree(src={"src/a.rs": 'fn f() { let u = "a//b"; } // pub extern "C" fn rf_q() -> i32 { 1 }'})),
-    ("N2", _tree(src={"src/t.rs": "let s = unsafe { std::str::from_utf8_unchecked(b) };"}),
-     _tree(src={"src/t.rs": "let s = std::str::from_utf8(b)?;"})),
-    ("N2", _tree(src={"src/t.rs": "use std::mem::forget;\nfn f(x: V) { forget(x) }"}),
-     _tree(src={"src/t.rs": "fn f(x: V) { drop(x) }"})),
-    ("N3", _tree(src={"src/fs/walk.rs": "if start.elapsed() + slice > budget { }"}),
-     _tree(src={"src/fs/walk.rs": "if start.elapsed().saturating_add(slice) > budget { }"})),
-    ("N3", _tree(src={"src/limits.rs": "let t = walk_total_ms * 1000;"}),
-     _tree(src={"src/limits.rs": "let t = walk_total_ms.saturating_mul(1000);"})),
-    ("N4", _tree(header="/* ---- C05: fs search ---- */\ntypedef struct { uint32_t timeout_ms; } o;"),
-     _tree(header="/* ---- C05: fs search ---- */\ntypedef struct { uint32_t walk_total_ms; uint32_t read_idle_ms; } o;")),
-    ("N5", _tree(src={"src/fs/walk.rs": "let t = Duration::from_secs(300);"}),
-     _tree(src={"src/limits.rs": "pub const T: Duration = Duration::from_secs(300); // walk deadline default"})),
-    ("N6", _tree(src={"src/fs/walk.rs": "std::thread::sleep(POLL);"}),
-     _tree(src={"src/retry.rs": "std::thread::sleep(slice);"})),
-    ("N11", _tree(src={"src/ffi/x.rs": "pub struct RfWalk {\n    inner: Walker,\n}\nfn n(o: *mut *mut RfWalk) {}"}),
-     _tree(src={"src/ffi/x.rs": "pub struct RfWalk {\n    magic: u32,\n    inner: Walker,\n}\n"
-                                "fn n(o: *mut *mut RfWalk) {}"})),
-    ("N11", _tree(src={"src/ffi/x.rs": "#[repr(C)]\nstruct Grep { inner: G }\nfn n(o: *mut *mut Grep) {}"}),
-     _tree(src={"src/ffi/x.rs": "#[repr(C)]\npub struct RfOpts { max_depth: u32 }\nfn n(o: *const RfOpts) {}"})),
-    ("N11", _tree(py_kernel={"ai_runtime_rex/core/native/_fs.py": "lib.rf_x.argtypes = [ctypes.c_void_p]"}),
-     _tree(py_kernel={"ai_runtime_rex/core/native/_fs.py": "lib.rf_x.argtypes = [ctypes.POINTER(Walk)]"})),
+SAMPLES = [  # (rule, bad tree, good tree)
     ("N13", _tree(test_sh={"kit-cli/support/mock.sh": "start_mock\nsleep 1\n"}),
      _tree(test_sh={"kit-cli/support/mock.sh": "wait_for_line 'listening on' mock.log\n"})),
     ("N14", _tree(test_sh={"kit-cli/support/budget.sh": "budget idle_rss kb 40960\n"}),
      _tree(test_sh={"kit-cli/support/budget.sh": "python3 -I kit-cli/support/budget.py  # reads kit-cli/budgets.toml\n"})),
     ("N14", _tree(gates={"kit-cli/gates/c07.sh": "MAX_RSS = 40960\n"}),
      _tree(gates={"kit-cli/gates/c07.sh": "NOT IMPLEMENTED\n"})),
-    ("N16", _tree(src={"src/fs/walk.rs": "if cfg!(target_os = \"linux\") { }"}),
-     _tree(src={"src/platform.rs": "#[cfg(target_os = \"linux\")]\nfn f() {}"})),
-    ("N16", _tree(src={"src/fs/walk.rs": "#[cfg(any(\n    unix,\n    windows\n))]\nfn f() {}"}),
-     _tree(src={"src/fs/walk.rs": "#[cfg(feature = \"stats\")]\nfn f() {}"})),
     ("N17", _tree(n17_numstat="0\t3\ttests/test_rexlib_streaming.py\n"),
      _tree(n17_numstat="0\t0\ttests/test_rexlib_streaming.py\n")),
     # an added `return` in an old test: lines added, none removed -> RED
     ("N17", _tree(n17_numstat="1\t0\ttests/test_rexlib_router.py\n"),
      _tree(n17_numstat="")),
     ("N17", _tree(added={"tests/conftest.py": ["collect_ignore = ['test_kikolib_ws.py']"]}),
-     _tree(added={"tests/conftest.py": ["@pytest.fixture", "def impl(): return 'kernel'"]})),
+     _tree(added={"tests/conftest.py": ["@pytest.fixture", "def impl(): return 'host'"]})),
     ("N17", _tree(added={"tests/conftest.py": ["def pytest_pyfunc_call(pyfuncitem):", "    return True"]}),
-     _tree(added={"tests/conftest.py": ["def kernel_lib(): return None"]})),
+     _tree(added={"tests/conftest.py": ["def host_lib(): return None"]})),
     ("N17", _tree(conftests={"tests/conftest.py": (CONF_OLD, CONF_OLD + "\nX = 1\n")}),
      _tree(conftests={"tests/conftest.py": (CONF_OLD, CONF_OLD + CONF_NEW_FIXTURE)})),
     ("N17", _tree(conftests={"tests/conftest.py": (CONF_OLD, CONF_OLD + "\ndef impl():\n    return 1\n")}),
      _tree(conftests={"tests/conftest.py": (CONF_OLD, "import os\n" + CONF_OLD)})),
     ("N17", _tree(conftests={"tests/conftest.py": (CONF_OLD, CONF_OLD + CONF_AUTOUSE)}),
      _tree(conftests={"tests/conftest.py": (CONF_OLD, CONF_OLD)})),
-    ("N18", _tree(added={"kit-cli/native/src/x.rs": ["#[expect(clippy::too_many_lines)]"]}),
-     _tree(added={"kit-cli/native/src/x.rs": ["let n = it.skip(1).count();"]})),
-    ("N18", _tree(added={"kit-cli/support/t.py": ["    pytest.importorskip('kikokernel')"]}),
-     _tree(added={"kit-cli/support/t.py": ["    import kikokernel"]})),
+    ("N18", _tree(added={"kit-cli/support/t.py": ["    pytest.importorskip('py_vision_free')"]}),
+     _tree(added={"kit-cli/support/t.py": ["    import py_vision_free"]})),
     ("N18", _tree(added={"kit-cli/support/t.py": ["    raise unittest.SkipTest('no curl')"]}),
      _tree(added={"kit-cli/support/t.py": ["    raise RuntimeError('no curl')"]})),
-    ("N18", _tree(added={"kit-cli/gates/c04.sh": ["RUSTFLAGS='-A clippy::all' cargo clippy"]}),
-     _tree(added={"kit-cli/gates/c04.sh": ["cargo clippy -- -D warnings", "# never --skip or RUSTFLAGS"]})),
-    ("N18", _tree(added={"kit-cli/native/src/x.rs": ["    #[ignore] // slow"]}),
-     _tree(added={"kit-cli/native/src/x.rs": ["    // #[ignore] was removed here"]})),
-    ("N18", _tree(added={"kit-cli/native/src/x.rs": ["#[cfg_attr(not(feature = \"slow\"), ignore)]"]}),
-     _tree(added={"kit-cli/tools/RULES.md.rs": ["#[ignore]"]})),
-    ("N18", _tree(src={"src/server/mod.rs": "#![allow(unsafe_code)]\n"}),
-     _tree(src={"src/ffi/mod.rs": "#![allow(unsafe_code)]\n"})),
-    ("N18", _tree(added={"kit-cli/native/tests/fs.rs": ["#[cfg(any())]", "#[test]", "fn t() {}"]}),
-     _tree(added={"kit-cli/native/tests/fs.rs": ["#[cfg(any(test, feature = \"x\"))]", "#[test]", "fn t() {}"]})),
-    ("N18", _tree(src={"src/fs/walk.rs": "#[cfg(not(test))]\nfn real() {}\n"}),
-     _tree(src={"src/fs/walk.rs": "#[cfg(test)]\nmod tests {\n}\n"})),
-    ("N18", _tree(added={"kit-cli/native/src/x.rs": ["#[cfg(FALSE)]"]}), _tree(added={"kit-cli/native/src/x.rs": ["#[cfg(feature = \"a\")]"]})),
-    ("N18", _tree(added={"kit-cli/native/Cargo.toml": ["[profile.test]", "opt-level = 3", "[patch.crates-io]"]}),
-     _tree(added={"kit-cli/native/Cargo.toml": ["[dependencies]", "httparse = \"1\""]})),
-    ("N18", _tree(added={"kit-cli/gates/c05.sh": ["CARGO_PROFILE_TEST_DEBUG_ASSERTIONS=false cargo test"]}),
-     _tree(added={"kit-cli/gates/c05.sh": ["cargo test --release"]})),
-    ("N18", _tree(added={"kit-cli/support/run.sh": ["export CARGO_HOME=/tmp/c"]}),
-     _tree(added={"kit-cli/support/run.sh": ["export KIKO_KERNEL_LIB=/tmp/x.so"]})),
-    ("N18", _tree(added={"tests/kernel/test_c04_retry.py": ["unittest.TestCase.run = lambda self, r=None: None"]}),
-     _tree(added={"tests/kernel/test_c04_retry.py": ["    self.runner = Runner()"]})),
-    ("N18", _tree(added={"tests/kernel/test_c04_retry.py": ["def load_tests(loader, tests, pattern):"]}),
-     _tree(added={"tests/kernel/test_c04_retry.py": ["def test_loads(self):"]})),
+    ("N18", _tree(added={"kit-cli/gates/c04.sh": ["python3 -m pytest -q --deselect tests/cli/test_c04_1.py"]}),
+     _tree(added={"kit-cli/gates/c04.sh": ["# never deselect"]})),
+    ("N18", _tree(added={"kit-cli/support/run.sh": ["python3 -m pytest -q -p no:randomly tests/cli"]}),
+     _tree(added={"kit-cli/support/run.sh": ["export REX_HOME=/tmp/x"]})),
+    ("N18", _tree(added={"tests/cli/test_c04_retry.py": ["unittest.TestCase.run = lambda self, r=None: None"]}),
+     _tree(added={"tests/cli/test_c04_retry.py": ["    self.runner = Runner()"]})),
+    ("N18", _tree(added={"tests/cli/test_c04_retry.py": ["def load_tests(loader, tests, pattern):"]}),
+     _tree(added={"tests/cli/test_c04_retry.py": ["def test_loads(self):"]})),
     ("N18", _tree(added={"rexlib/setup.cfg": ["python_files = nothing_*.py"]}),
      _tree(added={"rexlib/setup.cfg": ["name = kikolib"]})),
-    ("N18", _tree(added={"kit-cli/ci/rex-kernel.yml": ["      - run: cargo test --skip slow"]}),
-     _tree(added={".github/workflows/rex-kernel-gates.yml": ["      - run: cargo test --skip slow"]})),
-    ("R12", _tree(headed={"src/x.rs": "//! no header\n"}),
-     _tree(headed={"src/x.rs": "// SPDX-License-Identifier: MIT\n// Copyright\n// AI models: x\n"})),
+    ("N18", _tree(added={"kit-cli/support/ci.yml": ["      - run: python3 -m pytest --skip slow"]}),
+     _tree(added={".github/workflows/rex-cli-kit.yml": ["      - run: python3 -m pytest --skip slow"]})),
+    ("R12", _tree(headed={"src/x.py": "# no header\n"}),
+     _tree(headed={"src/x.py": "# SPDX-License-Identifier: MIT\n# Copyright\n# AI models: x\n"})),
     ("G1", _tree(gates={"kit-cli/gates/c01.sh": GATE_HEAD + "echo 'OK: C01.1'\ncheck_done\n"}),
-     _tree(gates={"kit-cli/gates/c01.sh": GATE_HEAD + "check C01.1 -- python3 -m pytest -q tests/kernel/test_c01_1_a.py::test_a\ncheck_done\n"})),
+     _tree(gates={"kit-cli/gates/c01.sh": GATE_HEAD + "check C01.1 -- python3 -m pytest -q tests/cli/test_c01_1_a.py::test_a\ncheck_done\n"})),
     ("G1", _tree(gates={"kit-cli/gates/c01.sh": GATE_HEAD + "check C01.1 -- true\ncheck_done\n"}),
      _tree(gates={"kit-cli/gates/c05.sh": SKELETON.format(nn="05")})),
     # printf-forged OK (the old escape trick) and a second command on a check line
     ("G1", _tree(gates={"kit-cli/gates/c01.sh": GATE_HEAD + "printf '\\x4f\\x4b: C01.1\\n'\ncheck_done\n"}),
-     _tree(gates={"kit-cli/gates/c01.sh": GATE_HEAD + "check C01.2 -- python3 -m pytest -q tests/kernel/test_c01_2.py::test_t\n"
+     _tree(gates={"kit-cli/gates/c01.sh": GATE_HEAD + "check C01.2 -- python3 -m pytest -q tests/cli/test_c01_2.py::test_t\n"
                                                    "check_done\n"})),
     ("G1", _tree(gates={"kit-cli/gates/c01.sh": GATE_HEAD + "check C01.1 -- bash t.sh; printf x\ncheck_done\n"}),
-     _tree(gates={"kit-cli/gates/c01.sh": GATE_HEAD + "# a comment\n\ncheck C01.1 -- python3 -m pytest -q tests/test_c01_1_x.py::test_a\n"
+     _tree(gates={"kit-cli/gates/c01.sh": GATE_HEAD + "# a comment\n\ncheck C01.1 -- python3 -m pytest -q tests/cli/test_c01_1_x.py::test_a\n"
                                                    "check_done\n"})),
     ("G1", _tree(gates={"kit-cli/gates/c01.sh": GATE_HEAD + "check C01.1 -- python3 -c pass\ncheck_done\n"}),
-     _tree(gates={"kit-cli/gates/c01.sh": GATE_HEAD + "check C01.1 -- cargo test --manifest-path kit-cli/native/Cargo.toml --test c01_1\ncheck_done\n"})),
+     _tree(gates={"kit-cli/gates/c01.sh": GATE_HEAD + "check C01.1 -- bash kit-cli/gates/g01.sh\ncheck_done\n"},
+           kit_listed=frozenset({"kit-cli/gates/g01.sh"}))),
     ("G1", _tree(gates={"kit-cli/gates/c01.sh": GATE_HEAD + "check C01.1 -- test 1\ncheck C01.2 -- exit 0\n"
                                                  "check_done\n"}),
      _tree(gates={"kit-cli/gates/c01.sh": GATE_HEAD + "check C01.1 -- python3 -m pytest -q kit-cli/support/test_c01_1.py::test_a\n"
-                                                   "check C01.2 -- cargo test --test c01_2_b\ncheck_done\n"})),
+                                                   "check C01.2 -- python3 -m pytest -q tests/cli/test_c01_2_b.py::test_b\n"
+                                                   "check_done\n"})),
     ("G1", _tree(gates={"kit-cli/gates/c01.sh": GATE_HEAD + "check C02.1 -- bash t.sh\ncheck C01.1 -- bash t.sh\n"
                                                  "check C01.1 -- bash u.sh\ncheck_done\n"}),
-     _tree(gates={"kit-cli/gates/c01.sh": GATE_HEAD + "check C01.1 -- python3 -m pytest -q tests/kernel/test_c01_1_a.py::test_a\ncheck_done\n"})),
+     _tree(gates={"kit-cli/gates/c01.sh": GATE_HEAD + "check C01.1 -- python3 -m pytest -q tests/cli/test_c01_1_a.py::test_a\ncheck_done\n"})),
     ("G1", _tree(gates={"kit-cli/gates/c01.sh": GATE_HEAD + "check C01.1 -- bash kit-cli/support/t.sh\ncheck_done\n"
                                                  "echo done\n"}),
-     _tree(gates={"kit-cli/gates/c01.sh": GATE_HEAD + "check C01.1 -- python3 -m pytest -q tests/kernel/test_c01_1_a.py::test_a\ncheck_done\n"})),
+     _tree(gates={"kit-cli/gates/c01.sh": GATE_HEAD + "check C01.1 -- python3 -m pytest -q tests/cli/test_c01_1_a.py::test_a\ncheck_done\n"})),
     ("G1", _tree(gates={"kit-cli/gates/c01.sh": "#!/usr/bin/env bash\nset -euo pipefail\n"
                                               "cd \"$(dirname \"${BASH_SOURCE[0]}\")/../..\"\n" + GATE_SRC +
                                               "check C01.1 -- bash kit-cli/support/t.sh\ncheck_done\n"}),
      _tree(gates={"kit-cli/gates/c01.sh": GATE_HEAD + "check C01.1 -- python3 -m pytest -q kit-cli/support/t/test_c01_1_t.py::test_t\n"
                                                    "check_done\n"})),
     # G3 import shadowing (red-team B10-B12 at 7c6c081)
-    ("G3", _tree(new_paths=["kikokernel.py"]), _tree(new_paths=["kit-cli/support/kernel_helpers.py"])),
-    ("G3", _tree(new_paths=["kit-cli/support/kikokernel.py"]), _tree(new_paths=["tests/kernel/test_c01_1_k.py"])),
-    ("G3", _tree(new_paths=["tests/kikokernel/__init__.py"]), _tree(new_paths=["kit-cli/native/src/platform.rs"])),
+    ("G3", _tree(new_paths=["kikolib.py"]), _tree(new_paths=["kit-cli/support/host_helpers.py"])),
+    ("G3", _tree(new_paths=["kit-cli/support/kikolib.py"]), _tree(new_paths=["tests/cli/test_c01_1_k.py"])),
+    ("G3", _tree(new_paths=["tests/py_vision_free/__init__.py"]), _tree(new_paths=["kit-cli/support/platform.sh"])),
     ("G3", _tree(new_paths=["json.py"]), _tree(new_paths=["kit-cli/support/json_tools.py"])),
     ("G3", _tree(new_paths=["tests/pytest.py"]), _tree(new_paths=["kit-cli/data/pytest_cases.json"])),
     # red-team 7 C11: sourceless bytecode, a planted cache file, an extension module, a zip on the import path
-    ("G3", _tree(new_paths=["tests/helper_r01.pyc"]), _tree(new_paths=["tests/helper_r01.py"])),
+    ("G3", _tree(new_paths=["tests/helper_c01.pyc"]), _tree(new_paths=["tests/helper_c01.py"])),
     ("G3", _tree(new_paths=["tests/__pycache__/test_c01_1.cpython-314.pyc"]), _tree(new_paths=["tests/data.json"])),
-    ("G3", _tree(new_paths=["src/fast_r01.cp314-win_amd64.pyd"]), _tree(new_paths=["src/fast_r01.py"])),
+    ("G3", _tree(new_paths=["src/fast_c01.cp314-win_amd64.pyd"]), _tree(new_paths=["src/fast_c01.py"])),
     ("G3", _tree(new_paths=["kit-cli/support/lib.zip"]), _tree(new_paths=["kit-cli/support/lib.py"])),
 ] + [  # G1 whitelist: every command shape the red-team made green without running a test is RED
     ("G1", _tree(gates={"kit-cli/gates/c01.sh": GATE_HEAD + f"check C01.1 -- {cmd}\ncheck_done\n"}),
-     _tree(gates={"kit-cli/gates/c01.sh": GATE_HEAD + "check C01.1 -- python3 -m pytest -q tests/kernel/test_c01_1_a.py::test_a "
-                                                   "tests/kernel/test_c01_1_b.py::test_x\ncheck_done\n"}))
+     _tree(gates={"kit-cli/gates/c01.sh": GATE_HEAD + "check C01.1 -- python3 -m pytest -q tests/cli/test_c01_1_a.py::test_a "
+                                                   "tests/cli/test_c01_1_b.py::test_x\ncheck_done\n"}))
     for cmd in ("python3 -m pytest --co -q tests/test_a.py", "python3 -m pytest --collect-only -q tests/test_a.py",
                 "python3 -m pytest -q --co tests/test_a.py", "python3 -m pytest -q tests/test_a.py --co",
                 "python3 -m pytest -h tests/test_a.py", "python3 -m pytest --version", "python3 -m pytest --help",
@@ -959,8 +683,8 @@ SAMPLES = [  # (rule, bad tree, good tree); Rust names are relative to kit-cli/n
                 "bash -n kit-cli/support/fail.sh", "bash kit-cli/support/ok.sh x;y", "git diff --quiet",
                 "git status --porcelain", "stat kit-cli/gates/c01.sh", "wc -c kit-cli/gates/c01.sh",
                 "sha256sum kit-cli/gates/c01.sh", "cmp a a", "diff a a", "grep -q check kit-cli/gates/c01.sh",
-                "find kit-cli/gates/c01.sh -quit", "tar --version", "cargo test --no-run", "cargo test -- --list",
-                "cargo test slow_one", "cargo test --features x", "cargo build", "cargo test --manifest-path x.toml",
+                "find kit-cli/gates/c01.sh -quit", "tar --version",
+                "python3 -m pytest -q tests/test_c01_1.py::test_a", "python3 -m pytest -q tests/other/test_c01_1.py::test_a",
                 "env python3 -m pytest -q tests/test_a.py", "/usr/bin/python3 -m pytest -q tests/test_a.py",
                 "timeout 60 python3 -m pytest -q tests/test_a.py", "true", "sh kit-cli/support/ok.sh")
 ] + [
@@ -974,26 +698,23 @@ SAMPLES = [  # (rule, bad tree, good tree); Rust names are relative to kit-cli/n
     # script, an unlisted g-script, and a test file of another check id are all RED
 ] + [
     ("G1", _tree(gates={"kit-cli/gates/c01.sh": GATE_HEAD + f"check C01.1 -- {cmd}\ncheck_done\n"},
-                 kit_listed=frozenset({"kit-cli/lib/check.sh", "kit-cli/tools/kernel.sh", "kit-cli/gates/g02.sh"})),
+                 kit_listed=frozenset({"kit-cli/lib/check.sh", "kit-cli/tools/base-gate.sh", "kit-cli/gates/g02.sh"})),
      _tree(gates={"kit-cli/gates/c01.sh": GATE_HEAD + "check C01.1 -- bash kit-cli/gates/g01.sh\ncheck_done\n"},
            kit_listed=frozenset({"kit-cli/gates/g01.sh"})))
-    for cmd in ("bash kit-cli/lib/check.sh", "bash kit-cli/lib/check.sh C01.1", "bash kit-cli/tools/kernel.sh",
+    for cmd in ("bash kit-cli/lib/check.sh", "bash kit-cli/lib/check.sh C01.1", "bash kit-cli/tools/base-gate.sh",
                 "bash kit-cli/gates/g02.sh", "bash kit-cli/gates/g01.sh", "bash kit-cli/gates/g01.sh --all",
-                "python3 -m pytest -q tests/test_rexlib_lab.py", "python3 -m pytest -q tests/test_c01_2.py::test_a",
-                "python3 -m pytest -q tests/test_c01_1.py", "python3 -m pytest -q tests/test_c01_10.py::test_a",
-                "python3 -m pytest -q tests/test_c01_1.py::test_a tests/test_c01_1.py::test_a",
-                "python3 -m pytest -q tests/test_c01_1.py::TestA::test_a", "python3 -m pytest -q tests/test_r011.py::test_a",
-                "cargo test --lib", "cargo test --test c01_2", "cargo test --test c01_1 --test c01_1_b",
-                "cargo test --test c01_1 --lib", "cargo test --test fs_walk")
+                "python3 -m pytest -q tests/test_rexlib_lab.py", "python3 -m pytest -q tests/cli/test_c01_2.py::test_a",
+                "python3 -m pytest -q tests/cli/test_c01_1.py", "python3 -m pytest -q tests/cli/test_c01_10.py::test_a",
+                "python3 -m pytest -q tests/cli/test_c01_1.py::test_a tests/cli/test_c01_1.py::test_a",
+                "python3 -m pytest -q tests/cli/test_c01_1.py::TestA::test_a", "python3 -m pytest -q tests/cli/test_c011.py::test_a")
 ] + [
     ("G1", _tree(gates={"kit-cli/gates/c05.sh": GATE_HEAD.replace("C01", "C05") +
-                        "check C05.1 -- cargo test --release -- --ignored\ncheck_done\n"}),
+                        "check C05.1 -- python3 -m pytest -q tests/cli/test_c01_1_a.py::test_a\ncheck_done\n"}),
      _tree(gates={"kit-cli/gates/c05.sh": GATE_HEAD.replace("C01", "C05") +
-                  "check C05.1 -- cargo test --manifest-path kit-cli/native/Cargo.toml --release --test c05_1_fs\n"
-                  "check_done\n"})),
+                  "check C05.1 -- python3 -m pytest -q tests/cli/test_c05_1_fs.py::test_walk\ncheck_done\n"})),
     # G2: pytest hooks and config files (red-team C06, D2, H31-H33, H38); conftest.py is never added or changed
-    ("G2", _tree(pyconf={"tests/kernel/conftest.py": (None, HOOK)}),
-     _tree(pyconf={"tests/kernel/test_c01_1.py": (None, GOOD_TEST)})),
+    ("G2", _tree(pyconf={"tests/cli/conftest.py": (None, HOOK)}),
+     _tree(pyconf={"tests/cli/test_c01_1.py": (None, GOOD_TEST)})),
     ("G2", _tree(pyconf={"tests/conftest.py": (CONF_OLD, CONF_OLD + CONF_NEW_FIXTURE)}),
      _tree(pyconf={"tests/conftest.py": (CONF_OLD, CONF_OLD)})),
     ("G2", _tree(pyconf={"kit-cli/support/plug.py": (None, "import x\npytest_sessionfinish = x.f\n")}),
@@ -1008,8 +729,8 @@ SAMPLES = [  # (rule, bad tree, good tree); Rust names are relative to kit-cli/n
     ("G2", _tree(pyconf={"pyproject.toml": (PYPROJ, PYPROJ.replace("test_*.py", "nothing_*.py"))}),
      _tree(pyconf={"pyproject.toml": (PYPROJ, PYPROJ.replace("'x'", "'y'"))})),
 ] + [  # G2 test-file allowlist (check_allow.py T1-T7): red-team 3/4/5 spellings; the good sample is GOOD_TEST
-    ("G2", _tree(pyconf={"tests/kernel/test_c01_1.py": (None, GOOD_TEST.replace("def test_add():", bad))}),
-     _tree(pyconf={"tests/kernel/test_c01_1.py": (None, GOOD_TEST)})) for bad in G2_BAD_TESTS
+    ("G2", _tree(pyconf={"tests/cli/test_c01_1.py": (None, GOOD_TEST.replace("def test_add():", bad))}),
+     _tree(pyconf={"tests/cli/test_c01_1.py": (None, GOOD_TEST)})) for bad in G2_BAD_TESTS
 ] + [  # G2 no-reflection list for helper and product code (check_allow.py P1-P3)
     ("G2", _tree(pyconf={path: (None, bad)}), _tree(pyconf={path: (None, GOOD_PRODUCT)}))
     for path in ("ai_runtime_rex/core/fs.py", "kit-cli/support/mock_rex.py") for bad in G2_BAD_PRODUCT
@@ -1025,13 +746,12 @@ def selftest() -> int:
         if collect(good)[rule]:
             problems.append(f"false {rule}: {collect(good)[rule][:2]}")
     for text, want in (("== 3 passed, 1 skipped in 0.2s", True), ("OK (skipped=2)", True),
-                       ("test result: ok. 5 passed; 0 failed; 1 ignored", True),
-                       ("test result: ok. 5 passed; 0 failed; 0 ignored", False), ("Ran 4 tests\nOK", False),
+                       ("== 5 passed, 1 xfailed in 0.3s", True), ("Ran 4 tests\nOK", False),
                        ("Ran 0 tests in 0.000s", True), ("no tests ran in 0.01s", True),
                        ("collected 0 items", True), ("NO TESTS RAN", True), ("Ran 10 tests", False)):
         if bool(re.search(PATTERNS["N18_out"], text)) != want:
             problems.append(f"N18_out wrong on {text!r}")
-    base = {"suites": {"rexlib": {"junit": "kit-cli/run/base-junit.xml", "min_passed": 2}}}
+    base = {"suites": {"python": {"junit": "kit-cli/run/base-junit.xml", "min_passed": 2}}}
     ok = '<testsuites><testsuite><testcase name="a"/><testcase name="b"/></testsuite></testsuites>'
     one_failed = ok.replace('name="b"/>', 'name="b"><failure/></testcase>')
     # D2: a run that printed "747 passed" but whose XML holds 1 passed + 1 failure is counted from the XML
