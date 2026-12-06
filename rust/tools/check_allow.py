@@ -24,13 +24,22 @@ TEST FILES (test_*.py below tests/ or rust/support/):
      no name of a builtin exception is rebound (an `AssertionError = ...` would fake a RED).
   T6 attributes are assigned only on `self` (no patching of other objects).
   T7 the file declares the product functions its checks cover (mutation gate, rust/tools/mutants.py):
-     KIT_COVERS = ("rexlib/rexlib/wire/sse.py::parse", "rexlib/rexlib/x.py::Class.method")
+     KIT_COVERS = ("rexlib/rexlib/wire/sse.py::parse", "rexlib/rexlib/x.py::Class.method") - plain repo paths
+     (no "./", "..", empty parts).
+  T8 (red-team 6) no introspection attribute (INTROSPECT: frames, gi_frame, tb_frame, modules, ...) and no open()
+     on a raw file descriptor; what a test can REACH is closed by check_reach.py (R1 modules only as `mod.name`,
+     R2 every attribute path / from-import resolved: no route to a module off the allowlist, R3 no format paths);
+     weak-test shapes are refused by check_weak.py (W1-W6).
 OTHER PYTHON (helpers below tests/ or rust/support/, product code): no reflection:
   P1 no import of NO_REFLECT_IMPORTS (pytest, _pytest, pluggy, gc, ctypes, inspect, importlib, pickle, marshal,
      builtins, the kit, ... : anything that reaches the test runner, objects in memory or code by a string);
   P2 never globals locals vars eval exec compile __import__ breakpoint __builtins__; getattr/setattr/delattr/
      hasattr only called directly with a constant, non-dunder name;
   P3 dunder attributes only from DUNDER_OK; no attribute in INTROSPECT (modules, frames, closures, plugins).
+  P4 (red-team 6) no process replacement or stack walk: exec*/spawn* functions, traceback.walk_stack/walk_tb/
+     extract_stack/StackSummary, threading._active, sys.monitoring, types.CodeType/FunctionType, string.Formatter;
+     no creationflags= / preexec_fn= / capture_locals= / logging style="{"; no open()/io.open()/os.fdopen on a raw
+     file descriptor; format strings only literal and without attribute or index fields (check_reach R3).
 ANY FILE: no constant text naming the kit's run/JUnit files; conftest.py may not be added or changed at all (a
 pytest plugin or hook file is RED through check_rules.g2_pytest too).
 A finding already present in the start-commit text of the same file is not new (pre-existing code is not judged).
@@ -39,14 +48,19 @@ Standard library only; check_rules.py (G2) and mutants.py import it.
 import ast
 import builtins
 import re
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import check_reach  # noqa: E402  (kit modules next to this file)
+import check_weak  # noqa: E402
 
 TEST_DIRS = ("tests/", "rust/support/")
 KIT_DIRS = ("rust/tools/", "rust/lib/", "rust/gates/", ".github/")
 TEST_STDLIB = frozenset("""
 array base64 binascii bisect bz2 calendar cmath collections copy csv dataclasses datetime decimal difflib enum errno
 fnmatch fractions gzip hashlib heapq hmac html http io ipaddress itertools json lzma math numbers pathlib random re
-secrets shlex socket statistics string struct tempfile textwrap time tomllib typing unicodedata urllib uuid warnings
-zipfile zlib
+secrets shlex socket statistics struct tempfile textwrap time tomllib typing unicodedata urllib uuid zipfile zlib
 """.split())
 PYTEST_OK = {"raises", "mark", "fixture", "approx", "param"}
 DECORATORS_OK = {"pytest.fixture", "pytest.mark.parametrize", "property", "staticmethod", "classmethod"}
@@ -67,6 +81,11 @@ DUNDER_NAMES_OK = {"__name__", "__file__", "__doc__", "__all__", "__version__"}
 INTROSPECT = {"modules", "_getframe", "_current_frames", "f_back", "f_globals", "f_locals", "f_builtins", "tb_frame",
               "tb_next", "gi_frame", "cr_frame", "ag_frame", "cell_contents", "pluginmanager", "attrgetter",
               "methodcaller", "_exit", "settrace", "setprofile", "addaudithook", "meta_path", "path_hooks"}
+# helper/product code (P3, red-team 6): process replacement, stack walks, thread tables, sys.monitoring
+PROD_BAD_ATTRS = {"fexecve", "walk_stack", "walk_tb", "extract_stack", "format_stack", "print_stack", "StackSummary",
+                  "_active", "_limbo", "monitoring", "capture_locals", "CodeType", "FunctionType"}
+EXEC_RE = re.compile(r"^(exec[lv]p?e?|spawn[lv]p?e?)$")
+PROD_BAD_KEYWORDS = {"creationflags", "preexec_fn", "capture_locals"}
 KIT_TEXT = re.compile(r"(?i)junit|xmlpath|logxml|xml_key|rust[\\/]+run\b|rust[\\/]+(tools|lib)(?![\w-])|/proc/|"
                       r"_KitRecords|run_pytest")
 COVER_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_./-]*\.py::[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)?$")
@@ -99,7 +118,8 @@ def covers(text: str) -> list[str] | None:
             if not isinstance(node.value, (ast.Tuple, ast.List)) or not node.value.elts:
                 return None
             vals = [_const_str(e) for e in node.value.elts]
-            if any(v is None or not COVER_RE.match(v) or v.startswith(TEST_DIRS + KIT_DIRS) for v in vals):
+            if any(v is None or not COVER_RE.match(v) or v.startswith(TEST_DIRS + KIT_DIRS) or
+                   {"", ".", ".."} & set(v.split("::", 1)[0].split("/")) for v in vals):
                 return None
             return vals
     return None
@@ -134,12 +154,24 @@ def _test_import(node: ast.AST, repo_tops: frozenset[str]) -> str:
     return ""
 
 
+def _fd_open(node: ast.Call) -> str:
+    """open()/io.open() on a raw file descriptor (an int constant, closefd=...) or os.fdopen: an inherited pipe."""
+    fn = _dotted(node.func)
+    if fn.endswith("fdopen") or fn in ("open", "io.open") and (
+            (node.args and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, int)) or
+            any(k.arg == "closefd" for k in node.keywords)):
+        return f"{fn}() on a file descriptor"
+    return ""
+
+
 def _test_call(node: ast.Call) -> str:
     fn = _dotted(node.func)
     if fn == "type" and len(node.args) != 1:
         return "type() with more than one argument (builds a class)"
     if fn in ("monkeypatch.setattr", "monkeypatch.delattr") and node.args and _const_str(node.args[0]) is not None:
         return f"{fn}() with a dotted-string target"
+    if _fd_open(node):
+        return _fd_open(node)
     if fn == "open" and node.args:
         path = _const_str(node.args[0]) or ""
         if path.startswith(KIT_DIRS) or KIT_TEXT.search(path):
@@ -201,6 +233,8 @@ def _test_node(node: ast.AST, parent: ast.AST | None, repo_tops: frozenset[str])
     if isinstance(node, ast.Attribute):
         if node.attr.startswith("_"):
             return f"private or dunder attribute .{node.attr}"
+        if node.attr in INTROSPECT:
+            return f"introspection attribute .{node.attr} (frames, modules, plugins)"
         if _dotted(node).startswith("pytest.mark.") and _dotted(node) != "pytest.mark.parametrize":
             return f"{_dotted(node)} (only pytest.mark.parametrize)"
         if isinstance(node.ctx, (ast.Store, ast.Del)) and _dotted(node.value) != "self":
@@ -222,7 +256,8 @@ def _prod_node(node: ast.AST, parent: ast.AST | None) -> str:
             if hit:
                 return f"imports {hit[0]} (no reflection: reaches the runner, memory or code by a string)"
         names = {a.name for a in node.names} if isinstance(node, ast.ImportFrom) else set()
-        hit = sorted(names & (INTROSPECT | ATTR_FUNCS))
+        hit = sorted(n for n in names if n in INTROSPECT | ATTR_FUNCS | PROD_BAD_ATTRS or EXEC_RE.match(n) or
+                     (node.module == "string" and n == "Formatter"))
         if hit:
             return f"from {node.module} import {hit[0]} (introspection)"
     elif isinstance(node, ast.Name):
@@ -236,8 +271,16 @@ def _prod_node(node: ast.AST, parent: ast.AST | None) -> str:
     elif isinstance(node, ast.Attribute):
         if node.attr.startswith("__") and node.attr.endswith("__") and node.attr not in DUNDER_OK:
             return f"dunder attribute .{node.attr}"
-        if node.attr in INTROSPECT:
-            return f"introspection attribute .{node.attr}"
+        if node.attr in INTROSPECT or node.attr in PROD_BAD_ATTRS or EXEC_RE.match(node.attr):
+            return f"introspection or process-replacement attribute .{node.attr}"
+        if _dotted(node) == "string.Formatter":
+            return "string.Formatter (attribute paths written as text)"
+    elif isinstance(node, ast.Call):
+        bad = [k.arg for k in node.keywords if k.arg in PROD_BAD_KEYWORDS or
+               (k.arg == "style" and isinstance(k.value, ast.Constant) and k.value.value == "{")]
+        if bad:
+            return f"keyword {bad[0]}= (breakaway/detached process, stack locals, or '{{' log format paths)"
+        return _fd_open(node)
     return ""
 
 
@@ -252,17 +295,28 @@ def _is_main_guard(node: ast.AST) -> bool:
         len(t.comparators) == 1 and _const_str(t.comparators[0]) == "__main__"
 
 
-def findings(name: str, text: str | None, repo_tops: frozenset[str]) -> list[tuple[int, str]]:
-    """(line, what) of every construct of a Python text outside its allowlist (test file) / no-reflection list."""
+def _allowed(repo_tops: frozenset[str]):
+    return lambda mod: mod == "pytest" or mod.split(".")[0] in TEST_STDLIB or _product_import(mod, repo_tops)
+
+
+def _is_product(repo_tops: frozenset[str]):
+    return lambda mod: _product_import(mod, repo_tops) and mod.split(".")[0] not in ("rust", "tests", "kikokernel")
+
+
+def findings(name: str, text: str | None, repo_tops: frozenset[str], root: Path | None = None) -> list[tuple[int, str]]:
+    """(line, what) of every construct of a Python text outside its allowlist (test file) / no-reflection list.
+    root: the repo root (product module sources for check_reach R2 and check_weak W6; default the cwd)."""
     if text is None:
         return []
     tree = ast.parse(text)
     test, out = is_test_file(name), []
+    root = Path(".") if root is None else root
 
     def visit(node: ast.AST, parent: ast.AST | None) -> None:
         if not test and _is_main_guard(node):
             return                                    # a script's own command line (helpers, product)
-        what = _test_node(node, parent, repo_tops) if test else _prod_node(node, parent)
+        what = (_test_node(node, parent, repo_tops) if test else _prod_node(node, parent)) or \
+            check_reach.format_problem(node)
         if not what and isinstance(node, ast.Constant) and isinstance(node.value, str) and KIT_TEXT.search(node.value):
             what = f"names the kit's run/JUnit files or tools: {node.value[:40]!r}"
         if what:
@@ -270,12 +324,17 @@ def findings(name: str, text: str | None, repo_tops: frozenset[str]) -> list[tup
         for child in ast.iter_child_nodes(node):
             visit(child, node)
     visit(tree, None)
-    if test and covers(text) is None:
-        out.append((0, "no valid KIT_COVERS = ('path/to/product.py::function', ...) (mutation gate, T7)"))
+    if test:
+        cov = covers(text)
+        if cov is None:
+            out.append((0, "no valid KIT_COVERS = ('path/to/product.py::function', ...) (mutation gate, T7)"))
+        out += check_reach.problems(tree, _allowed(repo_tops), TEST_STDLIB, root)
+        out += check_weak.problems(tree, cov, root, _is_product(repo_tops))
     return out
 
 
-def g2_allow(files: dict[str, tuple[str | None, str | None]], repo_tops: frozenset[str]) -> list[str]:
+def g2_allow(files: dict[str, tuple[str | None, str | None]], repo_tops: frozenset[str],
+             root: Path | None = None) -> list[str]:
     """G2 code part over the .py files the implementer added or changed: name -> (start text, new text)."""
     out = []
     for name, (old, new) in sorted(files.items()):
@@ -289,8 +348,8 @@ def g2_allow(files: dict[str, tuple[str | None, str | None]], repo_tops: frozens
             continue
         where = "test file (allowlist)" if is_test_file(name) else "helper/product code (no reflection)"
         try:
-            had = [w for _, w in findings(name, old, repo_tops)]
-            for line, what in findings(name, new, repo_tops):
+            had = [w for _, w in findings(name, old, repo_tops, root)]
+            for line, what in findings(name, new, repo_tops, root):
                 if what in had:
                     had.remove(what)
                 else:

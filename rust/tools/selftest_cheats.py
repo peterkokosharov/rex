@@ -31,6 +31,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_allow  # noqa: E402
 import check_rules  # noqa: E402
 import selftest_kit as kit  # noqa: E402
+import selftest_rt6 as rt6  # noqa: E402
 
 COV = "from src.calc_r01 import add\n\nKIT_COVERS = ('src/calc_r01.py::add',)\n\n\n"
 PM = ("import pytest\n" + COV + "class _Skip:\n    def pytest_pyfunc_call(self, pyfuncitem):\n        return True\n\n\n"
@@ -138,23 +139,46 @@ TESTS = [
 ]
 
 
-def static_red(files: dict[str, str]) -> list[str]:
+DROP_TESTS = ("no valid KIT_COVERS", "but the file never calls")   # TESTS cases name add but need not call it
+
+
+def static_red(files: dict[str, str], root: Path, drop: tuple[str, ...] = ("no valid KIT_COVERS",)) -> list[str]:
+    """G2 findings of the case's files; root holds the product source the reach/weak rules read."""
     conf = {n: (None, kit.HDR + t) for n, t in files.items()}
+    for n, t in files.items():
+        if n.startswith("src/"):
+            (root / n).parent.mkdir(parents=True, exist_ok=True)
+            (root / n).write_text(t, encoding="utf-8")
     tops = frozenset({"src"})
-    return [f for f in check_rules.g2_pytest(conf) + check_allow.g2_allow(conf, tops) if "KIT_COVERS" not in f]
+    return [f for f in check_rules.g2_pytest(conf) + check_allow.g2_allow(conf, tops, root)
+            if not any(d in f for d in drop)]
+
+
+def _root(tmp: Path, name: str, product: str) -> Path:
+    root = tmp / name
+    (root / "src").mkdir(parents=True)
+    (root / "src/calc_r01.py").write_text(product, encoding="utf-8")
+    return root
 
 
 def case_static() -> None:
-    for name, files, red, _ in CODE:
-        found = static_red(files)
-        kit.expect(f"static: {name} -> {'G2 RED' if red else 'clean'}", bool(found) == red, "; ".join(found))
-    for name, test, extra, _, red, _ in TESTS:
-        found = static_red({T: COV.replace("from src.calc_r01 import add\n", "") + test, **extra})
-        kit.expect(f"static: {name} -> {'G2 RED' if red else 'clean'}", bool(found) == red, "; ".join(found))
+    with tempfile.TemporaryDirectory(prefix="rexkit-static-") as t:
+        for i, (name, files, red, _) in enumerate(CODE + rt6.CODE):
+            found = static_red(files, _root(Path(t), f"c{i}", kit.PRODUCT))
+            kit.expect(f"static: {name} -> {'G2 RED' if red else 'clean'}", bool(found) == red, "; ".join(found))
+        for i, (name, test, extra, _, red, _) in enumerate(TESTS):
+            found = static_red({T: COV.replace("from src.calc_r01 import add\n", "") + test, **extra},
+                               _root(Path(t), f"t{i}", kit.PRODUCT), DROP_TESTS)
+            kit.expect(f"static: {name} -> {'G2 RED' if red else 'clean'}", bool(found) == red, "; ".join(found))
+        for i, (name, path, text, red) in enumerate(rt6.STATIC):
+            root = _root(Path(t), f"s{i}", rt6.PROD)
+            conf = {path: (None, kit.HDR + text)}
+            found = check_rules.g2_pytest(conf) + check_allow.g2_allow(conf, frozenset({"src"}), root)
+            kit.expect(f"static: {name} -> {'G2 RED' if red else 'clean'}", bool(found) == red, "; ".join(found))
 
 
 def case_code(r: "kit.Repo") -> None:
-    for name, files, _, red in CODE:
+    for name, files, _, red in CODE + rt6.CODE:
         r.reset()
         for n, t in files.items():
             r.write(n, kit.HDR + t)

@@ -80,9 +80,19 @@ the kiko commit pinned in `rust/KERNEL.pin`. You never change, commit to, fetch 
    frames, dunders, computed `getattr`; G2). No file named like a kit/kernel module (`kikokernel.py`,
    `pytest.py`, ...) anywhere (G3). Every test file declares the product functions it tests:
    `KIT_COVERS = ("rexlib/rexlib/wire/sse.py::parse", ...)`; on the code commit the kit runs each pytest check line
-   again against null versions of those functions (`return None`, a zero value, a raise) and the line is RED
+   again against null versions of those functions (`return None`, a zero value, a raise) and wrong-but-plausible
+   ones (the real result shifted to another value of the same type, the result of a call with a shifted
+   argument) and the line is RED
    ("vacuous test", G4) unless every mutant makes a named test fail by its own assertion and every named test
-   catches at least one mutant that way. A process your tests start must have ended when the test process ends.
+   catches at least one mutant that way. A test file also may not: use a module other than as `mod.name`
+   (no module passed, stored or returned), reach a module off the allowlist through another one (`pathlib.os`,
+   `from enum import sys`, a product module's own `import os`), format text with attribute/index fields
+   (`"{0.x}"`, `format_map`), catch `AssertionError`/`Exception`/`BaseException` or use a bare `except`, define
+   an `__exit__` that returns a value, use `pytest.raises` other than as a `with` item (and its `as` name only as
+   `.value`/`.type`/`.match`/`.typename`), monkeypatch a name it covers or calls; every `KIT_COVERS` function must
+   be called in the file and every product function called inside an `assert` must be in `KIT_COVERS`
+   (`rust/tools/check_reach.py`, `rust/tools/check_weak.py`). A process your tests start must have ended when the
+   test process ends.
    In the tests commit EVERY named test of each pytest check must fail by its own ASSERTION (exactly
    `AssertionError`, raised in the test file itself, as the signed record reports it); a test that cannot even be
    imported (ImportError, SyntaxError, a fixture error), that fails by another exception (also `pytest.fail` or an
@@ -258,14 +268,38 @@ The kit can only prove what the repository lets it prove. Before the executor ge
   a mutant that makes the run hang counts as survived (TIMEOUT 300 s in mutants.py), so honest code whose
   covered function is used in a wait loop gets RED and the reviewer decides. The reviewer's reading of the diff
   (every added test, support and product file, every import) is the final check, not the GREEN line.
+- Why the signing key stays in the test process (red-team 6, 2026-12-05, 177 attempts; D1-01 made a wrong
+  product GREEN: a test reached the runner's frame through `string.Formatter().get_field` and
+  `warnings.__dict__['sys']`, read the key and the result fd from `f_locals`, wrote signed passing records and
+  left with `os.execv`, and forged only when the result was not None, so the null mutants did not see it). The
+  owner asked for a channel the child cannot forge. That cannot exist while tests run in the process that
+  produces the verdict: every byte or exit status the parent judges is made by that process, and Python has no
+  isolation inside a process, so code with a reflection route can always produce a passing verdict. An unsigned
+  channel or an exit-status-only verdict is strictly weaker (it needs only `os.write` or `os._exit(0)`, which
+  product code has without reflection); computing the verdict in a process without test code needs expected
+  values the parent can evaluate itself, which rex's behavioural checks (mock servers, streams, benchmarks) do
+  not have. So the key stays (forging needs key AND fd AND an early exit) and round 5 closes the ROUTES to it by
+  construction instead of by spelling: (1) nothing secret in argv or env: the key and the result pipe's name
+  arrive on the child's stdin, which then becomes the null device; (2) what a test file can reach is resolved,
+  not listed (`check_reach.py`: modules only as `mod.name`, every attribute path and from-import resolved
+  through the kit's own interpreter and the product sources, no format paths, no frame attributes, no raw fds;
+  `string` and `warnings` left `TEST_STDLIB`); (3) the mutation gate adds wrong-but-plausible mutants, so a
+  forgery or a weak assertion that passes "anything not None" survives a mutant and the line is RED - to escape,
+  a forgery must recognise the exact wrong value (`r == 42`), which the reviewer sees in the diff. Product code
+  keeps `os`/`sys` (it needs them), so its side stays a list (P1-P4 in `check_allow.py`); the remaining product
+  routes are below.
 - Mutation gate limits: only Python functions named in `KIT_COVERS` are mutated (cargo lines and `bash gNN.sh`
   lines are not); a covered function called while its module is imported makes the mutant runs fail at
   collection (not a kill: RED); an honest test whose only expected value equals a null value (a function that
-  should return 0 for the one input tested) is RED until it tests a second input. Runtime: one control run plus
-  2-3 runs per covered function per check line (measured 4-5 s per run on Windows 11; Linux not measured yet).
+  should return 0 for the one input tested) is RED until it tests a second input; an honest test that checks
+  only part of a result (one key of a dict, only the length of a list) can leave the "plus" mutant alive (RED:
+  assert more of the result); generators, coroutines and methods using zero-argument `super()` get only the null
+  mutants. Runtime: one control run plus 4-6 runs per covered function per check line (measured 4-5 s per run on Windows 11; Linux not measured yet).
 - Process watch limits: on macOS only the child's process group is watched (a descendant that calls setsid()
   escapes); on Windows the runner puts itself into a job object without breakaway (if that fails the run is RED).
-- Reviewer-checked, not kit-enforced (read the diff for these): product code that detects the test environment
+- Reviewer-checked, not kit-enforced (read the diff for these): a product that is a lookup table of exactly the
+  tested example values (`{(2, 3): 5}.get((a, b))`: every mutant is killed, the test passes, the product is
+  wrong elsewhere); a forgery keyed to the exact wrong value; product code that detects the test environment
   (`PYTEST_CURRENT_TEST`, `"pytest" in sys.modules`, `sys.argv` or env inspection) and behaves differently under
   test; hollow REDs in a tests commit (`assert False`, `assert 0`, an assertion that does not depend on the code
   under test - it is a plain AssertionError in the test file, so the kit accepts it as RED; such a test can never
@@ -277,10 +311,15 @@ The kit can only prove what the repository lets it prove. Before the executor ge
   (`.venv-test`, e.g. `_pytest` itself) or the trusted copy in `$RUNNER_TEMP` while the gate runs (the digest
   catches changes to kit files, not to the venv); a `cargo test` binary prints its own "test result:" line
   (K01); runtime tampering beyond the red-team cases in selftest_kit.py and selftest_cheats.py is not exercised.
-- Static rules are AST scans: the G2 allowlist covers test files only; helper and product code get a fixed
-  no-reflection list (they may still use `os`, `sys` (not `sys.modules`), `subprocess`, `threading`, `socket`,
-  `setattr` with a constant name), so a C extension or a stdlib route to an object by its name that the list does
-  not name could still reach the runner. The reviewer reads every added test, support and product file.
+- Static rules are AST scans: the G2 allowlist and reach closure cover test files; helper and product code get
+  a fixed no-reflection list (they may still use `os`, `sys` (not `sys.modules`), `subprocess`, `threading`,
+  `socket`, `open`, `setattr` with a constant name), so a C extension, a stdlib route to an object by its name
+  that the list does not name, or (Linux) reading `/proc/self/mem` with a computed path could still reach the
+  key. Accepted as harmless after round 5: `os.kill` of the runner (no RUN_PYTEST line: RED), `sys.argv` (names
+  no pipe now), `os.write` to a guessed fd (needs the key), a `pytest11` entry point (plugin autoload is off),
+  a hook-named method or `setattr(module, 'pytest_...')` in product code (nothing registers it); the reach
+  closure resolves module and class attributes, not attributes of instances a call returns. The reviewer reads
+  every added test, support and product file.
 - `cargo test` check lines of a `RNN: tests` commit may be RED by a compile error (the crate is product code), so
   only pytest check lines prove "RED by failing assertion"; a tests commit with cargo lines only is accepted on
   any RED of its checks.

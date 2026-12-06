@@ -473,13 +473,26 @@ def g1_gates(gates: dict[str, str], kit_listed: frozenset[str] | None = None) ->
     return [p for name, text in gates.items() for p in g1_gate(name, text, kit_listed)]
 
 
+def _module_level(body: list[ast.stmt]):
+    """Statements that run at module level: the body plus the bodies of if/try/for/while/with/match blocks in it
+    (red-team 6: `if True: pytest_plugins = [...]`), not function or class bodies."""
+    todo = list(body)
+    while todo:
+        node = todo.pop(0)
+        yield node
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            continue
+        for field in ("body", "orelse", "finalbody", "handlers", "cases"):
+            todo.extend(getattr(node, field, []) or [])
+
+
 def _pytest_names(text: str | None) -> tuple[set[str], bool]:
     """Top-level names starting 'pytest_' bound in a Python text (def, class, assignment, import, from-import) and
     whether it has a star import. None (no file) binds nothing. Raises SyntaxError if it does not parse."""
     if text is None:
         return set(), False
     names, star = set(), False
-    for node in ast.parse(text).body:
+    for node in _module_level(ast.parse(text).body):
         bound: list[str] = []
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             bound = [node.name]

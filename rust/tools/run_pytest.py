@@ -8,8 +8,9 @@ What and why: red-team 4 (2026-12-05, 200 attempts, 34 accepted) showed that tes
 writes to (getattr(pytestconfig.option, "xml" + "path"), a gc walk, sys._getframe), write a passing file there and
 leave the process with getattr(os, "_exit") or ctypes, so a JUnit file written by the pytest process proves
 nothing. Ported from the kiko kit (lib-kit/tools/run_unittest.py at 50929ba), this file is a PARENT and a CHILD:
-  parent  deletes OUT, makes two pipes, starts the child (`<this python> -I|-P run_pytest.py --child R K -- ARGS`)
-          and hands it a random per-run key over an inherited pipe only the parent opened (never env or argv). The
+  parent  deletes OUT, makes two pipes, starts the child (`<this python> -I|-P run_pytest.py --child -- ARGS`)
+          and hands it the result pipe's name and a random per-run key on its stdin (never env or argv; the child
+          then puts the null device on fd 0, so no test reads them and sys.argv names no pipe). The
           child runs pytest.main(ARGS) with a small plugin (a function-local object, not importable) that sends,
           over the second pipe, one record per event, each line signed with HMAC-SHA256(key): the plan (the
           collected node ids) first, one record per test phase (setup/call/teardown: outcome, xfail, failure type
@@ -24,15 +25,19 @@ nothing. Ported from the kiko kit (lib-kit/tools/run_unittest.py at 50929ba), th
           xfails, judged by check_junit.py: never allowed in a check line). check.sh / base-gate.sh hand
           that sha256 to check_junit.py, so a file rewritten afterwards is RED. A missing, unsigned, short or
           contradicting record set = RED (a "kit.runner" error case in OUT, exit 1).
-  child   reads the key, closes the key pipe, makes the result pipe non-inheritable (a subprocess the tests start
-          does not get it), runs pytest.main. Its exit code is pytest.main's return value.
+  child   reads the key and the pipe name from stdin, replaces stdin with the null device, makes the result pipe
+          non-inheritable (a subprocess the tests start does not get it), runs pytest.main. Its exit code is
+          pytest.main's return value.
 Usage:  $REX_PY -I rust/tools/run_pytest.py --junitxml OUT [--child-flag -I|-P] -- PYTEST_ARGS...
 (--child-flag: how the child python starts; -I by default (check.sh), -P for the base gate.)
 Exit 0 only if the stream was clean, no test failed or errored and at least one passed.
-Known limit (rust/HANDOFF.md section 7): code running inside the child (a test, a conftest, product code it imports)
-runs in the same process as the plugin and could find the key in memory (gc, frames) and forge records; the static
-rule G2 refuses the known spellings in test-side AND product code and the reviewer reads every test. The parent
-itself is standard library only (the child needs pytest from the dev venv).
+Known limit, by design (rust/HANDOFF.md section 7, "Why the key stays in the test process"): code running inside
+the child (a test, a conftest, product code it imports) shares the process with the plugin; with a reflection
+route it can find the key in memory and forge records. No channel design removes that (an unsigned channel or an
+exit-status verdict needs even less to forge), so the kit closes the routes instead: G2 (check_allow.py,
+check_reach.py: what a test can reach is resolved, not listed) and the mutation gate's wrong-but-plausible mutants
+(a forgery must recognise the exact wrong value to survive them). The parent itself is standard library only (the
+child needs pytest from the dev venv).
 """
 import hashlib
 import hmac
@@ -105,13 +110,21 @@ def _typename(excinfo, test_file: str, failed_type: type) -> str:
     return f"other:{t.__module__}.{t.__qualname__}"
 
 
-def child(res_name: str, key_name: str, args: list[str]) -> int:
-    key_fd = _open_inherited(key_name, os.O_RDONLY)
+def _handover() -> tuple[bytes, str]:
+    """Read '<result pipe name> <key hex>' from stdin (the parent's key pipe), then put the null device on fd 0:
+    neither the key nor the result pipe's name is ever in argv or the environment (red-team 6 read sys.argv)."""
     raw = b""
-    while chunk := os.read(key_fd, 4096):
+    while chunk := os.read(0, 4096):
         raw += chunk
-    os.close(key_fd)
-    key = bytes.fromhex(raw.decode())
+    nul = os.open(os.devnull, os.O_RDONLY)
+    os.dup2(nul, 0)
+    os.close(nul)
+    name, _, hexkey = raw.decode().partition(" ")
+    return bytes.fromhex(hexkey.strip()), name
+
+
+def child(args: list[str]) -> int:
+    key, res_name = _handover()
     res_fd = _open_inherited(res_name, os.O_WRONLY)
 
     def send(obj: dict) -> None:
@@ -297,13 +310,13 @@ def parent(out: Path, flag: str, args: list[str]) -> int:
         bad.append(f"cannot watch the processes the tests start ({tree.why})")
     res_r, res_w = os.pipe()
     key_r, key_w = os.pipe()
-    kw, names = _inherit([res_w, key_r])
-    cmd = [sys.executable, flag, str(Path(__file__).resolve()), "--child", *names, "--", *args]
-    proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+    kw, names = _inherit([res_w])
+    cmd = [sys.executable, flag, str(Path(__file__).resolve()), "--child", "--", *args]
+    proc = subprocess.Popen(cmd, stdin=key_r, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                             **kw, **tree.popen_kw())
     os.close(res_w)
     os.close(key_r)
-    os.write(key_w, key.hex().encode())
+    os.write(key_w, f"{names[0]} {key.hex()}".encode())
     os.close(key_w)
     chunks: list[bytes] = []
     threads = [threading.Thread(target=_relay, args=(proc.stdout,), daemon=True),
@@ -339,8 +352,8 @@ USAGE = "usage: run_pytest.py --junitxml OUT [--child-flag -I|-P] -- PYTEST_ARGS
 
 def main(argv: list[str]) -> int:
     args = argv[1:]
-    if len(args) >= 4 and args[0] == "--child" and args[3] == "--":
-        return child(args[1], args[2], args[4:])
+    if len(args) >= 2 and args[0] == "--child" and args[1] == "--":
+        return child(args[2:])
     if len(args) < 3 or args[0] != "--junitxml":
         print(USAGE)
         return 2

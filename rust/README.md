@@ -52,5 +52,5 @@ the code step by step on branch `rust-lib` of rex, an Opus reviewer accepts each
   CI run of `.github/workflows/rex-kernel-gates.yml` for each commit, always successful (for `RNN: tests` the
   workflow asserts the gate was RED), plus reviewer mode and reading the diff. Kit self-test:
   `python3 -I rust/tools/selftest_kit.py` and `python3 -I rust/tools/selftest_cheats.py` (every red-team break
-  of 2026-12-05, red-team 5 included, stays RED).
+  of 2026-12-05, red-teams 5 and 6 included (`tools/selftest_rt6.py`), stays RED).
 - Verdicts go to [reviews/](reviews/README.md); accepted gates are frozen in `KIT.sha256`.
