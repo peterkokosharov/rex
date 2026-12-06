@@ -1,5 +1,7 @@
-# kit-cli/kit.toml - constants for the rex CLI kit (read by kit tools).
-# Changing a value here changes what the kit enforces.
+# kit-cli/kit.toml - constants for the rex CLI kit (read by kit-cli/tools/kitconf.py). KIT-OWNED.
+# AI models: openai/gpt-5.4, claude-opus-5-5
+# Changing a value here changes what the kit enforces. Model ids are written here only (one spelling each,
+# docs/plans/2026-12-06-rex-cli.md section 3); kit tools read them from this file.
 
 [kit]
 name = "rex-cli"
@@ -7,12 +9,13 @@ branch = "rex-cli"
 start_subject = "KIT: rex-cli start"
 start_pin = "kit-cli/KIT_START"
 kit_sha256 = "kit-cli/KIT.sha256"
+kit_tag = "rex-cli-kit-*"
 steps_file = "kit-cli/STEPS.md"
 budgets_file = "kit-cli/budgets.toml"
 gates_dir = "kit-cli/gates"
 tools_dir = "kit-cli/tools"
 lib_dir = "kit-cli/lib"
-reviews_dir = "kit-cli/reviews"
+reviews_dir = "docs/reviews"
 questions_dir = "kit-cli/questions"
 run_dir = "kit-cli/run"
 step_prefix = "C"
@@ -22,29 +25,32 @@ step_range_last = 24
 
 [authors]
 owner = "Peter Kokosharov <peter.kokosharov@gmail.com>"
-tests_trailer = "openai/gpt-5.4"
-code_trailer = "nvidia/nemotron-super"
+# trailer "AI-Models: <id>" of a "CNN: tests" commit (Super writes the tests)
+tests_trailer = "nvidia/nemotron-super"
+# trailer of a "CNN: code" commit (Iceman writes the product code)
+code_trailer = "openai/gpt-5.4"
+# trailers of the review notes (docs/reviews/CNN-<reviewer>.md)
+reviewers = ["nvidia/nemotron-ultra", "deepseek/deepseek-v4.1", "claude-opus-5-5"]
+# <reviewer> in a review note's name and subject: docs/reviews/CNN-<reviewer>.md, "CNN: review - <reviewer>"
+review_notes = ["nemotron", "deepseek", "claude"]
+# trailer of KIT: commits (Opus, and the accept commit made by kit-cli/tools/accept.sh)
+kit_trailer = "claude-opus-5-5"
 
 [proof]
-# On proof branches only the proof step is allowed; on the real branch the proof step is refused.
+# On a proof branch only the proof steps may run; on the real branch a proof step is refused.
 steps = ["C00"]
 branches = ["rex-cli-proof", "rex-cli-dry"]
 
 [paths]
 # Kit-owned paths (relative to repo root). A folder means everything below it.
-kit_dirs = ["kit-cli/tools", "kit-cli/lib", "kit-cli/reviews", "kit-cli/include", ".github"]
+kit_dirs = ["kit-cli/tools", "kit-cli/lib", ".github"]
 kit_files = [
-  "kit-cli/README.md", "kit-cli/PLAN.md", "kit-cli/STEPS.md", "kit-cli/RULES.md", "kit-cli/HANDOFF.md",
+  "kit-cli/README.md", "kit-cli/STEPS.md", "kit-cli/RULES.md", "kit-cli/HANDOFF.md",
   "kit-cli/budgets.toml", "kit-cli/kit.toml", "kit-cli/.gitignore", "kit-cli/baseline-counts.json",
-  "kit-cli/native/clippy.toml", "tests/test_rexlib_rules.py", "kit-cli/KIT_START",
+  "kit-cli/KIT_START",
 ]
-# Files that must not exist.
-forbidden = [
-  "kit-cli/native/build.rs", "kit-cli/native/.cargo", "kit-cli/.cargo", ".cargo",
-  "kit-cli/native/.clippy.toml", "kit-cli/native/rustfmt.toml", "kit-cli/native/.rustfmt.toml",
-  "kit-cli/native/rust-toolchain", "kit-cli/native/rust-toolchain.toml",
-  "rust-toolchain", "rust-toolchain.toml",
-]
+# Files that must not exist (none yet).
+forbidden = []
 test_dirs = ["tests/cli/", "kit-cli/support/", "kit-cli/data/", "kit-cli/gates/"]
 question_dir = "kit-cli/questions/"
 ascii_only = ["kit-cli/", "tests/cli/"]
