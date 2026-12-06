@@ -573,13 +573,20 @@ def repo_tops(root: Path) -> frozenset[str]:
 G3_KIT_MODULES = {"kikokernel", "kikolib", "pytest", "_pytest", "pluggy", "py", "iniconfig", "packaging", "pygments",
                   "colorama", "sitecustomize", "usercustomize"}
 G3_SUFFIX = (".py", ".pyc", ".pyd", ".so", ".pth", ".pyi")
+# red-team 7 (C11): a sourceless tests/helper_r01.pyc ran code no rule had read. Nothing Python can import other than
+# a .py source may be added anywhere (G2 reads only .py; run_pytest.py also refuses such imports at run time).
+G3_NOT_SOURCE = (".pyc", ".pyo", ".pyd", ".so", ".pth", ".zip", ".egg", ".whl", ".pyz")
 
 
 def g3_shadow(paths: list[str]) -> list[str]:
     """G3: names of files the implementer added (or renamed) since the start."""
     out = []
     for name in sorted(set(paths)):
-        if name.startswith(N18_EXCLUDE) or "__pycache__/" in name:
+        if name.startswith(N18_EXCLUDE):
+            continue
+        if name.lower().endswith(G3_NOT_SOURCE) or "__pycache__/" in name:
+            out.append(f"{name}: an importable file that is not a .py source (bytecode, extension, zip, .pth): "
+                       f"code the rules cannot read")
             continue
         parts = name.split("/")
         if not parts[-1].endswith(G3_SUFFIX):
@@ -930,6 +937,11 @@ SAMPLES = [  # (rule, bad tree, good tree); Rust names are relative to rust/nati
     ("G3", _tree(new_paths=["tests/kikokernel/__init__.py"]), _tree(new_paths=["rust/native/src/platform.rs"])),
     ("G3", _tree(new_paths=["json.py"]), _tree(new_paths=["rust/support/json_tools.py"])),
     ("G3", _tree(new_paths=["tests/pytest.py"]), _tree(new_paths=["rust/data/pytest_cases.json"])),
+    # red-team 7 C11: sourceless bytecode, a planted cache file, an extension module, a zip on the import path
+    ("G3", _tree(new_paths=["tests/helper_r01.pyc"]), _tree(new_paths=["tests/helper_r01.py"])),
+    ("G3", _tree(new_paths=["tests/__pycache__/test_r01_1.cpython-314.pyc"]), _tree(new_paths=["tests/data.json"])),
+    ("G3", _tree(new_paths=["src/fast_r01.cp314-win_amd64.pyd"]), _tree(new_paths=["src/fast_r01.py"])),
+    ("G3", _tree(new_paths=["rust/support/lib.zip"]), _tree(new_paths=["rust/support/lib.py"])),
 ] + [  # G1 whitelist: every command shape the red-team made green without running a test is RED
     ("G1", _tree(gates={"rust/gates/r01.sh": GATE_HEAD + f"check R01.1 -- {cmd}\ncheck_done\n"}),
      _tree(gates={"rust/gates/r01.sh": GATE_HEAD + "check R01.1 -- python3 -m pytest -q tests/kernel/test_r01_1_a.py::test_a "

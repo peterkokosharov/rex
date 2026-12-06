@@ -40,6 +40,13 @@ OTHER PYTHON (helpers below tests/ or rust/support/, product code): no reflectio
      extract_stack/StackSummary, threading._active, sys.monitoring, types.CodeType/FunctionType, string.Formatter;
      no creationflags= / preexec_fn= / capture_locals= / logging style="{"; no open()/io.open()/os.fdopen on a raw
      file descriptor; format strings only literal and without attribute or index fields (check_reach R3).
+  P5 (red-team 7) typing only as `import typing` / `typing.X` / `from typing import X` for X in TYPING_OK (no
+     get_type_hints, ForwardRef, ...); no sys.path, no functools.singledispatch (both evaluate or load code
+     the rules never read); string-to-code modules (annotationlib, timeit, doctest, site, ...) are in P1.
+ANY PYTHON FILE (red-team 7): every string in a type position (annotation, a subscript of a typing/builtin generic,
+  the arguments of TypeVar/NewType/cast/NamedTuple/...) is parsed and judged as the code typing would evaluate (a
+  string there that is not an expression is RED); a dunder name written as text ('__dict__', '__annotations__')
+  is RED. Tests lost typing altogether (TEST_STDLIB).
 ANY FILE: no constant text naming the kit's run/JUnit files; conftest.py may not be added or changed at all (a
 pytest plugin or hook file is RED through check_rules.g2_pytest too).
 A finding already present in the start-commit text of the same file is not new (pre-existing code is not judged).
@@ -60,7 +67,7 @@ KIT_DIRS = ("rust/tools/", "rust/lib/", "rust/gates/", ".github/")
 TEST_STDLIB = frozenset("""
 array base64 binascii bisect bz2 calendar cmath collections copy csv dataclasses datetime decimal difflib enum errno
 fnmatch fractions gzip hashlib heapq hmac html http io ipaddress itertools json lzma math numbers pathlib random re
-secrets shlex socket statistics struct tempfile textwrap time tomllib typing unicodedata urllib uuid zipfile zlib
+secrets shlex socket statistics struct tempfile textwrap time tomllib unicodedata urllib uuid zipfile zlib
 """.split())
 PYTEST_OK = {"raises", "mark", "fixture", "approx", "param"}
 DECORATORS_OK = {"pytest.fixture", "pytest.mark.parametrize", "property", "staticmethod", "classmethod"}
@@ -72,7 +79,25 @@ NO_REFLECT_IMPORTS = {"pytest", "_pytest", "pluggy", "py", "gc", "ctypes", "_cty
                       "runpy", "pkgutil", "pydoc", "code", "codeop", "builtins", "marshal", "pickle", "_pickle",
                       "shelve", "copyreg", "tracemalloc", "_testcapi", "_testinternalcapi", "sitecustomize",
                       "usercustomize", "unittest", "logging.config", "run_pytest", "check_junit", "check_rules",
-                      "check_allow", "check_kit", "mutants", "rust.tools", "rust.lib"}
+                      "check_allow", "check_kit", "mutants", "rust.tools", "rust.lib",
+                      # red-team 7: modules that turn a string into code (or load code past the import system)
+                      "annotationlib", "timeit", "trace", "pdb", "bdb", "profile", "cProfile", "doctest",
+                      "rlcompleter", "site", "zipimport", "idlelib"}
+# typing in helper/product code (red-team 7: typing.get_type_hints evaluated a string annotation that called exec):
+# `import typing` (no alias) / `from typing import X` only for these names, none of which evaluates a string
+TYPING_OK = frozenset("""
+Annotated Any AnyStr AsyncGenerator AsyncIterable AsyncIterator Awaitable BinaryIO Callable ClassVar Collection
+Concatenate Container Coroutine Dict Final FrozenSet Generator Generic Hashable IO Iterable Iterator List Literal
+LiteralString Mapping MutableMapping MutableSequence MutableSet NamedTuple Never NewType NoReturn NotRequired Optional
+ParamSpec Protocol Required Self Sequence Set Sized SupportsBytes SupportsFloat SupportsIndex SupportsInt TextIO
+Tuple Type TypeAlias TypeGuard TypeIs TypeVar TypedDict Union Unpack TYPE_CHECKING assert_never cast final overload
+override runtime_checkable
+""".split())
+# a string in these places is a type that typing may evaluate later: it is parsed and judged as code (red-team 7)
+GENERIC_NAMES = TYPING_OK | {"list", "dict", "set", "frozenset", "tuple", "type"}
+TYPE_CALLS = {"TypeVar", "NewType", "cast", "NamedTuple", "TypedDict", "ParamSpec", "TypeVarTuple", "TypeAliasType",
+              "ForwardRef"}
+DUNDER_TEXT = re.compile(r"^__\w+__$")
 REFLECT_NAMES = {"globals", "locals", "vars", "eval", "exec", "compile", "__import__", "breakpoint", "__builtins__"}
 ATTR_FUNCS = {"getattr", "setattr", "delattr", "hasattr"}
 DUNDER_OK = {"__name__", "__doc__", "__init__", "__enter__", "__exit__", "__aenter__", "__aexit__", "__iter__",
@@ -80,10 +105,14 @@ DUNDER_OK = {"__name__", "__doc__", "__init__", "__enter__", "__exit__", "__aent
 DUNDER_NAMES_OK = {"__name__", "__file__", "__doc__", "__all__", "__version__"}
 INTROSPECT = {"modules", "_getframe", "_current_frames", "f_back", "f_globals", "f_locals", "f_builtins", "tb_frame",
               "tb_next", "gi_frame", "cr_frame", "ag_frame", "cell_contents", "pluginmanager", "attrgetter",
-              "methodcaller", "_exit", "settrace", "setprofile", "addaudithook", "meta_path", "path_hooks"}
+              "methodcaller", "_exit", "settrace", "setprofile", "addaudithook", "meta_path", "path_hooks",
+              "path_importer_cache", "pycache_prefix", "dont_write_bytecode"}
 # helper/product code (P3, red-team 6): process replacement, stack walks, thread tables, sys.monitoring
 PROD_BAD_ATTRS = {"fexecve", "walk_stack", "walk_tb", "extract_stack", "format_stack", "print_stack", "StackSummary",
-                  "_active", "_limbo", "monitoring", "capture_locals", "CodeType", "FunctionType"}
+                  "_active", "_limbo", "monitoring", "capture_locals", "CodeType", "FunctionType",
+                  # red-team 7: string -> code through annotations
+                  "singledispatch", "singledispatchmethod", "get_type_hints", "ForwardRef", "evaluate_forward_ref",
+                  "get_annotations", "call_annotate_function"}
 EXEC_RE = re.compile(r"^(exec[lv]p?e?|spawn[lv]p?e?)$")
 PROD_BAD_KEYWORDS = {"creationflags", "preexec_fn", "capture_locals"}
 KIT_TEXT = re.compile(r"(?i)junit|xmlpath|logxml|xml_key|rust[\\/]+run\b|rust[\\/]+(tools|lib)(?![\w-])|/proc/|"
@@ -244,8 +273,29 @@ def _test_node(node: ast.AST, parent: ast.AST | None, repo_tops: frozenset[str])
     return ""
 
 
+def _typing_problem(node: ast.AST, parent: ast.AST | None) -> str:
+    """typing in helper/product code: `import typing` without alias, typing.X / from typing import X for TYPING_OK."""
+    if isinstance(node, ast.Import) and any(a.name == "typing" and a.asname for a in node.names):
+        return "import typing as ... (use the name typing)"
+    if isinstance(node, ast.ImportFrom) and node.module in ("typing", "sys"):
+        if node.module == "sys":
+            return "from sys import path (an import path the tests did not have)" if                 any(a.name == "path" for a in node.names) else ""
+        bad = sorted({a.name for a in node.names} - TYPING_OK)
+        return f"from typing import {bad[0]} (only TYPING_OK names: get_type_hints and friends evaluate strings "                f"as code)" if bad else ""
+    if isinstance(node, ast.Name) and node.id == "typing" and isinstance(node.ctx, ast.Load) and             not (isinstance(parent, ast.Attribute) and parent.value is node):
+        return "the module typing used as a value"
+    if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id == "typing" and             node.attr not in TYPING_OK:
+        return f"typing.{node.attr} (only TYPING_OK names: get_type_hints and friends evaluate strings as code)"
+    if isinstance(node, ast.Attribute) and (_dotted(node) == "sys.path" or _dotted(node).endswith(".sys.path")):
+        return "sys.path (an import path the tests did not have: code the rules never read)"
+    return ""
+
+
 def _prod_node(node: ast.AST, parent: ast.AST | None) -> str:
     """What is not allowed about one node of a helper or product file (no reflection)."""
+    what = _typing_problem(node, parent)
+    if what:
+        return what
     if isinstance(node, (ast.Import, ast.ImportFrom)):
         mods = [node.module or ""] if isinstance(node, ast.ImportFrom) else [a.name for a in node.names]
         if isinstance(node, ast.ImportFrom):
@@ -284,6 +334,77 @@ def _prod_node(node: ast.AST, parent: ast.AST | None) -> str:
     return ""
 
 
+class TypeStrings(ast.NodeTransformer):
+    """Replace every string in a type position (annotation, generic subscript, TypeVar/cast/NamedTuple/... call) by
+    the expression it holds, so the rules judge it as the code typing would evaluate (red-team 7: a string
+    annotation called __import__ and exec through typing.get_type_hints). A string there that is not an
+    expression is a finding of its own."""
+
+    def __init__(self) -> None:
+        self.ctx, self.bad = 0, set()
+
+    def typed(self, node: ast.AST | None):
+        if node is None:
+            return None
+        self.ctx += 1
+        try:
+            return self.visit(node)
+        finally:
+            self.ctx -= 1
+
+    def visit_Constant(self, node: ast.Constant):
+        if not self.ctx or not isinstance(node.value, str):
+            return node
+        try:
+            expr = ast.parse(node.value.strip(), mode="eval").body
+        except SyntaxError:
+            self.bad.add((node.lineno, f"string {node.value[:30]!r} in a type position is not an expression "
+                                       f"(strings typing may evaluate are judged as code)"))
+            return node
+        for n in ast.walk(expr):
+            for a in ("lineno", "col_offset", "end_lineno", "end_col_offset"):
+                setattr(n, a, getattr(node, a, 0))
+        return self.visit(expr)
+
+    def visit_arg(self, node: ast.arg):
+        node.annotation = self.typed(node.annotation)
+        return node
+
+    def _def(self, node):
+        self.generic_visit(node)
+        node.returns = self.typed(node.returns)
+        return node
+    visit_FunctionDef = visit_AsyncFunctionDef = _def
+
+    def visit_AnnAssign(self, node: ast.AnnAssign):
+        self.generic_visit(node)
+        node.annotation = self.typed(node.annotation)
+        return node
+
+    def visit_TypeVar(self, node):
+        node.bound = self.typed(node.bound)
+        return node
+
+    def visit_TypeAlias(self, node):
+        node.value = self.typed(node.value)
+        return node
+
+    def visit_Subscript(self, node: ast.Subscript):
+        node.value = self.visit(node.value)
+        last = _dotted(node.value).rsplit(".", 1)[-1]
+        node.slice = self.typed(node.slice) if last in GENERIC_NAMES else self.visit(node.slice)
+        return node
+
+    def visit_Call(self, node: ast.Call):
+        if _dotted(node.func).rsplit(".", 1)[-1] not in TYPE_CALLS:
+            return self.generic_visit(node)
+        node.func = self.visit(node.func)
+        node.args = [self.typed(a) for a in node.args]
+        for k in node.keywords:
+            k.value = self.typed(k.value)
+        return node
+
+
 def _attr_name_ok(call: ast.Call) -> bool:
     name = _const_str(call.args[1]) if len(call.args) >= 2 else None
     return name is not None and not name.startswith("__") and name not in INTROSPECT
@@ -309,7 +430,9 @@ def findings(name: str, text: str | None, repo_tops: frozenset[str], root: Path 
     if text is None:
         return []
     tree = ast.parse(text)
-    test, out = is_test_file(name), []
+    types = TypeStrings()
+    tree = types.visit(tree)
+    test, out = is_test_file(name), sorted(types.bad)
     root = Path(".") if root is None else root
 
     def visit(node: ast.AST, parent: ast.AST | None) -> None:
@@ -319,6 +442,8 @@ def findings(name: str, text: str | None, repo_tops: frozenset[str], root: Path 
             check_reach.format_problem(node)
         if not what and isinstance(node, ast.Constant) and isinstance(node.value, str) and KIT_TEXT.search(node.value):
             what = f"names the kit's run/JUnit files or tools: {node.value[:40]!r}"
+        if not what and isinstance(node, ast.Constant) and isinstance(node.value, str) and                 DUNDER_TEXT.match(node.value) and node.value not in DUNDER_OK | DUNDER_NAMES_OK | {"__main__"}:
+            what = f"the dunder name {node.value!r} as text (a lookup by string: __dict__, __annotations__, ...)"
         if what:
             out.append((getattr(node, "lineno", 0), what))
         for child in ast.iter_child_nodes(node):

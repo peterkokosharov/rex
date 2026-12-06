@@ -190,9 +190,9 @@ STATIC = [
     ("control T json/pathlib/f-string/format", T, "import json\nimport pathlib\n" + _TC +
      "    assert json.dumps({'a': 1}) and pathlib.Path('x').name == 'x'\n    assert f'{add(1, 1)}' == '2'\n"
      "    assert '{} {:>3}'.format(1, 2) == '1   2'\n", False),
-    ("control T monkeypatch a product module, raises(ValueError).value", T, "import pytest\nimport src.calc_r01 as calc"
+    ("control T monkeypatch a stdlib name of a product module, raises(ValueError).value", T, "import pytest\nimport src.calc_r01 as calc"
      "\n" + _TC + "    with pytest.raises(ValueError) as ei:\n        int('x')\n    assert 'x' in str(ei.value)\n\n\n"
-     "def test_two(monkeypatch):\n    monkeypatch.setattr(calc, 'helper', lambda: 2)\n    assert add(1, 1) == 2\n",
+     "def test_two(monkeypatch):\n    monkeypatch.setattr(calc, 'os', None)\n    assert add(1, 1) == 2\n",
      False),
     ("control P plain product with os and subprocess", P, "import os\nimport subprocess\n\n\ndef f():\n"
      "    return subprocess.run(['git'], cwd=os.getcwd(), check=False)\n", False),

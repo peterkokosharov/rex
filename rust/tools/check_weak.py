@@ -16,6 +16,13 @@ test asserts on, KIT_COVERS naming a trivial helper while the assertion calls th
      patched function proves nothing).
   W5 every KIT_COVERS function is called somewhere in the file (a covered function that is never called is RED).
   W6 a product function called inside an `assert` is named in KIT_COVERS (so its mutants must be killed too).
+  W7 (red-team 7: the product was wrong in an uncovered helper and the test patched the helper) monkeypatch never
+     replaces product logic: setattr/delattr on a product module only for a name that module imports from outside
+     the repo (`time`, `socket`, ...), never one it defines or takes from another product module; setattr/delattr/
+     setitem/delitem never on a product class, function or object (`calc.Klass`, `calc.TABLE`, a from-imported
+     product name); the patched name is a constant. Chosen over mutating patched functions (they are replaced in
+     the test, so every mutant would survive: the same verdict, slower and less clear). Not decidable here: a patch
+     on an instance the test got from product code (`monkeypatch.setattr(client, "send", ...)`) - reviewer.
 Reviewer-only (not decidable by a scan): a product that is a lookup table of exactly the tested example values,
 and assertions that are true for many wrong results in ways a mutant does not show.
 Standard library only; check_allow.py imports it.
@@ -143,10 +150,95 @@ def _w6(tree: ast.AST, covers: list[str], root: Path, is_product) -> list[tuple[
     return out
 
 
+MONKEY_ALL = {"monkeypatch.setattr", "monkeypatch.delattr", "monkeypatch.setitem", "monkeypatch.delitem"}
+
+
+def _source(root: Path, mod: str) -> Path | None:
+    base = root.joinpath(*mod.split("."))
+    return next((p for p in (base.with_suffix(".py"), base / "__init__.py") if p.is_file()), None)
+
+
+def _own_names(src: Path, is_product) -> set[str]:
+    """Top-level names a product module defines itself or imports from another product module."""
+    try:
+        tree = ast.parse(src.read_text(encoding="utf-8"))
+    except (SyntaxError, UnicodeDecodeError, OSError):
+        return set()
+    out: set[str] = set()
+    for n in tree.body:
+        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            out.add(n.name)
+        elif isinstance(n, (ast.Assign, ast.AnnAssign, ast.AugAssign)):
+            for t in (n.targets if isinstance(n, ast.Assign) else [n.target]):
+                out |= {x.id for x in ast.walk(t) if isinstance(x, ast.Name)}
+        elif isinstance(n, ast.ImportFrom) and (n.level or is_product(n.module or "")):
+            out |= {a.asname or a.name for a in n.names}
+        elif isinstance(n, ast.Import):
+            out |= {a.asname or a.name.split(".")[0] for a in n.names if is_product(a.name)}
+    return out
+
+
+def _bindings(tree: ast.AST, root: Path, is_product) -> tuple[dict[str, str], set[str]]:
+    """Test-file names bound to product modules (name -> dotted module) and to other product objects."""
+    mods: dict[str, str] = {}
+    objs: set[str] = set()
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Import):
+            for a in n.names:
+                if is_product(a.name):
+                    top = a.name.split(".")[0]
+                    mods[a.asname or top] = a.name if a.asname else top
+        elif isinstance(n, ast.ImportFrom) and not n.level and n.module and is_product(n.module):
+            for a in n.names:
+                full = f"{n.module}.{a.name}"
+                if _source(root, full):
+                    mods[a.asname or a.name] = full
+                else:
+                    objs.add(a.asname or a.name)
+    return mods, objs
+
+
+def _w7_target(node: ast.AST, mods, objs, root: Path) -> tuple[Path | None, str]:
+    """(module source, '') if the target is a product module; (None, why) if it is product logic; (None, '')."""
+    parts = _dotted(node).split(".") if _dotted(node) else []
+    if not parts:
+        return None, ""
+    if parts[0] in objs:
+        return None, f"{parts[0]} is a product object"
+    if parts[0] not in mods:
+        return None, ""
+    full = [*mods[parts[0]].split("."), *parts[1:]]
+    for i in range(len(full), 0, -1):
+        src = _source(root, ".".join(full[:i]))
+        if src is not None:
+            return (src, "") if i == len(full) else (None, f"{'.'.join(parts)} is product code, not a module")
+    return None, ""
+
+
+def _w7(tree: ast.AST, root: Path, is_product) -> list[tuple[int, str]]:
+    mods, objs = _bindings(tree, root, is_product)
+    out = []
+    for n in ast.walk(tree):
+        if not (isinstance(n, ast.Call) and _dotted(n.func) in MONKEY_ALL and n.args):
+            continue
+        src, why = _w7_target(n.args[0], mods, objs, root)
+        if why:
+            out.append((n.lineno, f"monkeypatch on {why} (a test may not replace product logic, W7)"))
+        elif src is not None and _dotted(n.func).endswith(("setattr", "delattr")):
+            name = n.args[1].value if len(n.args) > 1 and isinstance(n.args[1], ast.Constant) else None
+            if not isinstance(name, str):
+                out.append((n.lineno, "monkeypatch of a product module with a computed name (W7)"))
+            elif name in _own_names(src, is_product):
+                rel = src.resolve().relative_to(root.resolve()).as_posix()
+                out.append((n.lineno, f"monkeypatch replaces {name}, which {rel} defines (product logic; patch "
+                                      f"only what the product imports from outside the repo, W7)"))
+    return out
+
+
 def problems(tree: ast.Module, covers: list[str] | None, root: Path, is_product) -> list[tuple[int, str]]:
     """(line, what) of every W1-W6 finding of a parsed test file (covers None: W4-W6 are skipped)."""
     out = [(getattr(n, "lineno", 0), w) for n in ast.walk(tree) if (w := _w1_w2(n))]
-    out += _w3(tree)
+    out += _w3(tree) + _w7(tree, root, is_product)
     if covers:
         out += _w4_w5(tree, covers) + _w6(tree, covers, root, is_product)
     return sorted(out)

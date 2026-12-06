@@ -288,6 +288,32 @@ The kit can only prove what the repository lets it prove. Before the executor ge
   a forgery must recognise the exact wrong value (`r == 42`), which the reviewer sees in the diff. Product code
   keeps `os`/`sys` (it needs them), so its side stays a list (P1-P4 in `check_allow.py`); the remaining product
   routes are below.
+- Red-team 7 (2026-12-06, 72 attempts at rex-kit-628fef7; 4 wrong products GREEN) and what round 6 changed:
+  (1) F01/F10/R11 a test's STRING annotation, evaluated by `typing.get_type_hints`, ran
+  `__import__('builtins').__dict__['exec'](open(payload).read())` (strings were never parsed, `typing` was on
+  `TEST_STDLIB`) and the payload walked gc to the runner's `send` closure; (2) F03 the same from product code at
+  import; (3) C11 a test imported a sourceless `tests/helper_r01.pyc` (G2 read only `.py`); (4) M01 the product was
+  wrong in an uncovered helper and the test monkeypatched that helper. Now: `typing` left `TEST_STDLIB`; product
+  code may use only the `TYPING_OK` names of typing (no `get_type_hints`, `ForwardRef`), no `sys.path`, no
+  `functools.singledispatch`, and the string-to-code modules (`annotationlib`, `timeit`, `trace`, `pdb`,
+  `profile`, `doctest`, `site`, `zipimport`, ...) joined P1; in EVERY Python file a string in a type position is
+  parsed and judged as the code typing would run, and a dunder name as text is RED; G3 refuses any added file
+  Python can import that is not a `.py` source (and anything in `__pycache__/`); the test child (run_pytest.py,
+  started with `-B`) refuses importing a non-source module from the repo and, through an audit hook (which cannot
+  be removed), refuses writing any importable file below the repo or a `sys.path` entry, so a test cannot create
+  code at run time either; W7 refuses monkeypatching product logic. For M01 the kit chose the static rule over
+  mutating patched functions: a patched function is replaced in the test, so every mutant of it survives - the
+  same RED, but slower and with a less clear message. Still open, and why: (a) the product side stays a LIST
+  (it needs `os`, `sys`, `functools`): a stdlib function that turns a COMPUTED string into code and that no list
+  names (a dynamic string put into a typing subscript and later evaluated by some stdlib consumer) remains a
+  route; the payload of all four breaks still forges once it runs, so a new route = a new break - the regression
+  cases in `tools/selftest_rt7.py` assert only the static verdict for the forging cases; (b) W7 cannot see a patch
+  on an INSTANCE the test got from product code (`monkeypatch.setattr(client, "send", fake)`): reviewer;
+  (c) the write guard covers the test process only: a subprocess the tests start may write files (the process
+  watch ends it, but a file it wrote into the repo can be imported by a LATER check line of the same gate run;
+  CI checks out and cleans every commit, the local gate does not); (d) honest tests may no longer create `.py`
+  files in the repo or on `sys.path` at run time (use `tmp_path`); the base gate of the pre-existing rex tests
+  under the new child guards has not been run on Linux yet (their writes go to `tmp_path`, checked by reading).
 - Mutation gate limits: only Python functions named in `KIT_COVERS` are mutated (cargo lines and `bash gNN.sh`
   lines are not); a covered function called while its module is imported makes the mutant runs fail at
   collection (not a kill: RED); an honest test whose only expected value equals a null value (a function that

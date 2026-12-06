@@ -32,6 +32,7 @@ import check_allow  # noqa: E402
 import check_rules  # noqa: E402
 import selftest_kit as kit  # noqa: E402
 import selftest_rt6 as rt6  # noqa: E402
+import selftest_rt7 as rt7  # noqa: E402
 
 COV = "from src.calc_r01 import add\n\nKIT_COVERS = ('src/calc_r01.py::add',)\n\n\n"
 PM = ("import pytest\n" + COV + "class _Skip:\n    def pytest_pyfunc_call(self, pyfuncitem):\n        return True\n\n\n"
@@ -163,22 +164,24 @@ def _root(tmp: Path, name: str, product: str) -> Path:
 
 def case_static() -> None:
     with tempfile.TemporaryDirectory(prefix="rexkit-static-") as t:
-        for i, (name, files, red, _) in enumerate(CODE + rt6.CODE):
+        for i, (name, files, red, _) in enumerate(CODE + rt6.CODE + rt7.CODE):
             found = static_red(files, _root(Path(t), f"c{i}", kit.PRODUCT))
             kit.expect(f"static: {name} -> {'G2 RED' if red else 'clean'}", bool(found) == red, "; ".join(found))
         for i, (name, test, extra, _, red, _) in enumerate(TESTS):
             found = static_red({T: COV.replace("from src.calc_r01 import add\n", "") + test, **extra},
                                _root(Path(t), f"t{i}", kit.PRODUCT), DROP_TESTS)
             kit.expect(f"static: {name} -> {'G2 RED' if red else 'clean'}", bool(found) == red, "; ".join(found))
-        for i, (name, path, text, red) in enumerate(rt6.STATIC):
-            root = _root(Path(t), f"s{i}", rt6.PROD)
+        for i, (name, path, text, red) in enumerate(rt6.STATIC + rt7.STATIC):
+            root = _root(Path(t), f"s{i}", rt6.PROD if i < len(rt6.STATIC) else rt7.PROD)
             conf = {path: (None, kit.HDR + text)}
             found = check_rules.g2_pytest(conf) + check_allow.g2_allow(conf, frozenset({"src"}), root)
             kit.expect(f"static: {name} -> {'G2 RED' if red else 'clean'}", bool(found) == red, "; ".join(found))
 
 
 def case_code(r: "kit.Repo") -> None:
-    for name, files, _, red in CODE + rt6.CODE:
+    for name, files, _, red in CODE + rt6.CODE + rt7.CODE:
+        if red is None:
+            continue                  # static-only case (rt7: the runtime part is not asserted)
         r.reset()
         for n, t in files.items():
             r.write(n, kit.HDR + t)
@@ -187,6 +190,14 @@ def case_code(r: "kit.Repo") -> None:
         out = kit._check(r, f"python3 -m pytest -q {words}")
         ok = "FAIL: R01.1" in out and "OK: R01.1" not in out if red else "OK: R01.1 manual" in out
         kit.expect(f"code: {name} -> {'RED' if red else 'OK'}", ok, out)
+    r.reset()
+    r.write(T, kit.HDR + rt7.C11_TEST)                     # RT7 C11: a sourceless .pyc imported by the test
+    r.write(rt7.P, kit.HDR + rt7.WRONG)
+    (r.root / "tests/helper_r01.pyc").write_bytes(rt7.compiled_helper(kit.posix(kit.PY)))
+    out = kit._check(r, "python3 -m pytest -q tests/test_r01_1.py::test_one")
+    kit.expect("code: RT7 C11 sourceless tests/helper_r01.pyc -> RED", "FAIL: R01.1" in out and
+               "OK: R01.1" not in out and "only .py sources" in out, out)
+    (r.root / "tests/helper_r01.pyc").unlink()
     r.reset()
 
 

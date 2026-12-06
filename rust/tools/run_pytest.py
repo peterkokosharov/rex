@@ -26,8 +26,12 @@ nothing. Ported from the kiko kit (lib-kit/tools/run_unittest.py at 50929ba), th
           that sha256 to check_junit.py, so a file rewritten afterwards is RED. A missing, unsigned, short or
           contradicting record set = RED (a "kit.runner" error case in OUT, exit 1).
   child   reads the key and the pipe name from stdin, replaces stdin with the null device, makes the result pipe
-          non-inheritable (a subprocess the tests start does not get it), runs pytest.main. Its exit code is
-          pytest.main's return value.
+          non-inheritable (a subprocess the tests start does not get it), installs two guards (red-team 7: a
+          sourceless .pyc next to a test ran code no rule had read) - an audit hook that refuses writing an
+          importable file (.py, .pyc, .pyd, .so, .pth, .zip, ... or anything in __pycache__) below the repo or a
+          sys.path entry, and a sys.meta_path finder that refuses any module from the repo that is not a .py source
+          (sourceless .pyc, extension module, zip) - and runs pytest.main (started with -B: no bytecode cache is
+          written). Its exit code is pytest.main's return value.
 Usage:  $REX_PY -I rust/tools/run_pytest.py --junitxml OUT [--child-flag -I|-P] -- PYTEST_ARGS...
 (--child-flag: how the child python starts; -I by default (check.sh), -P for the base gate.)
 Exit 0 only if the stream was clean, no test failed or errored and at least one passed.
@@ -123,9 +127,69 @@ def _handover() -> tuple[bytes, str]:
     return bytes.fromhex(hexkey.strip()), name
 
 
+# ---- child: no new code files (red-team 7) ---------------------------------------------------------------------
+# What the static rules judge must be what runs: a test or product module may not create an importable file where
+# Python would import it (the repo, any sys.path entry), and nothing importable from there may be sourceless (a
+# committed or planted .pyc, .pyd/.so, a zip). An audit hook cannot be removed once added; the import guard sits in
+# sys.meta_path, which no test or product file may name (check_allow INTROSPECT).
+IMPORTABLE = (".py", ".pyw", ".pyc", ".pyo", ".pyd", ".so", ".pth", ".zip", ".egg", ".whl", ".pyz")
+WRITE_BITS = os.O_WRONLY | os.O_RDWR | os.O_APPEND | os.O_CREAT | os.O_TRUNC
+WRITE_EVENTS = {"open": 0, "os.rename": 1, "os.link": 1, "os.symlink": 1, "shutil.copyfile": 1}
+
+
+def _under(path: str, roots: list[str]) -> bool:
+    for r in roots:
+        try:
+            if os.path.commonpath([path, r]) == r:
+                return True
+        except ValueError:          # another drive (Windows)
+            continue
+    return False
+
+
+def _install_guards() -> None:
+    import importlib.machinery as mach
+    cwd = os.path.normcase(os.path.realpath(os.getcwd()))
+    venv = [os.path.normcase(os.path.realpath(p)) for p in {sys.prefix, sys.exec_prefix, sys.base_prefix}]
+    busy = []
+
+    def roots() -> list[str]:
+        return [cwd] + [os.path.normcase(os.path.realpath(p or ".")) for p in list(sys.path) if isinstance(p, str)]
+
+    def audit(event: str, args: tuple) -> None:
+        at = WRITE_EVENTS.get(event)
+        if at is None or busy or len(args) <= at or isinstance(args[at], int):
+            return
+        if event == "open" and not (isinstance(args[2], int) and args[2] & WRITE_BITS) and \
+                not (isinstance(args[1], str) and set(args[1]) & set("wax+")):
+            return
+        busy.append(1)
+        try:
+            p = os.path.normcase(os.path.realpath(os.path.join(cwd, os.fsdecode(args[at]))))
+            code = p.endswith(IMPORTABLE) or "__pycache__" in p.split(os.sep)
+            if code and _under(p, roots()):
+                raise PermissionError(f"kit: the tests may not write an importable file ({p}): code the static "
+                                      f"rules never saw")
+        finally:
+            busy.clear()
+
+    class _SourceOnly:
+        @staticmethod
+        def find_spec(name, path=None, target=None):
+            spec = mach.PathFinder.find_spec(name, path)
+            origin = os.path.normcase(os.path.realpath(spec.origin)) if spec and spec.has_location else ""
+            if origin and type(spec.loader) is not mach.SourceFileLoader and _under(origin, [cwd]) and \
+                    not _under(origin, venv):
+                raise ImportError(f"kit: {name} would load {origin}: from the repo only .py sources are imported")
+            return None
+    sys.addaudithook(audit)
+    sys.meta_path.insert(0, _SourceOnly())
+
+
 def child(args: list[str]) -> int:
     key, res_name = _handover()
     res_fd = _open_inherited(res_name, os.O_WRONLY)
+    _install_guards()
 
     def send(obj: dict) -> None:
         payload = json.dumps(obj, sort_keys=True).encode()
@@ -311,7 +375,7 @@ def parent(out: Path, flag: str, args: list[str]) -> int:
     res_r, res_w = os.pipe()
     key_r, key_w = os.pipe()
     kw, names = _inherit([res_w])
-    cmd = [sys.executable, flag, str(Path(__file__).resolve()), "--child", "--", *args]
+    cmd = [sys.executable, flag, "-B", str(Path(__file__).resolve()), "--child", "--", *args]   # -B: no .pyc written
     proc = subprocess.Popen(cmd, stdin=key_r, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                             **kw, **tree.popen_kw())
     os.close(res_w)
