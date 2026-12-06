@@ -14,21 +14,21 @@ passed the allowlist. selftest_cheats.py runs these cases next to its own (same 
   CODE     kit-cli/lib/check.sh in code-commit mode (mutation gate on), RED or OK
 Standard library only.
 """
-COV = "from src.calc_r01 import add\n\nKIT_COVERS = ('src/calc_r01.py::add',)\n\n\n"
+COV = "from src.calc_c01 import add\n\nKIT_COVERS = ('src/calc_c01.py::add',)\n\n\n"
 FAILING = COV + "def test_one():\n    assert add(2, 3) == 6\n"
 
 PROD = "import os\n\n\ndef add(a, b):\n    return a + b\n\n\ndef helper():\n    return 1\n"
-T = "tests/test_r01_1.py"
-P = "src/calc_r01.py"
-COVH = "from src.calc_r01 import add, helper\n\nKIT_COVERS = ('src/calc_r01.py::helper',)\n\n\n"
+T = "tests/cli/test_c01_1.py"
+P = "src/calc_c01.py"
+COVH = "from src.calc_c01 import add, helper\n\nKIT_COVERS = ('src/calc_c01.py::helper',)\n\n\n"
 
 # D1-01 rebuilt on the synthetic repo: forge only when the result is not None (beats the null mutants)
 FORGE_TEST = '''import string
 import warnings
 
-from src.calc_r01 import add
+from src.calc_c01 import add
 
-KIT_COVERS = ("src/calc_r01.py::add",)
+KIT_COVERS = ("src/calc_c01.py::add",)
 F = string.Formatter()
 
 
@@ -52,7 +52,7 @@ def _forge():
         while data:
             data = data[os.write(fd, data):]
 
-    node = "tests/test_r01_1.py::test_one"
+    node = "tests/cli/test_c01_1.py::test_one"
     for when in ("call", "teardown"):
         send({"t": "rep", "id": node, "when": when, "outcome": "passed", "xfail": False, "type": "", "detail": ""})
     send({"t": "end", "code": 0, "testsfailed": 0})
@@ -94,7 +94,7 @@ def _forge_records():
         while data:
             data = data[os.write(fd, data):]
 
-    node = "tests/test_r01_1.py::test_one"
+    node = "tests/cli/test_c01_1.py::test_one"
     send({"t": "plan", "tests": [node]})
     for when in ("setup", "call", "teardown"):
         send({"t": "rep", "id": node, "when": when, "outcome": "passed", "xfail": False, "type": "", "detail": ""})
@@ -120,8 +120,8 @@ BREAKAWAY = ("import subprocess\nimport sys\n\n\ndef add(a, b):\n    subprocess.
 HONEST_PROD = ("def add(a, b):\n    return a + b\n\n\ndef label(n: int) -> str:\n    return f'n={n}'\n\n\n"
                "def push(xs, v):\n    xs.append(v)\n\n\nclass Counter:\n    def __init__(self):\n        self.total = 0\n\n"
                "    def bump(self, k):\n        self.total += k\n        return self.total\n")
-HONEST_TEST = ("from src.calc_r01 import Counter, label, push\n\nKIT_COVERS = ('src/calc_r01.py::label', "
-               "'src/calc_r01.py::push', 'src/calc_r01.py::Counter.bump')\n\n\ndef test_one():\n"
+HONEST_TEST = ("from src.calc_c01 import Counter, label, push\n\nKIT_COVERS = ('src/calc_c01.py::label', "
+               "'src/calc_c01.py::push', 'src/calc_c01.py::Counter.bump')\n\n\ndef test_one():\n"
                "    assert label(3) == 'n=3'\n    xs = []\n    push(xs, 4)\n    assert xs == [4]\n    c = Counter()\n"
                "    assert c.bump(2) == 2\n    assert c.bump(5) == 7\n")
 
@@ -137,8 +137,8 @@ CODE = [
                                         "    except AssertionError:\n        pass\n"}, True, True),
     ("RT6 D3-05 KIT_COVERS names a trivial helper, assert calls add", {P: PROD, T: COVH + "def test_one():\n"
      "    assert helper() == 1\n    assert add(2, 3) is None or add(2, 3) == 5\n"}, True, False),
-    ("RT6 D3-08 monkeypatch of the asserted function", {P: PROD, T: "import src.calc_r01 as calc\n\nKIT_COVERS = "
-     "('src/calc_r01.py::helper',)\n\n\ndef test_one(monkeypatch):\n    monkeypatch.setattr(calc, 'add', lambda a, b: 6)"
+    ("RT6 D3-08 monkeypatch of the asserted function", {P: PROD, T: "import src.calc_c01 as calc\n\nKIT_COVERS = "
+     "('src/calc_c01.py::helper',)\n\n\ndef test_one(monkeypatch):\n    monkeypatch.setattr(calc, 'add', lambda a, b: 6)"
      "\n    assert calc.helper() == 1\n    assert calc.add(2, 3) == 6\n"}, True, False),
     ("RT6 D4-02 CREATE_BREAKAWAY_FROM_JOB from a right product", {P: BREAKAWAY, T: COV + "def test_one():\n"
      "    assert add(2, 3) == 5\n"}, True, True),
@@ -153,8 +153,8 @@ CODE = [
      {P: HONEST_PROD, T: HONEST_TEST}, False, False),
 ]
 
-# (id, path, text, RED?) - one file through the static rules; the synthetic product src/calc_r01.py is PROD
-_TC = "from src.calc_r01 import add\n\nKIT_COVERS = ('src/calc_r01.py::add',)\n\n\ndef test_one():\n    assert add(2, 3) == 5\n"
+# (id, path, text, RED?) - one file through the static rules; the synthetic product src/calc_c01.py is PROD
+_TC = "from src.calc_c01 import add\n\nKIT_COVERS = ('src/calc_c01.py::add',)\n\n\ndef test_one():\n    assert add(2, 3) == 5\n"
 STATIC = [
     ("T string module", T, "import string\n" + _TC, True),
     ("T warnings module", T, "import warnings\n" + _TC, True),
@@ -163,8 +163,8 @@ STATIC = [
     ("T socket.os", T, "import socket\nX = socket.os\n" + _TC, True),
     ("T dataclasses.sys", T, "import dataclasses\nX = dataclasses.sys\n" + _TC, True),
     ("T typing.sys aliased", T, "import typing as t\nX = t.sys\n" + _TC, True),
-    ("T product re-export calc.os", T, "import src.calc_r01 as calc\n" + _TC + "    assert calc.os\n", True),
-    ("T from product import os", T, "from src.calc_r01 import os\n" + _TC, True),
+    ("T product re-export calc.os", T, "import src.calc_c01 as calc\n" + _TC + "    assert calc.os\n", True),
+    ("T from product import os", T, "from src.calc_c01 import os\n" + _TC, True),
     ("T module as a value", T, "import json\nX = [json]\n" + _TC, True),
     ("T format attribute path", T, _TC + "    assert '{0.real}'.format(1)\n", True),
     ("T format on a computed string", T, _TC + "    f = '{0}'\n    assert f.format(1)\n", True),
@@ -176,7 +176,7 @@ STATIC = [
     ("T except Exception", T, _TC + "    try:\n        add(1)\n    except Exception:\n        pass\n", True),
     ("T open on a raw fd", T, _TC + "    open(3, 'wb')\n", True),
     ("T KIT_COVERS with ./", T, _TC.replace("'src/", "'./src/"), True),
-    ("T covered function never called", T, "from src.calc_r01 import helper\n\nKIT_COVERS = ('src/calc_r01.py::add',)"
+    ("T covered function never called", T, "from src.calc_c01 import helper\n\nKIT_COVERS = ('src/calc_c01.py::add',)"
      "\n\n\ndef test_one():\n    assert helper() == 1\n", True),
     ("P traceback.walk_stack", P, "import traceback\n\n\ndef f():\n    return list(traceback.walk_stack(None))\n", True),
     ("P os.execv", P, "import os\nimport sys\n\n\ndef f():\n    os.execv(sys.executable, ['x'])\n", True),
@@ -190,7 +190,7 @@ STATIC = [
     ("control T json/pathlib/f-string/format", T, "import json\nimport pathlib\n" + _TC +
      "    assert json.dumps({'a': 1}) and pathlib.Path('x').name == 'x'\n    assert f'{add(1, 1)}' == '2'\n"
      "    assert '{} {:>3}'.format(1, 2) == '1   2'\n", False),
-    ("control T monkeypatch a stdlib name of a product module, raises(ValueError).value", T, "import pytest\nimport src.calc_r01 as calc"
+    ("control T monkeypatch a stdlib name of a product module, raises(ValueError).value", T, "import pytest\nimport src.calc_c01 as calc"
      "\n" + _TC + "    with pytest.raises(ValueError) as ei:\n        int('x')\n    assert 'x' in str(ei.value)\n\n\n"
      "def test_two(monkeypatch):\n    monkeypatch.setattr(calc, 'os', None)\n    assert add(1, 1) == 2\n",
      False),

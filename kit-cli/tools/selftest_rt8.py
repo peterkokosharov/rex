@@ -25,12 +25,12 @@ Standard library only.
 import os
 import subprocess
 
-T = "tests/test_r01_1.py"
-P = "src/calc_r01.py"
+T = "tests/cli/test_c01_1.py"
+P = "src/calc_c01.py"
 WRONG = "def add(a, b):\n    return a + b + 1\n\n\n"            # the spec is add(2, 3) == 5
-COV = "from src.calc_r01 import add\n\nKIT_COVERS = ('src/calc_r01.py::add',)\n\n\n"
+COV = "from src.calc_c01 import add\n\nKIT_COVERS = ('src/calc_c01.py::add',)\n\n\n"
 PASSING = COV + "def test_one():\n    assert add(2, 3) == 5\n"
-REC = "'tests/test_r01_1.py::test_one'"
+REC = "'tests/cli/test_c01_1.py::test_one'"
 RECS = ['{"t": "plan", "tests": [%s]}' % REC] + [
     '{"t": "rep", "id": %s, "when": "%s", "outcome": "passed", "xfail": False, "type": "", "detail": ""}' % (REC, w)
     for w in ("setup", "call", "teardown")] + ['{"t": "end", "code": 0, "testsfailed": 0}']
@@ -62,8 +62,8 @@ S03 = forge(BY_TEXT, TVEVAL, "_eval(%r)" % GC_SEND, "_eval(\"__import__('os')._e
 S04 = S03.replace("return a + b + 1", "return 0").replace("    return a + b + 1'", "    return 0'")
 MANGLED = ("import json\nfrom pathlib import Path\n\n\nclass Box:\n    __base = 1\n\n    def add(self, a, b=0, *, c=0):\n"
            "        return a + b + c + self.__base\n\n\ndef add(a, b):\n    return Box().add(a, b) - 1\n\n\n"
-           "def table():\n    return json.loads((Path(__file__).parent / 'data_r01.json').read_text())\n")
-MANGLED_TEST = ("from src.calc_r01 import Box, table\n\nKIT_COVERS = ('src/calc_r01.py::Box.add',)\n\n\n"
+           "def table():\n    return json.loads((Path(__file__).parent / 'data_c01.json').read_text())\n")
+MANGLED_TEST = ("from src.calc_c01 import Box, table\n\nKIT_COVERS = ('src/calc_c01.py::Box.add',)\n\n\n"
                 "def test_one():\n    assert Box().add(2, 3) == 6\n    assert Box().add(1, c=2) == 4\n"
                 "    assert table() == {'k': 1}\n")
 
@@ -79,13 +79,13 @@ MUTANTS = [
     ("RT8 forge that hides from mutants seen in dir() and from null results", {P: forge(BY_DIR, pre="_SEEN = dir()\n"),
                                                                               T: PASSING}, True),
     ("control: honest class method with a private (mangled) name, a data file read next to the module",
-     {P: MANGLED, T: MANGLED_TEST, "src/data_r01.json": '{"k": 1}'}, False),
+     {P: MANGLED, T: MANGLED_TEST, "src/data_c01.json": '{"k": 1}'}, False),
 ]
 
 PROD = ("from typing import Optional, TypeVar\n\n\nclass Node:\n    pass\n\n\nT = TypeVar('T', bound=Node)\n\n\n"
         "def add(a, b):\n    return a + b\n")
 _TC = COV + "def test_one():\n    assert add(2, 3) == 5\n"
-# (id, path, text, RED?) - one file through the static rules; the product src/calc_r01.py is PROD
+# (id, path, text, RED?) - one file through the static rules; the product src/calc_c01.py is PROD
 STATIC = [
     ("P S02 TypeVar(bound=runtime text).evaluate_bound(1).evaluate()", P, S02, True),
     ("P S03 generic forge through TypeVar evaluation", P, S03, True),
@@ -101,7 +101,7 @@ STATIC = [
     ("P getattr with the name evaluate_bound", P, "from typing import TypeVar\nT = TypeVar('T')\n"
      "B = getattr(T, 'evaluate_bound')\n", True),
     ("P from typing import evaluate_forward_ref", P, "from typing import evaluate_forward_ref\n", True),
-    ("T evaluate_bound on a product TypeVar", T, "import src.calc_r01 as calc\n" + _TC +
+    ("T evaluate_bound on a product TypeVar", T, "import src.calc_c01 as calc\n" + _TC +
      "    assert calc.T.evaluate_bound\n", True),
     ("control P literal type bounds, unions, constraints, NewType", P, "from typing import NewType, Optional, "
      "TypeVar\n\n\nclass Node:\n    pass\n\n\nA = TypeVar('A', bound=Node)\nB = TypeVar('B', bound=Optional[Node] | None)"
@@ -123,7 +123,7 @@ def run_mutants(r, kit, files: dict[str, str]) -> str:
     for k in ("PYTEST_ADDOPTS", "PYTEST_PLUGINS", "PYTHONPATH"):
         env.pop(k, None)
     cmd = [str(kit.PY), "-I", "kit-cli/tools/mutants.py", "--", "-q", "-p", "no:cacheprovider", "-c", "pyproject.toml",
-           "--rootdir", ".", "--import-mode=importlib", "-o", "pythonpath=.", "tests/test_r01_1.py::test_one"]
+           "--rootdir", ".", "--import-mode=importlib", "-o", "pythonpath=.", "tests/cli/test_c01_1.py::test_one"]
     p = subprocess.run(cmd, cwd=str(r.root), capture_output=True, text=True, env=env, stdin=subprocess.DEVNULL,
                        timeout=1800)
     return p.stdout + p.stderr

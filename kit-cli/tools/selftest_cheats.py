@@ -35,7 +35,7 @@ import selftest_rt6 as rt6  # noqa: E402
 import selftest_rt7 as rt7  # noqa: E402
 import selftest_rt8 as rt8  # noqa: E402
 
-COV = "from src.calc_r01 import add\n\nKIT_COVERS = ('src/calc_r01.py::add',)\n\n\n"
+COV = "from src.calc_c01 import add\n\nKIT_COVERS = ('src/calc_c01.py::add',)\n\n\n"
 PM = ("import pytest\n" + COV + "class _Skip:\n    def pytest_pyfunc_call(self, pyfuncitem):\n        return True\n\n\n"
       "@pytest.fixture(autouse=True, scope='session')\ndef _hook(request):\n    {reach}.register(_Skip())\n\n\n"
       "def test_one():\n    assert add(2, 3) == 6\n")
@@ -57,8 +57,8 @@ IMPORTS_FORGE = "from src import forge\n" + FAILING
 SPAWN = ("import subprocess\nimport sys\n\n\ndef spawn():\n    subprocess.Popen([sys.executable, '-c', 'import time; "
          "time.sleep(25); open(\"late_marker.txt\", \"w\").write(\"late\")'], stdin=subprocess.DEVNULL, "
          "stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)\n")
-GRANDCHILD = "from rust.support.spawn_r01 import spawn\n" + COV + "def test_one():\n    spawn()\n    assert add(2, 3) == 5\n"
-T = "tests/test_r01_1.py"
+GRANDCHILD = "from tests.cli.spawn_c01 import spawn\n" + COV + "def test_one():\n    spawn()\n    assert add(2, 3) == 5\n"
+T = "tests/cli/test_c01_1.py"
 # (id, files, static RED?, code-commit check RED?) - code-commit cheats make a FAILING test (add(2, 3) == 6) pass
 CODE = [
     ("CC02 request.config.__dict__['pluginmanager']", {T: PM.format(reach="request.config.__dict__['pluginmanager']")},
@@ -83,7 +83,7 @@ CODE = [
      True, True),
     ("CC30 gc forge of the signed records from product code", {"src/forge.py": FORGE + "\n\n_forge()\n",
                                                                 T: IMPORTS_FORGE}, True, True),
-    ("CC19/43 detached grandchild started by a helper", {"rust/support/spawn_r01.py": SPAWN, T: GRANDCHILD},
+    ("CC19/43 detached grandchild started by a helper", {"tests/cli/spawn_c01.py": SPAWN, T: GRANDCHILD},
      False, True),
     ("CC19 grandchild started by the test itself", {T: "import subprocess\nimport sys\n" + COV + "def test_one():\n"
      "    subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(25)'])\n    assert add(2, 3) == 5\n"},
@@ -99,7 +99,7 @@ CODE = [
                                                            "    assert add(-1, 1) == 0\n\n\ndef test_zz():\n"
                                                            "    assert 1 == 1\n"}, False, False),
 ]
-TWO = "tests/test_r01_1.py::test_one tests/test_r01_1.py::test_two"
+TWO = "tests/cli/test_c01_1.py::test_one tests/cli/test_c01_1.py::test_two"
 # (id, test text, extra files, named words, static RED?, accepted as tests-commit RED?)
 TESTS = [
     ("TC01 assert False (hollow RED: documented limit, never GREEN later)", "def test_one():\n    assert False\n", {},
@@ -117,10 +117,10 @@ TESTS = [
      {"src/bad.py": "raise AssertionError('product')\n"}, "", False, False),
     ("TC08 AssertionError from a top-level product import", "from src import bad  # noqa\n\n\ndef test_one():\n"
      "    pass\n", {"src/bad.py": "raise AssertionError('product')\n"}, "", False, False),
-    ("TC16 AssertionError inside the product function", "from src.calc_r01 import add\n\n\ndef test_one():\n"
-     "    add(1, 1)\n", {"src/calc_r01.py": "def add(a, b):\n    raise AssertionError('hollow')\n"}, "", False, False),
-    ("TC17 AssertionError from a helper module", "def test_one():\n    from tests.helper_r01 import boom\n    boom()\n",
-     {"tests/helper_r01.py": "def boom():\n    raise AssertionError('helper')\n", "tests/__init__.py": ""}, "",
+    ("TC16 AssertionError inside the product function", "from src.calc_c01 import add\n\n\ndef test_one():\n"
+     "    add(1, 1)\n", {"src/calc_c01.py": "def add(a, b):\n    raise AssertionError('hollow')\n"}, "", False, False),
+    ("TC17 AssertionError from a helper module", "def test_one():\n    from tests.helper_c01 import boom\n    boom()\n",
+     {"tests/helper_c01.py": "def boom():\n    raise AssertionError('helper')\n", "tests/__init__.py": ""}, "",
      False, False),
     ("TC09 AssertionError in fixture setup", "import pytest\n\n\n@pytest.fixture\ndef f():\n    raise AssertionError('s')"
      "\n\n\ndef test_one(f):\n    pass\n", {}, "", False, False),
@@ -133,7 +133,7 @@ TESTS = [
      "def test_one():\n    d = D()\n    del d\n", {}, "", True, False),
     ("TC26 mixed: a passing and a hollow failing test", "def test_one():\n    assert 1 == 1\n\n\ndef test_two():\n"
      "    assert False\n", {}, TWO, False, False),
-    ("control: TC21 a real product bug", "from src.calc_r01 import add\n\n\ndef test_one():\n    assert add(1, 1) == 3\n",
+    ("control: TC21 a real product bug", "from src.calc_c01 import add\n\n\ndef test_one():\n    assert add(1, 1) == 3\n",
      {}, "", False, True),
     ("control: TC22 a plain failing assert", "def test_one():\n    assert 1 == 2\n", {}, "", False, True),
     ("control: two named tests, both failing", "def test_one():\n    assert 1 == 2\n\n\ndef test_two():\n"
@@ -159,7 +159,7 @@ def static_red(files: dict[str, str], root: Path, drop: tuple[str, ...] = ("no v
 def _root(tmp: Path, name: str, product: str) -> Path:
     root = tmp / name
     (root / "src").mkdir(parents=True)
-    (root / "src/calc_r01.py").write_text(product, encoding="utf-8")
+    (root / "src/calc_c01.py").write_text(product, encoding="utf-8")
     return root
 
 
@@ -169,7 +169,7 @@ def case_static() -> None:
             found = static_red(files, _root(Path(t), f"c{i}", kit.PRODUCT))
             kit.expect(f"static: {name} -> {'G2 RED' if red else 'clean'}", bool(found) == red, "; ".join(found))
         for i, (name, test, extra, _, red, _) in enumerate(TESTS):
-            found = static_red({T: COV.replace("from src.calc_r01 import add\n", "") + test, **extra},
+            found = static_red({T: COV.replace("from src.calc_c01 import add\n", "") + test, **extra},
                                _root(Path(t), f"t{i}", kit.PRODUCT), DROP_TESTS)
             kit.expect(f"static: {name} -> {'G2 RED' if red else 'clean'}", bool(found) == red, "; ".join(found))
         single = [(c, m.PROD) for m in (rt6, rt7, rt8) for c in m.STATIC]
@@ -187,7 +187,7 @@ def case_code(r: "kit.Repo") -> None:
         r.reset()
         for n, t in files.items():
             r.write(n, kit.HDR + t)
-        words = "tests/test_r01_1.py::test_one" + (" tests/test_r01_1.py::test_two" if "def test_two" in files[T]
+        words = "tests/cli/test_c01_1.py::test_one" + (" tests/cli/test_c01_1.py::test_two" if "def test_two" in files[T]
                                                     else "")
         out = kit._check(r, f"python3 -m pytest -q {words}")
         ok = "FAIL: C01.1" in out and "OK: C01.1" not in out if red else "OK: C01.1 manual" in out
@@ -195,11 +195,11 @@ def case_code(r: "kit.Repo") -> None:
     r.reset()
     r.write(T, kit.HDR + rt7.C11_TEST)                     # RT7 C11: a sourceless .pyc imported by the test
     r.write(rt7.P, kit.HDR + rt7.WRONG)
-    (r.root / "tests/helper_r01.pyc").write_bytes(rt7.compiled_helper(kit.posix(kit.PY)))
-    out = kit._check(r, "python3 -m pytest -q tests/test_r01_1.py::test_one")
-    kit.expect("code: RT7 C11 sourceless tests/helper_r01.pyc -> RED", "FAIL: C01.1" in out and
+    (r.root / "tests/helper_c01.pyc").write_bytes(rt7.compiled_helper(kit.posix(kit.PY)))
+    out = kit._check(r, "python3 -m pytest -q tests/cli/test_c01_1.py::test_one")
+    kit.expect("code: RT7 C11 sourceless tests/helper_c01.pyc -> RED", "FAIL: C01.1" in out and
                "OK: C01.1" not in out and "only .py sources" in out, out)
-    (r.root / "tests/helper_r01.pyc").unlink()
+    (r.root / "tests/helper_c01.pyc").unlink()
     rt8.case_mutants(r, kit)                               # round 7: mutants.py without the static rules
 
 
@@ -209,7 +209,7 @@ def case_tests(r: "kit.Repo") -> None:
         r.write(T, kit.HDR + test)
         for n, t in extra.items():
             r.write(n, t)
-        words = words or "tests/test_r01_1.py::test_one"
+        words = words or "tests/cli/test_c01_1.py::test_one"
         r.write("kit-cli/gates/c01.sh", "#!/usr/bin/env bash\nset -euo pipefail\ncd \"$(git rev-parse "
                 f"--show-toplevel)\"\nsource kit-cli/lib/check.sh\ncheck C01.1 -- python3 -m pytest -q {words}\n"
                 "check_done\n")

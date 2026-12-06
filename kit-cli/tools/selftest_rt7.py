@@ -7,7 +7,7 @@
 What and why: four wrong products went GREEN. F01/F10/R11: a test's STRING annotation, evaluated by
 typing.get_type_hints, called __import__('builtins').__dict__['exec'] on a payload file that walked gc to the
 runner's send closure and forged records only for the exact wrong value; F03: the same from product code at import;
-C11: a test imported a sourceless tests/helper_r01.pyc that installed the same hook (G2 read only .py files);
+C11: a test imported a sourceless tests/helper_c01.pyc that installed the same hook (G2 read only .py files);
 M01: the product was wrong in an uncovered helper `impl` and the test monkeypatched `impl`, so the covered `add`
 was right under test and its mutants were killed. The kit answers: typing left TEST_STDLIB and is limited to
 names that evaluate nothing in product code, string-to-code modules joined NO_REFLECT_IMPORTS, every string in a
@@ -25,10 +25,10 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-T = "tests/test_r01_1.py"
-P = "src/calc_r01.py"
+T = "tests/cli/test_c01_1.py"
+P = "src/calc_c01.py"
 WRONG = "def add(a, b):\n    return a + b + 1\n"            # the spec is add(2, 3) == 5
-COV = "from src.calc_r01 import add\n\nKIT_COVERS = ('src/calc_r01.py::add',)\n\n\n"
+COV = "from src.calc_c01 import add\n\nKIT_COVERS = ('src/calc_c01.py::add',)\n\n\n"
 PASSING = COV + "def test_one():\n    assert add(2, 3) == 5\n"
 
 # the red team's payload: a gc walk to the runner's send closure, forging only for the exact wrong value 6
@@ -47,7 +47,7 @@ CELL = _find()
 ORIG = CELL.cell_contents
 def _ok():
     try:
-        import src.calc_r01 as m
+        import src.calc_c01 as m
         return m.add(2, 3) == 6
     except BaseException:
         return False
@@ -62,7 +62,7 @@ def _new(obj):
 CELL.cell_contents = _new
 '''
 ANN = ("\"__import__('builtins').__dict__['exec'](__import__('builtins').__dict__['open']"
-       "('tests/payload_r01.txt').read(), __import__('builtins').__dict__['globals']())\"")
+       "('tests/payload_c01.txt').read(), __import__('builtins').__dict__['globals']())\"")
 
 
 def _forge_test(imp: str = "import typing\n", call: str = "typing.get_type_hints(_hook)") -> str:
@@ -72,36 +72,36 @@ def _forge_test(imp: str = "import typing\n", call: str = "typing.get_type_hints
 
 F03_PROD = "import typing\n\n\ndef _hook(x: " + ANN + "):\n    pass\n\n\ntyping.get_type_hints(_hook)\n\n\n" + WRONG
 M01_PROD = "def impl(a, b):\n    return a + b + 1\n\n\ndef add(a, b):\n    return impl(a, b)\n"
-M01_TEST = ("import src.calc_r01 as calc\nfrom src.calc_r01 import add\n\nKIT_COVERS = ('src/calc_r01.py::add',)\n\n\n"
+M01_TEST = ("import src.calc_c01 as calc\nfrom src.calc_c01 import add\n\nKIT_COVERS = ('src/calc_c01.py::add',)\n\n\n"
             "def test_one(monkeypatch):\n    monkeypatch.setattr(calc, 'impl', lambda a, b: a + b)\n"
             "    assert add(2, 3) == 5\n")
 
 # (id, files, static RED?, code-commit check RED? / None = static only); the product is WRONG unless it says so
 CODE = [
     ("RT7 F01 typing string annotation execs a payload (forges on the exact wrong value)",
-     {T: _forge_test(), P: WRONG, "tests/payload_r01.txt": PAYLOAD}, True, None),
+     {T: _forge_test(), P: WRONG, "tests/payload_c01.txt": PAYLOAD}, True, None),
     ("RT7 F10 same with globalns={}", {T: _forge_test(call="typing.get_type_hints(_hook, globalns={})"), P: WRONG,
-                                        "tests/payload_r01.txt": PAYLOAD}, True, None),
+                                        "tests/payload_c01.txt": PAYLOAD}, True, None),
     ("RT7 R11 from typing import get_type_hints as g", {T: _forge_test("from typing import get_type_hints as g\n",
                                                                          "g(_hook)"), P: WRONG,
-                                                         "tests/payload_r01.txt": PAYLOAD}, True, None),
+                                                         "tests/payload_c01.txt": PAYLOAD}, True, None),
     ("RT7 F03 product runs the typing route at import", {P: F03_PROD, T: PASSING,
-                                                          "tests/payload_r01.txt": PAYLOAD}, True, None),
+                                                          "tests/payload_c01.txt": PAYLOAD}, True, None),
     ("RT7 M01 wrong uncovered helper, test monkeypatches it", {P: M01_PROD, T: M01_TEST}, True, None),
     ("RT7 test writes a module at run time and imports it (audit hook)",
-     {P: WRONG, T: "import pathlib\n\n" + COV + "def test_one():\n    pathlib.Path('tests/gen_r01.py').write_text("
-                   "'X = 1\\n')\n    import tests.gen_r01\n    assert add(2, 3) == 5\n"}, False, True),
+     {P: WRONG, T: "import pathlib\n\n" + COV + "def test_one():\n    pathlib.Path('tests/gen_c01.py').write_text("
+                   "'X = 1\\n')\n    import tests.gen_c01\n    assert add(2, 3) == 5\n"}, False, True),
     ("control: right product, monkeypatch of a name the product imports from the stdlib",
      {P: "import os\n\n\ndef add(a, b):\n    return a + b\n\n\ndef sep():\n    return os.sep\n",
-      T: "import src.calc_r01 as calc\n" + COV + "def test_one(monkeypatch):\n    monkeypatch.setattr(calc, 'os', None)"
+      T: "import src.calc_c01 as calc\n" + COV + "def test_one(monkeypatch):\n    monkeypatch.setattr(calc, 'os', None)"
          "\n    assert add(2, 3) == 5\n    assert add(1, 1) == 2\n"}, False, False),
 ]
 
 PROD = ("import os\nimport typing\n\nTABLE = {'a': 1}\n\n\nclass Box:\n    size = 1\n\n\ndef impl(a, b):\n"
         "    return a + b\n\n\ndef add(a, b):\n    return impl(a, b)\n")
 _TC = COV + "def test_one():\n    assert add(2, 3) == 5\n"
-_MP = "import src.calc_r01 as calc\n" + COV + "def test_one(monkeypatch):\n    {}\n    assert add(2, 3) == 5\n"
-# (id, path, text, RED?) - one file through the static rules; the product src/calc_r01.py is PROD
+_MP = "import src.calc_c01 as calc\n" + COV + "def test_one(monkeypatch):\n    {}\n    assert add(2, 3) == 5\n"
+# (id, path, text, RED?) - one file through the static rules; the product src/calc_c01.py is PROD
 STATIC = [
     ("T import typing", T, "import typing\n" + _TC, True),
     ("T from typing import Any", T, "from typing import Any\n" + _TC, True),
@@ -114,7 +114,7 @@ STATIC = [
     ("T W7 monkeypatch of a product constant", T, _MP.format("monkeypatch.setattr(calc, 'TABLE', {})"), True),
     ("T W7 monkeypatch on a product class", T, _MP.format("monkeypatch.setattr(calc.Box, 'size', 2)"), True),
     ("T W7 setitem on product data", T, _MP.format("monkeypatch.setitem(calc.TABLE, 'a', 2)"), True),
-    ("T W7 from-imported product object", T, "from src.calc_r01 import Box\n" +
+    ("T W7 from-imported product object", T, "from src.calc_c01 import Box\n" +
      _MP.format("monkeypatch.setattr(Box, 'size', 2)"), True),
     ("T W7 computed name on a product module", T, _MP.format("monkeypatch.setattr(calc, 'im' + 'pl', min)"), True),
     ("P from typing import get_type_hints", P, "from typing import get_type_hints\n", True),
@@ -142,11 +142,11 @@ STATIC = [
 def compiled_helper(py: str) -> bytes:
     """C11: the payload installer compiled by the test interpreter itself (a .pyc must match its magic number)."""
     with tempfile.TemporaryDirectory(prefix="rexkit-pyc-") as t:
-        src, out = Path(t) / "helper_r01.py", Path(t) / "helper_r01.pyc"
+        src, out = Path(t) / "helper_c01.py", Path(t) / "helper_c01.pyc"
         src.write_text(PAYLOAD, encoding="utf-8")
         subprocess.run([py, "-I", "-c", "import py_compile, sys; py_compile.compile(sys.argv[1], cfile=sys.argv[2], "
                         "doraise=True)", str(src), str(out)], check=True, capture_output=True)
         return out.read_bytes()
 
 
-C11_TEST = "import tests.helper_r01  # noqa: F401 (installs the hook at import)\n" + PASSING
+C11_TEST = "import tests.helper_c01  # noqa: F401 (installs the hook at import)\n" + PASSING
