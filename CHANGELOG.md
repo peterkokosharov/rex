@@ -1,0 +1,55 @@
+<!--
+Author: Peter Kokosharov <peter.kokosharov@gmail.com>
+AI models: claude-sonnet-5-5
+Licensed under MIT License
+-->
+
+# Changelog
+
+## Unreleased
+
+**Security manager (SM design steps 1-4).** A tool call is an `Action` checked by `SecurityManager`; bash parts that
+run git outside a local allow-list (push, fetch, pull, send-pack, subtree, remote update, aliases, `git config`) are
+denied by default in every mode, and an opaque command word or script file is never auto-allowed. The opt-in is an
+allow rule that names the operation (`bash(git push*)`); `bash(*)` does not opt in. `rex rt` (the prompt) now uses the
+user's permission rules and hooks and checks webfetch redirects. **Behaviour changes:** `git(...)` rules no longer
+match the commit message (a rule such as `git(commit fix*)` stops matching; use `git(commit*)`); an allow-always for a
+commit now stores `git(commit)`; `git branch` (a listing) is allowed without asking. The push opt-in does not run in
+local mode until SM step 13: the local bash tool still refuses `git push`. Git environment variables that start another
+program (`GIT_EDITOR`, `GIT_PAGER`, `GIT_SSH_COMMAND`, `PAGER`, `EDITOR` ...) are denied for git commands; a shell
+reading stdin (`curl x | sh`) is never auto-allowed; `.gitattributes` is protected like `.gitmodules` in guard mode.
+
+**Bash always asks (SM step 14; the scanner is split, not yet cut, and `core/tools/bash.py` is still over 500 lines).** In every mode a bash call is asked (denied without an asker); allow rules
+for `bash` are dropped at load with a warning, and an "always" answer for bash is no longer stored as a rule. Role
+profiles (`lib_runtime_rex`: kurt, elsa) keep their allow-listed commands: their file is the one place that may allow
+bash until typed capability actions (SM step 12) replace them. The git-environment check now looks at names being
+SET (`NAME=`, `export NAME`, `read NAME`, `printf -v NAME`), not at text that mentions them.
+A `pre_tool` hook may tighten bash (deny, ask) but never allow it without the question. The role-profile switch
+`permissions.profile_bash_allow` is an object only a profile can set (`PROFILE_BASH_ALLOW`); config files, `.env` and
+`AI_REX_*` variables cannot produce it. `rex rt` treats bash as an outward tool (always asks, no "always" answer).
+The example profiles kurt and elsa now list exact commands only (no trailing `*`): no curl with other hosts or
+upload flags, no `mvn deploy` / `exec:exec`, no `git log --output=` / `--ext-diff`, no `pytest -p` / `-c`.
+The bash scanner is split into `bash_parse.py`, `bash_words.py` and `bash_allow.py`; `bash_parse.py` and `rules.py`
+are under 500 lines (no behaviour change).
+
+## 0.4.0 (2026-12-01)
+
+**Guard: copy mode is the only mode.** The container works on a copy of the workspace in a private engine volume and
+rex syncs validated changes back (end of each turn, `/sync`, before a rex `git` call, end of the session). The old
+bind-mount mode is removed: `docker_guard.mode = mount` is now an error that names the change. Removed with it:
+the read-only `.git` mounts, the git control-file watcher, the guard `git.*` calls and the nested-repo scan (about
+1500 lines of code and tests). Added: the sync manifest lives in a second volume outside `/workspace`; held and
+conflicting container versions are cleaned up at start (`copy_keep_sessions` 10, `copy_keep_days` 7); `/sync` is shown
+in the REPL banner; sub-agent worktree bind mounts (`SandboxManager.get_container_mounts`) are refused in guard mode.
+Rebuild the guard image after updating. See `docs/guard-docker.md`.
+
+**Fixed: pasting several lines into `rex rt`** is one prompt, not one prompt per line (bracketed paste where the
+terminal sends it, otherwise lines that arrive within a few milliseconds). The paste is shown collapsed in the input
+line as `[Pasted text +N lines]` and sent whole, like Claude Code. The `rex rt` prompt is now `rex> `.
+
+**Changed: `rex cli` (the terminal UI) is not shipped in this release** (a mockup: dialogs do not work, no chat).
+`rex cli` prints "not available in this release, use `rex rt`"; it is gone from the help, `rex doctor` and the docs.
+The code stays.
+
+**Version** is 0.4.0 (`ai_runtime_rex.__version__`; `pyproject.toml`, the zip and the deb read it from there).
+`rexlib-py` keeps its own version.

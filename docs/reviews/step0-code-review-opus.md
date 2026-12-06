@@ -34,7 +34,7 @@ Counts: blocker 0, medium 3, minor 8.
 - Single-agent behaviour: the REPL keeps one `_REPL_LOOP` for the whole session (`runtime/__main__.py:497`), never
   rebuilt, so moving from the global `READ_TRACKER` to a per-loop tracker changes nothing for a user. SIGINT and
   `SESSION_START` unchanged for depth 0 on the main thread. Gate ids unchanged without a prefix.
-- Headers: all touched code files carry `claude-opus-5-5` (`LLM:` or `AI models:`), MIT, personal author; no A1.
+- Headers: all touched code files carry `claude-opus-5-5` (`LLM:` or `AI models:`), MIT, personal author; no company header.
 
 ## Medium
 

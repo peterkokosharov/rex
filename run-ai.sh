@@ -16,7 +16,7 @@ if curl -s http://127.0.0.1:4000/health > /dev/null 2>&1; then
     curl -s http://127.0.0.1:4000/v1/models | jq -r '.data[].id' 2>/dev/null || curl -s http://127.0.0.1:4000/v1/models
 else
     echo "❌ LiteLLM proxy NOT running on port 4000"
-    echo "   Start it with: cd /home/petark/kiko/kiko && python3 -m litellm --config config.yaml --port 4000"
+    echo "   Start it with: python3 -m litellm --config config.yaml --port 4000"
     exit 1
 fi
 

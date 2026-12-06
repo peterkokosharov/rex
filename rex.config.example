@@ -1,0 +1,123 @@
+# rex.config.example - settings for ai-rex (and later the rex TUI). INI format; lines starting with # or ; are comments.
+# SPDX-License-Identifier: MIT
+# Author: Peter Kokosharov <peter.kokosharov@gmail.com>
+# AI models: claude-opus-5-5
+#
+# WHERE IT IS READ FROM (first match only; never from your home folder or the current directory)
+#   1. --config PATH            (a .yaml / .yml path is the older YAML config instead)
+#   2. AI_REX_CONFIG=PATH       (environment variable)
+#   3. <install folder>/rex.config, when it exists
+# The installer copies this file to rex.config once and never overwrites an existing rex.config.
+#
+# PRECEDENCE (highest first)
+#   command-line flag  >  environment variable  >  rex.config  >  built-in default
+#   (context_window: env AI_REX_AGENT__CONTEXT_WINDOW > rex.config > endpoint probe > built-in table > 32k)
+#   e.g. -m opus beats AI_REX_MODEL, which beats "model =" below, which beats the default "sonnet".
+#   For the endpoint: --base-url > --port > AI_REX_BASE_URL > AI_REX_PORT > base_url below > http://127.0.0.1:4000
+#   For the key: --api-key-env NAME > api_key_env below > AI_REX_API_KEY > the provider's own variable
+#   (OPENAI_API_KEY, ANTHROPIC_API_KEY, GEMINI_API_KEY / GOOGLE_API_KEY) > LITELLM_API_KEY. A backend with api_key_env gets only
+#   that variable (AI_REX_API_KEY is never sent to it; an unset variable is an error).
+#
+# API KEYS ARE NEVER WRITTEN IN THIS FILE. "api_key_env" holds the NAME of an environment variable that holds the
+# key. ai-rex refuses keys named api_key, key, token, secret or password here.
+#
+# CHECK WHAT IS IN EFFECT:   ai-rex --show-config            (keys show only as "set" / "missing")
+#                            ai-rex --backend openai --show-config
+
+
+[backend]
+# Backend used when neither --backend NAME nor AI_REX_BACKEND chooses one.
+default = kiko
+
+
+# One section per backend: [backend.NAME]. Keys (all optional):
+#   provider     auto | openai | anthropic | gemini   (API dialect; auto = OpenAI-compatible unless the URL is
+#                api.anthropic.com. "gemini" is only a shortcut: OpenAI wire format against Google's
+#                OpenAI-compatible endpoint, default base_url below, key GEMINI_API_KEY or GOOGLE_API_KEY;
+#                there is no native Gemini API any more)
+#   base_url     endpoint; ai-rex calls <base_url>/chat/completions and <base_url>/models. A bare host
+#                (http://127.0.0.1:4000) gets /v1; a URL with a path is used as given (.../v1, .../v1beta/openai/)
+#   model        model name as the endpoint knows it
+#   api_key_env  NAME of the environment variable holding the key (empty / absent = no key, fine for local kiko)
+#   timeout      HTTP timeout in seconds (default 600; one step through a gateway can take minutes)
+#   max_tokens   output limit of the native anthropic adapter (default 32000 for Sonnet/Opus, else 8192)
+#   context_window  context size in tokens of this backend's model (e.g. 131072). Set it when ai-rex warns
+#                "Context size of model X is unknown". Applies only to the model named in this section; env
+#                AI_REX_AGENT__CONTEXT_WINDOW wins over it.
+
+[backend.kiko]
+# Local kiko gateway (OpenAI format, your Claude subscription behind it). Needs no key.
+provider = openai
+base_url = http://127.0.0.1:4000/v1
+model = sonnet
+# context_window = 200000      (a model the endpoint does not report, e.g. nemotron-ultra: 131072)
+# other kiko models: haiku, opus (see http://127.0.0.1:4000/v1/models)
+
+[backend.litellm]
+# Local LiteLLM proxy (litellm --config litellm_config.yaml --port 4001). Model names come from its model_list.
+provider = openai
+base_url = http://127.0.0.1:4001/v1
+model = claude-sonnet
+# context_window = 200000
+# Only if the proxy has a master key:
+# api_key_env = LITELLM_API_KEY
+
+[backend.gemini]
+# Google Gemini through its OpenAI-compatible endpoint (key from https://aistudio.google.com/apikey).
+# provider = gemini would fill the URL and model below for you; it is written out here to show what is used.
+provider = openai
+base_url = https://generativelanguage.googleapis.com/v1beta/openai/
+model = gemini-3.8-flash
+# context_window = 1000000
+api_key_env = GEMINI_API_KEY
+
+[backend.openrouter]
+# OpenRouter (OpenAI format; one key, many vendors' models; names are vendor/model).
+provider = openai
+base_url = https://openrouter.ai/api/v1
+model = anthropic/claude-sonnet-5-5
+# context_window = 200000
+api_key_env = OPENROUTER_API_KEY
+
+[backend.openai]
+# OpenAI itself. Use a model your account offers.
+provider = openai
+base_url = https://api.openai.com/v1
+model = gpt-5
+# context_window = 400000
+api_key_env = OPENAI_API_KEY
+
+[backend.claude]
+# Anthropic Messages API directly (native adapter, pay-per-token API key from console.anthropic.com).
+provider = anthropic
+base_url = https://api.anthropic.com
+model = claude-sonnet-5-5
+api_key_env = ANTHROPIC_API_KEY
+# max_tokens = 32000
+# context_window = 200000
+
+
+[tools]
+# Shell for the bash tool and ! commands: auto | bash | powershell | cmd.
+# auto = Git Bash on Windows (else PowerShell, else cmd); the login shell ($SHELL, else bash) elsewhere.
+# On Windows the installer writes the shell it found here; install.cmd in the install folder redoes that.
+# Flag --shell and env AI_REX_SHELL win over these lines.
+# shell = bash
+# shell_path = C:\Program Files\Git\bin\bash.exe
+
+
+[permissions]
+# Allow buffer: how many file paths an "allow always" answer remembers per workspace (0 = off, max 1000000).
+# Flag --allow-buffer and env AI_REX_ALLOW_BUFFER win over this line.
+allow_buffer_size = 1024
+
+
+[agent]
+# Step budget: model requests per user request (default 60). Env AI_REX_AGENT__MAX_STEPS wins over this line.
+# max_steps = 60
+# Tool choice while tools are offered: auto (the model decides, default) | required | none.
+# Env AI_REX_AGENT__TOOL_CHOICE wins over this line.
+# tool_choice = auto
+# Offer the tools to the model (default true). false = a plain chat turn: no tool schemas, the tool-less
+# system prompt. Env AI_REX_AGENT__OFFER_TOOLS wins over this line.
+# offer_tools = true

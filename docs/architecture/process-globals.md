@@ -26,13 +26,13 @@ child in step 3 runs inline on its parent's thread).
 
 | State | Where | Why it is safe |
 |---|---|---|
-| `_REPL_LOOP`, `_ASKER`, `_MODEL_CACHE` | `runtime/__main__.py` | REPL main thread only. |
-| SIGINT handler | `runtimelib/agent/loop.py`, REPL asker in `runtime/__main__.py` | Step 0: only a loop with `depth == 0` built on the main thread installs it; a child never takes Ctrl+C from its parent. `SESSION_START` fires only for `depth == 0`. |
+| `_REPL_LOOP`, `_ASKER`, `_MODEL_CACHE`, `_CONTEXT_WHERE` | `runtime/repl_state.py` (also readable and settable as `runtime.__main__.<name>`) | REPL main thread only. |
+| SIGINT handler | `runtimelib/agent/loop.py`, REPL asker in `runtime/repl_helpers.py` | Step 0: only a loop with `depth == 0` built on the main thread installs it; a child never takes Ctrl+C from its parent. `SESSION_START` fires only for `depth == 0`. |
 | Permission request ids | `runtimelib/agent/gate.py` | Counter per gate; step 0 adds `id_prefix` (`t-3:perm-1`). Without a prefix ids stay `perm-<n>`, so the protocol is unchanged until step 3 sets a prefix. |
 | Session history file | `runtimelib/session/__init__.py` | Step 0: `SessionManager.append` holds a lock around the in-memory list and the file append (test: 200 concurrent appends give 200 valid lines). The lock is **per instance**: `AgentLoop` builds its own manager when none is passed (`loop.py`, `create_session_manager()`), and two managers on the same history file are not protected. Rule: a child always gets the parent's `SessionManager` instance (design 4.2). `get_history` returns the live list and `new_session` swaps it without the lock; harmless in CPython, readers may see the list grow (see Notes). |
 | `_quiet` | `runtimelib/config/paths.py` | Set once by the entry point. |
 | `_WARNED_ALIAS` (`runtimelib/trust.py`), `_WARNED_MISSING` (`runtimelib/agent/instructions.py`), `_warned` (`runtimelib/config/paths.py`) | | Warn-once flags and sets; a race prints a warning twice at worst. |
-| `_LAST_CONTEXT`, `_DEFAULT_WINDOW_HINTED` | `runtime/__main__.py` | Written by the REPL loop's `on_context` callback (context status line, one hint per model). Rule: children never get the REPL's callbacks, otherwise a child would overwrite the parent's status. |
+| `_LAST_CONTEXT`, `_DEFAULT_WINDOW_HINTED` | `runtime/repl_state.py` | Written by the REPL loop's `on_context` callback (context status line, one hint per model). Rule: children never get the REPL's callbacks, otherwise a child would overwrite the parent's status. |
 | Logging context (`trace_id_var`, `session_id_var`) | `runtimelib/logging/__init__.py` | `ContextVar`s. A new `threading.Thread` starts with an empty context, so a worker would log without ids. Rule for step 4a: the task runner starts its thread with `contextvars.copy_context().run`. A foreground child (step 3) runs inline and keeps the caller's context. |
 | `HookEngine.enable()` / `disable()` | `runtimelib/hooks/__init__.py` | One `_enabled` flag for every agent that shares the engine. Rule: only the top level (user or entry point) switches it; agents never do. |
 | Process working directory | `Path.cwd()` in fileops, edit, bash, git, skills, guard mount | The workspace root for every agent. Nothing calls `os.chdir` today. Rule: no agent changes the cwd; a later per-task worktree must pass paths, not `chdir`. |

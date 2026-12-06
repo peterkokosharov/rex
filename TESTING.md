@@ -20,7 +20,7 @@ Linux / macOS:
 ```bash
 cd rex
 python3 -m venv .venv-test
-.venv-test/bin/python -m pip install pytest==9.0.2
+.venv-test/bin/python -m pip install pytest==9.0.2 setuptools kikolib==0.3.1 tzdata
 ```
 
 Windows (Git Bash or cmd):
@@ -28,10 +28,17 @@ Windows (Git Bash or cmd):
 ```bash
 cd rex
 python -m venv .venv-test
-.venv-test\Scripts\python.exe -m pip install pytest==9.0.2
+.venv-test\Scripts\python.exe -m pip install pytest==9.0.2 setuptools kikolib==0.3.1 tzdata
 ```
 
-`.venv-test` is git-ignored.
+`.venv-test` is git-ignored. `tzdata` is a test-only dependency (never a runtime one): it gives Windows the
+IANA time zones, so the daylight-saving tests of the gateway's day boundary run instead of skipping. kikolib comes from PyPI (there is no vendored copy); the wheel tests need setuptools.
+The zip and installer tests unpack the pinned kikolib wheel, downloaded once into `build/kikolib-wheel/` (network
+on the first run only).
+
+Optional dev tools (their tests skip cleanly when missing): `pip install cognitive_complexity` enables
+`tests/test_cognitive_complexity.py` (cognitive complexity of production functions, limit 25, with a ratchet list);
+`pip install mypy` enables `tests/test_mypy_typed_modules.py` (strict typing of the opted-in modules).
 
 ## 3. Run everything (one command)
 

@@ -1,0 +1,68 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
+# AI models: claude-opus-5-5
+#
+# PyPI packaging for lib-runtime-rex (lib-rex): the rex agent runtime as a library. Plan:
+# docs/design/2026-12-04-lib-rex.md. The packages live at the repository root; tools/lib_rex_dist.py stages them
+# next to this file in a temp folder and builds there, so there is no second copy in git:
+#     python tools/lib_rex_dist.py build --out dist
+# Public import: lib_runtime_rex; ai_runtime_rex (the engine) is internal. The apps (ai_runtime_rex.cli = TUI,
+# ai_runtime_rex.rt = rex rt) and the commands stay in the ai-rex distribution.
+
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "lib-runtime-rex"
+dynamic = ["version"]
+description = "The rex agent runtime as a library: an agent with tools, role profiles and a session store in five lines of Python. Standard library + kikolib + rexlib."
+readme = "README-PYPI.md"
+requires-python = ">=3.12"
+license = {text = "MIT"}
+authors = [{ name = "Peter Kokosharov", email = "peter.kokosharov@gmail.com" }]
+keywords = ["llm", "agent", "runtime", "openai", "tools", "stdlib"]
+dependencies = ["kikolib>=0.3.1,<0.4", "rexlib-py>=0.9.0a1,<0.10"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+
+[project.urls]
+Homepage = "https://github.com/peterkokosharov/rex"
+Changelog = "https://github.com/peterkokosharov/rex/blob/main/packaging/lib-rex-dist/CHANGES.md"
+Source = "https://github.com/peterkokosharov/rex/tree/main/lib_runtime_rex"
+Issues = "https://github.com/peterkokosharov/rex/issues"
+
+# Single version source: ai_runtime_rex/__init__.py (the same literal the ai-rex wheel and lib_runtime_rex read).
+[tool.setuptools.dynamic]
+version = {attr = "ai_runtime_rex.__version__"}
+
+[tool.setuptools]
+# Explicit list (no discovery). tools/lib_rex_dist.py fills PACKAGES from the staged tree and checks it equals
+# this list (tests/test_lib_rex_dist.py), so a new engine package cannot be left out silently.
+packages = [
+    "lib_runtime_rex",
+    "ai_runtime_rex", "ai_runtime_rex.core", "ai_runtime_rex.core.acp",
+    "ai_runtime_rex.core.agent", "ai_runtime_rex.core.cli", "ai_runtime_rex.core.config",
+    "ai_runtime_rex.core.guard", "ai_runtime_rex.core.hooks", "ai_runtime_rex.core.llm",
+    "ai_runtime_rex.core.logging", "ai_runtime_rex.core.mcp", "ai_runtime_rex.core.native",
+    "ai_runtime_rex.core.permissions", "ai_runtime_rex.core.profiles", "ai_runtime_rex.core.security",
+    "ai_runtime_rex.core.session", "ai_runtime_rex.core.skills", "ai_runtime_rex.core.tools",
+    "ai_runtime_rex.core.tools.engines", "ai_runtime_rex.extras", "ai_runtime_rex.extras.orchestrator",
+    "ai_runtime_rex.extras.permissions", "ai_runtime_rex.runtime",
+]
+
+[tool.setuptools.package-data]
+"lib_runtime_rex" = ["profiles/*.toml", "profiles/agents/*/*/LAYER.md"]
+"ai_runtime_rex.core.skills" = ["builtin/*/SKILL.md", "builtin/*/references/*"]
+"ai_runtime_rex.extras.orchestrator" = ["policy.yaml.example"]
+"ai_runtime_rex.core.profiles" = ["agents/LAYER.md", "agents/*/LAYER.md", "agents/*/*/LAYER.md", "agents/*/*/*/LAYER.md"]

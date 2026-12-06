@@ -521,3 +521,28 @@ def test_terminal_asker_answers():
     assert asker("whatever").ask(request) == "deny"
     assert asker(EOFError()).ask(request) == "deny"
     assert asker(KeyboardInterrupt()).ask(request) == "deny"
+
+
+def test_python_p_module_jsonl_ready_and_bye_smoke():
+    """The exact launch used by ACP children and the front-ends: ``python -P -m runtime --jsonl``."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("RUNTIME_", "AI_REX_"))}
+    env["PYTHONPATH"] = str(REPO_ROOT)
+    env["AI_REX_LITELLM__BASE_URL"] = "http://dummy:4000"
+    env["AI_REX_LITELLM__API_KEY"] = "dummy"
+    result = subprocess.run(
+        [sys.executable, "-P", "-m", "runtime", "--jsonl", "--local-tools"],
+        cwd=REPO_ROOT, env=env, input='{"type":"bye"}\n', capture_output=True, text=True, timeout=30,
+    )
+    assert result.returncode == 0, result.stderr
+    events = [json.loads(line) for line in result.stdout.splitlines()]
+    assert events[0]["type"] == "ready" and "model" in events[0]
+    assert events[-1] == {"type": "bye"}
+
+
+def test_blank_and_non_object_lines():
+    # Characterisation (Sonar pass, before/after the _reader split): blank lines are skipped, a JSON value that is
+    # not an object and a broken line each give one error event, and the bridge keeps reading.
+    rc, events, _, _ = _run('\n   \n[1, 2]\n{not json\n{"type":"bye"}\n')
+    assert rc == 0
+    assert [e["type"] for e in events] == ["ready", "error", "error", "bye"]
+    assert events[1]["message"] == "expected a JSON object"

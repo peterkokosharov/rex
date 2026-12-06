@@ -1,0 +1,243 @@
+# SPDX-License-Identifier: MIT
+
+# Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
+# AI models: claude-sonnet-5-5
+# Licensed under MIT License
+
+"""Copy-in of the guard copy mode: which workspace files go into the engine volume, the limits, and the tar
+stream (design 2026-12-01, section 2).
+
+In a git repository the list is ``git ls-files -co --exclude-standard`` (tracked plus untracked-not-ignored), so
+ignored files such as ``.env`` stay out. Every ``.git`` spelling and the real git dir are dropped. Symlinks,
+special files and names the way back would refuse are skipped with a note. Limits refuse the start, they never
+trim silently.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import os
+import stat
+import subprocess
+import tarfile
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from ..procutil import safe_which
+from .copynames import check_member_name, has_git_component
+from .copyvol import CopyError
+
+_WALK_SKIP = frozenset({"node_modules", ".venv", "venv", "__pycache__", "target", "build", "dist", ".tox",
+                        ".mypy_cache"})
+_GIT_TIMEOUT = 60
+_CHUNK = 1 << 16
+_NOTE_NAMES = 5
+
+
+@dataclass(frozen=True)
+class CopySettings:
+    """The ``docker_guard`` copy-mode numbers (config keys in ``config/guardfields.py``)."""
+
+    max_files: int = 50_000
+    max_bytes: int = 1 << 30
+    timeout: float = 120.0
+    sync_max_file_bytes: int = 4 << 20
+    sync_max_bytes: int = 500 << 20
+    sync_max_deletes: int = 50
+    sync_mode: str = "turn"
+    keep_sessions: int = 10
+    keep_days: int = 7
+
+    @classmethod
+    def from_config(cls, section: dict[str, Any]) -> "CopySettings":
+        d = cls()
+        return cls(
+            max_files=int(section.get("copy_max_files", d.max_files)),
+            max_bytes=int(section.get("copy_max_bytes", d.max_bytes)),
+            timeout=float(section.get("copy_timeout", d.timeout)),
+            sync_max_file_bytes=int(section.get("sync_max_file_bytes", d.sync_max_file_bytes)),
+            sync_max_bytes=int(section.get("sync_max_bytes", d.sync_max_bytes)),
+            sync_max_deletes=int(section.get("sync_max_deletes", d.sync_max_deletes)),
+            sync_mode=str(section.get("sync", d.sync_mode)),
+            keep_sessions=int(section.get("copy_keep_sessions", d.keep_sessions)),
+            keep_days=int(section.get("copy_keep_days", d.keep_days)),
+        )
+
+
+@dataclass(frozen=True)
+class HostState:
+    """What the host file looked like when rex last loaded or wrote it."""
+
+    size: int
+    mtime_ns: int
+    sha256: str
+
+
+@dataclass
+class CopyPlan:
+    files: list[str] = field(default_factory=list)
+    total_bytes: int = 0
+    notes: list[str] = field(default_factory=list)
+
+
+def _git_env(workspace: Path) -> tuple[str | None, dict[str, str]]:
+    from ..tools.git import ALWAYS_CONFIG, git_env  # lazy: tools.git imports this package
+    return safe_which("git", exclude=(workspace,)), git_env(list(ALWAYS_CONFIG), read_only=True)
+
+
+def _git_run(workspace: Path, args: list[str]) -> bytes | None:
+    git, env = _git_env(workspace)
+    if git is None:
+        return None
+    try:
+        done = subprocess.run([git, *args], executable=git, cwd=workspace, env=env, stdin=subprocess.DEVNULL,
+                              capture_output=True, timeout=_GIT_TIMEOUT)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return done.stdout if done.returncode == 0 else None
+
+
+def git_dirs(workspace: Path) -> list[Path]:
+    """The real git dir and the common dir of the repository holding ``workspace`` (resolved; empty when none).
+    A symlinked ``.git`` whose target lies inside the workspace is found this way."""
+    out = _git_run(workspace, ["rev-parse", "--absolute-git-dir", "--git-common-dir"])
+    if out is None:
+        return []
+    dirs: list[Path] = []
+    for line in out.decode("utf-8", errors="replace").splitlines():
+        line = line.strip()
+        if line:
+            path = Path(line) if os.path.isabs(line) else workspace / line
+            dirs.append(Path(os.path.realpath(path)))
+    return dirs
+
+
+def _walk_names(workspace: Path) -> list[str]:
+    names: list[str] = []
+    for root, dirs, files in os.walk(workspace):
+        dirs[:] = [d for d in dirs if d not in _WALK_SKIP and not has_git_component(d)]
+        rel_root = Path(root).relative_to(workspace)
+        names.extend((rel_root / f).as_posix() for f in files)
+    return names
+
+
+def listed_names(workspace: Path) -> list[str]:
+    """Candidate relative names: git's list in a repository, else a walk with the fixed skip list."""
+    out = _git_run(workspace, ["ls-files", "-z", "-co", "--exclude-standard"])
+    if out is None:
+        return _walk_names(workspace)
+    names: list[str] = []
+    for raw in out.split(b"\0"):
+        if not raw:
+            continue
+        try:
+            names.append(raw.decode("utf-8"))
+        except UnicodeDecodeError:
+            names.append("\udcff")  # refused by the name rules below, noted like any other
+    return names
+
+
+def _inside(path: Path, parents: list[Path]) -> bool:
+    return any(path == p or p in path.parents for p in parents)
+
+
+def _skip_reason(workspace: Path, name: str, gitdirs: list[Path]) -> str | None:
+    """Why ``name`` is not copied (None: copy it). ``.git`` spellings are skipped without a reason (always)."""
+    if has_git_component(name):
+        return ""
+    problem = check_member_name(name)
+    if problem:
+        return problem
+    full = workspace / name
+    try:
+        mode = os.lstat(full).st_mode
+    except OSError:
+        return ""  # listed as tracked but gone from disk
+    if not stat.S_ISREG(mode):
+        return "not a regular file (symlink or special file)"
+    if _inside(Path(os.path.realpath(full)), gitdirs):
+        return ""
+    return None
+
+
+def plan_copy(workspace: Path, settings: CopySettings) -> CopyPlan:
+    """The file list, sizes and notes; raises :class:`CopyError` above ``max_files`` / ``max_bytes``."""
+    gitdirs = git_dirs(workspace)
+    plan = CopyPlan()
+    skipped: dict[str, list[str]] = {}
+    for name in sorted(set(listed_names(workspace))):
+        reason = _skip_reason(workspace, name, gitdirs)
+        if reason is None:
+            plan.files.append(name)
+            plan.total_bytes += os.lstat(workspace / name).st_size
+        elif reason:
+            skipped.setdefault(reason, []).append(name)
+    _check_limits(plan, settings)
+    for reason, names in skipped.items():
+        shown = ", ".join(n.encode("ascii", "backslashreplace").decode() for n in names[:_NOTE_NAMES])
+        plan.notes.append(f"not copied ({reason}): {len(names)} file(s), e.g. {shown}")
+    return plan
+
+
+def _check_limits(plan: CopyPlan, settings: CopySettings) -> None:
+    if len(plan.files) > settings.max_files:
+        raise CopyError(f"the workspace has {len(plan.files)} files to copy; the limit is {settings.max_files} "
+                        "(docker_guard.copy_max_files). Start rex in a smaller folder or raise the limit yourself.")
+    if plan.total_bytes > settings.max_bytes:
+        raise CopyError(f"the files to copy are {plan.total_bytes} bytes; the limit is {settings.max_bytes} "
+                        "(docker_guard.copy_max_bytes). Start rex in a smaller folder or raise the limit yourself.")
+
+
+class _HashingReader:
+    """Reads a file and hashes exactly the bytes handed to the tar writer."""
+
+    def __init__(self, fileobj: Any) -> None:
+        self._f = fileobj
+        self.digest = hashlib.sha256()
+
+    def read(self, size: int = -1) -> bytes:
+        data: bytes = self._f.read(size)
+        self.digest.update(data)
+        return data
+
+
+def _tar_info(name: str, st: os.stat_result) -> tarfile.TarInfo:
+    info = tarfile.TarInfo(name)
+    info.size = st.st_size
+    info.mode = 0o755 if st.st_mode & 0o111 else 0o644
+    info.mtime = int(st.st_mtime)
+    info.uid = info.gid = 1000
+    info.uname = info.gname = ""
+    return info
+
+
+def _add_one(tar: tarfile.TarFile, workspace: Path, name: str, baseline: dict[str, HostState]) -> bool:
+    """Add one file; False (nothing written) when it cannot be opened. A file that shrinks while it is read would
+    leave a broken archive, so that is a :class:`CopyError`."""
+    try:
+        f = open(workspace / name, "rb")
+    except OSError:
+        return False
+    with f:
+        st = os.fstat(f.fileno())
+        reader = _HashingReader(f)
+        try:
+            tar.addfile(_tar_info(name, st), reader)  # type: ignore[arg-type]
+        except OSError as e:
+            raise CopyError(f"{name} changed while it was copied ({e}); run rex again") from None
+    baseline[name] = HostState(st.st_size, st.st_mtime_ns, reader.digest.hexdigest())
+    return True
+
+
+def write_copy_tar(workspace: Path, plan: CopyPlan, stream: Any, baseline: dict[str, HostState],
+                   timeout: float) -> None:
+    """Write the tar of ``plan`` to ``stream``; fills ``baseline`` with the host state of every file written."""
+    deadline = time.monotonic() + timeout
+    with tarfile.open(fileobj=stream, mode="w|", format=tarfile.PAX_FORMAT) as tar:
+        for name in plan.files:
+            if time.monotonic() > deadline:
+                raise CopyError(f"copying the workspace took longer than {timeout:g}s (docker_guard.copy_timeout)")
+            if not _add_one(tar, workspace, name, baseline):
+                plan.notes.append(f"not copied (unreadable): {name}")

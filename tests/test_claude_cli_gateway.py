@@ -212,7 +212,7 @@ def test_run_claude_never_probes_help():
 ])
 def test_run_claude_errors(kwargs, status):
     with mock.patch.object(gw.subprocess, "Popen", fake_popen(**kwargs)), \
-            mock.patch.object(gw, "kill_tree"):
+            mock.patch.object(gw.process, "kill_tree"):
         with pytest.raises(gw.GatewayError) as ei:
             gw.run_claude("x", "haiku", "claude", 1)
     assert ei.value.status == status
@@ -228,7 +228,7 @@ def test_run_claude_start_failure():
 def test_timeout_kills_process_tree():
     with mock.patch.object(gw.subprocess, "Popen",
                            fake_popen(raises=subprocess.TimeoutExpired(cmd="claude", timeout=1))), \
-            mock.patch.object(gw, "kill_tree") as kill:
+            mock.patch.object(gw.process, "kill_tree") as kill:
         with pytest.raises(gw.GatewayError) as ei:
             gw.run_claude("x", "haiku", "claude", 1)
     assert ei.value.status == 504
@@ -362,7 +362,7 @@ def test_tempdir_removed_on_timeout():
 
     with mock.patch.object(gw.subprocess, "Popen",
                            fake_popen(raises=subprocess.TimeoutExpired("c", 1), on_start=on_start)), \
-            mock.patch.object(gw, "kill_tree"):
+            mock.patch.object(gw.process, "kill_tree"):
         with pytest.raises(gw.GatewayError):
             gw.run_claude("x", "haiku", "claude-test-bin2", 1)
     assert not Path(seen["cwd"]).exists()

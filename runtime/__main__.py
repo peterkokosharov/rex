@@ -5,19 +5,27 @@
 # LLM: nvidia nemotron ultra, claude-sonnet-5-5, claude-opus-5-5
 # Licensed under MIT License
 
-"""Runtime CLI entry point."""
+"""Runtime CLI entry point: ``main()``, the dispatch to the modes and the REPL loop.
+
+The parts live next to it (cleanup plan step 10): ``cli_args`` (argument parser), ``setup`` (config assembly),
+``repl_commands`` (slash commands), ``repl_helpers`` (asker, context warnings, launch lines, completion) and
+``repl_state`` (the process state). Every name that used to be defined here is still importable from here, and
+the state names (``_REPL_LOOP``, ``_ASKER``, ...) read and write :mod:`runtime.repl_state`.
+"""
 
 from __future__ import annotations
 
-import argparse
 import json
+import os
 import sys
 from pathlib import Path
+from typing import Any, Optional
+from urllib.parse import urlsplit
 
-import runtimelib
-from runtimelib import Config, get_config
-from runtimelib.config.paths import migrate_legacy_config, set_quiet
-from runtimelib.cli import (
+import ai_runtime_rex.core as runtimelib
+from ai_runtime_rex.core import Config, get_config
+from ai_runtime_rex.core.config.paths import migrate_legacy_config, set_quiet
+from ai_runtime_rex.core.cli import (
     ArgumentParser,
     CommandRegistry,
     HistoryManager,
@@ -28,67 +36,172 @@ from runtimelib.cli import (
     shell_command,
 )
 
+from runtime import repl_state
+from runtime.cli_args import _FLAG_ARITY, _flag_arity, _legacy_config_arg, _only_flags, create_parser
+from runtime.repl_commands import (
+    CONTINUE_NOTE,
+    EMPTY_TURN_NOTE,
+    _llm_factory,
+    current_allow_buffer,
+    mcp_status_lines,
+    print_allow_buffer,
+    register_core_commands,
+    run_allow_command,
+    shell_banner,
+    step_error_message,
+)
+from runtime.repl_helpers import (
+    _INVISIBLE,
+    _LAUNCH_NAMES,
+    LAUNCH_HINT,
+    TerminalAsker,
+    _fmt_tokens,
+    _get_model_ids,
+    _interrupt_repl_loop,
+    _isatty,
+    _on_context,
+    _printable,
+    completer,
+    forced_text,
+    looks_like_launch_line,
+    needs_ascii,
+    one_shot_asker,
+    startup_banner,
+)
+from runtime.setup import (
+    CONTEXT_ENV,
+    KEY_SHELL_TIMEOUT,
+    ShellSeams,
+    UsageError,
+    apply_allow_buffer,
+    apply_cli_flags,
+    apply_endpoint_flags,
+    apply_permission_store,
+    apply_shell_choice,
+    apply_tool_mode,
+    context_where,
+    load_config,
+    print_effective_config,
+)
 
-def create_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
-        prog="ai-rex",
-        description="Claude-like runtime for OpenAI-compatible models via LiteLLM proxy",
-    )
-    parser.add_argument("--version", action="version", version="%(prog)s " + runtimelib.__version__)
-    parser.add_argument("--config", type=Path, default=None, help="Path to config file")
-    parser.add_argument("--env-file", type=Path, default=None, help="Path to .env file")
-    parser.add_argument("--model", default=None, help="Model alias/id to use")
-    parser.add_argument("--json", action="store_true", help="Emit JSON output")
-    parser.add_argument("--jsonl", "--ui-jsonl", action="store_true", dest="jsonl", help="JSON-lines stdio bridge for external UIs (e.g. Layka)")
-    parser.add_argument("--acp", action="store_true", help="Agent Client Protocol server for editors (JetBrains AI Assistant, VS Code ACP clients)")
-    parser.add_argument("--no-stream", action="store_true", help="Disable token streaming")
-    parser.add_argument("--verbose", action="store_true", help="Show verbose tool output")
-    parser.add_argument("--quiet", action="store_true", help="Reduce non-essential output")
-    parser.add_argument("--unsafe-local-tools", "--local-tools", action="store_true", dest="unsafe_local_tools", help="DEV ONLY: run tools locally without Docker guard")
-    parser.add_argument("prompt", nargs="*", help="Prompt to send to the agent (if omitted, starts interactive mode)")
-    return parser
+repl_state.forward_from(__name__)  # runtime.__main__._REPL_LOOP & co. are runtime.repl_state's
+
+__all__ = [  # the names of the module before the split (tests and older callers import them from here)
+    "CONTEXT_ENV", "CONTINUE_NOTE", "EMPTY_TURN_NOTE", "LAUNCH_HINT", "TerminalAsker", "_FLAG_ARITY", "_INVISIBLE",
+    "_LAUNCH_NAMES", "_flag_arity", "_fmt_tokens", "_get_model_ids", "_interrupt_repl_loop", "_isatty",
+    "_legacy_config_arg", "_llm_factory", "_on_context", "_only_flags", "_printable", "apply_allow_buffer",
+    "apply_permission_store", "apply_shell_choice", "apply_tool_mode", "completer", "context_where",
+    "create_parser", "current_allow_buffer", "forced_text", "looks_like_launch_line", "main", "mcp_status_lines",
+    "one_shot_asker", "print_allow_buffer", "print_effective_config", "register_core_commands",
+    "run_allow_command", "run_interactive", "shell_banner", "step_error_message", "quiet_broken_pipe",
+    "needs_ascii", "startup_banner",  # the REPL start banner (added after the split)
+    "ShellSeams",  # the injected inputs of apply_shell_choice (added after the split)
+]
 
 
 def main() -> int:
+    """Entry point; output into a closed pipe (``ai-rex ... | head``) ends quietly with 141 like a POSIX tool."""
+    try:
+        return _main()
+    except BrokenPipeError:
+        quiet_broken_pipe()
+        return 141
+
+
+def quiet_broken_pipe(stream: Any = None) -> None:
+    """Point stdout at the null device so the final flush at interpreter exit cannot raise again."""
+    stream = stream if stream is not None else sys.stdout
+    try:
+        devnull = os.open(os.devnull, os.O_WRONLY)
+        os.dup2(devnull, stream.fileno())
+        os.close(devnull)
+    except (OSError, ValueError, AttributeError):
+        pass
+
+
+def _main() -> int:
     # cp1252/cp1251 consoles crash on box-drawing glyphs; never fail on output encoding.
-    from runtimelib.cli.jsonl_bridge import force_utf8_stdio
+    from ai_runtime_rex.core.cli.jsonl_bridge import force_utf8_stdio
     force_utf8_stdio()
     argv = sys.argv[1:]
+    env_only = _env_only_mode(argv)
+    code = _subcommand(argv)
+    if code is not None:
+        return code
+    args = create_parser().parse_args(argv)
+    try:
+        return _run(args, env_only)
+    except UsageError as exc:
+        print(f"ai-rex: {exc}", file=sys.stderr)
+        return 2
+    finally:
+        from ai_runtime_rex.core.guard.copyhooks import session_end
+        session_end()  # copy mode: last sync, held files saved, volume removed; mount mode: git control files check
+
+
+def _env_only_mode(argv: list[str]) -> bool:
+    """True for the plain REPL / one-shot (flags, environment, rex.config); also sets the quiet mode of the
+    bridges and copies an old config folder once when the file config is used."""
     protocol_mode = bool(argv) and (argv[0] == "acp" or any(a in ("--jsonl", "--ui-jsonl", "--acp") for a in argv))
     set_quiet(protocol_mode)  # deprecation notes only in REPL / one-shot mode
-    migrate_legacy_config()  # one-time copy ~/.config/runtime -> ~/.config/ai-rex (old dir is kept)
+    legacy_flag = _legacy_config_arg(argv)
+    env_only = not (protocol_mode or legacy_flag or any(a == "--env-file" or a.startswith("--env-file=") for a in argv)
+                    or (argv and argv[0] in ("acp", "skills", "profile")))
+    if not env_only and not (argv and argv[0] in ("skills", "profile")):
+        from ai_runtime_rex.core.permissions.allow_buffer import install_dir as _install_dir
+        if _install_dir() is None:  # a portable install writes nothing outside its folder
+            migrate_legacy_config()  # one-time copy ~/.config/runtime -> ~/.config/ai-rex (old dir is kept)
+    return env_only
+
+
+def _subcommand(argv: list[str]) -> Optional[int]:
+    """Run ``ai-rex acp ...``, ``ai-rex skills [show <name>]`` or ``ai-rex profile [show]``; None otherwise."""
     # `ai-rex acp ...` is the form used in editor configs. Keep the old flat CLI
     # intact; this only takes over when "acp" is the very first argument.
     if argv and argv[0] == "acp":
-        from runtimelib.acp import main as acp_main
+        from ai_runtime_rex.core.acp import main as acp_main
         return acp_main(argv[1:])
 
     # `ai-rex skills [show <name>]` lists the SKILL.md skills; a normal prompt otherwise.
     if argv and argv[0] == "skills" and (len(argv) == 1 or argv[1] == "show"):
-        from runtimelib.skills.cli import run_skills
+        from ai_runtime_rex.core.skills.cli import run_skills
         return run_skills(argv[1:], get_config())
 
-    parser = create_parser()
-    args = parser.parse_args(argv)
+    # `ai-rex profile [show]` lists the instruction layers (active ones marked) or prints the composed text.
+    if argv and argv[0] == "profile" and (len(argv) == 1 or argv[1] == "show"):
+        from ai_runtime_rex.core.profiles.cli import run_profile
+        return run_profile(argv[1:], get_config())
+    return None
 
-    # Load config
-    if args.config or args.env_file:
-        config = Config.load(args.config, args.env_file)
-    else:
-        config = get_config()
 
-    if args.model:
-        config.set("liteLLM.model", args.model)
-    config.set("cli.json", bool(args.json))
-    config.set("cli.no_stream", bool(args.no_stream))
-    config.set("cli.verbose", bool(args.verbose))
-    config.set("cli.quiet", bool(args.quiet))
-    config.set("cli.unsafe_local_tools", bool(args.unsafe_local_tools))
+def _run(args: Any, env_only: bool) -> int:
+    """Build the config from the parsed flags, then run the chosen mode."""
+    if args.cwd:
+        try:
+            os.chdir(args.cwd)
+        except OSError as exc:
+            raise UsageError(f"cannot use --cwd: {exc}") from None
+    loaded = load_config(args, env_only, fallback=get_config)
+    config = loaded.config
+    apply_endpoint_flags(loaded, args, env_only)
+    if args.allow_buffer_list:
+        return print_allow_buffer(config)
+    apply_cli_flags(loaded, args)
+    repl_state._CONTEXT_WHERE.clear()
+    repl_state._CONTEXT_WHERE.update(context_where(loaded.selection, loaded.legacy, args.env_file))
+    if args.show_config:
+        print_effective_config(config, loaded.selection, loaded.origins, legacy=loaded.legacy, env_file=args.env_file)
+        return 0
+    tool_note = apply_tool_mode(config, flag=bool(args.unsafe_local_tools), env_only=env_only)
     if args.unsafe_local_tools and not (args.jsonl or args.acp):
         print("WARNING: --unsafe-local-tools enabled. Tools run on host without Docker guard.", file=sys.stderr)
+    return _dispatch(args, config, tool_note, loaded.selection.backend)
 
+
+def _dispatch(args: Any, config: Config, tool_note: Optional[str], backend: Optional[str] = None) -> int:
+    """--acp, --jsonl, one-shot (-i / -f / piped stdin), a prompt on the command line, or the REPL."""
     if args.acp:
-        from runtimelib.acp import run_acp
+        from ai_runtime_rex.core.acp import run_acp
         return run_acp(
             config,
             model=args.model,
@@ -98,562 +211,145 @@ def main() -> int:
         )
 
     if args.jsonl:
-        from runtimelib.cli import run_jsonl
+        from ai_runtime_rex.core.cli import run_jsonl
         return run_jsonl(config)
 
-    # Register commands
+    if args.input_text is not None or args.input_file is not None or (not args.prompt and not _isatty(sys.stdin)):
+        return _run_oneshot(args, config)
+
     registry = CommandRegistry()
     register_core_commands(registry, config)
-
     from runtime.commands import register_runtime_commands
     register_runtime_commands(registry, config)
 
     if args.prompt:
-        prompt = " ".join(args.prompt)
-        if is_shell_line(prompt):
-            result = run_shell(shell_command(prompt), timeout=config.get("cli.shell_timeout", 120))
-            if args.json:
-                print(json.dumps({
-                    "ok": result.ok,
-                    "shell": True,
-                    "command": result.command,
-                    "stdout": result.stdout,
-                    "stderr": result.stderr,
-                    "exit": result.exit_code,
-                }, ensure_ascii=False))
-            else:
-                print_shell_result(result)
-            return result.exit_code
-        global _ASKER
-        _ASKER = one_shot_asker(bool(args.json))
-        return registry.execute("chat", {"prompt": prompt})
-
-    return run_interactive(registry, config)
+        return _run_prompt(args, config, registry)
+    return run_interactive(registry, config, tool_note=tool_note, backend=backend)
 
 
-# Bidi controls and zero-width characters can reorder or hide text on screen.
-_INVISIBLE = (set(range(0x200B, 0x2010)) | set(range(0x202A, 0x202F)) | set(range(0x2066, 0x206A))
-              | {0xFEFF, 0x2028, 0x2029, 0x061C, 0x180E})
+def _run_oneshot(args: Any, config: Config) -> int:
+    from runtime.oneshot import Options, run_oneshot
+    asker = None if args.non_interactive else one_shot_asker(bool(args.json))
+    opts = Options(text=args.input_text, input_file=args.input_file, output=args.output, append=args.append,
+                   system=args.system, as_json=bool(args.json), buffered=bool(args.no_stream),
+                   max_tokens=args.max_tokens, temperature=args.temperature, no_tools=args.no_tools, asker=asker,
+                   verbosity=-1 if args.quiet else args.verbose, log_file=args.log_file,
+                   log_format=args.log_format, session=args.session, continue_last=args.continue_last)
+    return run_oneshot(config, opts, llm_factory=_llm_factory(config))
 
 
-def _printable(text: Any) -> str:
-    """``text`` with control characters (except newline and tab) shown as escapes.
-
-    C0/C1 controls become ``\\xNN``; bidi controls and zero-width characters
-    (U+200B-200F, U+202A-202E, U+2066-2069, U+FEFF), line/paragraph
-    separators (U+2028, U+2029), U+061C and U+180E become ``\\uXXXX``.
-    """
-    out = []
-    for ch in str(text):
-        code = ord(ch)
-        if code in _INVISIBLE:
-            out.append(f"\\u{code:04x}")
-        elif ch in "\n\t" or not (code < 32 or 0x7F <= code <= 0x9F):
-            out.append(ch)
-        elif ch == "\r":
-            out.append("\\r")
+def _run_prompt(args: Any, config: Config, registry: CommandRegistry) -> int:
+    """``ai-rex "prompt"``: one chat turn, or a local command for a ``!`` prompt."""
+    prompt = " ".join(args.prompt)
+    if is_shell_line(prompt):
+        result = run_shell(shell_command(prompt), timeout=config.get(KEY_SHELL_TIMEOUT, 120), config=config)
+        if args.json:
+            print(json.dumps({
+                "ok": result.ok,
+                "shell": True,
+                "command": result.command,
+                "stdout": result.stdout,
+                "stderr": result.stderr,
+                "exit": result.exit_code,
+            }, ensure_ascii=False))
         else:
-            out.append(f"\\x{code:02x}")
-    return "".join(out)
+            print_shell_result(result)
+        return result.exit_code
+    repl_state._ASKER = one_shot_asker(bool(args.json))
+    return registry.execute("chat", {"prompt": prompt})
 
 
-class TerminalAsker:
-    """REPL asker: shows the pending tool call on stderr and reads y / a / n.
+def run_interactive(registry: CommandRegistry, config: Config, tool_note: Optional[str] = None,
+                    backend: Optional[str] = None) -> int:
+    """Run interactive REPL with readline support. ``backend`` (the rex.config backend name, else the endpoint
+    host) is shown in the start banner."""
+    from ai_runtime_rex.core.cli import ansi
 
-    Anything but an explicit yes (empty line, EOF, Ctrl+C) is a deny. Ctrl+C
-    also stops the running request (``on_interrupt``). One-shot runs use it only
-    when stdin and stderr are a terminal (see :func:`one_shot_asker`).
-    """
-
-    def __init__(self, input_fn: Any = None, out: Any = None, on_interrupt: Any = None) -> None:
-        self._input = input_fn or input
-        self._out = out if out is not None else sys.stderr
-        self._on_interrupt = on_interrupt
-
-    def _read(self, prompt: str) -> str:
-        """Read the answer; Ctrl+C raises KeyboardInterrupt even under the loop's SIGINT handler."""
-        import signal
-        import threading
-        if threading.current_thread() is not threading.main_thread():
-            return self._input(prompt)
-        previous = signal.signal(signal.SIGINT, signal.default_int_handler)
-        try:
-            return self._input(prompt)
-        finally:
-            signal.signal(signal.SIGINT, previous)
-
-    def ask(self, request: Any) -> str:
-        # Everything shown comes from the model or a tool: escape control
-        # characters so ANSI sequences cannot rewrite or hide the prompt.
-        print(f"\nPermission needed: {_printable(request.tool)}: {_printable(request.summary)}", file=self._out)
-        if request.detail:
-            print(_printable(request.detail), file=self._out)
-        if request.reason:
-            print(f"({_printable(request.reason)})", file=self._out)
-        try:
-            answer = self._read("Allow? [y] once  [a] always  [N] deny: ").strip().lower()
-        except EOFError:
-            print("", file=self._out)
-            return "deny"
-        except KeyboardInterrupt:
-            print("", file=self._out)
-            if callable(self._on_interrupt):
-                try:
-                    self._on_interrupt()
-                except Exception:
-                    pass
-            return "deny"
-        if answer in ("y", "yes"):
-            return "allow_once"
-        if answer in ("a", "always"):
-            return "allow_always"
-        return "deny"
-
-
-_ASKER: Any = None  # set by run_interactive / one_shot_asker; None = deny
-
-
-def _isatty(stream: Any) -> bool:
-    try:
-        return bool(stream is not None and stream.isatty())
-    except (AttributeError, ValueError, OSError):
-        return False
-
-
-def one_shot_asker(as_json: bool, stdin: Any = None, stderr: Any = None) -> Any:
-    """Asker for ``ai-rex "prompt"``: the terminal when someone can answer, else None (deny).
-
-    Someone can answer when stdin and stderr are both a terminal and the
-    output is not ``--json`` (a script reads that).
-    """
-    stdin = sys.stdin if stdin is None else stdin
-    stderr = sys.stderr if stderr is None else stderr
-    if as_json or not (_isatty(stdin) and _isatty(stderr)):
-        return None
-    return TerminalAsker(on_interrupt=_interrupt_repl_loop)
-
-
-def _interrupt_repl_loop() -> None:
-    """Stop the request of the current REPL loop (used by the asker on Ctrl+C)."""
-    loop = _REPL_LOOP
-    if loop is not None and hasattr(loop, "interrupt"):
-        loop.interrupt()
-_LAST_CONTEXT: dict[str, Any] = {}
-_DEFAULT_WINDOW_HINTED: set[str] = set()
-
-
-def _fmt_tokens(n: int) -> str:
-    if n >= 1_000_000 and n % 100_000 == 0:
-        return f"{n / 1_000_000:g}M"
-    if n >= 1_000:
-        return f"{n // 1_000}k"
-    return str(n)
-
-
-def _on_context(status: dict[str, Any], quiet: bool = False) -> None:
-    """Remember the newest context status; print the warning and the 32k hint once."""
-    _LAST_CONTEXT.clear()
-    _LAST_CONTEXT.update(status)
-    if quiet:
-        return
-    model = status.get("model", "")
-    if status.get("source") == "default" and model not in _DEFAULT_WINDOW_HINTED:
-        _DEFAULT_WINDOW_HINTED.add(model)
-        print(
-            f"Размерът на контекста на модел {model} е неизвестен (по подразбиране {_fmt_tokens(status['limit'])}); "
-            f"задай models.{model}.context_window в конфигурацията.",
-            file=sys.stderr,
-        )
-    if status.get("warning"):
-        print(
-            f"Контекст {status['percent']}% от {_fmt_tokens(status['limit'])} (модел {model}). "
-            "Ако работата е важна, смени с модел с по-голям контекст: /model",
-            file=sys.stderr,
-        )
-
-
-def register_core_commands(registry: CommandRegistry, config: Config) -> None:
-    """Register core slash commands."""
-
-    @registry.register("help", "Покажи помощ за команди")
-    def cmd_help(args: dict[str, Any]) -> int:
-        if args:
-            cmd = args.get("_0", "") or args.get("command", "")
-            if cmd in registry._help:
-                print(f"/{cmd} — {registry._help[cmd]}")
-            else:
-                print(f"Незната команда: /{cmd}")
-            return 0
-
-        print("Налични команди:")
-        for name in registry.list_commands():
-            print(f"  /{name:<20} — {registry._help[name]}")
-        return 0
-
-    @registry.register("config", "Покажи или промени конфигурация")
-    def cmd_config(args: dict[str, Any]) -> int:
-        import json
-        if not args:
-            print("Текуща конфигурация:")
-            print(json.dumps(config.to_safe_dict(), indent=2, ensure_ascii=False))
-            return 0
-
-        if "show" in args:
-            key = args["show"]
-            from runtimelib.config.config import mask_value
-            value = mask_value(key, config.get(key))
-            print(f"{key} = {json.dumps(value, ensure_ascii=False)}")
-            return 0
-
-        if "set" in args:
-            # Format: set key=value
-            for pair in args.values():
-                if "=" in pair:
-                    key, value = pair.split("=", 1)
-                    try:
-                        parsed = json.loads(value)
-                    except json.JSONDecodeError:
-                        parsed = value
-                    from runtimelib.config.config import mask_value
-                    print(f"Ще зададе {key} = {mask_value(key, parsed)} (само за тази сесия)")
-            return 0
-
-        return 0
-
-    @registry.register("models", "Покажи налични модели от LiteLLM proxy")
-    def cmd_models(args: dict[str, Any]) -> int:
-        from runtimelib.llm import LiteLLMClient
-        client = LiteLLMClient.from_config(config)
-        try:
-            models = client.list_models()
-        except Exception as e:
-            print(f"Грешка: {e}")
-            return 1
-        if not models:
-            print("Няма налични модели")
-            return 0
-        current = config.get("liteLLM.model", "")
-        for m in models:
-            mid = m.get("id", "")
-            mark = "*" if mid == current else " "
-            print(f"{mark} {mid}")
-        return 0
-
-    @registry.register("model", "Покажи или смени активния модел")
-    def cmd_model(args: dict[str, Any]) -> int:
-        name = args.get("_0", "") or args.get("name", "")
-        if not name:
-            print(config.get("liteLLM.model", "(не е зададен)"))
-            return 0
-        config.set("liteLLM.model", name)
-        global _REPL_LOOP
-        if _REPL_LOOP is not None and hasattr(_REPL_LOOP, "llm"):
-            _REPL_LOOP.llm.default_model = name
-        print(f"Модел: {name}")
-        if _REPL_LOOP is not None and hasattr(_REPL_LOOP, "report_context"):
-            # The new model has its own window: recompute the status at once.
-            status = _REPL_LOOP.report_context()
-            print(f"Контекст {status['percent']}% от {_fmt_tokens(status['limit'])} ({status['source']})")
-        return 0
-
-    @registry.register("clear", "Изчисти екрана")
-    def cmd_clear(args: dict[str, Any]) -> int:
-        import sys
-        if sys.stdout.isatty():
-            print("\033[2J\033[H", end="")
-        return 0
-
-    @registry.register("verbose", "Включи/изключи verbose изход")
-    def cmd_verbose(args: dict[str, Any]) -> int:
-        cur = bool(config.get("cli.verbose", False))
-        new = not cur
-        if "_0" in args:
-            v = str(args["_0"]).lower()
-            new = v in ("1", "true", "on", "yes")
-        config.set("cli.verbose", new)
-        print(f"verbose: {'on' if new else 'off'}")
-        return 0
-
-    @registry.register("local", "DEV: включи/изключи локални tools без Docker guard")
-    def cmd_local(args: dict[str, Any]) -> int:
-        cur = bool(config.get("cli.unsafe_local_tools", False))
-        new = not cur
-        if "_0" in args:
-            v = str(args["_0"]).lower()
-            new = v in ("1", "true", "on", "yes")
-        config.set("cli.unsafe_local_tools", new)
-        if new:
-            print("WARNING: local tools ON. Tools run on host without Docker guard.")
-        else:
-            print("local tools: off (Docker guard)")
-        return 0
-
-    @registry.register("reset", "Нова сесия/контекст (изчиства текущия разговор)")
-    def cmd_reset(args: dict[str, Any]) -> int:
-        # Keep the loop: dropping it would leak its MCP server processes.
-        if _REPL_LOOP is not None:
-            _REPL_LOOP.reset_context()
-        print("Контекстът е изчистен.")
-        return 0
-
-    @registry.register("context", "Покажи размер на текущия контекст")
-    def cmd_context(args: dict[str, Any]) -> int:
-        loop = _REPL_LOOP
-        if loop is None:
-            print("Няма активен контекст.")
-            return 0
-        usage = loop.context_usage()
-        pct = usage["used"] * 100 // max(1, usage["window"])
-        print(
-            f"messages: {usage['messages']}  tokens: ~{usage['used']} (overhead ~{usage['overhead']})  "
-            f"window: {usage['window']}  auto-compact at: {usage['threshold']} ({pct}% used)  "
-            f"turn: {usage['turn']}  model: {config.get('liteLLM.model')}"
-        )
-        return 0
-
-    @registry.register("shell", "Изпълни локална shell команда (еквивалентно на ! <команда>)")
-    def cmd_shell(args: dict[str, Any]) -> int:
-        command = args.get("command", "") or " ".join(
-            str(v) for k, v in sorted(args.items()) if k.startswith("_")
-        )
-        if not command:
-            print("Използване: /shell <команда> или ! <команда>")
-            return 1
-        result = run_shell(shell_command("!" + command), timeout=config.get("cli.shell_timeout", 120))
-        return print_shell_result(result)
-
-    @registry.register("doctor", "Проверете състоянието на системата")
-    def cmd_doctor(args: dict[str, Any]) -> int:
-        print("🏥 Doctor Check")
-        print("─" * 40)
-
-        # Check config
-        print(f"✓ Config: {config.get('liteLLM.base_url', 'не зададен')}")
-
-        # Check LiteLLM
-        from runtimelib.llm import LiteLLMClient
-        try:
-            client = LiteLLMClient.from_config(config)
-            models = client.list_models()
-            print(f"✓ LiteLLM: {len(models)} модела достъпни")
-        except Exception as e:
-            print(f"✗ LiteLLM: {e}")
-
-        # Check Docker
-        import subprocess
-        try:
-            result = subprocess.run(["docker", "version"], capture_output=True, timeout=5)
-            if result.returncode == 0:
-                print("✓ Docker: достъпен")
-            else:
-                print("✗ Docker: не работи")
-        except Exception:
-            print("✗ Docker: не е инсталиран")
-
-        # Check kiko.db
-        kiko_db = Path.home() / ".kiko" / "kiko.db"
-        if kiko_db.exists():
-            print(f"✓ kiko.db: {kiko_db}")
-        else:
-            print(f"✗ kiko.db: не е намерен ({kiko_db})")
-
-        return 0
-
-    @registry.register("chat", "Изпрати съобщение към агента")
-    def cmd_chat(args: dict[str, Any]) -> int:
-        prompt = args.get("prompt", "") or args.get("_0", "")
-        if not prompt:
-            print("Използване: /chat <prompt> или /chat prompt=...")
-            return 1
-
-        import json
-        from runtimelib.agent import create_agent_loop
-        from runtimelib.cli.render import Renderer
-
-        as_json = bool(config.get("cli.json", False))
-        no_stream = bool(config.get("cli.no_stream", False))
-        verbose = bool(config.get("cli.verbose", False))
-        events: list[dict[str, Any]] = []
-        tokens: list[str] = []
-
-        if as_json:
-            def on_token(tok: str) -> None:
-                if tok:
-                    tokens.append(tok)
-            def on_tool_start(name: str, a: dict) -> None:
-                events.append({"type": "tool_start", "name": name, "args": {k: v for k, v in a.items() if not k.startswith("_")}})
-            def on_tool_end(result: Any) -> None:
-                events.append({"type": "tool_end", "ok": bool(getattr(result, "success", False)), "error": getattr(result, "error", None)})
-        else:
-            renderer = Renderer(verbose=verbose)
-            on_token = (lambda t: tokens.append(t)) if no_stream else renderer.on_token
-            def on_tool_start(name: str, a: dict) -> None:
-                renderer.on_tool_start(name, a)
-            def on_tool_end(result: Any) -> None:
-                renderer.on_tool_end(result)
-
-        global _REPL_LOOP
-        if _REPL_LOOP is None:
-            _REPL_LOOP = create_agent_loop(
-                config,
-                on_token=on_token,
-                on_tool_start=on_tool_start,
-                on_tool_end=on_tool_end,
-                asker=_ASKER,
-            )
-            for loaded in getattr(_REPL_LOOP, "instruction_paths", None) or []:
-                print(f"instructions: {loaded}", file=sys.stderr)
-        loop = _REPL_LOOP
-        loop.on_token = on_token
-        loop.on_tool_start = on_tool_start
-        loop.on_tool_end = on_tool_end
-        loop.on_context = lambda status: _on_context(status, quiet=as_json)
-        _LAST_CONTEXT.clear()
-
-        try:
-            response = loop.run(prompt)
-        except KeyboardInterrupt:
-            if as_json:
-                print(json.dumps({"ok": False, "error": "interrupted", "events": events}, ensure_ascii=False))
-            else:
-                renderer.error("прекъснато")
-            return 130
-        except Exception as e:
-            if as_json:
-                print(json.dumps({"ok": False, "error": str(e), "events": events}, ensure_ascii=False))
-            else:
-                renderer.error(str(e))
-            return 1
-
-        if as_json:
-            out = {"ok": True, "model": config.get("liteLLM.model"), "response": response or "".join(tokens), "events": events}
-            if _LAST_CONTEXT:
-                out["context"] = dict(_LAST_CONTEXT)
-            print(json.dumps(out, ensure_ascii=False))
-        else:
-            if no_stream:
-                # renderer wasn't used for tokens; print collected/final
-                text = response or "".join(tokens)
-                if text:
-                    print(text)
-            else:
-                renderer.final(response)
-        return 0
-
-    @registry.register("exit", "Изход от runtime", aliases=["quit", "q"])
-    def cmd_exit(args: dict[str, Any]) -> int:
-        print("Изход...")
-        sys.exit(0)
-
-    @registry.register("skills", "Управление на skills")
-    def cmd_skills(args: dict[str, Any]) -> int:
-        from runtimelib.skills.cli import run_skills
-        return run_skills([str(args[k]) for k in sorted(args) if k.startswith("_")], config)
-
-    @registry.register("session", "Управление на сесии")
-    def cmd_session(args: dict[str, Any]) -> int:
-        print("Session система — не е имплементирана още")
-        return 0
-
-
-def run_interactive(registry: CommandRegistry, config: Config) -> int:
-    """Run interactive REPL with readline support."""
-    from runtimelib.cli import ansi
-
-    global _ASKER
-    _ASKER = TerminalAsker(on_interrupt=_interrupt_repl_loop)
-    history_file = Path.home() / ".config" / "ai-rex" / "history"
+    repl_state._ASKER = TerminalAsker(on_interrupt=_interrupt_repl_loop)
+    from ai_runtime_rex.core.config.paths import state_home
+    history_file = state_home() / "history"  # <install>/state/history for a portable install
     history_file.parent.mkdir(parents=True, exist_ok=True)
     history = HistoryManager(history_file)
     interface = ReadlineInterface(history, completer=lambda text, state: completer(text, state, registry, config))
 
     model = config.get("liteLLM.model", "?")
     base = config.get("liteLLM.base_url", "?")
-    print(ansi.bold("ai-rex") + ansi.gray(f"  model={model}  endpoint={base}"))
-    print(ansi.gray("Команди: /help /model /models /context /reset /shell /doctor /exit  |  ! <команда> изпълнява локално  |  Ctrl+C прекъсва, Ctrl+D изход"))
+    if _isatty(sys.stdout):
+        print(startup_banner(runtimelib.__version__, model, backend or urlsplit(str(base)).netloc or base,
+                             Path.cwd(), ascii_only=needs_ascii(sys.stdout)))
+    else:  # a transcript (stdout piped): the plain header line
+        print(ansi.bold("ai-rex") + ansi.gray(f"  model={model}  endpoint={base}"))
+    if tool_note:
+        print(ansi.gray(tool_note))
+    print(ansi.gray(shell_banner(config)))
+    print(ansi.gray(f"Commands: /help /model /models /timeout /context /reset /shell /mcp /allow /doctor{'' if config.get('cli.unsafe_local_tools') else ' /sync'} /exit  |  ! <command> runs locally  |  Ctrl+C interrupts, Ctrl+D exits"))
     print(ansi.gray("─" * min(80, ansi.term_width())))
 
+    from ai_runtime_rex.core.cli.tty import snapshot
+    restore_tty = snapshot()  # the user's terminal settings, put back after every command and at exit
+    import atexit
+    atexit.register(restore_tty)
+    try:
+        return _repl_loop(interface, registry, config, ansi, restore_tty)
+    finally:
+        restore_tty()
+
+
+def _repl_loop(interface: Any, registry: CommandRegistry, config: Config, ansi: Any, restore_tty: Any) -> int:
     while True:
+        restore_tty()
         try:
             prompt = ansi.cyan("ai-rex") + ansi.gray(" › ")
-            line = interface.read(prompt).strip()
+            raw = interface.read(prompt)
+            line = raw.strip()
         except EOFError:
             print()
             break
         except KeyboardInterrupt:
             print()
             continue
-
-        if not line:
-            continue
-
-        if is_shell_line(line):
-            try:
-                result = run_shell(shell_command(line), timeout=config.get("cli.shell_timeout", 120))
-                print_shell_result(result)
-            except Exception as e:
-                print(ansi.red(f"Грешка: {e}"))
-            continue
-
-        if line.startswith("/"):
-            parts = line[1:].split(maxsplit=1)
-            cmd = parts[0]
-            arg_str = parts[1] if len(parts) > 1 else ""
-            try:
-                args = ArgumentParser.parse(arg_str)
-                registry.execute(cmd, args)
-            except KeyboardInterrupt:
-                print()
-            except Exception as e:
-                print(ansi.red(f"Грешка: {e}"))
-        else:
-            try:
-                registry.execute("chat", {"prompt": line})
-            except KeyboardInterrupt:
-                print()
-            except Exception as e:
-                print(ansi.red(f"Грешка: {e}"))
-
+        if line:
+            _repl_line(raw, line, registry, config, ansi)
     return 0
 
 
-_MODEL_CACHE: list[str] = []
-_REPL_LOOP = None
+def _repl_line(raw: str, line: str, registry: CommandRegistry, config: Config, ansi: Any) -> None:
+    """One REPL line: /say, a pasted ai-rex command line, ! command, /command or a chat message."""
+    said = forced_text(line)
+    if said is not None:
+        if said:
+            _guarded(ansi, lambda: registry.execute("chat", {"prompt": said}))
+        return
+    if looks_like_launch_line(raw):
+        print(ansi.yellow(LAUNCH_HINT))
+        return
+    if is_shell_line(line):
+        _guarded(ansi, lambda: print_shell_result(
+            run_shell(shell_command(line), timeout=config.get(KEY_SHELL_TIMEOUT, 120), config=config)),
+            interrupt=False)
+        return
+    if not line.startswith("/"):
+        _guarded(ansi, lambda: registry.execute("chat", {"prompt": line}))
+        return
+    parts = line[1:].split(maxsplit=1)
+    cmd = parts[0] if parts else ""  # a bare "/" is an unknown command like any other
+    arg_str = parts[1] if len(parts) > 1 else ""
+    if cmd == "allow":  # raw text: the generic parser would eat the backslashes of Windows paths
+        _guarded(ansi, lambda: run_allow_command(config, arg_str), interrupt=False)
+    else:
+        _guarded(ansi, lambda: registry.execute(cmd, ArgumentParser.parse(arg_str)))
 
 
-def _get_model_ids(config: Config) -> list[str]:
-    global _MODEL_CACHE
-    if _MODEL_CACHE:
-        return _MODEL_CACHE
+def _guarded(ansi: Any, call: Any, interrupt: bool = True) -> None:
+    """Run ``call``; an error is one red line. Ctrl+C ends the call with a new line (``interrupt``) or goes up."""
     try:
-        from runtimelib.llm import LiteLLMClient
-        client = LiteLLMClient.from_config(config)
-        _MODEL_CACHE = [m.get("id", "") for m in client.list_models() if m.get("id")]
-    except Exception:
-        _MODEL_CACHE = []
-    return _MODEL_CACHE
-
-
-def completer(text: str, state: int, registry: CommandRegistry, config: Config | None = None) -> str | None:
-    # complete /model <name>
-    if config is not None:
-        try:
-            import readline as _rl
-            line = _rl.get_line_buffer()
-        except Exception:
-            line = text
-        if line.startswith("/model "):
-            prefix = line[len("/model "):]
-            models = _get_model_ids(config)
-            matches = [m for m in models if m.startswith(prefix)]
-            if state < len(matches):
-                return matches[state]
-            return None
-    commands = [f"/{cmd}" for cmd in registry.list_commands()]
-    matches = [cmd for cmd in commands if cmd.startswith(text)]
-    if state < len(matches):
-        return matches[state]
-    return None
+        call()
+    except KeyboardInterrupt:
+        if not interrupt:
+            raise
+        print()
+    except Exception as e:
+        print(ansi.red(f"Error: {e}"))
 
 
 if __name__ == "__main__":

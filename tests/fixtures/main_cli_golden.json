@@ -1,0 +1,1775 @@
+{
+ "allow_buffer_list_empty": [
+  0,
+  [
+   "allow buffer: 0 of 1024 entries"
+  ],
+  ""
+ ],
+ "allow_buffer_list_off": [
+  0,
+  "allow buffer: disabled (size 0), 0 stored entries kept\nworkspace: <TMP>\nfile: <TMP>/.ai-rex/allow-buffer/<HASH>.json\n",
+  ""
+ ],
+ "argerr [\"--log-format\", \"xml\"]": [
+  2,
+  "",
+  "usage: ai-rex [-h] [--version] [--config PATH] [--backend NAME] [--show-config]\n              [--env-file ENV_FILE] [-m MODEL] [-i TEXT] [-f PATH] [-o PATH] [--append] [-p PORT]\n              [--base-url BASE_URL] [--provider {auto,openai,anthropic,gemini}]\n              [--api-key-env NAME] [--system TEXT|@FILE] [--profile LAYERS]\n              [--max-tokens MAX_TOKENS] [--temperature TEMPERATURE] [--timeout TIMEOUT]\n              [--no-tools] [--session ID] [--continue] [--non-interactive] [--cwd DIR] [--stream]\n              [--log-file PATH] [--log-format {text,json}] [--json] [--jsonl] [--acp]\n              [--no-stream] [-v] [-q] [--mcp-config PATH] [--mcp NAME=COMMAND] [--no-mcp]\n              [--mcp-allow PATTERN] [--mcp-trust-readonly] [--shell {auto,bash,powershell,cmd}]\n              [--allow-buffer N] [--allow-buffer-list] [--unsafe-local-tools]\n              [prompt ...]\nai-rex: error: argument --log-format: invalid choice: 'xml' (choose from 'text', 'json')\n"
+ ],
+ "argerr [\"--log-format\", \"xml\"]@py<3.13": [
+  2,
+  "",
+  "usage: ai-rex [-h] [--version] [--config PATH] [--backend NAME] [--show-config]\n              [--env-file ENV_FILE] [-m MODEL] [-i TEXT] [-f PATH] [-o PATH] [--append] [-p PORT]\n              [--base-url BASE_URL] [--provider {auto,openai,anthropic,gemini}]\n              [--api-key-env NAME] [--system TEXT|@FILE] [--profile LAYERS]\n              [--max-tokens MAX_TOKENS] [--temperature TEMPERATURE] [--timeout TIMEOUT]\n              [--no-tools] [--session ID] [--continue] [--non-interactive] [--cwd DIR] [--stream]\n              [--log-file PATH] [--log-format {text,json}] [--json] [--jsonl] [--acp]\n              [--no-stream] [-v] [-q] [--mcp-config PATH] [--mcp NAME=COMMAND] [--no-mcp]\n              [--mcp-allow PATTERN] [--mcp-trust-readonly] [--shell {auto,bash,powershell,cmd}]\n              [--allow-buffer N] [--allow-buffer-list] [--unsafe-local-tools]\n              [prompt ...]\nai-rex: error: argument --log-format: invalid choice: 'xml' (choose from text, json)\n"
+ ],
+ "argerr [\"--max-tokens\"]": [
+  2,
+  "",
+  "usage: ai-rex [-h] [--version] [--config PATH] [--backend NAME] [--show-config]\n              [--env-file ENV_FILE] [-m MODEL] [-i TEXT] [-f PATH] [-o PATH] [--append] [-p PORT]\n              [--base-url BASE_URL] [--provider {auto,openai,anthropic,gemini}]\n              [--api-key-env NAME] [--system TEXT|@FILE] [--profile LAYERS]\n              [--max-tokens MAX_TOKENS] [--temperature TEMPERATURE] [--timeout TIMEOUT]\n              [--no-tools] [--session ID] [--continue] [--non-interactive] [--cwd DIR] [--stream]\n              [--log-file PATH] [--log-format {text,json}] [--json] [--jsonl] [--acp]\n              [--no-stream] [-v] [-q] [--mcp-config PATH] [--mcp NAME=COMMAND] [--no-mcp]\n              [--mcp-allow PATTERN] [--mcp-trust-readonly] [--shell {auto,bash,powershell,cmd}]\n              [--allow-buffer N] [--allow-buffer-list] [--unsafe-local-tools]\n              [prompt ...]\nai-rex: error: argument --max-tokens: expected one argument\n"
+ ],
+ "argerr [\"--nope\"]": [
+  2,
+  "",
+  "usage: ai-rex [-h] [--version] [--config PATH] [--backend NAME] [--show-config]\n              [--env-file ENV_FILE] [-m MODEL] [-i TEXT] [-f PATH] [-o PATH] [--append] [-p PORT]\n              [--base-url BASE_URL] [--provider {auto,openai,anthropic,gemini}]\n              [--api-key-env NAME] [--system TEXT|@FILE] [--profile LAYERS]\n              [--max-tokens MAX_TOKENS] [--temperature TEMPERATURE] [--timeout TIMEOUT]\n              [--no-tools] [--session ID] [--continue] [--non-interactive] [--cwd DIR] [--stream]\n              [--log-file PATH] [--log-format {text,json}] [--json] [--jsonl] [--acp]\n              [--no-stream] [-v] [-q] [--mcp-config PATH] [--mcp NAME=COMMAND] [--no-mcp]\n              [--mcp-allow PATTERN] [--mcp-trust-readonly] [--shell {auto,bash,powershell,cmd}]\n              [--allow-buffer N] [--allow-buffer-list] [--unsafe-local-tools]\n              [prompt ...]\nai-rex: error: unrecognized arguments: --nope\n"
+ ],
+ "argerr [\"--port\", \"abc\"]": [
+  2,
+  "",
+  "usage: ai-rex [-h] [--version] [--config PATH] [--backend NAME] [--show-config]\n              [--env-file ENV_FILE] [-m MODEL] [-i TEXT] [-f PATH] [-o PATH] [--append] [-p PORT]\n              [--base-url BASE_URL] [--provider {auto,openai,anthropic,gemini}]\n              [--api-key-env NAME] [--system TEXT|@FILE] [--profile LAYERS]\n              [--max-tokens MAX_TOKENS] [--temperature TEMPERATURE] [--timeout TIMEOUT]\n              [--no-tools] [--session ID] [--continue] [--non-interactive] [--cwd DIR] [--stream]\n              [--log-file PATH] [--log-format {text,json}] [--json] [--jsonl] [--acp]\n              [--no-stream] [-v] [-q] [--mcp-config PATH] [--mcp NAME=COMMAND] [--no-mcp]\n              [--mcp-allow PATTERN] [--mcp-trust-readonly] [--shell {auto,bash,powershell,cmd}]\n              [--allow-buffer N] [--allow-buffer-list] [--unsafe-local-tools]\n              [prompt ...]\nai-rex: error: argument -p/--port: invalid int value: 'abc'\n"
+ ],
+ "argerr [\"--provider\", \"foo\"]": [
+  2,
+  "",
+  "usage: ai-rex [-h] [--version] [--config PATH] [--backend NAME] [--show-config]\n              [--env-file ENV_FILE] [-m MODEL] [-i TEXT] [-f PATH] [-o PATH] [--append] [-p PORT]\n              [--base-url BASE_URL] [--provider {auto,openai,anthropic,gemini}]\n              [--api-key-env NAME] [--system TEXT|@FILE] [--profile LAYERS]\n              [--max-tokens MAX_TOKENS] [--temperature TEMPERATURE] [--timeout TIMEOUT]\n              [--no-tools] [--session ID] [--continue] [--non-interactive] [--cwd DIR] [--stream]\n              [--log-file PATH] [--log-format {text,json}] [--json] [--jsonl] [--acp]\n              [--no-stream] [-v] [-q] [--mcp-config PATH] [--mcp NAME=COMMAND] [--no-mcp]\n              [--mcp-allow PATTERN] [--mcp-trust-readonly] [--shell {auto,bash,powershell,cmd}]\n              [--allow-buffer N] [--allow-buffer-list] [--unsafe-local-tools]\n              [prompt ...]\nai-rex: error: argument --provider: invalid choice: 'foo' (choose from 'auto', 'openai', 'anthropic', 'gemini')\n"
+ ],
+ "argerr [\"--provider\", \"foo\"]@py<3.13": [
+  2,
+  "",
+  "usage: ai-rex [-h] [--version] [--config PATH] [--backend NAME] [--show-config]\n              [--env-file ENV_FILE] [-m MODEL] [-i TEXT] [-f PATH] [-o PATH] [--append] [-p PORT]\n              [--base-url BASE_URL] [--provider {auto,openai,anthropic,gemini}]\n              [--api-key-env NAME] [--system TEXT|@FILE] [--profile LAYERS]\n              [--max-tokens MAX_TOKENS] [--temperature TEMPERATURE] [--timeout TIMEOUT]\n              [--no-tools] [--session ID] [--continue] [--non-interactive] [--cwd DIR] [--stream]\n              [--log-file PATH] [--log-format {text,json}] [--json] [--jsonl] [--acp]\n              [--no-stream] [-v] [-q] [--mcp-config PATH] [--mcp NAME=COMMAND] [--no-mcp]\n              [--mcp-allow PATTERN] [--mcp-trust-readonly] [--shell {auto,bash,powershell,cmd}]\n              [--allow-buffer N] [--allow-buffer-list] [--unsafe-local-tools]\n              [prompt ...]\nai-rex: error: argument --provider: invalid choice: 'foo' (choose from auto, openai, anthropic, gemini)\n"
+ ],
+ "argerr [\"--shell\", \"zsh\"]": [
+  2,
+  "",
+  "usage: ai-rex [-h] [--version] [--config PATH] [--backend NAME] [--show-config]\n              [--env-file ENV_FILE] [-m MODEL] [-i TEXT] [-f PATH] [-o PATH] [--append] [-p PORT]\n              [--base-url BASE_URL] [--provider {auto,openai,anthropic,gemini}]\n              [--api-key-env NAME] [--system TEXT|@FILE] [--profile LAYERS]\n              [--max-tokens MAX_TOKENS] [--temperature TEMPERATURE] [--timeout TIMEOUT]\n              [--no-tools] [--session ID] [--continue] [--non-interactive] [--cwd DIR] [--stream]\n              [--log-file PATH] [--log-format {text,json}] [--json] [--jsonl] [--acp]\n              [--no-stream] [-v] [-q] [--mcp-config PATH] [--mcp NAME=COMMAND] [--no-mcp]\n              [--mcp-allow PATTERN] [--mcp-trust-readonly] [--shell {auto,bash,powershell,cmd}]\n              [--allow-buffer N] [--allow-buffer-list] [--unsafe-local-tools]\n              [prompt ...]\nai-rex: error: argument --shell: invalid choice: 'zsh' (choose from 'auto', 'bash', 'powershell', 'cmd')\n"
+ ],
+ "argerr [\"--shell\", \"zsh\"]@py<3.13": [
+  2,
+  "",
+  "usage: ai-rex [-h] [--version] [--config PATH] [--backend NAME] [--show-config]\n              [--env-file ENV_FILE] [-m MODEL] [-i TEXT] [-f PATH] [-o PATH] [--append] [-p PORT]\n              [--base-url BASE_URL] [--provider {auto,openai,anthropic,gemini}]\n              [--api-key-env NAME] [--system TEXT|@FILE] [--profile LAYERS]\n              [--max-tokens MAX_TOKENS] [--temperature TEMPERATURE] [--timeout TIMEOUT]\n              [--no-tools] [--session ID] [--continue] [--non-interactive] [--cwd DIR] [--stream]\n              [--log-file PATH] [--log-format {text,json}] [--json] [--jsonl] [--acp]\n              [--no-stream] [-v] [-q] [--mcp-config PATH] [--mcp NAME=COMMAND] [--no-mcp]\n              [--mcp-allow PATTERN] [--mcp-trust-readonly] [--shell {auto,bash,powershell,cmd}]\n              [--allow-buffer N] [--allow-buffer-list] [--unsafe-local-tools]\n              [prompt ...]\nai-rex: error: argument --shell: invalid choice: 'zsh' (choose from auto, bash, powershell, cmd)\n"
+ ],
+ "argerr [\"--temperature\", \"warm\"]": [
+  2,
+  "",
+  "usage: ai-rex [-h] [--version] [--config PATH] [--backend NAME] [--show-config]\n              [--env-file ENV_FILE] [-m MODEL] [-i TEXT] [-f PATH] [-o PATH] [--append] [-p PORT]\n              [--base-url BASE_URL] [--provider {auto,openai,anthropic,gemini}]\n              [--api-key-env NAME] [--system TEXT|@FILE] [--profile LAYERS]\n              [--max-tokens MAX_TOKENS] [--temperature TEMPERATURE] [--timeout TIMEOUT]\n              [--no-tools] [--session ID] [--continue] [--non-interactive] [--cwd DIR] [--stream]\n              [--log-file PATH] [--log-format {text,json}] [--json] [--jsonl] [--acp]\n              [--no-stream] [-v] [-q] [--mcp-config PATH] [--mcp NAME=COMMAND] [--no-mcp]\n              [--mcp-allow PATTERN] [--mcp-trust-readonly] [--shell {auto,bash,powershell,cmd}]\n              [--allow-buffer N] [--allow-buffer-list] [--unsafe-local-tools]\n              [prompt ...]\nai-rex: error: argument --temperature: invalid float value: 'warm'\n"
+ ],
+ "args [\"--acp\"]": {
+  "acp": true,
+  "allow_buffer": null,
+  "allow_buffer_list": false,
+  "api_key_env": null,
+  "append": false,
+  "backend": null,
+  "base_url": null,
+  "config": null,
+  "continue_last": false,
+  "cwd": null,
+  "env_file": null,
+  "input_file": null,
+  "input_text": null,
+  "json": false,
+  "jsonl": false,
+  "log_file": null,
+  "log_format": "text",
+  "max_tokens": null,
+  "mcp": [],
+  "mcp_allow": [],
+  "mcp_config": [],
+  "mcp_trust_readonly": false,
+  "model": null,
+  "no_mcp": false,
+  "no_stream": false,
+  "no_tools": false,
+  "non_interactive": false,
+  "output": "-",
+  "port": null,
+  "profile": [],
+  "prompt": [],
+  "provider": null,
+  "quiet": false,
+  "session": null,
+  "shell": null,
+  "show_config": false,
+  "stream": false,
+  "system": null,
+  "temperature": null,
+  "timeout": null,
+  "unsafe_local_tools": false,
+  "verbose": 0
+ },
+ "args [\"--api-key-env\", \"MY_KEY\", \"--system\", \"@sys.txt\", \"--profile\", \"programming/java\", \"--profile\", \"base\"]": {
+  "acp": false,
+  "allow_buffer": null,
+  "allow_buffer_list": false,
+  "api_key_env": "MY_KEY",
+  "append": false,
+  "backend": null,
+  "base_url": null,
+  "config": null,
+  "continue_last": false,
+  "cwd": null,
+  "env_file": null,
+  "input_file": null,
+  "input_text": null,
+  "json": false,
+  "jsonl": false,
+  "log_file": null,
+  "log_format": "text",
+  "max_tokens": null,
+  "mcp": [],
+  "mcp_allow": [],
+  "mcp_config": [],
+  "mcp_trust_readonly": false,
+  "model": null,
+  "no_mcp": false,
+  "no_stream": false,
+  "no_tools": false,
+  "non_interactive": false,
+  "output": "-",
+  "port": null,
+  "profile": [
+   "programming/java",
+   "base"
+  ],
+  "prompt": [],
+  "provider": null,
+  "quiet": false,
+  "session": null,
+  "shell": null,
+  "show_config": false,
+  "stream": false,
+  "system": "@sys.txt",
+  "temperature": null,
+  "timeout": null,
+  "unsafe_local_tools": false,
+  "verbose": 0
+ },
+ "args [\"--config\", \"x.config\", \"--backend\", \"paid\", \"--show-config\", \"--env-file\", \".env\"]": {
+  "acp": false,
+  "allow_buffer": null,
+  "allow_buffer_list": false,
+  "api_key_env": null,
+  "append": false,
+  "backend": "paid",
+  "base_url": null,
+  "config": "x.config",
+  "continue_last": false,
+  "cwd": null,
+  "env_file": ".env",
+  "input_file": null,
+  "input_text": null,
+  "json": false,
+  "jsonl": false,
+  "log_file": null,
+  "log_format": "text",
+  "max_tokens": null,
+  "mcp": [],
+  "mcp_allow": [],
+  "mcp_config": [],
+  "mcp_trust_readonly": false,
+  "model": null,
+  "no_mcp": false,
+  "no_stream": false,
+  "no_tools": false,
+  "non_interactive": false,
+  "output": "-",
+  "port": null,
+  "profile": [],
+  "prompt": [],
+  "provider": null,
+  "quiet": false,
+  "session": null,
+  "shell": null,
+  "show_config": true,
+  "stream": false,
+  "system": null,
+  "temperature": null,
+  "timeout": null,
+  "unsafe_local_tools": false,
+  "verbose": 0
+ },
+ "args [\"--cwd\", \"d\"]": {
+  "acp": false,
+  "allow_buffer": null,
+  "allow_buffer_list": false,
+  "api_key_env": null,
+  "append": false,
+  "backend": null,
+  "base_url": null,
+  "config": null,
+  "continue_last": false,
+  "cwd": "d",
+  "env_file": null,
+  "input_file": null,
+  "input_text": null,
+  "json": false,
+  "jsonl": false,
+  "log_file": null,
+  "log_format": "text",
+  "max_tokens": null,
+  "mcp": [],
+  "mcp_allow": [],
+  "mcp_config": [],
+  "mcp_trust_readonly": false,
+  "model": null,
+  "no_mcp": false,
+  "no_stream": false,
+  "no_tools": false,
+  "non_interactive": false,
+  "output": "-",
+  "port": null,
+  "profile": [],
+  "prompt": [],
+  "provider": null,
+  "quiet": false,
+  "session": null,
+  "shell": null,
+  "show_config": false,
+  "stream": false,
+  "system": null,
+  "temperature": null,
+  "timeout": null,
+  "unsafe_local_tools": false,
+  "verbose": 0
+ },
+ "args [\"--input=text\", \"--input-file=-\", \"--output=-\"]": {
+  "acp": false,
+  "allow_buffer": null,
+  "allow_buffer_list": false,
+  "api_key_env": null,
+  "append": false,
+  "backend": null,
+  "base_url": null,
+  "config": null,
+  "continue_last": false,
+  "cwd": null,
+  "env_file": null,
+  "input_file": "-",
+  "input_text": "text",
+  "json": false,
+  "jsonl": false,
+  "log_file": null,
+  "log_format": "text",
+  "max_tokens": null,
+  "mcp": [],
+  "mcp_allow": [],
+  "mcp_config": [],
+  "mcp_trust_readonly": false,
+  "model": null,
+  "no_mcp": false,
+  "no_stream": false,
+  "no_tools": false,
+  "non_interactive": false,
+  "output": "-",
+  "port": null,
+  "profile": [],
+  "prompt": [],
+  "provider": null,
+  "quiet": false,
+  "session": null,
+  "shell": null,
+  "show_config": false,
+  "stream": false,
+  "system": null,
+  "temperature": null,
+  "timeout": null,
+  "unsafe_local_tools": false,
+  "verbose": 0
+ },
+ "args [\"--jsonl\"]": {
+  "acp": false,
+  "allow_buffer": null,
+  "allow_buffer_list": false,
+  "api_key_env": null,
+  "append": false,
+  "backend": null,
+  "base_url": null,
+  "config": null,
+  "continue_last": false,
+  "cwd": null,
+  "env_file": null,
+  "input_file": null,
+  "input_text": null,
+  "json": false,
+  "jsonl": true,
+  "log_file": null,
+  "log_format": "text",
+  "max_tokens": null,
+  "mcp": [],
+  "mcp_allow": [],
+  "mcp_config": [],
+  "mcp_trust_readonly": false,
+  "model": null,
+  "no_mcp": false,
+  "no_stream": false,
+  "no_tools": false,
+  "non_interactive": false,
+  "output": "-",
+  "port": null,
+  "profile": [],
+  "prompt": [],
+  "provider": null,
+  "quiet": false,
+  "session": null,
+  "shell": null,
+  "show_config": false,
+  "stream": false,
+  "system": null,
+  "temperature": null,
+  "timeout": null,
+  "unsafe_local_tools": false,
+  "verbose": 0
+ },
+ "args [\"--local-tools\"]": {
+  "acp": false,
+  "allow_buffer": null,
+  "allow_buffer_list": false,
+  "api_key_env": null,
+  "append": false,
+  "backend": null,
+  "base_url": null,
+  "config": null,
+  "continue_last": false,
+  "cwd": null,
+  "env_file": null,
+  "input_file": null,
+  "input_text": null,
+  "json": false,
+  "jsonl": false,
+  "log_file": null,
+  "log_format": "text",
+  "max_tokens": null,
+  "mcp": [],
+  "mcp_allow": [],
+  "mcp_config": [],
+  "mcp_trust_readonly": false,
+  "model": null,
+  "no_mcp": false,
+  "no_stream": false,
+  "no_tools": false,
+  "non_interactive": false,
+  "output": "-",
+  "port": null,
+  "profile": [],
+  "prompt": [],
+  "provider": null,
+  "quiet": false,
+  "session": null,
+  "shell": null,
+  "show_config": false,
+  "stream": false,
+  "system": null,
+  "temperature": null,
+  "timeout": null,
+  "unsafe_local_tools": true,
+  "verbose": 0
+ },
+ "args [\"--log-file\", \"l.txt\", \"--log-format\", \"json\"]": {
+  "acp": false,
+  "allow_buffer": null,
+  "allow_buffer_list": false,
+  "api_key_env": null,
+  "append": false,
+  "backend": null,
+  "base_url": null,
+  "config": null,
+  "continue_last": false,
+  "cwd": null,
+  "env_file": null,
+  "input_file": null,
+  "input_text": null,
+  "json": false,
+  "jsonl": false,
+  "log_file": "l.txt",
+  "log_format": "json",
+  "max_tokens": null,
+  "mcp": [],
+  "mcp_allow": [],
+  "mcp_config": [],
+  "mcp_trust_readonly": false,
+  "model": null,
+  "no_mcp": false,
+  "no_stream": false,
+  "no_tools": false,
+  "non_interactive": false,
+  "output": "-",
+  "port": null,
+  "profile": [],
+  "prompt": [],
+  "provider": null,
+  "quiet": false,
+  "session": null,
+  "shell": null,
+  "show_config": false,
+  "stream": false,
+  "system": null,
+  "temperature": null,
+  "timeout": null,
+  "unsafe_local_tools": false,
+  "verbose": 0
+ },
+ "args [\"--max-tokens\", \"100\", \"--temperature\", \"0.5\", \"--timeout\", \"12.5\", \"--no-tools\"]": {
+  "acp": false,
+  "allow_buffer": null,
+  "allow_buffer_list": false,
+  "api_key_env": null,
+  "append": false,
+  "backend": null,
+  "base_url": null,
+  "config": null,
+  "continue_last": false,
+  "cwd": null,
+  "env_file": null,
+  "input_file": null,
+  "input_text": null,
+  "json": false,
+  "jsonl": false,
+  "log_file": null,
+  "log_format": "text",
+  "max_tokens": 100,
+  "mcp": [],
+  "mcp_allow": [],
+  "mcp_config": [],
+  "mcp_trust_readonly": false,
+  "model": null,
+  "no_mcp": false,
+  "no_stream": false,
+  "no_tools": true,
+  "non_interactive": false,
+  "output": "-",
+  "port": null,
+  "profile": [],
+  "prompt": [],
+  "provider": null,
+  "quiet": false,
+  "session": null,
+  "shell": null,
+  "show_config": false,
+  "stream": false,
+  "system": null,
+  "temperature": 0.5,
+  "timeout": 12.5,
+  "unsafe_local_tools": false,
+  "verbose": 0
+ },
+ "args [\"--mcp-config\", \"a.json\", \"--mcp-config\", \"b.json\", \"--mcp\", \"d=python s.py\", \"--no-mcp\", \"--mcp-allow\", \"d__*\", \"--mcp-trust-readonly\"]": {
+  "acp": false,
+  "allow_buffer": null,
+  "allow_buffer_list": false,
+  "api_key_env": null,
+  "append": false,
+  "backend": null,
+  "base_url": null,
+  "config": null,
+  "continue_last": false,
+  "cwd": null,
+  "env_file": null,
+  "input_file": null,
+  "input_text": null,
+  "json": false,
+  "jsonl": false,
+  "log_file": null,
+  "log_format": "text",
+  "max_tokens": null,
+  "mcp": [
+   "d=python s.py"
+  ],
+  "mcp_allow": [
+   "d__*"
+  ],
+  "mcp_config": [
+   "a.json",
+   "b.json"
+  ],
+  "mcp_trust_readonly": true,
+  "model": null,
+  "no_mcp": true,
+  "no_stream": false,
+  "no_tools": false,
+  "non_interactive": false,
+  "output": "-",
+  "port": null,
+  "profile": [],
+  "prompt": [],
+  "provider": null,
+  "quiet": false,
+  "session": null,
+  "shell": null,
+  "show_config": false,
+  "stream": false,
+  "system": null,
+  "temperature": null,
+  "timeout": null,
+  "unsafe_local_tools": false,
+  "verbose": 0
+ },
+ "args [\"--session\", \"s-1\", \"--continue\", \"--non-interactive\"]": {
+  "acp": false,
+  "allow_buffer": null,
+  "allow_buffer_list": false,
+  "api_key_env": null,
+  "append": false,
+  "backend": null,
+  "base_url": null,
+  "config": null,
+  "continue_last": true,
+  "cwd": null,
+  "env_file": null,
+  "input_file": null,
+  "input_text": null,
+  "json": false,
+  "jsonl": false,
+  "log_file": null,
+  "log_format": "text",
+  "max_tokens": null,
+  "mcp": [],
+  "mcp_allow": [],
+  "mcp_config": [],
+  "mcp_trust_readonly": false,
+  "model": null,
+  "no_mcp": false,
+  "no_stream": false,
+  "no_tools": false,
+  "non_interactive": true,
+  "output": "-",
+  "port": null,
+  "profile": [],
+  "prompt": [],
+  "provider": null,
+  "quiet": false,
+  "session": "s-1",
+  "shell": null,
+  "show_config": false,
+  "stream": false,
+  "system": null,
+  "temperature": null,
+  "timeout": null,
+  "unsafe_local_tools": false,
+  "verbose": 0
+ },
+ "args [\"--shell\", \"powershell\", \"--allow-buffer\", \"10\", \"--allow-buffer-list\"]": {
+  "acp": false,
+  "allow_buffer": "10",
+  "allow_buffer_list": true,
+  "api_key_env": null,
+  "append": false,
+  "backend": null,
+  "base_url": null,
+  "config": null,
+  "continue_last": false,
+  "cwd": null,
+  "env_file": null,
+  "input_file": null,
+  "input_text": null,
+  "json": false,
+  "jsonl": false,
+  "log_file": null,
+  "log_format": "text",
+  "max_tokens": null,
+  "mcp": [],
+  "mcp_allow": [],
+  "mcp_config": [],
+  "mcp_trust_readonly": false,
+  "model": null,
+  "no_mcp": false,
+  "no_stream": false,
+  "no_tools": false,
+  "non_interactive": false,
+  "output": "-",
+  "port": null,
+  "profile": [],
+  "prompt": [],
+  "provider": null,
+  "quiet": false,
+  "session": null,
+  "shell": "powershell",
+  "show_config": false,
+  "stream": false,
+  "system": null,
+  "temperature": null,
+  "timeout": null,
+  "unsafe_local_tools": false,
+  "verbose": 0
+ },
+ "args [\"--stream\", \"--no-stream\", \"--json\", \"-vv\", \"-q\"]": {
+  "acp": false,
+  "allow_buffer": null,
+  "allow_buffer_list": false,
+  "api_key_env": null,
+  "append": false,
+  "backend": null,
+  "base_url": null,
+  "config": null,
+  "continue_last": false,
+  "cwd": null,
+  "env_file": null,
+  "input_file": null,
+  "input_text": null,
+  "json": true,
+  "jsonl": false,
+  "log_file": null,
+  "log_format": "text",
+  "max_tokens": null,
+  "mcp": [],
+  "mcp_allow": [],
+  "mcp_config": [],
+  "mcp_trust_readonly": false,
+  "model": null,
+  "no_mcp": false,
+  "no_stream": true,
+  "no_tools": false,
+  "non_interactive": false,
+  "output": "-",
+  "port": null,
+  "profile": [],
+  "prompt": [],
+  "provider": null,
+  "quiet": true,
+  "session": null,
+  "shell": null,
+  "show_config": false,
+  "stream": true,
+  "system": null,
+  "temperature": null,
+  "timeout": null,
+  "unsafe_local_tools": false,
+  "verbose": 2
+ },
+ "args [\"--ui-jsonl\"]": {
+  "acp": false,
+  "allow_buffer": null,
+  "allow_buffer_list": false,
+  "api_key_env": null,
+  "append": false,
+  "backend": null,
+  "base_url": null,
+  "config": null,
+  "continue_last": false,
+  "cwd": null,
+  "env_file": null,
+  "input_file": null,
+  "input_text": null,
+  "json": false,
+  "jsonl": true,
+  "log_file": null,
+  "log_format": "text",
+  "max_tokens": null,
+  "mcp": [],
+  "mcp_allow": [],
+  "mcp_config": [],
+  "mcp_trust_readonly": false,
+  "model": null,
+  "no_mcp": false,
+  "no_stream": false,
+  "no_tools": false,
+  "non_interactive": false,
+  "output": "-",
+  "port": null,
+  "profile": [],
+  "prompt": [],
+  "provider": null,
+  "quiet": false,
+  "session": null,
+  "shell": null,
+  "show_config": false,
+  "stream": false,
+  "system": null,
+  "temperature": null,
+  "timeout": null,
+  "unsafe_local_tools": false,
+  "verbose": 0
+ },
+ "args [\"--unsafe-local-tools\"]": {
+  "acp": false,
+  "allow_buffer": null,
+  "allow_buffer_list": false,
+  "api_key_env": null,
+  "append": false,
+  "backend": null,
+  "base_url": null,
+  "config": null,
+  "continue_last": false,
+  "cwd": null,
+  "env_file": null,
+  "input_file": null,
+  "input_text": null,
+  "json": false,
+  "jsonl": false,
+  "log_file": null,
+  "log_format": "text",
+  "max_tokens": null,
+  "mcp": [],
+  "mcp_allow": [],
+  "mcp_config": [],
+  "mcp_trust_readonly": false,
+  "model": null,
+  "no_mcp": false,
+  "no_stream": false,
+  "no_tools": false,
+  "non_interactive": false,
+  "output": "-",
+  "port": null,
+  "profile": [],
+  "prompt": [],
+  "provider": null,
+  "quiet": false,
+  "session": null,
+  "shell": null,
+  "show_config": false,
+  "stream": false,
+  "system": null,
+  "temperature": null,
+  "timeout": null,
+  "unsafe_local_tools": true,
+  "verbose": 0
+ },
+ "args [\"--workspace\", \"d\"]": {
+  "acp": false,
+  "allow_buffer": null,
+  "allow_buffer_list": false,
+  "api_key_env": null,
+  "append": false,
+  "backend": null,
+  "base_url": null,
+  "config": null,
+  "continue_last": false,
+  "cwd": "d",
+  "env_file": null,
+  "input_file": null,
+  "input_text": null,
+  "json": false,
+  "jsonl": false,
+  "log_file": null,
+  "log_format": "text",
+  "max_tokens": null,
+  "mcp": [],
+  "mcp_allow": [],
+  "mcp_config": [],
+  "mcp_trust_readonly": false,
+  "model": null,
+  "no_mcp": false,
+  "no_stream": false,
+  "no_tools": false,
+  "non_interactive": false,
+  "output": "-",
+  "port": null,
+  "profile": [],
+  "prompt": [],
+  "provider": null,
+  "quiet": false,
+  "session": null,
+  "shell": null,
+  "show_config": false,
+  "stream": false,
+  "system": null,
+  "temperature": null,
+  "timeout": null,
+  "unsafe_local_tools": false,
+  "verbose": 0
+ },
+ "args [\"-i\", \"text\", \"-f\", \"in.txt\", \"-o\", \"out.txt\", \"--append\"]": {
+  "acp": false,
+  "allow_buffer": null,
+  "allow_buffer_list": false,
+  "api_key_env": null,
+  "append": true,
+  "backend": null,
+  "base_url": null,
+  "config": null,
+  "continue_last": false,
+  "cwd": null,
+  "env_file": null,
+  "input_file": "in.txt",
+  "input_text": "text",
+  "json": false,
+  "jsonl": false,
+  "log_file": null,
+  "log_format": "text",
+  "max_tokens": null,
+  "mcp": [],
+  "mcp_allow": [],
+  "mcp_config": [],
+  "mcp_trust_readonly": false,
+  "model": null,
+  "no_mcp": false,
+  "no_stream": false,
+  "no_tools": false,
+  "non_interactive": false,
+  "output": "out.txt",
+  "port": null,
+  "profile": [],
+  "prompt": [],
+  "provider": null,
+  "quiet": false,
+  "session": null,
+  "shell": null,
+  "show_config": false,
+  "stream": false,
+  "system": null,
+  "temperature": null,
+  "timeout": null,
+  "unsafe_local_tools": false,
+  "verbose": 0
+ },
+ "args [\"-m\", \"haiku\", \"-p\", \"4001\", \"--base-url\", \"http://h:1/v1\", \"--provider\", \"anthropic\"]": {
+  "acp": false,
+  "allow_buffer": null,
+  "allow_buffer_list": false,
+  "api_key_env": null,
+  "append": false,
+  "backend": null,
+  "base_url": "http://h:1/v1",
+  "config": null,
+  "continue_last": false,
+  "cwd": null,
+  "env_file": null,
+  "input_file": null,
+  "input_text": null,
+  "json": false,
+  "jsonl": false,
+  "log_file": null,
+  "log_format": "text",
+  "max_tokens": null,
+  "mcp": [],
+  "mcp_allow": [],
+  "mcp_config": [],
+  "mcp_trust_readonly": false,
+  "model": "haiku",
+  "no_mcp": false,
+  "no_stream": false,
+  "no_tools": false,
+  "non_interactive": false,
+  "output": "-",
+  "port": 4001,
+  "profile": [],
+  "prompt": [],
+  "provider": "anthropic",
+  "quiet": false,
+  "session": null,
+  "shell": null,
+  "show_config": false,
+  "stream": false,
+  "system": null,
+  "temperature": null,
+  "timeout": null,
+  "unsafe_local_tools": false,
+  "verbose": 0
+ },
+ "args [\"-v\", \"--\", \"-i\", \"not a flag\"]": {
+  "acp": false,
+  "allow_buffer": null,
+  "allow_buffer_list": false,
+  "api_key_env": null,
+  "append": false,
+  "backend": null,
+  "base_url": null,
+  "config": null,
+  "continue_last": false,
+  "cwd": null,
+  "env_file": null,
+  "input_file": null,
+  "input_text": null,
+  "json": false,
+  "jsonl": false,
+  "log_file": null,
+  "log_format": "text",
+  "max_tokens": null,
+  "mcp": [],
+  "mcp_allow": [],
+  "mcp_config": [],
+  "mcp_trust_readonly": false,
+  "model": null,
+  "no_mcp": false,
+  "no_stream": false,
+  "no_tools": false,
+  "non_interactive": false,
+  "output": "-",
+  "port": null,
+  "profile": [],
+  "prompt": [
+   "-i",
+   "not a flag"
+  ],
+  "provider": null,
+  "quiet": false,
+  "session": null,
+  "shell": null,
+  "show_config": false,
+  "stream": false,
+  "system": null,
+  "temperature": null,
+  "timeout": null,
+  "unsafe_local_tools": false,
+  "verbose": 1
+ },
+ "args [\"hello\", \"world\"]": {
+  "acp": false,
+  "allow_buffer": null,
+  "allow_buffer_list": false,
+  "api_key_env": null,
+  "append": false,
+  "backend": null,
+  "base_url": null,
+  "config": null,
+  "continue_last": false,
+  "cwd": null,
+  "env_file": null,
+  "input_file": null,
+  "input_text": null,
+  "json": false,
+  "jsonl": false,
+  "log_file": null,
+  "log_format": "text",
+  "max_tokens": null,
+  "mcp": [],
+  "mcp_allow": [],
+  "mcp_config": [],
+  "mcp_trust_readonly": false,
+  "model": null,
+  "no_mcp": false,
+  "no_stream": false,
+  "no_tools": false,
+  "non_interactive": false,
+  "output": "-",
+  "port": null,
+  "profile": [],
+  "prompt": [
+   "hello",
+   "world"
+  ],
+  "provider": null,
+  "quiet": false,
+  "session": null,
+  "shell": null,
+  "show_config": false,
+  "stream": false,
+  "system": null,
+  "temperature": null,
+  "timeout": null,
+  "unsafe_local_tools": false,
+  "verbose": 0
+ },
+ "args []": {
+  "acp": false,
+  "allow_buffer": null,
+  "allow_buffer_list": false,
+  "api_key_env": null,
+  "append": false,
+  "backend": null,
+  "base_url": null,
+  "config": null,
+  "continue_last": false,
+  "cwd": null,
+  "env_file": null,
+  "input_file": null,
+  "input_text": null,
+  "json": false,
+  "jsonl": false,
+  "log_file": null,
+  "log_format": "text",
+  "max_tokens": null,
+  "mcp": [],
+  "mcp_allow": [],
+  "mcp_config": [],
+  "mcp_trust_readonly": false,
+  "model": null,
+  "no_mcp": false,
+  "no_stream": false,
+  "no_tools": false,
+  "non_interactive": false,
+  "output": "-",
+  "port": null,
+  "profile": [],
+  "prompt": [],
+  "provider": null,
+  "quiet": false,
+  "session": null,
+  "shell": null,
+  "show_config": false,
+  "stream": false,
+  "system": null,
+  "temperature": null,
+  "timeout": null,
+  "unsafe_local_tools": false,
+  "verbose": 0
+ },
+ "chat_error False KeyboardInterrupt()": [
+  130,
+  "error: interrupted\n",
+  ""
+ ],
+ "chat_error False RuntimeError('boom')": [
+  1,
+  "error: boom (the conversation is kept, type to continue)\n",
+  ""
+ ],
+ "chat_error False TimeoutError('timed out')": [
+  1,
+  "error: model step timed out after 30 s (use /timeout N, or start with --timeout N / AI_REX_TIMEOUT); the conversation is kept, type to continue\n",
+  ""
+ ],
+ "chat_error True KeyboardInterrupt()": [
+  130,
+  "{\"ok\": false, \"error\": \"interrupted\", \"events\": []}\n",
+  ""
+ ],
+ "chat_error True RuntimeError('boom')": [
+  1,
+  "{\"ok\": false, \"error\": \"boom\", \"events\": []}\n",
+  ""
+ ],
+ "chat_error True TimeoutError('timed out')": [
+  1,
+  "{\"ok\": false, \"error\": \"timed out\", \"events\": []}\n",
+  ""
+ ],
+ "chat_plain '' False": [
+  0,
+  "warn: the model ended the turn without an answer (no text after the tool steps); the conversation is kept, type to continue, e.g. 'continue'\n",
+  ""
+ ],
+ "chat_plain '' True": [
+  0,
+  "warn: the model ended the turn without an answer (no text after the tool steps); the conversation is kept, type to continue, e.g. 'continue'\n",
+  ""
+ ],
+ "chat_plain 'text' False": [
+  0,
+  "text\n",
+  ""
+ ],
+ "chat_plain 'text' True": [
+  0,
+  "text\n",
+  ""
+ ],
+ "context_where_main": "set context_window in [backend.local] of <TMP>/rex.config",
+ "error_exits": {
+  "allow buffer": [
+   2,
+   "",
+   "ai-rex: allow buffer size must be 0..1000000, not -5\n"
+  ],
+  "allow buffer env": [
+   2,
+   "",
+   "ai-rex: AI_REX_ALLOW_BUFFER: allow buffer size must be a whole number 0..1000000, not 'lots'\n"
+  ],
+  "bad base url": [
+   2,
+   "",
+   "ai-rex: base URL from flag --base-url must start with http:// or https:// (got 'ftp://x')\n"
+  ],
+  "cwd": [
+   2,
+   "",
+   "ai-rex: cannot use --cwd: <os error>"
+  ],
+  "envfile+backend": [
+   2,
+   "",
+   "ai-rex: --backend needs a rex.config, not a YAML --config or --env-file\n"
+  ],
+  "jsonl+backend": [
+   2,
+   "",
+   "ai-rex: --backend with --jsonl/--acp needs --config PATH/rex.config\n"
+  ],
+  "mcp": [
+   2,
+   "",
+   "ai-rex: MCP config <TMP>/bad.json is not valid JSON: Expecting property name enclosed in double quotes: line 1 column 2 (char 1)\n"
+  ],
+  "mcp inline": [
+   2,
+   "",
+   "ai-rex: --mcp expects NAME=COMMAND [ARGS...], got 'noequals'\n"
+  ],
+  "missing key env": [
+   2,
+   "",
+   "ai-rex: environment variable REX_CHAR_KEY is not set\n"
+  ],
+  "rex+envfile": [
+   2,
+   "",
+   "ai-rex: --env-file works only with a YAML --config, not with a rex.config\n"
+  ],
+  "unknown backend": [
+   2,
+   "",
+   "ai-rex: <TMP>/rex.config: no section [backend.nope] (backends in the file: local, paid)\n"
+  ],
+  "yaml+backend": [
+   2,
+   "",
+   "ai-rex: --backend needs a rex.config, not a YAML --config or --env-file\n"
+  ]
+ },
+ "error_exits_reached_oneshot": 0,
+ "flag_arity": {
+  "--acp": 0,
+  "--allow-buffer": 1,
+  "--allow-buffer-list": 0,
+  "--api-key-env": 1,
+  "--append": 0,
+  "--backend": 1,
+  "--base-url": 1,
+  "--config": 1,
+  "--continue": 0,
+  "--cwd": 1,
+  "--env-file": 1,
+  "--help": 0,
+  "--input": 1,
+  "--input-file": 1,
+  "--json": 0,
+  "--jsonl": 0,
+  "--local-tools": 0,
+  "--log-file": 1,
+  "--log-format": 1,
+  "--max-tokens": 1,
+  "--mcp": 1,
+  "--mcp-allow": 1,
+  "--mcp-config": 1,
+  "--mcp-trust-readonly": 0,
+  "--model": 1,
+  "--no-mcp": 0,
+  "--no-stream": 0,
+  "--no-tools": 0,
+  "--non-interactive": 0,
+  "--output": 1,
+  "--port": 1,
+  "--profile": 1,
+  "--provider": 1,
+  "--quiet": 0,
+  "--session": 1,
+  "--shell": 1,
+  "--show-config": 0,
+  "--stream": 0,
+  "--system": 1,
+  "--temperature": 1,
+  "--timeout": 1,
+  "--ui-jsonl": 0,
+  "--unsafe-local-tools": 0,
+  "--verbose": 0,
+  "--version": 0,
+  "--workspace": 1,
+  "-f": 1,
+  "-h": 0,
+  "-i": 1,
+  "-m": 1,
+  "-o": 1,
+  "-p": 1,
+  "-q": 0,
+  "-v": 0
+ },
+ "forced_text": {
+  " /say  y ": "y",
+  "/say": "",
+  "/say\tx": "x",
+  "/say hi": "hi",
+  "/sayhi": null
+ },
+ "help": "usage: ai-rex [-h] [--version] [--config PATH] [--backend NAME] [--show-config]\n              [--env-file ENV_FILE] [-m MODEL] [-i TEXT] [-f PATH] [-o PATH] [--append] [-p PORT]\n              [--base-url BASE_URL] [--provider {auto,openai,anthropic,gemini}]\n              [--api-key-env NAME] [--system TEXT|@FILE] [--profile LAYERS]\n              [--max-tokens MAX_TOKENS] [--temperature TEMPERATURE] [--timeout TIMEOUT]\n              [--no-tools] [--session ID] [--continue] [--non-interactive] [--cwd DIR] [--stream]\n              [--log-file PATH] [--log-format {text,json}] [--json] [--jsonl] [--acp]\n              [--no-stream] [-v] [-q] [--mcp-config PATH] [--mcp NAME=COMMAND] [--no-mcp]\n              [--mcp-allow PATTERN] [--mcp-trust-readonly] [--shell {auto,bash,powershell,cmd}]\n              [--allow-buffer N] [--allow-buffer-list] [--unsafe-local-tools]\n              [prompt ...]\n\nClaude-like runtime for OpenAI-compatible models via LiteLLM proxy\n\npositional arguments:\n  prompt                Prompt to send to the agent (if omitted, starts interactive mode)\n\noptions:\n  -h, --help            show this help message and exit\n  --version             show program's version number and exit\n  --config PATH         Settings file: a rex.config (INI; default <install>/rex.config, env\n                        AI_REX_CONFIG), or an older config.yaml (.yaml/.yml)\n  --backend NAME        Use the [backend.NAME] section of rex.config (env AI_REX_BACKEND, else\n                        [backend] default)\n  --show-config         Print the effective settings and where each came from\n                        (flag/env/file/default), then exit\n  --env-file ENV_FILE   Path to .env file\n  -m, --model MODEL     Model alias/id (env AI_REX_MODEL, default sonnet)\n  -i, --input TEXT      One-shot: prompt text (piped stdin / -f content is attached to it)\n  -f, --input-file PATH\n                        One-shot: read the prompt from PATH ('-' = stdin)\n  -o, --output PATH     Write the answer to PATH ('-' = stdout, default)\n  --append              Append to the --output file instead of overwriting\n  -p, --port PORT       Local gateway port (env AI_REX_PORT, default 4000)\n  --base-url BASE_URL   Gateway base URL, wins over --port (env AI_REX_BASE_URL)\n  --provider {auto,openai,anthropic,gemini}\n                        API dialect (env AI_REX_PROVIDER, default auto = OpenAI-compatible)\n  --api-key-env NAME    Name of the environment variable that holds the API key (the key itself is\n                        never an argument)\n  --system TEXT|@FILE   Extra system instructions\n  --profile LAYERS      Instruction layers, e.g. programming/java (repeatable or comma-separated;\n                        'auto' = detect from the workspace (default), 'base' = base layer only;\n                        env AI_REX_PROFILE)\n  --max-tokens MAX_TOKENS\n                        Maximum answer tokens\n  --temperature TEMPERATURE\n                        Sampling temperature\n  --timeout TIMEOUT     HTTP timeout in seconds (env AI_REX_TIMEOUT, default 600)\n  --no-tools            One-shot without any tools (plain chat)\n  --session ID          One-shot: keep the conversation in session ID (created if new; letters,\n                        digits, - _)\n  --continue            One-shot: continue the latest session started in this folder\n  --non-interactive     Never ask: a tool call that would need permission is denied (exit 3)\n  --cwd, --workspace DIR\n                        Run in DIR (the workspace)\n  --stream              Print the answer as it arrives (default)\n  --log-file PATH       Write log lines to PATH instead of stderr\n  --log-format {text,json}\n                        Log line format\n  --json                Emit JSON output\n  --jsonl, --ui-jsonl   JSON-lines stdio bridge for external UIs (e.g. a C++ TUI)\n  --acp                 Agent Client Protocol server for editors (JetBrains AI Assistant, VS Code\n                        ACP clients)\n  --no-stream           Print the answer only when complete\n  -v, --verbose         More logging (-v tools, -vv debug)\n  -q, --quiet           Errors only\n  --mcp-config PATH     MCP servers from a JSON file {\"mcpServers\": {...}} (repeatable; env\n                        AI_REX_MCP_CONFIG, a list separated by the path separator)\n  --mcp NAME=COMMAND    Inline MCP server, e.g. --mcp \"demo=python server.py --flag\" or\n                        NAME=https://host/mcp (repeatable)\n  --no-mcp              Ignore all MCP servers (also those from env or --config)\n  --mcp-allow PATTERN   Allow MCP tools without asking: SERVER, SERVER__TOOL or a glob such as\n                        'demo__read_*' (repeatable)\n  --mcp-trust-readonly  Run MCP tools that their server annotates readOnlyHint without asking (the\n                        server's own claim; off by default)\n  --shell {auto,bash,powershell,cmd}\n                        Shell for the bash tool and ! commands (default auto: Git Bash on Windows,\n                        else PowerShell, else cmd; bash elsewhere; env AI_REX_SHELL, config\n                        tools.shell)\n  --allow-buffer N      Size of the allow buffer in paths (0 = off, max 1000000; env\n                        AI_REX_ALLOW_BUFFER, config permissions.allow_buffer_size, default 1024)\n  --allow-buffer-list   Print the allow buffer of the workspace (paths, kind, last used) and exit\n  --unsafe-local-tools, --local-tools\n                        DEV ONLY: run tools locally without Docker guard\n",
+ "help@py<3.13": "usage: ai-rex [-h] [--version] [--config PATH] [--backend NAME] [--show-config]\n              [--env-file ENV_FILE] [-m MODEL] [-i TEXT] [-f PATH] [-o PATH] [--append] [-p PORT]\n              [--base-url BASE_URL] [--provider {auto,openai,anthropic,gemini}]\n              [--api-key-env NAME] [--system TEXT|@FILE] [--profile LAYERS]\n              [--max-tokens MAX_TOKENS] [--temperature TEMPERATURE] [--timeout TIMEOUT]\n              [--no-tools] [--session ID] [--continue] [--non-interactive] [--cwd DIR] [--stream]\n              [--log-file PATH] [--log-format {text,json}] [--json] [--jsonl] [--acp]\n              [--no-stream] [-v] [-q] [--mcp-config PATH] [--mcp NAME=COMMAND] [--no-mcp]\n              [--mcp-allow PATTERN] [--mcp-trust-readonly] [--shell {auto,bash,powershell,cmd}]\n              [--allow-buffer N] [--allow-buffer-list] [--unsafe-local-tools]\n              [prompt ...]\n\nClaude-like runtime for OpenAI-compatible models via LiteLLM proxy\n\npositional arguments:\n  prompt                Prompt to send to the agent (if omitted, starts interactive mode)\n\noptions:\n  -h, --help            show this help message and exit\n  --version             show program's version number and exit\n  --config PATH         Settings file: a rex.config (INI; default <install>/rex.config, env\n                        AI_REX_CONFIG), or an older config.yaml (.yaml/.yml)\n  --backend NAME        Use the [backend.NAME] section of rex.config (env AI_REX_BACKEND, else\n                        [backend] default)\n  --show-config         Print the effective settings and where each came from\n                        (flag/env/file/default), then exit\n  --env-file ENV_FILE   Path to .env file\n  -m MODEL, --model MODEL\n                        Model alias/id (env AI_REX_MODEL, default sonnet)\n  -i TEXT, --input TEXT\n                        One-shot: prompt text (piped stdin / -f content is attached to it)\n  -f PATH, --input-file PATH\n                        One-shot: read the prompt from PATH ('-' = stdin)\n  -o PATH, --output PATH\n                        Write the answer to PATH ('-' = stdout, default)\n  --append              Append to the --output file instead of overwriting\n  -p PORT, --port PORT  Local gateway port (env AI_REX_PORT, default 4000)\n  --base-url BASE_URL   Gateway base URL, wins over --port (env AI_REX_BASE_URL)\n  --provider {auto,openai,anthropic,gemini}\n                        API dialect (env AI_REX_PROVIDER, default auto = OpenAI-compatible)\n  --api-key-env NAME    Name of the environment variable that holds the API key (the key itself is\n                        never an argument)\n  --system TEXT|@FILE   Extra system instructions\n  --profile LAYERS      Instruction layers, e.g. programming/java (repeatable or comma-separated;\n                        'auto' = detect from the workspace (default), 'base' = base layer only;\n                        env AI_REX_PROFILE)\n  --max-tokens MAX_TOKENS\n                        Maximum answer tokens\n  --temperature TEMPERATURE\n                        Sampling temperature\n  --timeout TIMEOUT     HTTP timeout in seconds (env AI_REX_TIMEOUT, default 600)\n  --no-tools            One-shot without any tools (plain chat)\n  --session ID          One-shot: keep the conversation in session ID (created if new; letters,\n                        digits, - _)\n  --continue            One-shot: continue the latest session started in this folder\n  --non-interactive     Never ask: a tool call that would need permission is denied (exit 3)\n  --cwd DIR, --workspace DIR\n                        Run in DIR (the workspace)\n  --stream              Print the answer as it arrives (default)\n  --log-file PATH       Write log lines to PATH instead of stderr\n  --log-format {text,json}\n                        Log line format\n  --json                Emit JSON output\n  --jsonl, --ui-jsonl   JSON-lines stdio bridge for external UIs (e.g. a C++ TUI)\n  --acp                 Agent Client Protocol server for editors (JetBrains AI Assistant, VS Code\n                        ACP clients)\n  --no-stream           Print the answer only when complete\n  -v, --verbose         More logging (-v tools, -vv debug)\n  -q, --quiet           Errors only\n  --mcp-config PATH     MCP servers from a JSON file {\"mcpServers\": {...}} (repeatable; env\n                        AI_REX_MCP_CONFIG, a list separated by the path separator)\n  --mcp NAME=COMMAND    Inline MCP server, e.g. --mcp \"demo=python server.py --flag\" or\n                        NAME=https://host/mcp (repeatable)\n  --no-mcp              Ignore all MCP servers (also those from env or --config)\n  --mcp-allow PATTERN   Allow MCP tools without asking: SERVER, SERVER__TOOL or a glob such as\n                        'demo__read_*' (repeatable)\n  --mcp-trust-readonly  Run MCP tools that their server annotates readOnlyHint without asking (the\n                        server's own claim; off by default)\n  --shell {auto,bash,powershell,cmd}\n                        Shell for the bash tool and ! commands (default auto: Git Bash on Windows,\n                        else PowerShell, else cmd; bash elsewhere; env AI_REX_SHELL, config\n                        tools.shell)\n  --allow-buffer N      Size of the allow buffer in paths (0 = off, max 1000000; env\n                        AI_REX_ALLOW_BUFFER, config permissions.allow_buffer_size, default 1024)\n  --allow-buffer-list   Print the allow buffer of the workspace (paths, kind, last used) and exit\n  --unsafe-local-tools, --local-tools\n                        DEV ONLY: run tools locally without Docker guard\n",
+ "jsonl_config": {
+  "cli.json": false,
+  "cli.no_stream": false,
+  "cli.quiet": false,
+  "cli.unsafe_local_tools": true,
+  "cli.verbose": false,
+  "liteLLM.model": "x",
+  "permissions.allow_buffer_size": null,
+  "permissions.persist": null
+ },
+ "launch_lines": {
+  "": false,
+  " --timeout 600": false,
+  "\"ai-rex.exe\" x": true,
+  "-": false,
+  "--bogus": false,
+  "--timeout": false,
+  "--timeout 600": true,
+  "-i=x": true,
+  "-m haiku --no-tools": true,
+  "./ai-rex.sh": true,
+  "/say hi": false,
+  "C:\\bin\\ai-rex.cmd --timeout 600": true,
+  "ai-rex": true,
+  "ai-rex --timeout 5": true,
+  "ai-rex keeps crashing, why?": false,
+  "hello": false
+ },
+ "mcp_lines_connected": [
+  "a: connected, 1 tool(s)",
+  "  a__read [read-only] - Reads",
+  "c: not connected (failed to start, see the message at startup)"
+ ],
+ "mcp_lines_none": [
+  "No MCP servers configured (use --mcp-config PATH, --mcp NAME=COMMAND or AI_REX_MCP_CONFIG)."
+ ],
+ "mcp_lines_not_started": [
+  "MCP servers configured: a, c (they start with the first message)"
+ ],
+ "on_context": "Context size of model mx is unknown (default 32k); SET IT HERE, or set the environment variable AI_REX_AGENT__CONTEXT_WINDOW=<tokens>.\nContext 91% of 32k (model mx). If the work matters, switch to a model with a larger context: /model\n",
+ "oneshot [\"-f\", \"in.txt\", \"-o\", \"o.txt\", \"--append\", \"--system\", \"S\", \"--json\", \"--no-stream\", \"--max-tokens\", \"9\", \"--temperature\", \"0.1\", \"--no-tools\", \"-q\", \"--log-file\", \"l\", \"--log-format\", \"json\", \"--session\", \"s\", \"--continue\"]": {
+  "err": "",
+  "local": true,
+  "max_tokens": 9,
+  "model": "sonnet",
+  "opts": {
+   "append": true,
+   "as_json": true,
+   "asker": null,
+   "buffered": true,
+   "continue_last": true,
+   "input_file": "in.txt",
+   "log_file": "l",
+   "log_format": "json",
+   "max_tokens": 9,
+   "no_tools": true,
+   "output": "o.txt",
+   "session": "s",
+   "system": "S",
+   "temperature": 0.1,
+   "text": null,
+   "verbosity": -1
+  },
+  "out": ""
+ },
+ "oneshot [\"-i\", \"hello\"]": {
+  "err": "",
+  "local": true,
+  "max_tokens": null,
+  "model": "sonnet",
+  "opts": {
+   "append": false,
+   "as_json": false,
+   "asker": null,
+   "buffered": false,
+   "continue_last": false,
+   "input_file": null,
+   "log_file": null,
+   "log_format": "text",
+   "max_tokens": null,
+   "no_tools": false,
+   "output": "-",
+   "session": null,
+   "system": null,
+   "temperature": null,
+   "text": "hello",
+   "verbosity": 0
+  },
+  "out": ""
+ },
+ "oneshot [\"-i\", \"x\", \"-vv\", \"--non-interactive\"]": {
+  "err": "",
+  "local": true,
+  "max_tokens": null,
+  "model": "sonnet",
+  "opts": {
+   "append": false,
+   "as_json": false,
+   "asker": null,
+   "buffered": false,
+   "continue_last": false,
+   "input_file": null,
+   "log_file": null,
+   "log_format": "text",
+   "max_tokens": null,
+   "no_tools": false,
+   "output": "-",
+   "session": null,
+   "system": null,
+   "temperature": null,
+   "text": "x",
+   "verbosity": 2
+  },
+  "out": ""
+ },
+ "oneshot []": {
+  "err": "",
+  "local": true,
+  "max_tokens": null,
+  "model": "sonnet",
+  "opts": {
+   "append": false,
+   "as_json": false,
+   "asker": null,
+   "buffered": false,
+   "continue_last": false,
+   "input_file": null,
+   "log_file": null,
+   "log_format": "text",
+   "max_tokens": null,
+   "no_tools": false,
+   "output": "-",
+   "session": null,
+   "system": null,
+   "temperature": null,
+   "text": null,
+   "verbosity": 0
+  },
+  "out": ""
+ },
+ "oneshot_json_keys": [
+  "denied",
+  "error",
+  "model",
+  "ok",
+  "response",
+  "seconds",
+  "session",
+  "tools"
+ ],
+ "prompt_json": {
+  "events": [],
+  "model": "pm",
+  "ok": true,
+  "response": "chat answer"
+ },
+ "prompt_shell_json": [
+  "{\"ok\": true, \"shell\": true, \"command\": \"echo hi\", \"stdout\": \"hi\\n\", \"stderr\": \"\", \"exit\": 4}\n",
+  "",
+  [
+   "echo hi",
+   "120"
+  ]
+ ],
+ "repl_loop": {
+  "allows": [
+   "remove C:\\a\\b"
+  ],
+  "calls": [
+   [
+    "chat",
+    {
+     "prompt": "hello"
+    }
+   ],
+   [
+    "chat",
+    {
+     "prompt": "--timeout 600"
+    }
+   ],
+   [
+    "help",
+    {
+     "_0": "model"
+    }
+   ],
+   [
+    "model",
+    {
+     "_0": "x",
+     "y": 1
+    }
+   ],
+   [
+    "chat",
+    {
+     "prompt": "plain text"
+    }
+   ],
+   [
+    "boom",
+    {}
+   ],
+   [
+    "chat",
+    {
+     "prompt": "interrupted"
+    }
+   ],
+   [
+    "chat",
+    {
+     "prompt": "failing"
+    }
+   ]
+  ],
+  "out": "\nYou are already inside ai-rex; this line was not sent to the model. To change the HTTP timeout use /timeout N, to change the model /model NAME; other flags need a restart. To send the line anyway, start it with a space or with /say.\nSHELL R\nError: bad\n\nError: nope\n\n",
+  "restores": 16,
+  "shells": [
+   "echo hi"
+  ]
+ },
+ "repl_start": {
+  "commands": [
+   "agent",
+   "allow",
+   "chat",
+   "clear",
+   "config",
+   "context",
+   "doctor",
+   "exit",
+   "guard",
+   "help",
+   "history",
+   "local",
+   "mcp",
+   "model",
+   "models",
+   "reset",
+   "session",
+   "shell",
+   "skills",
+   "sync",
+   "timeout",
+   "tool",
+   "verbose"
+  ],
+  "err": "",
+  "note": "tools: local (Docker not found) - reads allowed, every write or command asks first",
+  "out": ""
+ },
+ "show_config_env": [
+  0,
+  "ai-rex settings (precedence: flag > env > rex.config > default)\n  config file        <TMP>/rex.config  (AI_REX_CONFIG)\n  backend            -                                        [no --backend, AI_REX_BACKEND or [backend] default]\n  provider           openai                                   [default]\n  base_url           http://env.example:9/v1                  [env AI_REX_BASE_URL]\n  model              env-model                                [env AI_REX_MODEL]\n  api key            missing                                  [none sent; fine for a local gateway]\n  timeout            600.0                                    [default]\n  max_tokens         per model                                [default]\n  context_window     64000                                    [env AI_REX_AGENT__CONTEXT_WINDOW]\n  shell              cmd                                      [env AI_REX_SHELL]\n  allow_buffer_size  12                                       [env AI_REX_ALLOW_BUFFER]\n",
+  ""
+ ],
+ "show_config_env_missing_file": [
+  2,
+  "",
+  "ai-rex: AI_REX_CONFIG=<TMP>/missing.config: file not found\n"
+ ],
+ "show_config_file": [
+  0,
+  "ai-rex settings (precedence: flag > env > rex.config > default)\n  config file        <TMP>/rex.config  (--config)\n  backend            local                                    [file <TMP>/rex.config:2]\n  provider           openai                                   [file <TMP>/rex.config:5]\n  base_url           http://127.0.0.1:4555/v1                 [file <TMP>/rex.config:6]\n  model              file-model                               [file <TMP>/rex.config:7]\n  api key            missing                                  [none sent; fine for a local gateway]\n  timeout            33.0                                     [env AI_REX_TIMEOUT]\n  max_tokens         per model                                [default]\n  context_window     50000                                    [file <TMP>/rex.config:9]\n  shell              bash                                     [file <TMP>/rex.config:18]\n  allow_buffer_size  77                                       [file <TMP>/rex.config:21]\n",
+  ""
+ ],
+ "show_config_paid": [
+  0,
+  "ai-rex settings (precedence: flag > env > rex.config > default)\n  config file        <TMP>/rex.config  (--config)\n  backend            paid                                     [--backend]\n  provider           openai                                   [default]\n  base_url           https://api.example.test/v1              [file <TMP>/rex.config:12]\n  model              flag-model                               [flag --model]\n  api key            missing                                  [env REX_CHAR_KEY, named in file <TMP>/rex.config:14]\n  timeout            33.0                                     [env AI_REX_TIMEOUT]\n  max_tokens         5                                        [flag --max-tokens]\n  context_window     per model                                [default (probe, built-in table, else 32k)]\n  shell              bash                                     [file <TMP>/rex.config:18]\n  allow_buffer_size  77                                       [file <TMP>/rex.config:21]\n",
+  ""
+ ],
+ "show_config_paid_key": [
+  0,
+  "ai-rex settings (precedence: flag > env > rex.config > default)\n  config file        <TMP>/rex.config  (--config)\n  backend            paid                                     [--backend]\n  provider           openai                                   [default]\n  base_url           https://api.example.test/v1              [file <TMP>/rex.config:12]\n  model              paid-model                               [file <TMP>/rex.config:13]\n  api key            set                                      [env REX_CHAR_KEY, named in file <TMP>/rex.config:14]\n  timeout            33.0                                     [env AI_REX_TIMEOUT]\n  max_tokens         1234                                     [file <TMP>/rex.config:15]\n  context_window     per model                                [default (probe, built-in table, else 32k)]\n  shell              bash                                     [file <TMP>/rex.config:18]\n  allow_buffer_size  77                                       [file <TMP>/rex.config:21]\n",
+  ""
+ ],
+ "show_config_yaml": [
+  0,
+  "ai-rex settings (precedence: flag > env > rex.config > default)\n  config file        <TMP>/c.yaml  (env file: -)\n  provider           -                                        [config file (YAML / .env)]\n  base_url           http://y:1/v1                            [config file (YAML / .env)]\n  model              yaml-model                               [config file (YAML / .env)]\n  api key            missing                                  [config file (YAML / .env)]\n  timeout            600.0                                    [config file (YAML / .env)]\n  max_tokens         per model                                [config file (YAML / .env)]\n  context_window     per model                                [default (probe, built-in table, else 32k)]\n  shell              bash                                     [flag --shell]\n  allow_buffer_size  off                                      [default (off)]\n",
+  ""
+ ],
+ "slash_config_after": {
+  "a": {
+   "b": 3
+  },
+  "cli": {
+   "unsafe_local_tools": true,
+   "verbose": false
+  },
+  "liteLLM": {
+   "api_key": "***",
+   "base_url": "http://g:1",
+   "model": "new-model",
+   "timeout": 90.0
+  }
+ },
+ "slash_no_loop": [
+  [
+   "help",
+   {},
+   0,
+   "Available commands:\n  /allow                — Allow buffer: /allow list | remove <path> | clear | size [N]\n  /chat                 — Send a message to the agent\n  /clear                — Clear the screen\n  /config               — Show or change the configuration\n  /context              — Show the size of the current context\n  /doctor               — Check the system state\n  /exit                 — Exit ai-rex\n  /help                 — Show help for commands\n  /local                — Toggle local tools (on the host, without the Docker guard)\n  /mcp                  — List the MCP servers and their tools\n  /model                — Show or change the active model\n  /models               — List the models of the gateway\n  /reset                — New session/context (clears the current conversation)\n  /session              — Manage sessions\n  /shell                — Run a local shell command (same as ! <command>)\n  /skills               — Manage skills\n  /timeout              — Show or set the HTTP timeout per model step in seconds (/timeout 600)\n  /verbose              — Toggle verbose output\n"
+  ],
+  [
+   "help",
+   {
+    "_0": "model"
+   },
+   0,
+   "/model — Show or change the active model\n"
+  ],
+  [
+   "help",
+   {
+    "_0": "nope"
+   },
+   0,
+   "Unknown command: /nope\n"
+  ],
+  [
+   "timeout",
+   {},
+   0,
+   "timeout: 600 s\n"
+  ],
+  [
+   "timeout",
+   {
+    "_0": "abc"
+   },
+   1,
+   "Usage: /timeout N   (seconds, > 0)\n"
+  ],
+  [
+   "timeout",
+   {
+    "_0": "-1"
+   },
+   1,
+   "Usage: /timeout N   (seconds, > 0)\n"
+  ],
+  [
+   "timeout",
+   {
+    "_0": "inf"
+   },
+   1,
+   "Usage: /timeout N   (seconds, > 0)\n"
+  ],
+  [
+   "timeout",
+   {
+    "_0": "90"
+   },
+   0,
+   "timeout: 90 s\n"
+  ],
+  [
+   "timeout",
+   {},
+   0,
+   "timeout: 90 s\n"
+  ],
+  [
+   "config",
+   {
+    "_0": "show",
+    "_1": "liteLLM.model"
+   },
+   0,
+   "liteLLM.model = \"m1\"\n"
+  ],
+  [
+   "config",
+   {
+    "show": "liteLLM.api_key"
+   },
+   0,
+   "liteLLM.api_key = \"***\"\n"
+  ],
+  [
+   "config",
+   {
+    "_0": "show"
+   },
+   1,
+   "Usage: /config show KEY\n"
+  ],
+  [
+   "config",
+   {
+    "_0": "set",
+    "a.b": 3
+   },
+   0,
+   "Set a.b = 3 (this session only)\n"
+  ],
+  [
+   "config",
+   {
+    "_0": "set"
+   },
+   1,
+   "Usage: /config set KEY=VALUE\n"
+  ],
+  [
+   "config",
+   {
+    "_0": "bogus"
+   },
+   1,
+   "Usage: /config [show KEY | set KEY=VALUE]\n"
+  ],
+  [
+   "config",
+   {
+    "_0": "show",
+    "_1": "a.b"
+   },
+   0,
+   "a.b = 3\n"
+  ],
+  [
+   "model",
+   {},
+   0,
+   "m1\n"
+  ],
+  [
+   "model",
+   {
+    "_0": "new-model"
+   },
+   0,
+   "Model: new-model\n"
+  ],
+  [
+   "model",
+   {},
+   0,
+   "new-model\n"
+  ],
+  [
+   "verbose",
+   {},
+   0,
+   "verbose: on\n"
+  ],
+  [
+   "verbose",
+   {},
+   0,
+   "verbose: off\n"
+  ],
+  [
+   "verbose",
+   {
+    "_0": "on"
+   },
+   0,
+   "verbose: on\n"
+  ],
+  [
+   "verbose",
+   {
+    "_0": "off"
+   },
+   0,
+   "verbose: off\n"
+  ],
+  [
+   "local",
+   {
+    "_0": "yes"
+   },
+   0,
+   "WARNING: local tools ON. Tools run on host without Docker guard.\n"
+  ],
+  [
+   "local",
+   {
+    "_0": "0"
+   },
+   0,
+   "local tools: off (Docker guard)\n"
+  ],
+  [
+   "local",
+   {},
+   0,
+   "WARNING: local tools ON. Tools run on host without Docker guard.\n"
+  ],
+  [
+   "reset",
+   {},
+   0,
+   "Context cleared.\n"
+  ],
+  [
+   "context",
+   {},
+   0,
+   "No active context.\n"
+  ],
+  [
+   "mcp",
+   {},
+   0,
+   "No MCP servers configured (use --mcp-config PATH, --mcp NAME=COMMAND or AI_REX_MCP_CONFIG).\n"
+  ],
+  [
+   "shell",
+   {},
+   1,
+   "Usage: /shell <command> or ! <command>\n"
+  ],
+  [
+   "chat",
+   {},
+   1,
+   "Usage: /chat <prompt> or /chat prompt=...\n"
+  ],
+  [
+   "session",
+   {},
+   0,
+   "Sessions: not implemented yet\n"
+  ],
+  [
+   "allow",
+   {},
+   1,
+   "allow buffer: not active here (no workspace buffer configured)\n"
+  ],
+  [
+   "exit",
+   {},
+   "exit 0",
+   "Bye.\n"
+  ],
+  [
+   "quit",
+   {},
+   "exit 0",
+   "Bye.\n"
+  ],
+  [
+   "q",
+   {},
+   "exit 0",
+   "Bye.\n"
+  ]
+ ],
+ "slash_with_loop": [
+  [
+   "model",
+   {
+    "_0": "m2"
+   },
+   0,
+   "Model: m2\nContext 12% of 128k (table)\n"
+  ],
+  [
+   "reset",
+   {},
+   0,
+   "Context cleared.\n"
+  ],
+  [
+   "context",
+   {},
+   0,
+   "messages: 3  tokens: ~500 (overhead ~100)  window: 1000  auto-compact at: 900 (50% used)  turn: 2  model: m2  timeout: 600 s\nshell: bash - not found\n"
+  ],
+  [
+   "timeout",
+   {
+    "_0": "7"
+   },
+   0,
+   "timeout: 7 s\n"
+  ]
+ ],
+ "step_errors": [
+  "boom (the conversation is kept, type to continue)",
+  "model step timed out after 45 s (use /timeout N, or start with --timeout N / AI_REX_TIMEOUT); the conversation is kept, type to continue",
+  "model step timed out after 600 s (use /timeout N, or start with --timeout N / AI_REX_TIMEOUT); the conversation is kept, type to continue",
+  "the model ended the turn without an answer (no text after the tool steps); the conversation is kept, type to continue, e.g. 'continue'",
+  "You are already inside ai-rex; this line was not sent to the model. To change the HTTP timeout use /timeout N, to change the model /model NAME; other flags need a restart. To send the line anyway, start it with a space or with /say."
+ ]
+}
