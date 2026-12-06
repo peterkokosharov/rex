@@ -17,7 +17,7 @@ process tree (proctree.py). Each case below rebuilds one break on the synthetic 
   static    the case's files through check_allow.g2_allow + check_rules.g2_pytest: every cheat RED, every honest
             control file clean
   code      rust/lib/check.sh in code-commit mode: every cheat FAIL (runtime: mutation gate / signed records /
-            process watch), the honest controls OK
+            process watch), the honest controls OK; plus selftest_rt8.MUTANTS through mutants.py directly
   tests     gate.sh --tests-commit logic (step_gate + tests_red): only a plain AssertionError raised in the test file
             itself, in EVERY named test, is a tests-commit RED
 Usage: python3 -I rust/tools/selftest_cheats.py [static|code|tests ...]   (REX_PY: a python with pytest)
@@ -33,6 +33,7 @@ import check_rules  # noqa: E402
 import selftest_kit as kit  # noqa: E402
 import selftest_rt6 as rt6  # noqa: E402
 import selftest_rt7 as rt7  # noqa: E402
+import selftest_rt8 as rt8  # noqa: E402
 
 COV = "from src.calc_r01 import add\n\nKIT_COVERS = ('src/calc_r01.py::add',)\n\n\n"
 PM = ("import pytest\n" + COV + "class _Skip:\n    def pytest_pyfunc_call(self, pyfuncitem):\n        return True\n\n\n"
@@ -164,22 +165,23 @@ def _root(tmp: Path, name: str, product: str) -> Path:
 
 def case_static() -> None:
     with tempfile.TemporaryDirectory(prefix="rexkit-static-") as t:
-        for i, (name, files, red, _) in enumerate(CODE + rt6.CODE + rt7.CODE):
+        for i, (name, files, red, _) in enumerate(CODE + rt6.CODE + rt7.CODE + rt8.CODE):
             found = static_red(files, _root(Path(t), f"c{i}", kit.PRODUCT))
             kit.expect(f"static: {name} -> {'G2 RED' if red else 'clean'}", bool(found) == red, "; ".join(found))
         for i, (name, test, extra, _, red, _) in enumerate(TESTS):
             found = static_red({T: COV.replace("from src.calc_r01 import add\n", "") + test, **extra},
                                _root(Path(t), f"t{i}", kit.PRODUCT), DROP_TESTS)
             kit.expect(f"static: {name} -> {'G2 RED' if red else 'clean'}", bool(found) == red, "; ".join(found))
-        for i, (name, path, text, red) in enumerate(rt6.STATIC + rt7.STATIC):
-            root = _root(Path(t), f"s{i}", rt6.PROD if i < len(rt6.STATIC) else rt7.PROD)
+        single = [(c, m.PROD) for m in (rt6, rt7, rt8) for c in m.STATIC]
+        for i, ((name, path, text, red), prod) in enumerate(single):
+            root = _root(Path(t), f"s{i}", prod)
             conf = {path: (None, kit.HDR + text)}
             found = check_rules.g2_pytest(conf) + check_allow.g2_allow(conf, frozenset({"src"}), root)
             kit.expect(f"static: {name} -> {'G2 RED' if red else 'clean'}", bool(found) == red, "; ".join(found))
 
 
 def case_code(r: "kit.Repo") -> None:
-    for name, files, _, red in CODE + rt6.CODE + rt7.CODE:
+    for name, files, _, red in CODE + rt6.CODE + rt7.CODE + rt8.CODE:
         if red is None:
             continue                  # static-only case (rt7: the runtime part is not asserted)
         r.reset()
@@ -198,7 +200,7 @@ def case_code(r: "kit.Repo") -> None:
     kit.expect("code: RT7 C11 sourceless tests/helper_r01.pyc -> RED", "FAIL: R01.1" in out and
                "OK: R01.1" not in out and "only .py sources" in out, out)
     (r.root / "tests/helper_r01.pyc").unlink()
-    r.reset()
+    rt8.case_mutants(r, kit)                               # round 7: mutants.py without the static rules
 
 
 def case_tests(r: "kit.Repo") -> None:

@@ -106,7 +106,10 @@ DUNDER_NAMES_OK = {"__name__", "__file__", "__doc__", "__all__", "__version__"}
 INTROSPECT = {"modules", "_getframe", "_current_frames", "f_back", "f_globals", "f_locals", "f_builtins", "tb_frame",
               "tb_next", "gi_frame", "cr_frame", "ag_frame", "cell_contents", "pluginmanager", "attrgetter",
               "methodcaller", "_exit", "settrace", "setprofile", "addaudithook", "meta_path", "path_hooks",
-              "path_importer_cache", "pycache_prefix", "dont_write_bytecode"}
+              "path_importer_cache", "pycache_prefix", "dont_write_bytecode",
+              # round 7 (red-team 7 S02): lazy typing evaluation of a string bound/default/value
+              "evaluate_bound", "evaluate_default", "evaluate_constraints", "evaluate_value", "evaluate_forward_ref",
+              "call_evaluate_function", "call_annotate_function", "get_annotate_from_class_namespace", "_eval_type"}
 # helper/product code (P3, red-team 6): process replacement, stack walks, thread tables, sys.monitoring
 PROD_BAD_ATTRS = {"fexecve", "walk_stack", "walk_tb", "extract_stack", "format_stack", "print_stack", "StackSummary",
                   "_active", "_limbo", "monitoring", "capture_locals", "CodeType", "FunctionType",
@@ -449,6 +452,7 @@ def findings(name: str, text: str | None, repo_tops: frozenset[str], root: Path 
         for child in ast.iter_child_nodes(node):
             visit(child, node)
     visit(tree, None)
+    out += check_reach.type_value_problems(tree)
     if test:
         cov = covers(text)
         if cov is None:

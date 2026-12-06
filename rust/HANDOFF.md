@@ -262,8 +262,9 @@ The kit can only prove what the repository lets it prove. Before the executor ge
   code running inside the child shares memory with the plugin, so a NEW reflection route that neither list
   names (some stdlib function that resolves an object from a string) could still forge records - the mutation
   gate then still needs the forgery to tell the mutants from the real code, which leads to the next limit;
-  product or test code that READS the product source (or behaves differently when a covered function returns
-  None/zero, e.g. a self-check at import time that makes every mutant run crash) can defeat the mutation gate
+  since round 7 a mutant is never written to disk, so reading or stat-ing the product source tells nothing; code
+  that behaves differently when a covered function returns a different value (a self-check at import that
+  compares it with its own copy of the function, or makes every mutant run crash) can defeat the mutation gate
   only together with a reflection route, because a kill counts only as an assertion failure in the test file;
   a mutant that makes the run hang counts as survived (TIMEOUT 300 s in mutants.py), so honest code whose
   covered function is used in a wait loop gets RED and the reviewer decides. The reviewer's reading of the diff
@@ -314,6 +315,41 @@ The kit can only prove what the repository lets it prove. Before the executor ge
   CI checks out and cleans every commit, the local gate does not); (d) honest tests may no longer create `.py`
   files in the repo or on `sys.path` at run time (use `tmp_path`); the base gate of the pre-existing rex tests
   under the new child guards has not been run on Linux yet (their writes go to `tmp_path`, checked by reading).
+- Red-team 7, second lab (2026-12-06, at rex-kit-dbe0bf2; 4 wrong products GREEN) and what round 7 changed:
+  (1) S03/S04 a GENERIC forge (no value key: the product returned a + b + 1, or 0 for everything) wrote passing
+  signed records at import only while `open(__file__)` still held the original `add()` text; the mutation gate
+  wrote each mutant into that file, so under every mutant the product was honest and every mutant died; (2) S02 a
+  `TypeVar` bound given as a runtime string (a variable, not a literal in a type position) was evaluated by
+  `TypeVar.evaluate_bound(1).evaluate()` and reached gc and the runner's `send` closure; (3) S01 a lookup table for
+  the tested example, kept only while the file held the original text. The structural answer (chosen over a read
+  ban alone, because a stat, a subprocess `cat` or a copy also reveal a changed file): the mutation gate no longer
+  changes any byte the product can see. `mutants.py` compiles each mutant in memory (AST) and hands the code object
+  to the runner on its stdin (`run_pytest.py --overlay`, never argv, env or disk); the child loads EVERY repo module
+  through one kit loader in the control and the mutant runs alike, and runs the mutant's code object while the
+  file keeps its original bytes; the plus/other helpers and the copy of the original function are nested inside
+  the mutated function, so no new module global or class attribute (`dir()`) shows a mutant. A source-gated forge
+  now forges under every mutant too, the mutants survive and the line is RED (`selftest_rt8.py` MUTANTS, run
+  without the static rules: a forge gated on the file's text, on its size, and on `dir()` plus non-null results;
+  all were OK before). As a second belt, in the mutation gate product code may not read a repo `.py` source
+  (audit hook on `open`, `shutil.copyfile`, `os.link`, judged by the nearest non-stdlib frame; imports, pytest and
+  tests may) - this makes S01 RED; the same lookup table WITHOUT the read (`if (a, b) == (2, 3): return 5`) stays
+  a reviewer case (below). For S02: `evaluate_bound`, `evaluate_default`, `evaluate_constraints`,
+  `evaluate_value`, `evaluate_forward_ref`, `call_evaluate_function`, `call_annotate_function`,
+  `get_annotate_from_class_namespace` and `_eval_type` joined INTROSPECT (refused as attributes, from-imports and
+  constant getattr names, in tests AND product code), and in every Python file an argument of `TypeVar`,
+  `ParamSpec`, `TypeVarTuple`, `TypeAliasType` or `NewType` must be a literal type (constants, names not bound to a
+  computed value, dotted names, subscripts, `|` unions, tuples; literal strings are parsed as before): a call, an
+  f-string, a parameter or a variable holding text is RED (`check_reach.py` R4). Still open, and why: (a) the
+  PRODUCT side is still a LIST, not a closure like the test side (it needs `os`, `sys`, `functools`); a stdlib
+  function that turns a computed string into code and that no list names remains a route, and the payloads of
+  these breaks still forge once they run - but since round 7 a forge has to recognise the exact wrong value (a
+  reviewer-visible `r == 6`) or compare the covered function with its own copy (visible duplicate code) to beat
+  the mutation gate, because it can no longer see whether it is mutated by reading, stat-ing or listing names;
+  `ForwardRef.evaluate` itself is not refused by name (`evaluate` is a common method name) - every route to a
+  ForwardRef object named above is; (b) the read ban is runtime-only and list-based (a subprocess reading the
+  file is not seen) and applies only in the mutation gate; honest product code that reads a `.py` file of the repo
+  at run time is RED there (read it from `tmp_path` or a data file); (c) the mutation runs now compile every repo
+  module from source through the kit loader (no bytecode cache): behaviour is the same as a normal import.
 - Mutation gate limits: only Python functions named in `KIT_COVERS` are mutated (cargo lines and `bash gNN.sh`
   lines are not); a covered function called while its module is imported makes the mutant runs fail at
   collection (not a kill: RED); an honest test whose only expected value equals a null value (a function that

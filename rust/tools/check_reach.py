@@ -188,3 +188,60 @@ def problems(tree: ast.Module, allowed, stdlib, root: Path) -> list[tuple[int, s
             out.append((getattr(node, "lineno", 0), why))
         todo.extend((c, node) for c in ast.iter_child_nodes(node))
     return sorted(out)
+
+
+# ---- R4 typing values (round 7) ----------------------------------------------------------------------------------
+# A TypeVar/ParamSpec/TypeVarTuple/TypeAliasType/NewType keeps a string bound, default or value and evaluates it as
+# code later (TypeVar.evaluate_bound(...).evaluate(), red-team 7 S02). A literal string there is parsed and judged
+# by check_allow.TypeStrings; a COMPUTED value (a call, an f-string, a variable holding text) is refused here, in
+# every Python file. Only type shapes pass: names not bound to computed values, dotted names, subscripts, `|` unions,
+# tuples/lists of those and constants.
+TYPE_PARAM_CALLS = {"TypeVar", "ParamSpec", "TypeVarTuple", "TypeAliasType", "NewType"}
+
+
+def _type_shape(node: ast.AST, computed: set[str]) -> bool:
+    if isinstance(node, ast.Constant):
+        return not isinstance(node.value, (str, bytes))
+    if isinstance(node, ast.Name):
+        return node.id not in computed
+    if isinstance(node, ast.Attribute):
+        return _type_shape(node.value, computed)
+    if isinstance(node, ast.Subscript):
+        return _type_shape(node.value, computed) and _type_shape(node.slice, computed)
+    if isinstance(node, ast.BinOp):
+        return isinstance(node.op, ast.BitOr) and _type_shape(node.left, computed) and \
+            _type_shape(node.right, computed)
+    if isinstance(node, (ast.Tuple, ast.List)):
+        return all(_type_shape(e, computed) for e in node.elts)
+    return False
+
+
+def _computed_names(tree: ast.Module) -> set[str]:
+    """Names some code binds to a value that is not a type shape: parameters, loop/with/walrus targets, augmented
+    assignments, and assignments of anything else (a string, a call, a join)."""
+    out: set[str] = set()
+    for n in ast.walk(tree):
+        if isinstance(n, ast.arg):
+            out.add(n.arg)
+        elif isinstance(n, (ast.For, ast.AsyncFor, ast.comprehension, ast.AugAssign, ast.NamedExpr)):
+            out |= {t.id for t in ast.walk(n.target) if isinstance(t, ast.Name)}
+        elif isinstance(n, ast.withitem) and n.optional_vars is not None:
+            out |= {t.id for t in ast.walk(n.optional_vars) if isinstance(t, ast.Name)}
+        elif isinstance(n, (ast.Assign, ast.AnnAssign)) and n.value is not None and not \
+                (_type_shape(n.value, set()) or (isinstance(n.value, ast.Call) and
+                                                 _dotted(n.value.func).rsplit(".", 1)[-1] in TYPE_PARAM_CALLS)):
+            for t in (n.targets if isinstance(n, ast.Assign) else [n.target]):
+                out |= {x.id for x in ast.walk(t) if isinstance(x, ast.Name)}
+    return out
+
+
+def type_value_problems(tree: ast.Module) -> list[tuple[int, str]]:
+    """R4 for a parsed file (after check_allow.TypeStrings turned literal type strings into expressions)."""
+    computed, out = _computed_names(tree), []
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Call) and _dotted(n.func).rsplit(".", 1)[-1] in TYPE_PARAM_CALLS:
+            bad = [a for a in n.args[1:] + [k.value for k in n.keywords] if not _type_shape(a, computed)]
+            if bad:
+                out.append((n.lineno, f"a computed value in {_dotted(n.func)}(...) (a bound, default or value that "
+                                      f"typing evaluates as code later must be a literal type)"))
+    return out

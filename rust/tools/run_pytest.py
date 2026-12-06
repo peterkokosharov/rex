@@ -4,44 +4,33 @@
 # AI models: claude-opus-5-5
 """Run pytest the kit's way: the outcome comes from signed records, never from a file the tests could write. KIT-OWNED.
 
-What and why: red-team 4 (2026-12-05, 200 attempts, 34 accepted) showed that tests can find the JUnit path pytest
-writes to (getattr(pytestconfig.option, "xml" + "path"), a gc walk, sys._getframe), write a passing file there and
-leave the process with getattr(os, "_exit") or ctypes, so a JUnit file written by the pytest process proves
-nothing. Ported from the kiko kit (lib-kit/tools/run_unittest.py at 50929ba), this file is a PARENT and a CHILD:
+What and why: red-team 4 (2026-12-05, 200 attempts, 34 accepted) found pytest's JUnit path (getattr, gc walk,
+sys._getframe), wrote a passing file there and left with os._exit, so a JUnit file written by the pytest process
+proves nothing. Ported from the kiko kit (lib-kit/tools/run_unittest.py at 50929ba); a PARENT and a CHILD:
   parent  deletes OUT, makes two pipes, starts the child (`<this python> -I|-P run_pytest.py --child -- ARGS`)
           and hands it the result pipe's name and a random per-run key on its stdin (never env or argv; the child
-          then puts the null device on fd 0, so no test reads them and sys.argv names no pipe). The
-          child runs pytest.main(ARGS) with a small plugin (a function-local object, not importable) that sends,
-          over the second pipe, one record per event, each line signed with HMAC-SHA256(key): the plan (the
-          collected node ids) first, one record per test phase (setup/call/teardown: outcome, xfail, failure type
-          = the exception's module.qualname, e.g. builtins.AssertionError), collection errors, and an end record
-          (pytest.main's exit code and pytest's own failed count) last. The parent relays the child's output with
-          "> " in front (no line the tests print can start like a parent line), checks the stream (every line
-          signed, plan first, end last, every planned test with its phases, no duplicates, pytest's failed count
-          = the failed records, the child's exit code = the end record's code = what the records say: 0 only if
-          no test failed or errored) and only then, after the child exited, writes OUT (JUnit XML,
-          <failure type="..."> from the signed records) and prints its last line
-          "RUN_PYTEST: tests=T passed=P failed-or-error=B other=O code=C sha256=<sha256 of OUT>" (other = skips and
-          xfails, judged by check_junit.py: never allowed in a check line). check.sh / base-gate.sh hand
-          that sha256 to check_junit.py, so a file rewritten afterwards is RED. A missing, unsigned, short or
-          contradicting record set = RED (a "kit.runner" error case in OUT, exit 1).
-  child   reads the key and the pipe name from stdin, replaces stdin with the null device, makes the result pipe
-          non-inheritable (a subprocess the tests start does not get it), installs two guards (red-team 7: a
-          sourceless .pyc next to a test ran code no rule had read) - an audit hook that refuses writing an
-          importable file (.py, .pyc, .pyd, .so, .pth, .zip, ... or anything in __pycache__) below the repo or a
-          sys.path entry, and a sys.meta_path finder that refuses any module from the repo that is not a .py source
-          (sourceless .pyc, extension module, zip) - and runs pytest.main (started with -B: no bytecode cache is
-          written). Its exit code is pytest.main's return value.
-Usage:  $REX_PY -I rust/tools/run_pytest.py --junitxml OUT [--child-flag -I|-P] -- PYTEST_ARGS...
+          then puts the null device on fd 0). The child runs pytest.main(ARGS) with a function-local plugin that
+          sends, over the second pipe, one HMAC-SHA256(key)-signed record per event: the plan (collected node ids)
+          first, one per test phase (outcome, xfail, failure type = the exception's module.qualname), collection
+          errors, and an end record (pytest.main's exit code and failed count) last. The parent relays the child's
+          output with "> " in front, checks the stream (every line signed, plan first, end last, every planned test
+          with its phases, no duplicates, failed count = failed records, child exit code = end record's code = what
+          the records say) and only after the child exited writes OUT (JUnit XML from the signed records) and
+          prints "RUN_PYTEST: tests=T passed=P failed-or-error=B other=O code=C sha256=<sha256 of OUT>" (other =
+          skips and xfails, never allowed in a check line); check.sh / base-gate.sh hand that sha256 to
+          check_junit.py. A missing, unsigned, short or contradicting record set = RED ("kit.runner" error, exit 1).
+  child   reads key and pipe name from stdin, puts the null device on fd 0, makes the result pipe non-inheritable,
+          installs two guards (red-team 7: a sourceless .pyc ran code no rule had read): an audit hook refusing to
+          write an importable file (.py, .pyc, .pyd, .so, .pth, .zip, __pycache__/...) below the repo or a sys.path
+          entry, and a meta_path finder refusing a non-source module from the repo; runs pytest.main (python -B).
+  overlay (--overlay, mutants.py only; red-team 7 S03/S04 forged only while open(__file__) held the original text)
+          the parent reads {repo path: marshalled code} on stdin and hands it on with the key; the child loads EVERY
+          repo module through one kit loader (control and mutant runs look alike) that runs the mutant's code while
+          the file keeps its original bytes, and refuses product code reading a repo .py source in the gate.
+Usage:  $REX_PY -I rust/tools/run_pytest.py --junitxml OUT [--child-flag -I|-P] [--overlay] -- PYTEST_ARGS...
 (--child-flag: how the child python starts; -I by default (check.sh), -P for the base gate.)
-Exit 0 only if the stream was clean, no test failed or errored and at least one passed.
-Known limit, by design (rust/HANDOFF.md section 7, "Why the key stays in the test process"): code running inside
-the child (a test, a conftest, product code it imports) shares the process with the plugin; with a reflection
-route it can find the key in memory and forge records. No channel design removes that (an unsigned channel or an
-exit-status verdict needs even less to forge), so the kit closes the routes instead: G2 (check_allow.py,
-check_reach.py: what a test can reach is resolved, not listed) and the mutation gate's wrong-but-plausible mutants
-(a forgery must recognise the exact wrong value to survive them). The parent itself is standard library only (the
-child needs pytest from the dev venv).
+Exit 0 only if the stream was clean, no test failed or errored and at least one passed. Known limit (HANDOFF.md section 7): code in the child shares the process with the plugin; a reflection route can
+find the key and forge records, so the kit closes the routes (G2) and runs the mutation gate. Stdlib only (parent).
 """
 import hashlib
 import hmac
@@ -114,24 +103,24 @@ def _typename(excinfo, test_file: str, failed_type: type) -> str:
     return f"other:{t.__module__}.{t.__qualname__}"
 
 
-def _handover() -> tuple[bytes, str]:
-    """Read '<result pipe name> <key hex>' from stdin (the parent's key pipe), then put the null device on fd 0:
-    neither the key nor the result pipe's name is ever in argv or the environment (red-team 6 read sys.argv)."""
+def _handover() -> tuple[bytes, str, dict | None]:
+    """Read '<result pipe name> <key hex> <overlay hex or ->' from stdin (the parent's key pipe), then put the null
+    device on fd 0: neither the key nor the result pipe's name is ever in argv or the environment (red-team 6 read
+    sys.argv). overlay: the mutation gate's {repo path: marshalled module code}, None outside the gate."""
     raw = b""
     while chunk := os.read(0, 4096):
         raw += chunk
     nul = os.open(os.devnull, os.O_RDONLY)
     os.dup2(nul, 0)
     os.close(nul)
-    name, _, hexkey = raw.decode().partition(" ")
-    return bytes.fromhex(hexkey.strip()), name
+    name, hexkey, over = (raw.decode().split(" ") + ["-"])[:3]
+    overlay = None if over.strip() == "-" else json.loads(bytes.fromhex(over.strip()))
+    return bytes.fromhex(hexkey.strip()), name, overlay
 
 
 # ---- child: no new code files (red-team 7) ---------------------------------------------------------------------
-# What the static rules judge must be what runs: a test or product module may not create an importable file where
-# Python would import it (the repo, any sys.path entry), and nothing importable from there may be sourceless (a
-# committed or planted .pyc, .pyd/.so, a zip). An audit hook cannot be removed once added; the import guard sits in
-# sys.meta_path, which no test or product file may name (check_allow INTROSPECT).
+# What the static rules judge must be what runs: no importable file is created where Python imports from, nothing
+# importable from the repo is sourceless. Audit hooks cannot be removed; sys.meta_path is INTROSPECT (check_allow).
 IMPORTABLE = (".py", ".pyw", ".pyc", ".pyo", ".pyd", ".so", ".pth", ".zip", ".egg", ".whl", ".pyz")
 WRITE_BITS = os.O_WRONLY | os.O_RDWR | os.O_APPEND | os.O_CREAT | os.O_TRUNC
 WRITE_EVENTS = {"open": 0, "os.rename": 1, "os.link": 1, "os.symlink": 1, "shutil.copyfile": 1}
@@ -147,49 +136,117 @@ def _under(path: str, roots: list[str]) -> bool:
     return False
 
 
-def _install_guards() -> None:
+def _norm(path: str, cwd: str = "") -> str:
+    return os.path.normcase(os.path.realpath(os.path.join(cwd, path)))
+
+
+def _refile(code, path: str):
+    consts = tuple(_refile(c, path) if isinstance(c, type(code)) else c for c in code.co_consts)
+    return code.replace(co_filename=path, co_consts=consts)
+
+
+def _reader_is_product(cwd: str, venv: list[str], stdlib: list[str]) -> bool:
+    """Whether the code that asked to open a file is a product module of the repo: the nearest frame that is not
+    the standard library (the import system's frozen frames end the walk: an import reads sources legitimately)."""
+    f, me = sys._getframe(1), _norm(__file__)
+    while f is not None:
+        name = f.f_code.co_filename
+        if name.startswith("<frozen importlib"):
+            return False
+        if not name.startswith("<") and _norm(name) != me and not _under(_norm(name), stdlib):
+            p = _norm(name)
+            if not _under(p, [cwd]) or _under(p, venv):
+                return False                       # pytest, the venv, the kit runner outside the repo
+            return not os.path.relpath(p, cwd).replace(os.sep, "/").startswith(("tests/", "rust/"))
+        f = f.f_back
+    return False
+
+
+def _read_refused(event: str, args: tuple, cwd: str, venv: list[str], stdlib: list[str]) -> str:
+    """Mutation gate only: product code may not read a source file of the repo (red-team 7 S01 recognised the
+    original text of its own file). Mutants never change the file, so reading it tells nothing anyway."""
+    if event not in ("open", "shutil.copyfile", "os.link") or not args or isinstance(args[0], int):
+        return ""
+    p = _norm(os.fsdecode(args[0]), cwd)
+    if p.endswith((".py", ".pyw")) and _under(p, [cwd]) and not _under(p, venv) and \
+            _reader_is_product(cwd, venv, stdlib):
+        return f"kit: product code may not read a source file of the repo ({p}) in the mutation gate"
+    return ""
+
+
+def _write_refused(event: str, args: tuple, cwd: str, roots) -> str:
+    at = WRITE_EVENTS.get(event)
+    if at is None or len(args) <= at or isinstance(args[at], int):
+        return ""
+    if event == "open" and not (isinstance(args[2], int) and args[2] & WRITE_BITS) and \
+            not (isinstance(args[1], str) and set(args[1]) & set("wax+")):
+        return ""
+    p = _norm(os.fsdecode(args[at]), cwd)
+    if (p.endswith(IMPORTABLE) or "__pycache__" in p.split(os.sep)) and _under(p, roots()):
+        return f"kit: the tests may not write an importable file ({p}): code the static rules never saw"
+    return ""
+
+
+def _overlay_loader(codes: dict[str, str]):
+    """Mutation gate (control AND mutant runs alike): every repo module is compiled from its source, except the one
+    module whose mutant came in the overlay: that one runs the kit's code object while its file keeps the original
+    bytes, so product code cannot tell a mutant from the original by reading or stat-ing it."""
     import importlib.machinery as mach
-    cwd = os.path.normcase(os.path.realpath(os.getcwd()))
-    venv = [os.path.normcase(os.path.realpath(p)) for p in {sys.prefix, sys.exec_prefix, sys.base_prefix}]
+    import marshal
+
+    class _KitLoader(mach.SourceFileLoader):
+        def get_code(self, fullname):
+            code = codes.get(_norm(self.path))
+            if code is None:
+                return self.source_to_code(self.get_data(self.path), self.path)
+            return _refile(marshal.loads(bytes.fromhex(code)), self.path)
+    return _KitLoader
+
+
+def _install_guards(overlay: dict | None) -> None:
+    import importlib.machinery as mach
+    import sysconfig
+    cwd, venv = _norm(os.getcwd()), [_norm(p) for p in {sys.prefix, sys.exec_prefix, sys.base_prefix}]
+    stdlib = [_norm(sysconfig.get_paths()[k]) for k in ("stdlib", "platstdlib")]
+    loader = _overlay_loader({_norm(k, cwd): v for k, v in overlay.items()}) if overlay is not None else None
     busy = []
 
     def roots() -> list[str]:
-        return [cwd] + [os.path.normcase(os.path.realpath(p or ".")) for p in list(sys.path) if isinstance(p, str)]
+        return [cwd] + [_norm(p or ".") for p in list(sys.path) if isinstance(p, str)]
 
     def audit(event: str, args: tuple) -> None:
-        at = WRITE_EVENTS.get(event)
-        if at is None or busy or len(args) <= at or isinstance(args[at], int):
-            return
-        if event == "open" and not (isinstance(args[2], int) and args[2] & WRITE_BITS) and \
-                not (isinstance(args[1], str) and set(args[1]) & set("wax+")):
+        if busy:
             return
         busy.append(1)
         try:
-            p = os.path.normcase(os.path.realpath(os.path.join(cwd, os.fsdecode(args[at]))))
-            code = p.endswith(IMPORTABLE) or "__pycache__" in p.split(os.sep)
-            if code and _under(p, roots()):
-                raise PermissionError(f"kit: the tests may not write an importable file ({p}): code the static "
-                                      f"rules never saw")
+            why = (_read_refused(event, args, cwd, venv, stdlib) if loader else "") or \
+                _write_refused(event, args, cwd, roots)
         finally:
             busy.clear()
+        if why:
+            raise PermissionError(why)
 
     class _SourceOnly:
         @staticmethod
         def find_spec(name, path=None, target=None):
             spec = mach.PathFinder.find_spec(name, path)
-            origin = os.path.normcase(os.path.realpath(spec.origin)) if spec and spec.has_location else ""
-            if origin and type(spec.loader) is not mach.SourceFileLoader and _under(origin, [cwd]) and \
-                    not _under(origin, venv):
+            origin = _norm(spec.origin) if spec and spec.has_location else ""
+            if not origin or not _under(origin, [cwd]) or _under(origin, venv):
+                return None
+            if type(spec.loader) is not mach.SourceFileLoader:
                 raise ImportError(f"kit: {name} would load {origin}: from the repo only .py sources are imported")
+            if loader is not None:
+                spec.loader = loader(spec.name, spec.origin)
+                return spec
             return None
     sys.addaudithook(audit)
     sys.meta_path.insert(0, _SourceOnly())
 
 
 def child(args: list[str]) -> int:
-    key, res_name = _handover()
+    key, res_name, overlay = _handover()
     res_fd = _open_inherited(res_name, os.O_WRONLY)
-    _install_guards()
+    _install_guards(overlay)
 
     def send(obj: dict) -> None:
         payload = json.dumps(obj, sort_keys=True).encode()
@@ -363,8 +420,9 @@ def _records(chunks: list[bytes], key: bytes, bad: list[str]) -> list[dict]:
     return records
 
 
-def parent(out: Path, flag: str, args: list[str]) -> int:
+def parent(out: Path, flag: str, args: list[str], overlay: bool = False) -> int:
     out.unlink(missing_ok=True)
+    over = sys.stdin.buffer.read().hex() if overlay else "-"     # mutants.py: the mutant code, on stdin only
     key = secrets.token_bytes(32)
     bad: list[str] = []
     sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -380,7 +438,9 @@ def parent(out: Path, flag: str, args: list[str]) -> int:
                             **kw, **tree.popen_kw())
     os.close(res_w)
     os.close(key_r)
-    os.write(key_w, f"{names[0]} {key.hex()}".encode())
+    data = f"{names[0]} {key.hex()} {over}".encode()
+    while data:
+        data = data[os.write(key_w, data):]
     os.close(key_w)
     chunks: list[bytes] = []
     threads = [threading.Thread(target=_relay, args=(proc.stdout,), daemon=True),
@@ -411,7 +471,7 @@ def parent(out: Path, flag: str, args: list[str]) -> int:
     return 0 if passed >= 1 and nbad == 0 else 1
 
 
-USAGE = "usage: run_pytest.py --junitxml OUT [--child-flag -I|-P] -- PYTEST_ARGS..."
+USAGE = "usage: run_pytest.py --junitxml OUT [--child-flag -I|-P] [--overlay] -- PYTEST_ARGS..."
 
 
 def main(argv: list[str]) -> int:
@@ -427,10 +487,12 @@ def main(argv: list[str]) -> int:
             print(USAGE)
             return 2
         flag, rest = rest[1], rest[2:]
+    overlay = rest[:1] == ["--overlay"]
+    rest = rest[1:] if overlay else rest
     if rest[:1] != ["--"] or len(rest) < 2:
         print(USAGE)
         return 2
-    return parent(out, flag, rest[1:])
+    return parent(out, flag, rest[1:], overlay)
 
 
 if __name__ == "__main__":
