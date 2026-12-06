@@ -228,8 +228,18 @@ def _wrapped(lines: list[str], node: ast.AST, token: str, mode: str, in_class: b
     copy = ([NL, dindent + "@staticmethod" + NL] if in_class else [NL]) + \
         [dindent + f"def _kit_orig_{token}({params}):" + NL] + lines[first.lineno - 1:last.end_lineno]
     new = lines[:first.lineno - 1] + call + copy + lines[last.end_lineno:]
-    text = "".join(new)
-    return text + ("" if text.endswith(NL) else NL) + WRONG.format(t=token)
+    at = _helper_line(lines)
+    return "".join(new[:at] + [WRONG.format(t=token) + NL + NL] + new[at:])
+
+
+def _helper_line(lines: list[str]) -> int:
+    """Index of the first top-level line after the docstring and __future__ imports: the kit helpers go there, so
+    the mutant works while its own module is still importing (red-team 6 D1-03 probed the function at import)."""
+    for n in ast.parse("".join(lines)).body:
+        doc = isinstance(n, ast.Expr) and isinstance(n.value, ast.Constant) and isinstance(n.value.value, str)
+        if not doc and not (isinstance(n, ast.ImportFrom) and n.module == "__future__"):
+            return min([n.lineno] + [d.lineno for d in getattr(n, "decorator_list", [])]) - 1
+    return len(lines)
 
 
 def _dotted(node: ast.AST) -> str:
