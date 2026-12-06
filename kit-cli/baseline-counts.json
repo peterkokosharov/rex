@@ -1,0 +1,9 @@
+{
+  "_comment": "KIT-OWNED. Minimum passed tests per suite of the rex CLI base gate (kit-cli/tools/base-gate.sh). Update with a fresh tools/run_tests.py run.",
+  "suites": {
+    "python": {
+      "junit": "kit-cli/run/base-junit.xml",
+      "min_passed": 1
+    }
+  }
+}
