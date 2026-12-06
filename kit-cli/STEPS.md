@@ -1,62 +1,64 @@
 <!--
 Author: Peter Kokosharov <peter.kokosharov@gmail.com>
-AI models: openai/gpt-5-4
+AI models: openai/gpt-5.4, claude-opus-5-5
 Licensed under MIT License
 -->
 
 # rex CLI steps (kit-cli)
 
-This file lists the check ids for each step. The gate reads it.
+The check ids of each step; gate.sh reads them (a line `- [CNN.k] ...` below the heading `## CNN ...`; an id marked
+`(kit)` is run by gate.sh itself). The step text is in docs/plans/2026-12-06-rex-cli.md section 5; titles here are
+the same. A step's ids are written here by the kit writer before the step starts; "not implemented" = not yet.
 
-## C00 Proof step (toy)
+## C00 Proof step (toy, proof branches only)
 - [C00.1] toy proof check
 
 ## C01 Hooks contract v1: tool events in the runner
 - [C01.1] not implemented
 
-## C02 Hooks: SessionStart
+## C02 SessionStart runner
 - [C02.1] not implemented
 
-## C03 Hooks: UserPromptSubmit and Stop
+## C03 UserPromptSubmit and Stop runners
 - [C03.1] not implemented
 
-## C04 Hooks: the full load
+## C04 Fail-closed loading
 - [C04.1] not implemented
 
-## C05 Host config A: user layer
+## C05 Host config A: home, user files, precedence
 - [C05.1] not implemented
 
 ## C06 Host config B: project trust and union
 - [C06.1] not implemented
 
-## C07 Engine API: workspace, session id, notes
+## C07 Engine host API
 - [C07.1] not implemented
 
-## C08 Engine: hook PreToolUse, PostToolUse and webfetch
+## C08 Hooks on every tool path (+ redirects, headless allow, no sub-agents)
 - [C08.1] not implemented
 
-## C09 MCP from config
+## C09 MCP from user and project config
 - [C09.1] not implemented
 
-## C10 Skills from config
+## C10 Skills roots from host config
 - [C10.1] not implemented
 
-## C11 Headless runs
+## C11 Host turn + headless rex cli -p
 - [C11.1] not implemented
 
-## C12 Audit log
+## C12 Audit log and --show-config
 - [C12.1] not implemented
 
-## C13 Text UI: host turn controller
+## C13 Text UI: controller
 - [C13.1] not implemented
 
-## C14 Text UI: app shell
+## C14 Text UI: chat view and tool-call entries
 - [C14.1] not implemented
 
-## C15 Text UI: transcript
+## C15 Text UI: approval dialog
 - [C15.1] not implemented
 
-## C16 Text UI: permission dialog and busy
+## C16 Text UI: status line
 - [C16.1] not implemented
 
 ## C17 Text UI: the ! line
