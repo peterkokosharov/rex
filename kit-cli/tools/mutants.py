@@ -299,6 +299,14 @@ def copy_repo(dst: Path) -> None:
             continue
         (dst / n).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(src, dst / n)
+    # test fixtures need cached wheels (build/ is gitignored)
+    for d in ("build/kikolib-wheel", "build/pyvision-wheel"):
+        p = Path(d)
+        if not p.is_dir():
+            continue
+        for f in p.glob("*.whl"):
+            (dst / d).mkdir(parents=True, exist_ok=True)
+            shutil.copy2(f, dst / d / f.name)
 
 
 def _kill_tree(proc: subprocess.Popen) -> None:

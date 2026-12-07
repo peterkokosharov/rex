@@ -73,7 +73,6 @@ _check_py() {
     for p in .venv-test/bin/python .venv-test/Scripts/python.exe ""; do [ -z "$p" ] || [ -x "$p" ] && break; done
   fi
   [ -n "$p" ] && [ -x "$p" ] || return 1
-  p="$(readlink -f "$p" 2> /dev/null || printf '%s' "$p")"
   case "${p##*/}" in python|python3|python3.[0-9]*|python.exe|python3.exe) printf '%s\n' "$p" ;; *) return 1 ;; esac
 }
 

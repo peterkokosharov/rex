@@ -3,7 +3,7 @@
   "suites": {
     "python": {
       "junit": "kit-cli/run/base-junit.xml",
-      "min_passed": 1
+      "min_passed": 4599
     }
   }
 }

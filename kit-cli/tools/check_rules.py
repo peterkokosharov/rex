@@ -799,8 +799,10 @@ def out_markers(path: str, allow_skipped: int) -> int:
         if not re.search(PATTERNS["N18_out"], ln):
             continue
         skipped = sum(int(n) for n in re.findall(r"\b([0-9]+) skipped\b", ln))
+        deselected = sum(int(n) for n in re.findall(r"\b([0-9]+) deselected\b", ln))
         rest = re.sub(r"\b[0-9]+ skipped\b", "", ln)
-        if re.search(PATTERNS["N18_out"], rest) or skipped > allow_skipped:
+        rest = re.sub(r"\b[0-9]+ deselected\b", "", rest)
+        if re.search(PATTERNS["N18_out"], rest) or (skipped + deselected) > allow_skipped:
             hits.append(ln)
     for ln in hits[:20]:
         print(f"RED: N18 skip marker in test output: {ln.strip()[:120]}")

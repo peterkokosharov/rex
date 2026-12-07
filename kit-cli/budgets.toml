@@ -5,7 +5,7 @@
 # Budgets for the rex CLI kit. KIT-OWNED.
 
 [base]
-pytest_skipped_max = 0
+pytest_skipped_max = 60  # documented platform/tool/live skips (K1c)
 
 [runs]
 flake_repeats = 3

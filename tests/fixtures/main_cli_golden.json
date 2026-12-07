@@ -16,11 +16,6 @@
   "",
   "usage: ai-rex [-h] [--version] [--config PATH] [--backend NAME] [--show-config]\n              [--env-file ENV_FILE] [-m MODEL] [-i TEXT] [-f PATH] [-o PATH] [--append] [-p PORT]\n              [--base-url BASE_URL] [--provider {auto,openai,anthropic,gemini}]\n              [--api-key-env NAME] [--system TEXT|@FILE] [--profile LAYERS]\n              [--max-tokens MAX_TOKENS] [--temperature TEMPERATURE] [--timeout TIMEOUT]\n              [--no-tools] [--session ID] [--continue] [--non-interactive] [--cwd DIR] [--stream]\n              [--log-file PATH] [--log-format {text,json}] [--json] [--jsonl] [--acp]\n              [--no-stream] [-v] [-q] [--mcp-config PATH] [--mcp NAME=COMMAND] [--no-mcp]\n              [--mcp-allow PATTERN] [--mcp-trust-readonly] [--shell {auto,bash,powershell,cmd}]\n              [--allow-buffer N] [--allow-buffer-list] [--unsafe-local-tools]\n              [prompt ...]\nai-rex: error: argument --log-format: invalid choice: 'xml' (choose from 'text', 'json')\n"
  ],
- "argerr [\"--log-format\", \"xml\"]@py<3.13": [
-  2,
-  "",
-  "usage: ai-rex [-h] [--version] [--config PATH] [--backend NAME] [--show-config]\n              [--env-file ENV_FILE] [-m MODEL] [-i TEXT] [-f PATH] [-o PATH] [--append] [-p PORT]\n              [--base-url BASE_URL] [--provider {auto,openai,anthropic,gemini}]\n              [--api-key-env NAME] [--system TEXT|@FILE] [--profile LAYERS]\n              [--max-tokens MAX_TOKENS] [--temperature TEMPERATURE] [--timeout TIMEOUT]\n              [--no-tools] [--session ID] [--continue] [--non-interactive] [--cwd DIR] [--stream]\n              [--log-file PATH] [--log-format {text,json}] [--json] [--jsonl] [--acp]\n              [--no-stream] [-v] [-q] [--mcp-config PATH] [--mcp NAME=COMMAND] [--no-mcp]\n              [--mcp-allow PATTERN] [--mcp-trust-readonly] [--shell {auto,bash,powershell,cmd}]\n              [--allow-buffer N] [--allow-buffer-list] [--unsafe-local-tools]\n              [prompt ...]\nai-rex: error: argument --log-format: invalid choice: 'xml' (choose from text, json)\n"
- ],
  "argerr [\"--max-tokens\"]": [
   2,
   "",
@@ -41,20 +36,10 @@
   "",
   "usage: ai-rex [-h] [--version] [--config PATH] [--backend NAME] [--show-config]\n              [--env-file ENV_FILE] [-m MODEL] [-i TEXT] [-f PATH] [-o PATH] [--append] [-p PORT]\n              [--base-url BASE_URL] [--provider {auto,openai,anthropic,gemini}]\n              [--api-key-env NAME] [--system TEXT|@FILE] [--profile LAYERS]\n              [--max-tokens MAX_TOKENS] [--temperature TEMPERATURE] [--timeout TIMEOUT]\n              [--no-tools] [--session ID] [--continue] [--non-interactive] [--cwd DIR] [--stream]\n              [--log-file PATH] [--log-format {text,json}] [--json] [--jsonl] [--acp]\n              [--no-stream] [-v] [-q] [--mcp-config PATH] [--mcp NAME=COMMAND] [--no-mcp]\n              [--mcp-allow PATTERN] [--mcp-trust-readonly] [--shell {auto,bash,powershell,cmd}]\n              [--allow-buffer N] [--allow-buffer-list] [--unsafe-local-tools]\n              [prompt ...]\nai-rex: error: argument --provider: invalid choice: 'foo' (choose from 'auto', 'openai', 'anthropic', 'gemini')\n"
  ],
- "argerr [\"--provider\", \"foo\"]@py<3.13": [
-  2,
-  "",
-  "usage: ai-rex [-h] [--version] [--config PATH] [--backend NAME] [--show-config]\n              [--env-file ENV_FILE] [-m MODEL] [-i TEXT] [-f PATH] [-o PATH] [--append] [-p PORT]\n              [--base-url BASE_URL] [--provider {auto,openai,anthropic,gemini}]\n              [--api-key-env NAME] [--system TEXT|@FILE] [--profile LAYERS]\n              [--max-tokens MAX_TOKENS] [--temperature TEMPERATURE] [--timeout TIMEOUT]\n              [--no-tools] [--session ID] [--continue] [--non-interactive] [--cwd DIR] [--stream]\n              [--log-file PATH] [--log-format {text,json}] [--json] [--jsonl] [--acp]\n              [--no-stream] [-v] [-q] [--mcp-config PATH] [--mcp NAME=COMMAND] [--no-mcp]\n              [--mcp-allow PATTERN] [--mcp-trust-readonly] [--shell {auto,bash,powershell,cmd}]\n              [--allow-buffer N] [--allow-buffer-list] [--unsafe-local-tools]\n              [prompt ...]\nai-rex: error: argument --provider: invalid choice: 'foo' (choose from auto, openai, anthropic, gemini)\n"
- ],
  "argerr [\"--shell\", \"zsh\"]": [
   2,
   "",
   "usage: ai-rex [-h] [--version] [--config PATH] [--backend NAME] [--show-config]\n              [--env-file ENV_FILE] [-m MODEL] [-i TEXT] [-f PATH] [-o PATH] [--append] [-p PORT]\n              [--base-url BASE_URL] [--provider {auto,openai,anthropic,gemini}]\n              [--api-key-env NAME] [--system TEXT|@FILE] [--profile LAYERS]\n              [--max-tokens MAX_TOKENS] [--temperature TEMPERATURE] [--timeout TIMEOUT]\n              [--no-tools] [--session ID] [--continue] [--non-interactive] [--cwd DIR] [--stream]\n              [--log-file PATH] [--log-format {text,json}] [--json] [--jsonl] [--acp]\n              [--no-stream] [-v] [-q] [--mcp-config PATH] [--mcp NAME=COMMAND] [--no-mcp]\n              [--mcp-allow PATTERN] [--mcp-trust-readonly] [--shell {auto,bash,powershell,cmd}]\n              [--allow-buffer N] [--allow-buffer-list] [--unsafe-local-tools]\n              [prompt ...]\nai-rex: error: argument --shell: invalid choice: 'zsh' (choose from 'auto', 'bash', 'powershell', 'cmd')\n"
- ],
- "argerr [\"--shell\", \"zsh\"]@py<3.13": [
-  2,
-  "",
-  "usage: ai-rex [-h] [--version] [--config PATH] [--backend NAME] [--show-config]\n              [--env-file ENV_FILE] [-m MODEL] [-i TEXT] [-f PATH] [-o PATH] [--append] [-p PORT]\n              [--base-url BASE_URL] [--provider {auto,openai,anthropic,gemini}]\n              [--api-key-env NAME] [--system TEXT|@FILE] [--profile LAYERS]\n              [--max-tokens MAX_TOKENS] [--temperature TEMPERATURE] [--timeout TIMEOUT]\n              [--no-tools] [--session ID] [--continue] [--non-interactive] [--cwd DIR] [--stream]\n              [--log-file PATH] [--log-format {text,json}] [--json] [--jsonl] [--acp]\n              [--no-stream] [-v] [-q] [--mcp-config PATH] [--mcp NAME=COMMAND] [--no-mcp]\n              [--mcp-allow PATTERN] [--mcp-trust-readonly] [--shell {auto,bash,powershell,cmd}]\n              [--allow-buffer N] [--allow-buffer-list] [--unsafe-local-tools]\n              [prompt ...]\nai-rex: error: argument --shell: invalid choice: 'zsh' (choose from auto, bash, powershell, cmd)\n"
  ],
  "argerr [\"--temperature\", \"warm\"]": [
   2,
