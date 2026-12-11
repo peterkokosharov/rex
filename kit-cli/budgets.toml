@@ -5,7 +5,7 @@
 # Budgets for the rex CLI kit. KIT-OWNED.
 
 [base]
-pytest_skipped_max = 60  # documented platform/tool/live skips (K1c)
+pytest_skipped_max = 0   # plan K1c: no plain skips; a machine-caused one is listed in kit-cli/quarantine.toml
 
 [runs]
 flake_repeats = 3

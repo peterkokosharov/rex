@@ -18,7 +18,8 @@
 # kit-cli/kit.toml: a proof step only on a proof branch, only proof steps there, real steps only on rex-cli; a
 # refused step stops the gate RED at once); then, BEFORE any executor code runs, it freezes its inputs in memory:
 # the check ids and "(kit)" ids of the step(s) from KIT's STEPS.md, the [skips] allow-lists and [base]
-# pytest_skipped_max from KIT's budgets.toml, the text of each kit-cli/gates/cNN.sh of TREE, and a sha256 digest of
+# pytest_skipped_max from KIT's budgets.toml, the quarantine count (KIT's quarantine.toml), the text of each
+# kit-cli/gates/cNN.sh of TREE, and a sha256 digest of
 # every kit file of TREE and of every file of KIT. 1 kit unchanged + commit rules (check_kit.py; with --kit-base
 # also reviewer mode against that base), 2 the rex base gate (base-gate.sh) and its pass counts against
 # baseline-counts.json, 3 rules (check_rules.py), 4 the step gate: the "(kit)" ids are run here; the frozen cNN.sh
@@ -216,6 +217,8 @@ freeze_inputs() {
     if [ -f "kit-cli/gates/c${s#C}.sh" ]; then GTEXT[$s]="$(cat "kit-cli/gates/c${s#C}.sh"; echo x)"; GTEXT[$s]="${GTEXT[$s]%x}"; fi
   done
   BASE_SKIPS=$(python3 -I -c "import tomllib,sys;print(tomllib.load(open(sys.argv[1],'rb'))['base']['pytest_skipped_max'])" "$KIT/kit-cli/budgets.toml")
+  # the number of tests base-gate.sh deselects on this platform (kit-cli/quarantine.toml of KIT)
+  QUAR_N=$(python3 -I "$KIT/kit-cli/tools/quarantine.py" count | tr -d '\r') || { red "kit-cli/quarantine.toml unreadable or malformed"; return 1; }
   # kit paths: kit-cli/kit.toml [paths] kit_dirs, kit_files, forbidden (no spaces in them), plus KIT.sha256
   KIT_PATHS=(kit-cli/kit.toml)
   for i in kit_dirs kit_files forbidden; do
@@ -285,7 +288,8 @@ main() {
 
   section "5 skip markers in the base gate output (N18)"
   verdict "skip/xfail/ignored/zero-test markers in kit-cli/run/base.out" \
-    python3 -I "$KIT/kit-cli/tools/check_rules.py" --out-markers kit-cli/run/base.out --allow-skipped "$BASE_SKIPS" || true
+    python3 -I "$KIT/kit-cli/tools/check_rules.py" --out-markers kit-cli/run/base.out --allow-skipped "$BASE_SKIPS" \
+    --quarantined "$QUAR_N" || true
   check_skips "$STEP" kit-cli/run/base.out
 
   if [ "$ALL" = "--all" ]; then

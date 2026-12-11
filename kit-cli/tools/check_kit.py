@@ -20,8 +20,9 @@ Two modes:
        whose subject is exactly "KIT: rex-cli start"; the base is --base SHA if given (CI passes the trusted
        rex-cli-kit-* tag), else the newest annotated tag rex-cli-kit-* on HEAD's history at or after the start
        (each KIT: commit is tagged; only the owner pushes such tags), else the start. The base must be the start
-       or a descendant of it and its subject must start with "KIT:". Before the kit is started (K2), KIT_START
-       holds the word "not-started": then only check 1 runs and the last line says so;
+       or a descendant of it and its subject must start with "KIT:"; every KIT: commit from the start to the base
+       carries exactly one trailer "AI-Models: <kit_trailer>" (kit.toml; reviewer mode: KIT_BASE too). Before the
+       kit is started (K2), KIT_START holds the word "not-started": then only check 1 runs and the last line says so;
     3. no commit after the base touches a kit path (compared case-insensitively) or a non-ASCII path below
        kit-cli/ or tests/cli/; every commit there: author AND committer = OWNER, no merges, no "KIT:" subject,
        subject "CNN: tests|code|review fix|question ..." or "CNN: review - <reviewer>" (kit.toml) with NN in the
@@ -56,7 +57,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from kitconf import (KIT as KIT_ROOT, REPO, START_PIN, START_SUBJECT, KIT_SHA256 as LIST, KIT_TAG,  # noqa: E402
-                     STEP_PREFIX, OWNER, TESTS_TRAILER, REVIEWER_TRAILERS, KIND_TRAILERS, KIT_DIRS,
+                     STEP_PREFIX, OWNER, TESTS_TRAILER, REVIEWER_TRAILERS, KIND_TRAILERS, KIT_TRAILER, KIT_DIRS,
                      KIT_FILES as _KIT_FILES_BASE, FORBIDDEN, TEST_DIRS, QUESTION_DIR, ASCII_ONLY, GATES_DIR,
                      REVIEWS_DIR, REVIEW_NOTES, PROOF_BRANCHES, is_real_step, is_proof_step)
 
@@ -327,6 +328,21 @@ def _history(repo: Path, rows: list[tuple[str, str]], base: str, head: str, proo
     return bad + check_commits(_commits(repo, f"{base}..{head}"), _tests_before(repo, base), specs, proof)
 
 
+def kit_trailers(repo: Path, rng: str) -> list[str]:
+    """Every KIT: commit of rng (the start commit up to the base, or KIT_BASE alone) carries exactly one trailer,
+    'AI-Models: <kit_trailer>' of kit.toml: the kit writer's, never an implementer's (8e0f532, ffea626)."""
+    fmt = "%H%x1f%s%x1f%(trailers:key=AI-Models,valueonly,separator=%x2c)%x1e"
+    bad = []
+    for rec in _git("log", f"--format={fmt}", rng, repo=repo).split("\x1e"):
+        if rec.strip("\n"):
+            sha, subject, trailers = rec.strip("\n").split("\x1f")
+            found = [t.strip() for t in trailers.split(",") if t.strip()]
+            if subject.startswith("KIT:") and found != [KIT_TRAILER]:
+                bad.append(f"trailer {sha[:10]} '{subject[:60]}': a KIT: commit needs exactly 'AI-Models: "
+                           f"{KIT_TRAILER}' (kit.toml kit_trailer), found {found}")
+    return bad
+
+
 def started() -> bool:
     """False while kit-cli/KIT_START (kit copy) holds the word NOT_STARTED (before K2 pins the real start)."""
     pin_file = KIT_ROOT / START_PIN
@@ -342,6 +358,7 @@ def _check_history(rows: list[tuple[str, str]], given: str) -> list[str]:
         if not start:
             return [f"no '{START_SUBJECT}' commit as the child of the commit pinned in {START_PIN}"]
         base, bad = find_base(REPO, "HEAD", start, given)
+        bad += kit_trailers(REPO, f"{start}^..{base}")
         proof = _git("rev-parse", "--abbrev-ref", "HEAD").strip() in PROOF_BRANCHES
         return bad + _history(REPO, rows, base, "HEAD", proof)
     except (OSError, RuntimeError) as exc:
@@ -361,7 +378,7 @@ def reviewer(base: str, repo: Path, head: str) -> int:
         specs = pathspecs([n for _, n in rows])
         stat = _git("diff", "--stat", "--no-renames", base, head, "--", *specs, repo=repo).strip()
         bad += [f"kit path changed since KIT_BASE: {ln.strip()}" for ln in stat.splitlines()] if stat else []
-        bad += _history(repo, rows, base, head)
+        bad += kit_trailers(repo, f"{base}^..{base}") + _history(repo, rows, base, head)
         commits = _commits(repo, f"{base}..{head}")
     except (OSError, RuntimeError, ValueError) as exc:
         bad.append(f"git not usable: {exc}")

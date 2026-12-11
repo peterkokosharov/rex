@@ -270,7 +270,7 @@ for them, plan section 3).
   run time; (b) on Windows Git Bash `gate.sh` cannot freeze PATH to system folders only (Git Bash has no python3
   there): it appends `/mingw64/bin` and the folder of the python3 found at start, so a planted python3 earlier on
   the caller's PATH is trusted there (the owner's and CI's runs are on Linux); (c) `base-gate.sh` and `accept.sh`
-  are interim versions until K1b (kit runner, JUnit verdict, quarantine) and K2 (freeze, accept commit, tag,
+  are interim versions until K1b (kit runner, JUnit verdict; the quarantine list is in since the K1c repair) and K2 (freeze, accept commit, tag,
   Claude verdict check); (d) the subject-vs-files rule of plan 4.3 for `BASE:` and `docs:` commits arrives in K1b;
   `check_kit.py` and `judge_range.sh` know the `CNN:` kinds only.
 

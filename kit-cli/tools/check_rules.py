@@ -19,7 +19,7 @@ How: gather() reads the tree and git into one dict; collect(tree) runs every rul
 selftest feeds the SAME collect() planted bad and good samples (one PATTERNS table for both).
 Usage (from anywhere):  python3 -I kit-cli/tools/check_rules.py --step C04      (gate.sh calls it)
                         python3 -I kit-cli/tools/check_rules.py --selftest      (bad samples caught, good ones not)
-                        python3 -I kit-cli/tools/check_rules.py --out-markers FILE [--allow-skipped N]
+                        python3 -I kit-cli/tools/check_rules.py --out-markers FILE [--allow-skipped N] [--quarantined N]
 Last line: "RULES: OK" or "RULES: RED"; exit 0 / 1. Standard library only.
 """
 import ast
@@ -37,8 +37,8 @@ from pathlib import Path
 # set by gate.sh; default: the same checkout). Kit inputs (baseline, KIT_START, KIT.sha256) come from KIT.
 KIT = Path(__file__).resolve().parents[2]
 REPO = Path(os.environ.get("REX_REPO") or KIT).resolve()
-START_PIN = "kit-cli/KIT_START"           # kit file: sha of the commit the start commit was made on
-START_SUBJECT = "KIT: rex-cli start"   # exact subject (a phrase in a message body never counts)
+sys.path.insert(0, str(Path(__file__).resolve().parent))   # pin file + exact start subject: kit.toml, one spelling
+from kitconf import START_PIN, START_SUBJECT  # noqa: E402  (a phrase in a message body never counts)
 ACTIVE_FROM = {"N13": 1, "N14": 1, "N17": 1, "N18": 1, "R12": 1, "G1": 1, "G2": 1, "G3": 1}
 # Pre-existing test files (present at the base commit) below tests/: no line may be added or removed (a test can be
 # neutralised by an added `return` as well as by a deleted assert). Exception: conftest.py may gain new top-level
@@ -48,7 +48,7 @@ N17_NOT = ("tests/__pycache__/",)
 # Kit paths are hash-protected by check_kit.py; their text (rules, docs, this file) must not trip N18 or R12.
 N18_EXCLUDE = ("kit-cli/tools/", "kit-cli/lib/", "kit-cli/README.md", "kit-cli/STEPS.md", "kit-cli/RULES.md",
                "kit-cli/HANDOFF.md", "kit-cli/budgets.toml", "kit-cli/kit.toml", "kit-cli/baseline-counts.json",
-               ".github/")
+               "kit-cli/quarantine.toml", ".github/")
 BASELINE = "kit-cli/baseline-counts.json"            # kit: minimum passed tests per base-gate suite (repo relative)
 R12_EXT = (".py", ".sh")
 
@@ -751,6 +751,16 @@ def selftest() -> int:
                        ("collected 0 items", True), ("NO TESTS RAN", True), ("Ran 10 tests", False)):
         if bool(re.search(PATTERNS["N18_out"], text)) != want:
             problems.append(f"N18_out wrong on {text!r}")
+    # 8e0f532 counted 'deselected' inside the skip budget: deselected is only ever the exact quarantine count
+    for text, args, want in (("= 9 passed, 4 deselected", (60, 0), True), ("= 9 passed, 4 deselected", (0, 4), False),
+                             ("= 9 passed, 3 deselected", (0, 4), True), ("= 9 passed", (0, 4), True),
+                             ("= 9 passed, 5 deselected", (0, 4), True), ("= 9 passed, 1 skipped, 4 deselected",
+                                                                         (0, 4), True)):
+        if bool(marker_hits(text, *args)) != want:
+            problems.append(f"marker_hits wrong on {text!r} {args}")
+    kit = tomllib.loads((KIT / "kit-cli" / "kit.toml").read_text(encoding="utf-8"))["kit"]   # was hardcoded
+    if (START_SUBJECT, START_PIN) != (kit["start_subject"], kit["start_pin"]):
+        problems.append("START_SUBJECT / START_PIN differ from kit-cli/kit.toml [kit]")
     base = {"suites": {"python": {"junit": "kit-cli/run/base-junit.xml", "min_passed": 2}}}
     ok = '<testsuites><testsuite><testcase name="a"/><testcase name="b"/></testsuite></testsuites>'
     one_failed = ok.replace('name="b"/>', 'name="b"><failure/></testcase>')
@@ -790,20 +800,26 @@ def count_problems(baseline: dict, xml: dict[str, str]) -> list[str]:
     return out
 
 
-def out_markers(path: str, allow_skipped: int) -> int:
-    """gate.sh: skip/xfail/ignored markers in a test output file. allow_skipped > 0 only for the base gate's run of
-    the pre-existing rex tests (kit-cli/budgets.toml [base] pytest_skipped_max): at most that many plain 'N skipped'."""
-    text = Path(path).read_text(encoding="utf-8", errors="replace")
-    hits = []
+def marker_hits(text: str, allow_skipped: int, quarantined: int = 0) -> list[str]:
+    """Lines with a skip/xfail/ignored/zero-test marker. allow_skipped (budgets.toml [base] pytest_skipped_max):
+    plain 'N skipped' allowed in the base gate's run. quarantined: the base gate deselects exactly the ids of
+    kit-cli/quarantine.toml, so its 'N deselected' must be exactly that number; deselected never counts as skipped."""
+    hits, seen = [], 0
     for ln in text.splitlines():
         if not re.search(PATTERNS["N18_out"], ln):
             continue
         skipped = sum(int(n) for n in re.findall(r"\b([0-9]+) skipped\b", ln))
-        deselected = sum(int(n) for n in re.findall(r"\b([0-9]+) deselected\b", ln))
-        rest = re.sub(r"\b[0-9]+ skipped\b", "", ln)
-        rest = re.sub(r"\b[0-9]+ deselected\b", "", rest)
-        if re.search(PATTERNS["N18_out"], rest) or (skipped + deselected) > allow_skipped:
+        desel = sum(int(n) for n in re.findall(r"\b([0-9]+) deselected\b", ln))
+        seen += desel
+        if re.search(PATTERNS["N18_out"], re.sub(r"\b[0-9]+ (skipped|deselected)\b", "", ln)) or \
+                skipped > allow_skipped or desel not in (0, quarantined):
             hits.append(ln)
+    return hits + ([f"{seen} deselected, {quarantined} quarantined"] if quarantined and seen != quarantined else [])
+
+
+def out_markers(path: str, allow_skipped: int, quarantined: int = 0) -> int:
+    """gate.sh: marker_hits of a test output file, printed as RED lines."""
+    hits = marker_hits(Path(path).read_text(encoding="utf-8", errors="replace"), allow_skipped, quarantined)
     for ln in hits[:20]:
         print(f"RED: N18 skip marker in test output: {ln.strip()[:120]}")
     return 1 if hits else 0
@@ -812,11 +828,12 @@ def out_markers(path: str, allow_skipped: int) -> int:
 def main(argv: list[str]) -> int:
     if argv[1:] == ["--selftest"]:
         return selftest()
-    if argv[1:2] == ["--out-markers"] and len(argv) in (3, 5):
-        if len(argv) == 5 and (argv[3] != "--allow-skipped" or not argv[4].isdigit()):
-            print("usage: check_rules.py --out-markers FILE [--allow-skipped N]")
+    if argv[1:2] == ["--out-markers"] and len(argv) in (3, 5, 7):
+        opt = dict(zip(argv[3::2], argv[4::2]))
+        if set(opt) - {"--allow-skipped", "--quarantined"} or not all(v.isdigit() for v in opt.values()):
+            print("usage: check_rules.py --out-markers FILE [--allow-skipped N] [--quarantined N]")
             return 2
-        return out_markers(argv[2], int(argv[4]) if len(argv) == 5 else 0)
+        return out_markers(argv[2], int(opt.get("--allow-skipped", 0)), int(opt.get("--quarantined", 0)))
     if argv[1:] == ["--counts"]:        # gate.sh: base-gate pass counts (JUnit files in REPO) vs the kit baseline
         baseline = json.loads((KIT / BASELINE).read_text(encoding="utf-8"))
         files = {s["junit"] for s in baseline.get("suites", {}).values() if "junit" in s}
@@ -826,7 +843,8 @@ def main(argv: list[str]) -> int:
             print(f"RED: N17 {ln}")
         return 1 if bad else 0
     if len(argv) != 3 or argv[1] != "--step" or not re.fullmatch(r"C\d\d", argv[2]):
-        print("usage: check_rules.py --step CNN | --selftest | --out-markers FILE [--allow-skipped N] | --counts")
+        print("usage: check_rules.py --step CNN | --selftest | --out-markers FILE [--allow-skipped N] "
+              "[--quarantined N] | --counts")
         return 2
     now, rc = int(argv[2][1:]), 0
     for rule, found in collect(gather()).items():

@@ -17,6 +17,7 @@ every phase constant moved into `kit.toml`.
 3. [STEPS.md](STEPS.md) - the check ids of each step (the step text is in the plan, section 5).
 4. [kit.toml](kit.toml) - the constants: branch, step range, proof mode, trailers (model ids), kit paths.
 5. [budgets.toml](budgets.toml) - every number a gate compares against.
+6. [quarantine.toml](quarantine.toml) - the pre-existing rex tests the base gate does not run, with the reason.
 
 ## The tools (kit-cli/tools/, kit-cli/lib/)
 | Tool | Does |
@@ -30,19 +31,21 @@ every phase constant moved into `kit.toml`.
 | `mutants.py` | mutation gate (G4): a test must fail on null and wrong-but-plausible mutants |
 | `check_allow.py`, `check_reach.py`, `check_weak.py` | G2 allowlist for test files, reach closure, weak-test shapes |
 | `proctree.py` | a process the tests leave running is RED |
-| `base-gate.sh` | the whole rex suite (interim until K1b) |
+| `base-gate.sh` | the whole rex suite (interim until K1b); deselects the `quarantine.toml` tests of the platform |
+| `quarantine.py` | reads and checks `kit-cli/quarantine.toml` (pre-existing tests not run, each with a reason) |
 | `accept.sh CNN` | the owner's accept of a step (interim until K2: refuses only) |
 | `judge_range.sh` | CI: judges every commit of a push |
 | `selftest_kit.py`, `selftest_cheats.py`, `selftest_rt6/7/8.py`, `selftest_proof.py` | the kit's own tests |
+| `selftest_harness.py` | planted bugs for the harness weakenings of 8e0f532/ffea626 (deselect budget, venv python, constants, KIT: trailer, quarantine) |
 
 ## Known limits
 Size: kit tools over 500 lines come from the reviewed rexlib kit and are not split now (splitting risks the gate);
 none may grow past its count below.
 
-| File | Lines (K1a) |
+| File | Lines |
 |---|---|
-| `tools/check_rules.py` | 840 |
-| `tools/selftest_kit.py` | 635 |
+| `tools/check_rules.py` | 860 (K1a 840; +20 in the K1c repair: quarantine count, planted bugs) |
+| `tools/selftest_kit.py` | 643 (the K1a count was written as 635; the file has had 643 lines since 96abc11) |
 
 Other limits: HANDOFF.md section 7 (what the checks do not guarantee), including the limits of this copy (static
 shadowing guard only, PATH on Windows Git Bash, interim base gate and accept).

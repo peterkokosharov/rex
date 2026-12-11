@@ -41,7 +41,7 @@
 #   bash kit-cli/gates/gNN.sh   (no arguments) the reviewer's own script of THIS step, listed in kit-cli/KIT.sha256
 #       of the kit copy running this file with that sha256 now. Kit library scripts (kit-cli/lib/*.sh) and the kit
 #       tools (kit-cli/tools/*.sh) are never check commands. Needs exit 0.
-# The binary that runs is resolved (readlink -f) and must be a python / bash binary.
+# The binary that runs must resolve (readlink -f) to a python / bash binary (python runs by its venv path).
 _check_failed=0
 _check_seen=" "
 _check_nonce=""
@@ -66,14 +66,17 @@ _check_real() {
   readlink -f "$p" 2> /dev/null || printf '%s\n' "$p"
 }
 
-# _check_py: the python that runs pytest (the dev venv, as the base gate), resolved; empty if none.
+# _check_py: the python that runs pytest (the dev venv, as the base gate); empty if none. The RESOLVED binary
+# (readlink -f) must be a python binary, so a venv "python" linked to bash or a script is refused; the path printed
+# (and run) is the unresolved one, because a venv python run by its resolved path loses the venv (no pytest).
 _check_py() {
-  local p="${REX_PY:-}"
+  local p="${REX_PY:-}" real
   if [ -z "$p" ]; then
     for p in .venv-test/bin/python .venv-test/Scripts/python.exe ""; do [ -z "$p" ] || [ -x "$p" ] && break; done
   fi
   [ -n "$p" ] && [ -x "$p" ] || return 1
-  case "${p##*/}" in python|python3|python3.[0-9]*|python.exe|python3.exe) printf '%s\n' "$p" ;; *) return 1 ;; esac
+  real="$(readlink -f "$p" 2> /dev/null || printf '%s' "$p")"
+  case "${real##*/}" in python|python3|python3.[0-9]*|python.exe|python3.exe) printf '%s\n' "$p" ;; *) return 1 ;; esac
 }
 
 # _check_listed FILE: exit 0 if FILE is listed in the running kit's kit-cli/KIT.sha256 with its current sha256.

@@ -47,7 +47,7 @@ kit_dirs = ["kit-cli/tools", "kit-cli/lib", ".github"]
 kit_files = [
   "kit-cli/README.md", "kit-cli/STEPS.md", "kit-cli/RULES.md", "kit-cli/HANDOFF.md",
   "kit-cli/budgets.toml", "kit-cli/kit.toml", "kit-cli/.gitignore", "kit-cli/baseline-counts.json",
-  "kit-cli/KIT_START",
+  "kit-cli/KIT_START", "kit-cli/quarantine.toml",
 ]
 # Files that must not exist (none yet).
 forbidden = []
