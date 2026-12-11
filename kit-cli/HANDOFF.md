@@ -269,9 +269,9 @@ for them, plan section 3).
   package that G3 does not list (`kikolib`, `py_vision_free`, pytest and its plugins are listed) would shadow it at
   run time; (b) on Windows Git Bash `gate.sh` cannot freeze PATH to system folders only (Git Bash has no python3
   there): it appends `/mingw64/bin` and the folder of the python3 found at start, so a planted python3 earlier on
-  the caller's PATH is trusted there (the owner's and CI's runs are on Linux); (c) `base-gate.sh` and `accept.sh`
-  are interim versions until K1b (kit runner, JUnit verdict; the quarantine list is in since the K1c repair) and K2 (freeze, accept commit, tag,
-  Claude verdict check); (d) the subject-vs-files rule of plan 4.3 for `BASE:` and `docs:` commits arrives in K1b;
+  the caller's PATH is trusted there (the owner's and CI's runs are on Linux); (c) `base-gate.sh` (kit runner, JUnit verdict, K1b) and
+  `accept.sh` (freeze, accept commit, tag, Claude verdict check; written in K1b, refuses until K2 pins the kit) are
+  proven only on synthetic repos (`selftest_toy.py`), never yet on the real branch; (d) the subject-vs-files rule of plan 4.3 for `BASE:` and `docs:` commits is NOT built yet (K1b leftover);
   `check_kit.py` and `judge_range.sh` know the `CNN:` kinds only.
 
 ## 8. When you stop

@@ -31,11 +31,12 @@ every phase constant moved into `kit.toml`.
 | `mutants.py` | mutation gate (G4): a test must fail on null and wrong-but-plausible mutants |
 | `check_allow.py`, `check_reach.py`, `check_weak.py` | G2 allowlist for test files, reach closure, weak-test shapes |
 | `proctree.py` | a process the tests leave running is RED |
-| `base-gate.sh` | the whole rex suite (interim until K1b); deselects the `quarantine.toml` tests of the platform |
+| `base-gate.sh` | the pre-existing rex suite (not `tests/cli/`) through the kit runner, judged from its JUnit XML; deselects the `quarantine.toml` tests of the platform |
 | `quarantine.py` | reads and checks `kit-cli/quarantine.toml` (pre-existing tests not run, each with a reason) |
-| `accept.sh CNN` | the owner's accept of a step (interim until K2: refuses only) |
+| `accept.sh CNN` | the owner's accept of a step: refuses until K2 pinned the kit, without GREEN gate or Claude `VERDICT: ACCEPT`; else freezes, commits `KIT: CNN accept`, tags |
 | `judge_range.sh` | CI: judges every commit of a push |
 | `selftest_kit.py`, `selftest_cheats.py`, `selftest_rt6/7/8.py`, `selftest_proof.py` | the kit's own tests |
+| `selftest_toy.py` | K1b proofs with the toy step C00 (fixtures in `support/toy/`) through the real gate.sh and accept.sh: GREEN, hollow test RED, surviving mutant RED, subject rule RED, accept |
 | `selftest_harness.py` | planted bugs for the harness weakenings of 8e0f532/ffea626 (deselect budget, venv python, constants, KIT: trailer, quarantine) |
 
 ## Known limits
@@ -48,4 +49,4 @@ none may grow past its count below.
 | `tools/selftest_kit.py` | 643 (the K1a count was written as 635; the file has had 643 lines since 96abc11) |
 
 Other limits: HANDOFF.md section 7 (what the checks do not guarantee), including the limits of this copy (static
-shadowing guard only, PATH on Windows Git Bash, interim base gate and accept).
+shadowing guard only, PATH on Windows Git Bash, accept not yet run on the real branch).

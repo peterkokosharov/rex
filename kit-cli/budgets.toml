@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# AI models: openai/gpt-5.4, claude-opus-5-5
+# AI models: openai/gpt-5.4, claude-opus-5-5, claude-sonnet-5-5
 #
 # Budgets for the rex CLI kit. KIT-OWNED.
 
@@ -11,7 +11,15 @@ pytest_skipped_max = 0   # plan K1c: no plain skips; a machine-caused one is lis
 flake_repeats = 3
 
 [mutants]
-default_seconds = 900
+default_seconds = 900          # per-step override: cNN_seconds = <n> (plan K1b)
+
+# C21 light-weight budgets (plan K1b and C21; the owner may change them). Measured by kit-cli/support/measure_cli.py
+# (written in C21): first_frame_s = time from `rex cli` start to the first frame (headless terminal, median of 3
+# runs); growth_mb = RSS growth over 200 fake turns; idle_rss_mb = idle RSS after 10 minutes.
+[light]
+first_frame_s = 1.5
+growth_mb = 3
+idle_rss_mb = 60
 
 [skips]
 C00 = []
