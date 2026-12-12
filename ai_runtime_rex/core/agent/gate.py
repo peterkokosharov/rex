@@ -143,6 +143,14 @@ def resolve_mode(config: Any) -> str:
     return MODE_SANDBOX if configured == MODE_SANDBOX else MODE_GUARD
 
 
+def emit_notice(notify: Optional[Callable[[str, str], None]], severity: str, text: str) -> None:
+    """``notify(severity, text)`` when given (embedded use), else one ``ai-rex: text`` line on stderr."""
+    if notify is not None:
+        notify(severity, text)
+    else:
+        print(f"ai-rex: {text}", file=sys.stderr)
+
+
 def attach_allow_buffer(rules: PermissionRules, config: Any, workspace: str,
                         notify: Optional[Callable[[str, str], None]] = None) -> None:
     """Attach the workspace's allow buffer when ``permissions.allow_buffer_size`` is set (> 0).
@@ -152,10 +160,7 @@ def attach_allow_buffer(rules: PermissionRules, config: Any, workspace: str,
     The warnings go to ``notify("warning", text)`` when given (embedded use), else to stderr.
     """
     def warn(text: str) -> None:
-        if notify is not None:
-            notify("warning", text)
-        else:
-            print(f"ai-rex: {text}", file=sys.stderr)
+        emit_notice(notify, "warning", text)
 
     raw = config.get("permissions.allow_buffer_size") if config is not None else None
     if raw is None:
@@ -249,11 +254,7 @@ class PermissionGate:
         if not gate._profile_bash():
             reject_bash_allow(rules, notify)
         if config is not None and config.get("permissions.sandbox_auto_bash") is not None:
-            line = gate.sandbox_auto_bash_status
-            if notify is not None:
-                notify("info", line)
-            else:
-                print(f"ai-rex: {line}", file=sys.stderr)
+            emit_notice(notify, "info", gate.sandbox_auto_bash_status)
         return gate
 
     def _sandbox_auto_bash(self) -> tuple[bool, str]:
