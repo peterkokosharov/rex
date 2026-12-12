@@ -71,3 +71,30 @@ def test_open_flag_opens_the_link(monkeypatch):
     web_main.open_browser("http://127.0.0.1:1/?t=x", True)
     web_main.open_browser("http://127.0.0.1:1/?t=y", False)
     assert opened == ["http://127.0.0.1:1/?t=x"]
+
+
+def test_a_signal_stops_serve_and_every_child_and_grandchild(tmp_path):
+    """Review M-e: rex web in its own process; Ctrl+Break (Windows) or SIGTERM (POSIX) ends the server, the rex
+    child and the child's grandchild. No window: the driver shares this console, the children have none."""
+    import json
+    import os
+    import signal
+    import subprocess
+    from test_web_process import alive
+    root = str(Path(__file__).resolve().parents[2])
+    driver = str(Path(__file__).resolve().parent / "serve_driver.py")
+    kw = {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt" else {"start_new_session": True}
+    p = subprocess.Popen([sys.executable, "-I", driver, root, str(tmp_path)], stdout=subprocess.PIPE,
+                         stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, text=True, **kw)
+    try:
+        pids = json.loads(p.stdout.readline())
+        assert alive(pids["child"]) and alive(pids["grandchild"])
+        os.kill(p.pid, signal.CTRL_BREAK_EVENT if os.name == "nt" else signal.SIGTERM)
+        assert p.wait(30) == 0
+    finally:
+        if p.poll() is None:
+            p.kill()
+    end = time.monotonic() + 15
+    while (alive(pids["child"]) or alive(pids["grandchild"])) and time.monotonic() < end:
+        time.sleep(0.1)
+    assert not alive(pids["child"]) and not alive(pids["grandchild"])

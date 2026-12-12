@@ -8,6 +8,7 @@ protocol. It honours --cwd like the real one.
 chat "env"   -> final with the argv, cwd and endpoint it was started with (JSON text)
 chat "perm"  -> permission perm-N, waits for the reply, then tool_start/tool_end (with a diff) and final <decision>
 chat "md"    -> final with a table, images and a mermaid block
+chat "spawn" -> starts a sleeping grandchild; final with {"child": pid, "grandchild": pid}
 chat "slow"  -> tokens until "stop" arrives, then error "interrupted"
 chat other   -> tokens "echo: ", <text>, final, context
 """
@@ -60,6 +61,11 @@ def handle_chat(text):
     elif text == "md":
         emit("final", text="# Title\n\n| a | b |\n|---|--:|\n| 1 | 2 |\n\n![pic](pic.png) and ![out](../x.png)\n\n"
                            "```mermaid\ngraph TD; A-->B\n```\n\n- one\n- two <b>not bold</b>\n")
+    elif text == "spawn":
+        import subprocess
+        flags = 0x08000000 if os.name == "nt" else 0
+        g = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"], creationflags=flags)
+        emit("final", text=json.dumps({"child": os.getpid(), "grandchild": g.pid}))
     elif text == "slow":
         stopped.clear()
         while not stopped.wait(0.05):

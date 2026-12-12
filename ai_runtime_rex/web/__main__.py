@@ -5,7 +5,12 @@
 """``rex web [--port N] [--workspace DIR] [--model M] [--base-url URL] [--local-tools] [--open] [--config FILE]``
 (also ``python -m ai_runtime_rex.web``): start the browser UI on 127.0.0.1 and print its start link.
 
-Ctrl+C, a closed console or SIGTERM stops the server and every rex child. A browser is opened only with ``--open``.
+Ctrl+C, Ctrl+Break, SIGTERM or SIGHUP stops the server and every rex child (and their children). A browser is opened
+only with ``--open``.
+
+Windows, closed console window: Python gets CTRL_CLOSE_EVENT with only a few seconds before the process is ended,
+which may not be enough for the orderly stop. That case relies on the job objects (rexproc): every child, and
+everything it starts, is in a job with KILL_ON_JOB_CLOSE, and the job handles close when rex web's process ends.
 """
 import argparse
 import logging
