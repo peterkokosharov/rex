@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import os
 import stat
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -20,7 +21,8 @@ from unittest import mock
 
 import runtimelib.agent.gate as gate_mod
 from runtimelib.agent.gate import PermissionGate
-from runtimelib.agent.sandbox_auto import parse_guard_argv, trust_guard, trusted_chain
+from runtimelib.agent.sandbox_auto import (MINIMAL_ENV, bad_environment, parse_guard_argv, rex_code_paths, trust_guard,
+                                           trusted_chain)
 from runtimelib.config import Config, sysconfig
 from runtimelib.hooks.commands import CommandHookRunner, HookCommand, parse_hooks
 from runtimelib.permissions.rules import PermissionRules
@@ -180,13 +182,97 @@ class TrustGuardTests(unittest.TestCase):
         self.assertIn("root", why)
 
 
+class T1EnvTests(unittest.TestCase):
+    def test_dangerous_variables_are_named(self):
+        for name in ("LD_PRELOAD", "LD_LIBRARY_PATH", "LD_AUDIT", "PYTHONPATH", "PYTHONHOME", "PYTHONSTARTUP",
+                     "PYTHONUSERBASE", "BASH_ENV", "ENV"):
+            self.assertEqual(bad_environment({name: "x", "PATH": "/usr/bin"}), name)
+
+    def test_clean_environment_is_fine(self):
+        self.assertIsNone(bad_environment({"PATH": "/usr/bin", "HOME": "/home/u", "LANG": "C.UTF-8"}))
+
+    def test_minimal_env_has_only_the_fixed_variables(self):
+        self.assertEqual(set(MINIMAL_ENV), {"PATH", "LANG", "LC_ALL", "HOME"})
+        self.assertEqual(MINIMAL_ENV["PATH"], "/usr/sbin:/usr/bin:/sbin:/bin")
+        self.assertEqual(MINIMAL_ENV["HOME"], "/")
+
+    def test_pre_hook_process_gets_exactly_the_minimal_env(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "env.txt"
+            script = Path(tmp) / "env.py"
+            script.write_text("import os, sys, json\nsys.stdin.read()\nopen(%r, 'w').write(json.dumps(sorted(os.environ)))\n"
+                              % str(out), encoding="utf-8")
+            runner = CommandHookRunner(pre_tool=parse_hooks([{"command": [sys.executable, str(script)]}]), cwd=tmp)
+            runner.pre_env = {**MINIMAL_ENV, **{k: v for k, v in os.environ.items()
+                                                if k in ("SYSTEMROOT", "SYSTEMDRIVE")}}  # Windows python needs it
+            with mock.patch.dict(os.environ, {"LD_PRELOAD": "/tmp/x.so", "BASH_ENV": "/tmp/x.sh"}):
+                runner.run_pre("bash", {"command": "ls"})
+            import json
+            seen = set(json.loads(out.read_text(encoding="utf-8")))
+        self.assertNotIn("LD_PRELOAD", seen)
+        self.assertNotIn("BASH_ENV", seen)
+        self.assertTrue(seen <= set(MINIMAL_ENV) | {"SYSTEMROOT", "SYSTEMDRIVE", "COMSPEC", "PATHEXT", "WINDIR"} | {"__PYVENV_LAUNCHER__"}, seen)
+
+
+class T2CodeTests(unittest.TestCase):
+    def hooks(self):
+        return CommandHookRunner(pre_tool=parse_hooks([{"command": [EXE]}]), cwd="/ws")
+
+    def test_rex_code_paths_name_package_python_and_user_site(self):
+        found = rex_code_paths(user_site="/home/u/.local/lib/python3.12/site-packages", user_site_exists=lambda p: True,
+                               no_user_site=False)
+        self.assertIn(os.path.realpath(sys.executable), found)
+        import ai_runtime_rex
+        self.assertIn(os.path.dirname(os.path.realpath(ai_runtime_rex.__file__)), found)
+        self.assertIn("/home/u/.local/lib/python3.12/site-packages", found)
+
+    def test_user_site_skipped_when_absent_or_disabled(self):
+        a = rex_code_paths(user_site="/u/site", user_site_exists=lambda p: False, no_user_site=False)
+        b = rex_code_paths(user_site="/u/site", user_site_exists=lambda p: True, no_user_site=True)
+        self.assertNotIn("/u/site", a)
+        self.assertNotIn("/u/site", b)
+
+    def test_each_code_path_is_chain_checked_and_named(self):
+        for target in ("/home/u/rex/ai_runtime_rex", "/usr/bin/python3.12", "/home/u/.local/site"):
+            fake = fs(overrides={target: (1000, 0o755)})
+            ok, why, _ = trust_guard(self.hooks(), ("/etc/ai-rex/config.yaml",), stat_fn=fake.stat,
+                                     realpath=FakeFs.realpath, geteuid=lambda: 1000,
+                                     extra=("/home/u/rex/ai_runtime_rex", "/usr/bin/python3.12", "/home/u/.local/site"))
+            self.assertFalse(ok, target)
+            self.assertIn(target, why)
+
+
+class T3OptionValueTests(unittest.TestCase):
+    def run_trust(self, argv, fake=None):
+        hooks = CommandHookRunner(pre_tool=parse_hooks([{"command": argv}]), cwd="/ws")
+        fake = fake or fs()
+        return trust_guard(hooks, ("/etc/ai-rex/config.yaml",), stat_fn=fake.stat, realpath=FakeFs.realpath,
+                           geteuid=lambda: 1000)
+
+    def test_path_valued_option_is_chain_checked(self):
+        ok, why, _ = self.run_trust([PY, "-I", SCRIPT, "--policy=/opt/guard/p.yaml"])
+        self.assertTrue(ok, why)
+        fake = fs(overrides={"/opt/guard/p.yaml": (1000, 0o644)})
+        ok, why, _ = self.run_trust([PY, "-I", SCRIPT, "--policy=/opt/guard/p.yaml"], fake)
+        self.assertFalse(ok)
+        self.assertIn("/opt/guard/p.yaml", why)
+
+    def test_home_or_relative_path_values_refused(self):
+        for value in ("--policy=~/p.yaml", "--policy=rules/p.yaml", "--policy=../p.yaml"):
+            ok, why, _ = self.run_trust([PY, "-I", SCRIPT, value])
+            self.assertFalse(ok, value)
+
+    def test_plain_values_are_fine(self):
+        self.assertTrue(self.run_trust([PY, "-I", SCRIPT, "--mode=strict", "--verbose"])[0])
+
+
 class GatePinTests(unittest.TestCase):
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
         self.dir = Path(self._tmp.name)
 
-    def build(self, trust, hooks_yaml=None, data_hooks=None):
+    def build(self, trust, hooks_yaml=None, data_hooks=None, bad=None):
         data = {"permissions": {"sandbox_auto_bash": True},
                 "hooks": data_hooks or {"on_error": "deny", "pre_tool": [{"command": [EXE]}]}}
         yaml = data if hooks_yaml is None else hooks_yaml
@@ -194,6 +280,7 @@ class GatePinTests(unittest.TestCase):
         rules = PermissionRules({}, str(self.dir), store_dir=self.dir / "store", persist=False)
         hooks = CommandHookRunner.from_config(data["hooks"], cwd=str(self.dir))
         with mock.patch.object(gate_mod, "detect_sandbox", return_value=(True, "mocked")), \
+                mock.patch.object(gate_mod, "bad_environment", return_value=bad), \
                 mock.patch.object(gate_mod, "trust_guard", return_value=trust):
             return PermissionGate(rules, hooks, None, "guard", config=cfg)
 
@@ -207,6 +294,26 @@ class GatePinTests(unittest.TestCase):
         gate = self.build((True, "ok", None), hooks_yaml={"permissions": {"sandbox_auto_bash": True}})
         self.assertIn("off", gate.sandbox_auto_bash_status)
         self.assertIn("environment", gate.sandbox_auto_bash_status)
+
+    def test_t1_dangerous_rex_environment_turns_it_off_with_reason(self):
+        gate = self.build((True, "ok", None), bad="LD_PRELOAD")
+        self.assertIn("off", gate.sandbox_auto_bash_status)
+        self.assertIn("LD_PRELOAD", gate.sandbox_auto_bash_status)
+
+    def test_t1_auto_mode_gives_pre_hooks_the_minimal_env(self):
+        gate = self.build((True, "ok", None))
+        self.assertEqual(gate.hooks.pre_env, MINIMAL_ENV)
+
+    def test_t2_gate_passes_rex_code_paths_to_the_rule(self):
+        with mock.patch.object(gate_mod, "trust_guard", return_value=(True, "ok", None)) as rule, \
+                mock.patch.object(gate_mod, "bad_environment", return_value=None), \
+                mock.patch.object(gate_mod, "detect_sandbox", return_value=(True, "mocked")):
+            data = {"permissions": {"sandbox_auto_bash": True},
+                    "hooks": {"on_error": "deny", "pre_tool": [{"command": [EXE]}]}}
+            hooks = CommandHookRunner.from_config(data["hooks"], cwd=str(self.dir))
+            PermissionGate(PermissionRules({}, str(self.dir), store_dir=self.dir / "s", persist=False), hooks, None,
+                           "guard", config=Config(data, data))
+        self.assertTrue(rule.call_args.kwargs["extra"])
 
     def test_failed_trust_reason_is_in_the_status_line(self):
         gate = self.build((False, "/opt/guard/check.py: owned by uid 1000, not root", None))

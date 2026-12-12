@@ -76,9 +76,10 @@ folder you own can be renamed and replaced. So rex itself must not run as root (
 1. **The flag**: `permissions.sandbox_auto_bash: true` (the boolean) in the YAML config file. `.env` and `AI_REX_*`
    variables are ignored for this key, and `hooks.pre_tool` / `hooks.on_error` must come from the same file too. A
    `Config` built without a YAML copy (the embedding API, `env_config()`) has no yaml-only keys at all.
-2. **The config files actually loaded** (the `config.yaml` in use, including an ACP `--config PATH`, and the `.env`
+2. **rex's own code and environment** (the code is what applies the verdict). rex's package folder and the vendored libraries it imported, its Python (`sys.executable`) and the user site-packages folder (when Python loads it) obey the trust rule: rex must be installed root-owned (a `.deb`, or a root-owned folder), not a checkout or portable install in your home. Auto mode is off when rex's own environment has any `LD_*` or `PYTHON*` variable or `BASH_ENV` / `ENV`: they already load code into rex.
+   The **config files actually loaded** (the `config.yaml` in use, including an ACP `--config PATH`, and the `.env`
    if one is read) obey the trust rule. rex reads `/etc/ai-rex/config.yaml` (and `/etc/ai-rex/.env`) in preference
-   to `~/.config/ai-rex/` when that file exists on Linux. That is the place to put it.
+   to `~/.config/ai-rex/` when that file exists on Linux. That is the place to put it. Note: this precedence applies to every rex user on the machine and to all settings, not only to auto bash; and a key in `/etc/ai-rex/.env` must have mode 600 owned by root (or keep keys out of it), because rex reads it as root-owned data but any local user could read a 644 file.
 3. **The guard hook argv has exactly one of two shapes**, with absolute paths, followed by `--long` or
    `--long=value` options only:
    - `["/opt/guard/guard", "--mode=strict"]`: one executable, which is not an interpreter;
@@ -90,7 +91,7 @@ folder you own can be renamed and replaced. So rex itself must not run as root (
    followed) and rex runs exactly those resolved paths for the whole session, so a later PATH lookup or symlink
    change cannot swap the guard. The program and the script obey the trust rule. In auto mode pre_tool hook
    processes start with the working folder `/` (never the workspace or a temp folder); the payload `cwd` field still
-   names the workspace, so a guard that opens workspace files must use that field, not its own cwd.
+   names the workspace, so a guard that opens workspace files must use that field, not its own cwd. They also run with a fixed minimal environment (`PATH=/usr/sbin:/usr/bin:/sbin:/bin`, `LANG=LC_ALL=C.UTF-8`, `HOME=/`, nothing else). A `--name=value` option whose value looks like a path must be an absolute path that obeys the trust rule too (a `~` or relative path value turns auto mode off).
 4. **A matching hook**: some `pre_tool` hook matches `bash` (use `match: "*"`), it answered `allow`, and
    `hooks.on_error` is `deny` (a crashing guard must never count as "no opinion" next to another hook that allows).
 5. **A sandbox, detected by rex itself** (`detect_sandbox()` in `ai_runtime_rex/core/agent/sandbox_auto.py`),
@@ -144,7 +145,7 @@ install -m 644 -o root -g root check.py /opt/guard/check.py
 install -m 644 -o root -g root config.yaml /etc/ai-rex/config.yaml
 ```
 
-Keep rex's state elsewhere (it defaults to `~/.config/ai-rex`, which is fine: it is only data). Start rex as the
+The guard's own data must be root-owned too: any policy file it reads and any module it imports outside the standard library (rex cannot see them; put them under `/opt/guard`, `install -o root`, mode 644, folders 755). Keep rex's state elsewhere (it defaults to `~/.config/ai-rex`, which is fine: it is only data). Start rex as the
 normal user and read the start line: it must say `sandbox auto bash: on`. If it says `off (<path>: ...)`, fix that
 exact path. If the Windows drives stay mounted, the line lists their roots: the guard must deny them (below).
 
@@ -164,6 +165,7 @@ the refusal text says so.
 - A missing `WSLInterop` file is read as "interop off"; if binfmt_misc is not mounted, a registration would be
   invisible, and `/init <windows exe>` can start Windows programs without binfmt when the interop server runs (the
   guard must deny `/init`).
+- rex's own install folder is not yet protected from tool writes in every mode (only the config and state folders are). In auto mode the trust rule covers it (item 2); outside auto mode install rex root-owned if you care.
 - The protected-root list is computed on each rule check (a few `realpath` calls); it is not cached.
 - Auto bash trusts the guard hook; the real boundary is the system (items 2, 3, 5), not the command text.
 - Other `AI_REX_*` variables and files outside the trust rule can still change rex's other settings (rules,

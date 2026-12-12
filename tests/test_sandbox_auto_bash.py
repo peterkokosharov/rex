@@ -167,6 +167,7 @@ class GateBase(unittest.TestCase):
             hooks = CommandHookRunner(pre_tool=parse_hooks(self.hook(hook, match)), cwd=str(self.dir),
                                       mode="guard", on_error=on_error)
         with mock.patch.object(gate_mod, "detect_sandbox", return_value=(sandbox, "mocked")), \
+                mock.patch.object(gate_mod, "bad_environment", return_value=None), \
                 mock.patch.object(gate_mod, "trust_guard",
                                   return_value=(protected, "ok" if protected else "guard hook is writable", None)):
             return PermissionGate(rules, hooks, asker or Asker(), "guard", config=config)
@@ -281,6 +282,7 @@ class M1M3Tests(GateBase):
 class M2PinTests(GateBase):
     def test_detection_runs_once_at_start(self):
         with mock.patch.object(gate_mod, "detect_sandbox", return_value=(True, "mocked")) as det, \
+                mock.patch.object(gate_mod, "bad_environment", return_value=None), \
                 mock.patch.object(gate_mod, "trust_guard", return_value=(True, "ok", None)):
             config = Config({"permissions": {"sandbox_auto_bash": True}}, {"permissions": {"sandbox_auto_bash": True}})
             rules = PermissionRules({}, str(self.dir), store_dir=self.dir / "store", persist=False)
@@ -399,6 +401,7 @@ class StatusLineTests(GateBase):
         data = {"permissions": {"sandbox_auto_bash": True}, "hooks": {"pre_tool": self.hook("allow")}}
         cfg = Config(data, data)
         with mock.patch.object(gate_mod, "detect_sandbox", return_value=detect), \
+                mock.patch.object(gate_mod, "bad_environment", return_value=None), \
                 mock.patch.object(gate_mod, "trust_guard", return_value=(*protected, None)):
             gate = PermissionGate.from_config(cfg, workspace=str(self.dir), persist=False,
                                               notify=lambda sev, text: lines.append(text))

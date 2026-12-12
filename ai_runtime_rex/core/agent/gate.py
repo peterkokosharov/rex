@@ -39,7 +39,7 @@ from pathlib import Path
 from typing import Any, Callable, Mapping, Optional, Protocol
 
 from ..hooks.commands import CommandHookRunner
-from .sandbox_auto import detect_sandbox, hook_files, trust_guard
+from .sandbox_auto import MINIMAL_ENV, bad_environment, detect_sandbox, hook_files, rex_code_paths, trust_guard
 from ..permissions.actions import PROFILE_BASH_ALLOW, SecurityManager, action_for
 from ..permissions.base import PermissionResult
 from ..permissions.rules import (
@@ -255,14 +255,17 @@ class PermissionGate:
         for key in ("hooks.pre_tool", "hooks.on_error"):  # the environment must not add or change the guard
             if self._config.get(key) != self._config.get(key, yaml=True):
                 return False, f"{key} comes from the environment or .env, not from the trusted config file"
-        trusted, why, commands = trust_guard(hooks, getattr(self._config, "sources", ()))
+        bad = bad_environment()
+        if bad:
+            return False, f"{bad} is set in rex's environment: it loads code into rex and the guard"
+        trusted, why, commands = trust_guard(hooks, getattr(self._config, "sources", ()), extra=rex_code_paths())
         if not trusted:
             return False, why
         active, why = detect_sandbox()
         if active:  # run exactly the resolved absolute paths, from "/" (never the workspace or a temp folder)
             if commands is not None:
                 hooks.pre_tool = [dataclasses.replace(h, command=c) for h, c in zip(hooks.pre_tool, commands)]
-            hooks.pre_cwd = "/"
+            hooks.pre_cwd, hooks.pre_env = "/", dict(MINIMAL_ENV)  # no inherited LD_*, PATH or HOME tricks
         return active, why
 
     def _sandbox_auto_bash(self) -> tuple[bool, str]:

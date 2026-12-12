@@ -22,11 +22,12 @@ import functools
 import os
 import posixpath
 import re
+import site
 import stat
 import subprocess
 import sys
 from pathlib import Path
-from typing import Any, Callable, Optional
+from typing import Any, Callable, Iterable, Optional
 
 SANDBOX_MARKERS = ("/.dockerenv", "/run/.containerenv")
 OSRELEASE = "/proc/sys/kernel/osrelease"
@@ -207,11 +208,54 @@ def trusted_chain(path: str, stat_fn: Callable[[str], Any] = os.stat,
         current = parent
 
 
+MINIMAL_ENV = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LANG": "C.UTF-8", "LC_ALL": "C.UTF-8", "HOME": "/"}
+_DANGEROUS_ENV = ("BASH_ENV", "ENV")
+
+
+def bad_environment(environ: Optional[Any] = None) -> Optional[str]:
+    """The name of a variable in rex's own environment that loads code into rex or its children (LD_*, PYTHON*,
+    BASH_ENV, ENV), else None. They already act inside rex, so nothing rex checks afterwards can be trusted."""
+    for name in (os.environ if environ is None else environ):
+        if name.startswith(("LD_", "PYTHON")) or name in _DANGEROUS_ENV:
+            return name
+    return None
+
+
+def rex_code_paths(user_site: Optional[str] = None, user_site_exists: Callable[[str], bool] = os.path.isdir,
+                   no_user_site: Optional[bool] = None) -> list[str]:
+    """What rex's verdict runs on: its own package folder and the vendored libraries actually imported, its Python,
+    and the user site-packages folder when Python loads it. All must obey the trust rule in auto mode."""
+    found = [os.path.dirname(os.path.realpath(sys.modules[name].__file__ or ""))
+             for name in ("ai_runtime_rex", "kikolib", "rexlib") if getattr(sys.modules.get(name), "__file__", None)]
+    found.append(os.path.realpath(sys.executable))
+    skip = sys.flags.no_user_site if no_user_site is None else no_user_site
+    site_dir = user_site if user_site is not None else site.getusersitepackages()
+    if not skip and site_dir and user_site_exists(site_dir):
+        found.append(site_dir)
+    return found
+
+
+def _option_paths(commands: list[tuple[str, ...]], realpath: Callable[[str], str]) -> tuple[list[str], str]:
+    """Paths named by ``--name=value`` option values (they must obey the rule too), and why not when a value looks
+    like a path but is not absolute (``~``, relative)."""
+    found: list[str] = []
+    for command in commands:
+        for arg in command:
+            value = arg.split("=", 1)[1] if arg.startswith("--") and "=" in arg else ""
+            if value.startswith("~") or ("/" in value and not posixpath.isabs(value)):
+                return [], f"option value {value!r} is a relative or ~ path: use an absolute path"
+            if posixpath.isabs(value):
+                found.append(realpath(value))
+    return found, ""
+
+
 def trust_guard(hooks: Any, sources: Any, stat_fn: Callable[[str], Any] = os.stat,
                 realpath: Callable[[str], str] = os.path.realpath,
-                geteuid: Optional[Callable[[], int]] = None) -> tuple[bool, str, Optional[list[tuple[str, ...]]]]:
+                geteuid: Optional[Callable[[], int]] = None,
+                extra: Iterable[str] = ()) -> tuple[bool, str, Optional[list[tuple[str, ...]]]]:
     """(ok, why, resolved commands): the one trust rule for sandbox auto bash. ``sources`` are the config files
-    actually loaded (config.yaml, .env). The commands are what the gate must run, in place of the configured ones."""
+    actually loaded (config.yaml, .env); ``extra`` more files the verdict runs on (rex's code, see
+    ``rex_code_paths``). The commands are what the gate must run, in place of the configured ones."""
     commands: list[tuple[str, ...]] = []
     depends: list[str] = [realpath(str(p)) for p in sources]
     if not depends:
@@ -222,7 +266,10 @@ def trust_guard(hooks: Any, sources: Any, stat_fn: Callable[[str], Any] = os.sta
             return False, why, None
         commands.append(resolved)
         depends += [a for a in resolved if posixpath.isabs(a)]
-    for path in depends:
+    values, why = _option_paths(commands, realpath)
+    if why:
+        return False, why, None
+    for path in depends + values + list(extra):
         why = trusted_chain(path, stat_fn, geteuid)
         if why:
             return False, why, None

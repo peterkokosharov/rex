@@ -159,6 +159,7 @@ class CommandHookRunner:
         self.cwd = cwd
         self.session = session
         self.mode = mode
+        self.pre_env: Optional[Mapping[str, str]] = None  # the whole environment of pre_tool hook processes when set (auto bash: fixed, minimal)
         self.pre_cwd = pre_cwd  # cwd of pre_tool hook processes when set (outside the workspace); payload cwd stays
 
     @classmethod
@@ -248,7 +249,8 @@ class CommandHookRunner:
             "session_id": caller.get("session_id") or self.session,
         }
 
-    def _execute(self, hook: HookCommand, payload: Mapping[str, Any], cwd: Optional[str] = None) -> _Outcome:
+    def _execute(self, hook: HookCommand, payload: Mapping[str, Any], cwd: Optional[str] = None,
+                 env: Optional[Mapping[str, str]] = None) -> _Outcome:
         argv = list(hook.command)
         # A bare command name is resolved through PATH ourselves (Windows launchers such as
         # npx.cmd work; the workspace and the current directory are never searched). Never
@@ -269,6 +271,7 @@ class CommandHookRunner:
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
                 cwd=cwd or self.cwd or None,
+                env=dict(env) if env is not None else None,
                 shell=False,
                 **procutil.popen_group_kwargs(),
             )
@@ -294,7 +297,7 @@ class CommandHookRunner:
         return PreHookResult("deny", _clip(f"pre_tool hook {hook.command[0]} failed: {why}", MAX_REASON_CHARS), True)
 
     def _run_one_pre(self, hook: HookCommand, payload: Mapping[str, Any]) -> PreHookResult:
-        out = self._execute(hook, payload, self.pre_cwd)
+        out = self._execute(hook, payload, self.pre_cwd, self.pre_env)
         if out.failure:
             return self._on_error(hook, out.failure)
         if out.returncode == 2:
