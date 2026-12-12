@@ -24,7 +24,8 @@ from typing import Any, Iterable
 from . import git_paths
 
 MESSAGE = ("Permission denied (rex's own config, .env, state folder and hook scripts are protected: a tool "
-           "cannot write them; change them by hand in your own shell on the host)")
+           "cannot write them, and a command that names one of them and also writes anywhere is refused too; change them by "
+           "hand in your own shell on the host)")
 _PATH_KEYS = ("path", "dest", "destination", "to", "target", "new_path")
 _WRITE_WORDS = frozenset({
     "tee", "cp", "mv", "rm", "ln", "sed", "chmod", "chown", "truncate", "dd", "install", "touch", "mkdir", "rmdir",

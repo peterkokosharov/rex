@@ -79,11 +79,22 @@ when ALL of these hold, a `pre_tool` hook answer `allow` for `bash` is final (no
      their roots: `... Windows drives mounted at /mnt/c: guard must deny: /mnt/c`.
 3. a `pre_tool` hook is configured, matches `bash`, answered `allow`, and `hooks.on_error` is `deny` (a crashing or
    missing guard must never count as "no opinion" next to another hook that allows).
-4. every `pre_tool` hook program and script path is absolute, outside the workspace, and neither it nor its folder is
-   writable by the user rex runs as. Otherwise a guard the agent can rewrite is no guard.
+4. every `pre_tool` hook is a program plus ABSOLUTE script paths outside the workspace, and neither the files nor
+   their folders are writable by the user rex runs as. A relative argument (even one that does not exist yet, the
+   agent could plant it), a plain word argument, and the inline or module forms `-m`, `-c`, `-e`, `--eval` (also
+   combined, like `-Ic`) are refused: write options as `--mode=strict`, run the script as
+   `["/usr/bin/python3", "-I", "/opt/guard/check.py"]`. In auto mode pre_tool hook processes also start with their
+   working folder OUTSIDE the workspace (rex's config folder, else the temp folder), so nothing in the workspace is
+   imported by accident; the payload `cwd` field still names the workspace. (Without auto bash, hooks keep the
+   workspace as working folder.) Otherwise a guard the agent can rewrite or plant is no guard.
 5. the call is a plain bash ask: rex's own default "bash always asks". An owner `ask` rule (for example
    `bash(git push*)`) and rex's "cannot be checked" asks (dynamic command word, too complex, substitution) keep
    asking even when the hook answers allow.
+6. rex's config is out of the agent's reach: the config folder, `config.yaml` and `.env` are not writable by the
+   user rex runs as, and the state folder (`AI_REX_STATE_DIR`, a portable install's `state`) lies OUTSIDE the config
+   folder (by default it is the config folder, so set it elsewhere). Otherwise any tool, including a bash trick the
+   text check misses, could rewrite `hooks.pre_tool` for the next session. In practice: keep the config in a
+   root-owned folder or `chmod a-w` it, and run rex as a normal user.
 
 The answer is detected ONCE when the gate is built and pinned for the session; a marker file created later changes
 nothing. If any condition fails, nothing changes: rex asks. A hook `deny` or a deny rule always wins. The decision
@@ -98,15 +109,30 @@ hooks:
   on_error: deny
   pre_tool:
     - match: "*"
-      command: ["python", "/opt/guard/check.py"]
+      command: ["/usr/bin/python3", "-I", "/opt/guard/check.py"]
 ```
 
 Use `match: "*"`: the guard must see every tool (fileops, edit, grep, read, webfetch, mcp), not only bash.
 
 rex also protects its own files from tool writes in every mode, like `.git`: its config folder (`config.yaml`,
-`.env`), the legacy `~/.config/runtime`, the state folder, and every path named in a `hooks.pre_tool` command
-(fileops and edit writes; bash commands that name such a path and write, by heuristic on the command text).
-Reading stays allowed. The real protection of the guard script is item 4.
+`.env`), the legacy `~/.config/runtime`, the state folder, and the guard program and script files named in a
+`hooks.pre_tool` command (only files, never a bare folder). fileops and edit writes are refused exactly. For bash it
+is only a HEURISTIC on the command text (a path that is named plus a write word or a redirect); it misses forms such
+as `cd <config> && printf x > config.yaml`, `$HOME/...`, variables and `python -c "open(...)"`. Do not rely on it:
+the real protection in auto mode is item 6 (non-writable config) and item 4 (non-writable guard). Reading stays
+allowed, but a command that names such a path and also writes anywhere (for example `grep k config.yaml > /tmp/o`)
+is refused too; the refusal text says so.
+
+`sandbox_auto_bash` applies in every permission mode (guard, local, sandbox): the key plus the system checks decide,
+not the mode.
+
+### Known limits
+
+- A missing `WSLInterop` file is read as "interop off"; if binfmt_misc is not mounted, a registration would be
+  invisible, and `/init <windows exe>` can start Windows programs without binfmt when the interop server runs (the
+  guard must deny `/init`).
+- The protected-root list is computed on each rule check (a few `realpath` calls); it is not cached.
+- Auto bash trusts the guard hook; the real boundary is the system (items 2, 4, 6), not the command text.
 
 ### What the guard hook must deny (defence in depth that rex cannot do alone)
 
