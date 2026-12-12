@@ -21,15 +21,18 @@ Two modes:
        rex-cli-kit-* tag), else the newest annotated tag rex-cli-kit-* on HEAD's history at or after the start
        (each KIT: commit is tagged; only the owner pushes such tags), else the start. The base must be the start
        or a descendant of it and its subject must start with "KIT:"; every KIT: commit from the start to the base
-       carries exactly one trailer "AI-Models: <kit_trailer>" (kit.toml; reviewer mode: KIT_BASE too). Before the
+       carries exactly one trailer "AI-Models: <kit_trailer>" (kit.toml; reviewer mode: KIT_BASE too) and holds only
+       kit-cli/ and .github/workflows/rex-cli-kit.yml (plan 4.3). Before the
        kit is started (K2), KIT_START holds the word "not-started": then only check 1 runs and the last line says so;
     3. no commit after the base touches a kit path (compared case-insensitively) or a non-ASCII path below
        kit-cli/ or tests/cli/; every commit there: author AND committer = OWNER, no merges, no "KIT:" subject,
        subject "CNN: tests|code|review fix|question ..." or "CNN: review - <reviewer>" (kit.toml) with NN in the
-       step range (a proof step only on a proof branch), exactly one trailer "AI-Models: <id>" of the commit's kind
-       (tests = tests_trailer, code = code_trailer, review fix / question = either of them, review = a reviewer id
-       or the tests writer's id), gate-script edits only as allowed, files by kind (tests: only tests/cli/,
-       kit-cli/support/, kit-cli/data/, kit-cli/gates/ and at least one file; question: only kit-cli/questions/;
+       step range (a proof step only on a proof branch), or "docs: <what>" (no step id; only docs/ but not
+       docs/reviews/; one known trailer), exactly one trailer "AI-Models: <id>" of the commit's kind (tests =
+       tests_trailer, code = code_trailer, review fix / question = either, review = the id of that note's reviewer,
+       the first note also the tests writer's), docs/reviews/ only in a review commit, gate-script edits only as
+       allowed, files by kind (tests: only tests/cli/, kit-cli/support/, kit-cli/data/, kit-cli/gates/ and at
+       least one file; question: only kit-cli/questions/;
        review: only docs/reviews/CNN-<reviewer>.md; code: nothing in the test folders), a review fix names a
        finding id written in docs/reviews/CNN-*.md at that commit.
   reviewer (trust anchor; the reviewer keeps KIT_BASE outside the executor's repo and runs THE KIT_BASE COPY):
@@ -65,7 +68,12 @@ NOT_STARTED = "not-started"                       # KIT_START before K2 pins the
 START_FREEZE_NOT = (f"{GATES_DIR}/",)
 SUBJECT_RE = re.compile(rf"^{STEP_PREFIX}(\d\d): (tests|code|review fix|review|question)( |$)")
 REVIEW_RE = re.compile(rf"^{STEP_PREFIX}(\d\d): review - ({'|'.join(map(re.escape, REVIEW_NOTES))})$")
-REVIEW_TRAILERS = REVIEWER_TRAILERS + (TESTS_TRAILER,)   # the tests writer writes the first note as fallback
+# the trailer of each note: its own reviewer's id (kit.toml: review_notes[i] <-> reviewers[i]); the tests writer
+# may write the first note only (plan section 3 fallback: Ultra writes the tests, Super the Nemotron note)
+NOTE_TRAILERS = {n: (t,) + ((TESTS_TRAILER,) if i == 0 else ()) for i, (n, t) in
+                 enumerate(zip(REVIEW_NOTES, REVIEWER_TRAILERS))}
+DOCS_RE = re.compile(rf"^docs: (?!.*\b{STEP_PREFIX}\d\d\b)\S")   # plan 4.3: docs only, no step id in the subject
+KIT_COMMIT_FILES = ("kit-cli/", ".github/workflows/rex-cli-kit.yml")       # plan 4.3: what a KIT: commit may hold
 FINDING_RE = re.compile(rf"\b(?!{STEP_PREFIX}\d\d\b)[A-Z][A-Z0-9]{{0,3}}-?\d+\b")
 GATE_RE = re.compile(rf"^{re.escape(GATES_DIR)}/{STEP_PREFIX.lower()}(\d\d)\.sh$", re.I)
 KIT_FILES = tuple(_KIT_FILES_BASE)
@@ -219,6 +227,9 @@ def check_commits(commits: list[dict], tests_seen: set[str], specs: list[str] | 
         if c["subject"].startswith("KIT:"):
             bad.append(f"KIT: subject in executor range {tag}")
             continue
+        if c["subject"].startswith("docs:"):
+            bad += _docs_commit(tag, c)
+            continue
         m = SUBJECT_RE.match(c["subject"])
         if not m:
             bad.append(f"subject {tag}: must be 'CNN: tests|code|review fix|question ...' or 'CNN: review - <reviewer>'")
@@ -228,6 +239,8 @@ def check_commits(commits: list[dict], tests_seen: set[str], specs: list[str] | 
         if kind == "review":
             bad += _review_note(tag, c)
             continue
+        bad += [f"files {tag}: only a 'C{step}: review - <reviewer>' commit may touch {REVIEWS_DIR}/: {f}"
+                for f in c["files"] if f.casefold().startswith(REVIEWS_DIR.casefold() + "/")]
         if kind == "tests":
             tests_seen.add(step)
         if kind == "code" and step not in tests_seen:
@@ -250,7 +263,8 @@ def _step_and_trailer(tag: str, step: str, kind: str, c: dict, proof: bool) -> l
         bad.append(f"step {tag}: only proof steps may be committed on a proof branch")
     elif not proof and not is_real_step(step):
         bad.append(f"step {tag}: {step} is not a step of this kit (step range in kit-cli/kit.toml)")
-    allowed = REVIEW_TRAILERS if kind == "review" else KIND_TRAILERS[kind]
+    note = REVIEW_RE.match(c["subject"])
+    allowed = (NOTE_TRAILERS[note.group(2)] if note else ()) if kind == "review" else KIND_TRAILERS[kind]
     if len(c["trailers"]) != 1 or c["trailers"][0] not in allowed:
         bad.append(f"trailer {tag}: needs exactly one 'AI-Models: <id>' with id in {list(allowed)}, "
                    f"found {c['trailers']}")
@@ -266,6 +280,18 @@ def _review_note(tag: str, c: dict) -> list[str]:
     if c["files"] != [want]:
         return [f"files {tag}: a review commit holds only {want}, found {c['files']}"]
     return []
+
+
+def _docs_commit(tag: str, c: dict) -> list[str]:
+    """'docs: <what>' (plan 4.3): at least one file, all below docs/ but not the review notes; no step id in the
+    subject; exactly one trailer of a known writer (kit, tests, code or a reviewer)."""
+    bad = [] if DOCS_RE.match(c["subject"]) else [f"subject {tag}: 'docs: <what>' without a step id"]
+    known = {KIT_TRAILER, TESTS_TRAILER, *KIND_TRAILERS["code"], *REVIEWER_TRAILERS}
+    if len(c["trailers"]) != 1 or c["trailers"][0] not in known:
+        bad.append(f"trailer {tag}: needs exactly one 'AI-Models: <id>' of a known writer, found {c['trailers']}")
+    bad += [f"files {tag}: a docs commit may touch only docs/ (not {REVIEWS_DIR}/): {f}" for f in c["files"]
+            if not f.startswith("docs/") or f.casefold().startswith(REVIEWS_DIR.casefold() + "/")]
+    return bad + ([] if c["files"] else [f"files {tag}: an empty docs commit"])
 
 
 def _review_fix(tag: str, step: str, subject: str, reviews: dict[str, str]) -> list[str]:
@@ -340,6 +366,12 @@ def kit_trailers(repo: Path, rng: str) -> list[str]:
             if subject.startswith("KIT:") and found != [KIT_TRAILER]:
                 bad.append(f"trailer {sha[:10]} '{subject[:60]}': a KIT: commit needs exactly 'AI-Models: "
                            f"{KIT_TRAILER}' (kit.toml kit_trailer), found {found}")
+            if subject.startswith("KIT:"):
+                files = _git("diff-tree", "--no-commit-id", "--name-only", "-r", "--root", "--no-renames", "-z", sha,
+                             repo=repo).split("\0")
+                bad += [f"files {sha[:10]} '{subject[:60]}': a KIT: commit may hold only kit-cli/ and "
+                        f"{KIT_COMMIT_FILES[1]} (plan 4.3): {f}" for f in files
+                        if f and not (f.startswith(KIT_COMMIT_FILES[0]) or f == KIT_COMMIT_FILES[1])]
     return bad
 
 

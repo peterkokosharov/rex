@@ -30,14 +30,15 @@ every phase constant moved into `kit.toml`.
 | `run_pytest.py`, `check_junit.py` | pytest in a child with signed records; the parent writes and judges the JUnit file |
 | `mutants.py` | mutation gate (G4): a test must fail on null and wrong-but-plausible mutants |
 | `check_allow.py`, `check_reach.py`, `check_weak.py` | G2 allowlist for test files, reach closure, weak-test shapes |
+| `check_ext.py` | G2 reach closure for the installed packages on the test allowlist (`py_vision_free`, `py_vision_free.testing`), walked over their source |
 | `proctree.py` | a process the tests leave running is RED |
 | `base-gate.sh` | the pre-existing rex suite (not `tests/cli/`) through the kit runner, judged from its JUnit XML; deselects the `quarantine.toml` tests of the platform |
 | `quarantine.py` | reads and checks `kit-cli/quarantine.toml` (pre-existing tests not run, each with a reason) |
 | `accept.sh CNN` | the owner's accept of a step: refuses until K2 pinned the kit, without GREEN gate or Claude `VERDICT: ACCEPT`; else freezes, commits `KIT: CNN accept`, tags |
 | `judge_range.sh` | CI: judges every commit of a push |
 | `selftest_kit.py`, `selftest_cheats.py`, `selftest_rt6/7/8.py`, `selftest_proof.py` | the kit's own tests |
-| `selftest_toy.py` | K1b proofs with the toy step C00 (fixtures in `support/toy/`) through the real gate.sh and accept.sh: GREEN, hollow test RED, surviving mutant RED, subject rule RED, accept |
-| `selftest_harness.py` | planted bugs for the harness weakenings of 8e0f532/ffea626 (deselect budget, venv python, constants, KIT: trailer, quarantine) |
+| `selftest_toy.py` | K1b proofs with the toy step C00 (fixtures in `support/toy/`, frozen in `KIT.sha256`) through the real gate.sh and accept.sh: GREEN, hollow test RED, surviving mutant RED, subject rule RED, mutation budget RED, accept refusals (branch, RED gate, note) and accept |
+| `selftest_harness.py` | planted bugs for the harness weakenings of 8e0f532/ffea626 (deselect budget, venv python, constants, KIT: trailer, quarantine) and the K1b rules (review-note writer, `docs:` and `KIT:` files, `py_vision_free` reach) |
 
 ## Known limits
 Size: kit tools over 500 lines come from the reviewed rexlib kit and are not split now (splitting risks the gate);

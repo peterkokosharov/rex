@@ -11,8 +11,9 @@
 #   2 the kit is pinned (K2 done): kit-cli/KIT_START is not "not-started" and check_kit.py prints KIT: OK. Until K2
 #     re-pins the kit this refuses EVERY step with a message saying so;
 #   3 the gate of the step ends "GATE: GREEN" (gate.sh CNN, run here);
-#   4 docs/reviews/CNN-claude.md exists and its last non-empty line is exactly "VERDICT: ACCEPT" (the Claude review
-#     of 4.1 rows 6-7);
+#   4 docs/reviews/CNN-claude.md exists, its last non-empty line is exactly "VERDICT: ACCEPT" (the Claude review
+#     of 4.1 rows 6-7), and the last commit that changed it is "CNN: review - claude" with exactly the trailer
+#     "AI-Models: <the claude reviewer id of kit.toml>" (no code, tests or fix commit wrote the verdict);
 #   5 the working tree is clean (nothing but ignored files);
 #   6 FREEZE: every file the step's own "CNN: ..." commits added or changed (the commits since the newest KIT: tag)
 #     under the kit's test folders (tests/cli/, kit-cli/support/, kit-cli/data/) plus the step's gate script
@@ -55,6 +56,9 @@ note="$(conf kit reviews_dir)/$STEP-$reviewer.md"
 [ -f "$note" ] || refuse "$note is missing (the Claude review, plan 4.1 row 6)"
 verdict="$(tr -d '\r' < "$note" | sed -e 's/[[:space:]]*$//' | grep -v '^$' | tail -n 1)"
 [ "$verdict" = "VERDICT: ACCEPT" ] || refuse "the last line of $note is '$verdict', not 'VERDICT: ACCEPT'"
+want="$STEP: review - $reviewer"$'\t'"$(conf authors reviewers | awk '{print $NF}')"
+got="$(git log -1 --format='%s%x09%(trailers:key=AI-Models,valueonly,separator=%x2c)' -- "$note" | tr -d '\r')"
+[ "$got" = "$want" ] || refuse "the last commit that changed $note is '${got//$'\t'/ | }', not '${want//$'\t'/ | }'"
 
 # 5 clean tree
 dirty="$(git status --porcelain --untracked-files=all 2> /dev/null)"

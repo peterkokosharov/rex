@@ -16,6 +16,10 @@ default_seconds = 900          # per-step override: cNN_seconds = <n> (plan K1b)
 # C21 light-weight budgets (plan K1b and C21; the owner may change them). Measured by kit-cli/support/measure_cli.py
 # (written in C21): first_frame_s = time from `rex cli` start to the first frame (headless terminal, median of 3
 # runs); growth_mb = RSS growth over 200 fake turns; idle_rss_mb = idle RSS after 10 minutes.
+# Reference, not a measurement of `rex cli` (it does not exist before C13): 2026-12-12, Opus's Windows 11 laptop,
+# Python 3.14.7, a new python that imports ai_runtime_rex.cli and ai_runtime_rex.rt: wall 0.85-0.91 s (median of 3,
+# import alone 0.58-0.60 s), working set 35.5 MB; `rex rt` max RSS ~33 MB on Linux
+# (docs/PERF-claude-in-kiko-vs-rex-rt-2026-12-03.md). So the budgets leave ~0.6 s and ~25 MB for the text UI.
 [light]
 first_frame_s = 1.5
 growth_mb = 3

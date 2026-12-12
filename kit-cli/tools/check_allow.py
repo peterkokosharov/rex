@@ -11,7 +11,8 @@ ends, so test files now get an allowlist: what is not listed is RED.
 
 TEST FILES (test_*.py below tests/ or kit-cli/support/):
   T1 imports: `import pytest` / `from pytest import raises, mark, fixture, approx, param`; the stdlib modules in
-     TEST_STDLIB; the repo's own packages (product, `tests.*`); nothing else, no
+     TEST_STDLIB; `py_vision_free` and `py_vision_free.testing` (check_ext.ALLOWED, plan K1b; what they hand out is
+     walked over their source by check_ext.py); the repo's own packages (product, `tests.*`); nothing else, no
      relative or star import.
   T2 `pytest` only as pytest.raises / mark.parametrize / fixture / approx / param; decorators only pytest.fixture
      and pytest.mark.parametrize (plus property, staticmethod, classmethod).
@@ -179,8 +180,10 @@ def _test_import(node: ast.AST, repo_tops: frozenset[str]) -> str:
         if any(a.asname for a in node.names if a.name == "pytest"):
             return "import pytest as ... (use the name pytest)"
     for m in mods:
-        if m != "pytest" and m.split(".")[0] not in TEST_STDLIB and not _product_import(m, repo_tops):
-            return f"imports {m} (not on the test allowlist: pytest, TEST_STDLIB, the repo's own packages)"
+        if m != "pytest" and m not in check_reach.check_ext.ALLOWED and m.split(".")[0] not in TEST_STDLIB and \
+                not _product_import(m, repo_tops):
+            return f"imports {m} (not on the test allowlist: pytest, TEST_STDLIB, py_vision_free[.testing], the " \
+                   f"repo's own packages)"
     return ""
 
 
@@ -418,7 +421,8 @@ def _is_main_guard(node: ast.AST) -> bool:
 
 
 def _allowed(repo_tops: frozenset[str]):
-    return lambda mod: mod == "pytest" or mod.split(".")[0] in TEST_STDLIB or _product_import(mod, repo_tops)
+    return lambda mod: mod == "pytest" or mod in check_reach.check_ext.ALLOWED or mod.split(".")[0] in TEST_STDLIB \
+        or _product_import(mod, repo_tops)
 
 
 def _is_product(repo_tops: frozenset[str]):

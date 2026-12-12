@@ -1,16 +1,21 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# AI models: claude-sonnet-5-5
+# AI models: claude-sonnet-5-5, claude-opus-5-5
 #
 # rex-cli-kit: the evidence for the rex CLI kit (kit-cli/, plan docs/plans/2026-12-06-rex-cli.md, K1b). KIT-OWNED
 # (.github/ is a kit dir: only the kit writer changes it, in a reviewed KIT: commit).
-# Two jobs on Linux and Windows, Python 3.12 and 3.13:
-#   selftests  the kit's own tests: check_rules --selftest, selftest_harness, quarantine --selftest, selftest_kit
-#              (every case but "history" and "range"), selftest_toy (the toy C00 proofs: GREEN, hollow test RED, surviving
-#              mutant RED, subject rule RED)
+# Plan K1b: on push to rex-cli, Ubuntu, Python 3.12: kit selftests, check_kit.py, base gate. Two jobs, so that a
+# RED base gate (until K1c) never hides the kit selftests:
+#   selftests  check_rules --selftest, selftest_harness, quarantine --selftest, selftest_kit, selftest_cheats (with
+#              the red-team 6-8 cases), selftest_proof, selftest_toy (the toy C00 proofs: GREEN, hollow test RED,
+#              surviving mutant RED, subject rule RED; accept.sh refusals and accept), check_kit.py
 #   base-gate  bash kit-cli/tools/base-gate.sh: header check and the whole rex suite through the kit runner
-# Two jobs, so that a RED base gate (Windows: known failures until K1c) never hides the kit selftests.
-# Actions are pinned to commit SHAs (release tag in the comment); no secrets, no publish, no filters.
+# K2 CHECKPOINT: until K2 re-pins kit-cli/KIT_START, check_kit.py is RED by its history rules (the pin 8e0f532 and
+# the start commit ffea626 are not valid). The check_kit step below accepts exactly that: RED with no kit FILE line
+# (changed / missing / unlisted), and it FAILS once check_kit.py is OK, so that K2 must make it a plain step.
+# Not here yet (K2, before the first C step is pushed): judge_range.sh over every pushed commit from a trusted
+# KIT_BASE copy (plan 4.1; kit-cli/tools/judge_range.sh).
+# Actions are pinned to commit SHAs (the same pins as build.yml); no secrets, no publish.
 name: rex-cli-kit
 
 on:
@@ -24,16 +29,9 @@ permissions:
 
 jobs:
   selftests:
-    name: selftests (${{ matrix.os }}, py${{ matrix.python }})
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 90
-    permissions:
-      contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest]
-        python: ["3.12", "3.13"]
+    name: kit selftests (ubuntu, py3.12)
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
     defaults:
       run:
         shell: bash
@@ -45,21 +43,14 @@ jobs:
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: ${{ matrix.python }}
+          python-version: "3.12"
 
-      - name: Dev venv (TESTING.md section 2) and a python3 name for Git Bash on Windows
+      - name: Dev venv (TESTING.md section 2)
         run: |
           set -euo pipefail
-          if ! command -v python3 > /dev/null 2>&1; then
-            cp "$(command -v python)" "$(dirname "$(command -v python)")/python3.exe"
-          fi
           python3 -m venv .venv-test
-          for p in .venv-test/bin/python .venv-test/Scripts/python.exe; do
-            [ -x "$p" ] && echo "REX_PY=$PWD/$p" >> "$GITHUB_ENV"
-          done
-          for p in .venv-test/bin/python .venv-test/Scripts/python.exe; do
-            [ -x "$p" ] && "$p" -m pip install pytest==9.0.2 setuptools kikolib==0.3.1 tzdata
-          done
+          .venv-test/bin/python -m pip install pytest==9.0.2 setuptools kikolib==0.3.1 tzdata
+          echo "REX_PY=$PWD/.venv-test/bin/python" >> "$GITHUB_ENV"
           git config --global user.name "kit selftest"
           git config --global user.email "kit-selftest@example.invalid"
 
@@ -72,35 +63,35 @@ jobs:
       - name: quarantine.py --selftest
         run: python3 -I kit-cli/tools/quarantine.py --selftest
 
-      # Every case of selftest_kit.py except "history" and "range". K2 CHECKPOINT: both are RED until K2 re-pins
-      # KIT.sha256 and KIT_START (plan K2 "Status 2026-12-11": the frozen gate stubs, .pyc files and
-      # tests/test_rexlib_rules.py; 6 of 33 history cases fail, and 2 of 5 range cases, also at 1e6bb89). The step after
-      # this one expects that RED and fails when the cases turn green, so K2 must delete both steps and put both cases back.
-      - name: selftest_kit.py (all cases but history and range)
-        run: python3 -I kit-cli/tools/selftest_kit.py lint gate check check2 runner junit tests_red rules rules2
+      - name: selftest_kit.py
+        run: python3 -I kit-cli/tools/selftest_kit.py
 
-      - name: selftest_kit.py history and range (EXPECTED RED until K2)
-        run: |
-          if python3 -I kit-cli/tools/selftest_kit.py history range; then
-            echo "history and range are GREEN now: K2 is done, delete this step and add both to the step above"
-            exit 1
-          fi
-          echo "history and range are RED as expected until K2 (see the comment above)"
+      - name: selftest_cheats.py (with the red-team 6-8 cases)
+        run: python3 -I kit-cli/tools/selftest_cheats.py
 
-      - name: selftest_toy.py (toy C00 proofs)
+      - name: selftest_proof.py (proof mode, one planted cheat per constant)
+        run: python3 -I kit-cli/tools/selftest_proof.py
+
+      - name: selftest_toy.py (toy C00 proofs, accept.sh)
         run: python3 -I kit-cli/tools/selftest_toy.py
 
+      - name: check_kit.py (history RED until K2, kit files must be OK)
+        run: |
+          set -uo pipefail
+          out="$(python3 -I kit-cli/tools/check_kit.py 2>&1)"; rc=$?
+          printf '%s\n' "$out"
+          if [ "$rc" = 0 ]; then
+            echo "check_kit.py is OK: K2 is done; make this a plain step (see the K2 CHECKPOINT at the top)"; exit 1
+          fi
+          if printf '%s\n' "$out" | grep -E '^RED: kit (changed|missing|unlisted)'; then
+            echo "a kit FILE differs from kit-cli/KIT.sha256: that is never expected"; exit 1
+          fi
+          echo "RED by the history rules only, as expected until K2"
+
   base-gate:
-    name: base gate (${{ matrix.os }}, py${{ matrix.python }})
-    runs-on: ${{ matrix.os }}
+    name: base gate (ubuntu, py3.12)
+    runs-on: ubuntu-latest
     timeout-minutes: 90
-    permissions:
-      contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest]
-        python: ["3.12", "3.13"]
     defaults:
       run:
         shell: bash
@@ -112,18 +103,13 @@ jobs:
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: ${{ matrix.python }}
+          python-version: "3.12"
 
-      - name: Dev venv (TESTING.md section 2) and a python3 name for Git Bash on Windows
+      - name: Dev venv (TESTING.md section 2)
         run: |
           set -euo pipefail
-          if ! command -v python3 > /dev/null 2>&1; then
-            cp "$(command -v python)" "$(dirname "$(command -v python)")/python3.exe"
-          fi
           python3 -m venv .venv-test
-          for p in .venv-test/bin/python .venv-test/Scripts/python.exe; do
-            [ -x "$p" ] && "$p" -m pip install pytest==9.0.2 setuptools kikolib==0.3.1 tzdata
-          done
+          .venv-test/bin/python -m pip install pytest==9.0.2 setuptools kikolib==0.3.1 tzdata
 
       - name: Base gate (header check, quarantine list, rex suite through the kit runner)
         run: bash kit-cli/tools/base-gate.sh

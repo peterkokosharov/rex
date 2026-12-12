@@ -26,8 +26,12 @@ Standard library only; check_allow.py imports it.
 import ast
 import importlib
 import string
+import sys
 import types
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import check_ext  # noqa: E402  (installed packages on the test allowlist: py_vision_free)
 
 FORMAT_BAD = {"format_map", "vformat", "get_field", "get_value"}
 MONKEY_TARGET = {"monkeypatch.setattr", "monkeypatch.delattr"}
@@ -86,6 +90,8 @@ class Reach:
         return None
 
     def _is_module(self, mod: str) -> bool:
+        if check_ext.is_external(mod):
+            return check_ext.source(mod) is not None
         if mod.split(".")[0] in self.stdlib:
             try:
                 importlib.import_module(mod)
@@ -128,6 +134,8 @@ class Reach:
     def path_problem(self, mod: str, attrs: list[str]) -> str:
         if not attrs:
             return ""
+        if check_ext.is_external(mod):
+            return check_ext.path_problem(mod, attrs, self.allowed, self.stdlib, self._walk_stdlib)
         if mod.split(".")[0] in self.stdlib:
             return self._walk_stdlib(mod, attrs)
         if attrs[0] in self._repo_imports(mod):

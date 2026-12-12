@@ -18,7 +18,7 @@
 # kit-cli/kit.toml: a proof step only on a proof branch, only proof steps there, real steps only on rex-cli; a
 # refused step stops the gate RED at once); then, BEFORE any executor code runs, it freezes its inputs in memory:
 # the check ids and "(kit)" ids of the step(s) from KIT's STEPS.md, the [skips] allow-lists and [base]
-# pytest_skipped_max from KIT's budgets.toml, the quarantine count (KIT's quarantine.toml), the text of each
+# pytest_skipped_max and [mutants] seconds from KIT's budgets.toml, the quarantine count (KIT's quarantine.toml), the text of each
 # kit-cli/gates/cNN.sh of TREE, and a sha256 digest of
 # every kit file of TREE and of every file of KIT. 1 kit unchanged + commit rules (check_kit.py; with --kit-base
 # also reviewer mode against that base), 2 the rex base gate (base-gate.sh) and its pass counts against
@@ -174,7 +174,22 @@ step_gate() {
   grep -qx "CHECKS: DONE $(token DONE)" "$out" || sred "$g: check_done did not run to its end"
   verdict "skip markers in $out" python3 -I "$KIT/kit-cli/tools/check_rules.py" --out-markers "$out" || true
   check_skips "$s" "$out"
+  check_mutation_time "$s" "$out"
   return 0
+}
+
+# check_mutation_time CNN FILE: the seconds of every "MUTANTS: ..." line of the step (mutants.py prints its own run
+# time) summed, against the frozen [mutants] budget of the step (cNN_seconds, else default_seconds; plan 4.4: the
+# budget is never raised, logic moves into a pure helper instead). check.sh relays the line as "  | MUTANTS: ...";
+# a missing line (mutants.py died: its check is RED anyway) or a forged extra line can only lower or add time.
+check_mutation_time() {
+  local s="$1" f="$2" took
+  [[ "${MUT_BUDGET[$s]:-}" =~ ^[0-9]+$ ]] || { red "$s: no frozen [mutants] budget (kit-cli/budgets.toml)"; return 0; }
+  took=$(grep -oE '^  [|] MUTANTS: (OK|RED) \([0-9]+ problems, [0-9.]+s\)' "$f" | sed -E 's/.*, ([0-9.]+)s\)$/\1/' \
+    | awk '{t += $1} END {printf "%d", t + 0.999}')
+  echo "MUTATION TIME: $s ${took}s of ${MUT_BUDGET[$s]}s (kit-cli/budgets.toml [mutants])" | tee -a "$LOG"
+  [ "$took" -le "${MUT_BUDGET[$s]}" ] || red "$s: the mutation gate took ${took}s, over the budget of" \
+    "${MUT_BUDGET[$s]}s (kit-cli/budgets.toml [mutants]; never raise it: move logic into a pure helper, plan 4.4)"
 }
 
 # check_skips CNN FILE: every "SKIPPED: x" in FILE must be in the frozen [skips] allow-list of CNN.
@@ -208,11 +223,13 @@ freeze_inputs() {
   STEPS="$STEP"
   # --all: every earlier real step (C01..); proof steps are never replayed
   if [ "$ALL" = "--all" ]; then for i in $(seq 1 $((N - 1))); do STEPS="$STEPS $(printf 'C%02d' "$i")"; done; fi
-  declare -gA WANT KITS SKIPS GTEXT
+  declare -gA WANT KITS SKIPS GTEXT MUT_BUDGET
   for s in $STEPS; do
     WANT[$s]=$(sed -n "/^## $s /,/^## C[0-9]/p" "$KIT/kit-cli/STEPS.md" | grep -oE "\[$s\.[0-9]+\]" | tr -d '[]' | sort -u | tr '\n' ' ' | sed 's/ *$//')
     KITS[$s]=$(sed -n "/^## $s /,/^## C[0-9]/p" "$KIT/kit-cli/STEPS.md" | grep -oE "^- \[$s\.[0-9]+\] \(kit\)" | grep -oE "$s\.[0-9]+" | tr '\n' ' ' | sed 's/ *$//')
     SKIPS[$s]=$(python3 -I -c "import tomllib,sys;print('\n'.join(tomllib.load(open(sys.argv[2],'rb'))['skips'].get(sys.argv[1],[])))" "$s" "$KIT/kit-cli/budgets.toml")
+    MUT_BUDGET[$s]=$(python3 -I -c "import tomllib,sys;m=tomllib.load(open(sys.argv[2],'rb'))['mutants'];print(int(m.get(sys.argv[1],m['default_seconds'])))" "c${s#C}_seconds" "$KIT/kit-cli/budgets.toml" | tr -d '\r')
+    [[ "${MUT_BUDGET[$s]}" =~ ^[0-9]+$ ]] || { red "kit-cli/budgets.toml [mutants] unreadable for $s"; return 1; }
     GTEXT[$s]=""
     if [ -f "kit-cli/gates/c${s#C}.sh" ]; then GTEXT[$s]="$(cat "kit-cli/gates/c${s#C}.sh"; echo x)"; GTEXT[$s]="${GTEXT[$s]%x}"; fi
   done

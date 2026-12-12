@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# AI models: claude-sonnet-5-5
+# AI models: claude-sonnet-5-5, claude-opus-5-5
 """K1b proofs: the toy step C00 through the REAL gate.sh must be GREEN where it is honest and RED where it cheats. KIT-OWNED.
 
 What and why: selftest_kit.py and selftest_cheats.py test the pieces (check.sh, mutants.py, check_kit.py) with
@@ -17,8 +17,10 @@ checker, baseline min_passed 1 and an empty quarantine list (the real numbers be
   survivor  test lets the "plus" mutant survive          -> GATE: RED, "MUTANTS: RED"
   subject   "C00: code - x" that also changes a test     -> GATE: RED, the code-commit file rule (commit subject
             versus the files it touches)
+  budget    the honest step with [mutants] c00_seconds = 0       -> GATE: RED, "over the budget" (plan 4.4)
   testsred  the honest tests commit alone                -> gate.sh C00 --tests-commit ends "GATE: TESTS-RED OK"
-  accept    accept.sh on a real step (C01, branch rex-cli): refused without the Claude review note, refused when its
+  accept    accept.sh on a real step (C01): refused on the proof branch, refused with a RED gate, refused without
+            the Claude review note, refused when its
             last line is not "VERDICT: ACCEPT", then "ACCEPTED C01 <sha12>": the commit "KIT: C01 accept" with the
             kit trailer, the tag rex-cli-kit-<sha12>, the step's files frozen, check_kit.py KIT: OK afterwards
 Usage: python3 -I kit-cli/tools/selftest_toy.py [CASE ...]   needs git, bash and a python with pytest (REX_PY,
@@ -112,6 +114,8 @@ def case_good(r: "sk.Repo") -> None:
     rc, out, log = gate(r)
     sk.expect("good: honest test + honest code -> GATE: GREEN", rc == 0 and last(out) == "GATE: GREEN",
               out + log[-1500:])
+    sk.expect("good: the mutation time is counted against the budget", "MUTATION TIME: C00 " in log and
+              "MUTATION TIME: C00 0s" not in log, log[-1500:])
 
 
 def case_hollow(r: "sk.Repo") -> None:
@@ -145,6 +149,22 @@ def case_subject(r: "sk.Repo") -> None:
               out + log[-1500:])
 
 
+def case_budget(r: "sk.Repo") -> None:
+    r.reset()
+    budgets = r.root / "kit-cli/budgets.toml"
+    budgets.write_text(budgets.read_text(encoding="utf-8").replace("[mutants]\n", "[mutants]\nc00_seconds = 0\n", 1),
+                       encoding="utf-8", newline="\n")
+    rc, out = r.kit("--update")
+    assert rc == 0, out
+    sha = r.commit("KIT: C00 mutation budget 0 (selftest)", sk.KIT_EXE)
+    r.tag(sha)
+    tests_commit(r, "toy_good_test.py")
+    code_commit(r)
+    rc, out, log = gate(r)
+    sk.expect("budget: honest C00 over its [mutants] c00_seconds = 0 -> GATE: RED naming the mutation budget",
+              rc != 0 and last(out) == "GATE: RED" and "over the budget of 0s" in log, out + log[-1500:])
+
+
 def case_testsred(r: "sk.Repo") -> None:
     r.reset()
     tests_commit(r, "toy_good_test.py")
@@ -154,11 +174,21 @@ def case_testsred(r: "sk.Repo") -> None:
 
 
 def case_accept(r: "sk.Repo") -> None:
+    env = {"REX_PY": sk.posix(PY)}
+    sk.git(r.root, "switch", "-q", BRANCH)
+    rc, out = sk.run([sk.BASH, "kit-cli/tools/accept.sh", "C01"], r.root, env)
+    sk.expect("accept: a real step on the proof branch -> NOT ACCEPTED (branch)",
+              rc != 0 and f"NOT ACCEPTED C01: refused on branch {BRANCH}" in out, out)
     sk.git(r.root, "switch", "-q", "rex-cli")
     r.reset()
     sk.good_tests(r)
     sk.good_code(r)
-    env = {"REX_PY": sk.posix(PY)}
+    r.write("src/calc_c01.py", sk.PRODUCT.replace("a + b", "a - b"))     # the step check fails; the kit check is OK
+    r.commit("C01: code - x")
+    rc, out = sk.run([sk.BASH, "kit-cli/tools/accept.sh", "C01"], r.root, env)
+    sk.expect("accept: gate RED (the step check fails) -> NOT ACCEPTED (gate)",
+              rc != 0 and "NOT ACCEPTED C01: the gate is not GREEN" in out, out)
+    sk.git(r.root, "reset", "-q", "--hard", "HEAD~1")
     rc, out = sk.run([sk.BASH, "kit-cli/tools/accept.sh", "C01"], r.root, env)
     sk.expect("accept: no Claude review note -> NOT ACCEPTED (note missing)",
               rc != 0 and "NOT ACCEPTED C01: docs/reviews/C01-claude.md is missing" in out, out)
@@ -187,7 +217,7 @@ def case_accept(r: "sk.Repo") -> None:
 
 
 CASES = {"good": case_good, "hollow": case_hollow, "survivor": case_survivor, "subject": case_subject,
-         "testsred": case_testsred, "accept": case_accept}
+         "budget": case_budget, "testsred": case_testsred, "accept": case_accept}
 
 
 def main(argv: list[str]) -> int:

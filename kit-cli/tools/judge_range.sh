@@ -10,7 +10,8 @@
 # script from the trusted KIT_BASE copy with the range of the push, and this script judges each new commit, oldest
 # first, by its subject:
 #   KIT: ...                     RED (only the tagged KIT_BASE itself is a reviewer commit; it is never in the range)
-#   CNN: question N              nothing beyond the reviewer-mode kit check
+#   CNN: question N, CNN: review - <reviewer>, docs: ...
+#                                nothing beyond the reviewer-mode kit check (which judges their files and trailers)
 #   CNN: tests - ...             gate.sh CNN --tests-commit must say "TESTS-RED OK" (only the step checks RED, and by
 #                                failing assertions of the named tests, not by import/collection errors)
 #   CNN: code / review fix ...   gate.sh CNN must be GREEN
@@ -61,9 +62,11 @@ for c in "${commits[@]}"; do
   n=$((n + 1))
   subject="$(git log -1 --format=%s "$c")"
   verdict=OK
-  if [[ "$subject" =~ ^(C[0-9][0-9]):\ (tests|code|review\ fix|question)(\ |$) ]]; then
+  if [[ "$subject" =~ ^docs:\  ]]; then
+    :                                   # judged by the reviewer-mode kit check above (files below docs/ only)
+  elif [[ "$subject" =~ ^(C[0-9][0-9]):\ (tests|code|review\ fix|review|question)(\ |$) ]]; then
     step="${BASH_REMATCH[1]}"; kind="${BASH_REMATCH[2]}"
-    if [ "$kind" != question ]; then
+    if [ "$kind" != question ] && [ "$kind" != review ]; then
       git checkout -q -f -B rex-cli "$c" && git clean -q -ffdx -e .venv-test -e kit-cli/run/judge \
         || { echo "RED: checkout of $c failed"; verdict=RED; }
       if [ "$verdict" = OK ]; then
@@ -76,7 +79,7 @@ for c in "${commits[@]}"; do
       fi
     fi
   else
-    echo "RED: $c: subject is not 'CNN: tests|code|review fix|question ...' (KIT: only on the tagged KIT_BASE)"
+    echo "RED: $c: subject is not 'CNN: tests|code|review fix|review|question ...' or 'docs: ...' (KIT: only on the tagged KIT_BASE)"
     verdict=RED
   fi
   echo "JUDGE: ${c:0:12} $verdict $subject"

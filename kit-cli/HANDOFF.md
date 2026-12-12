@@ -62,8 +62,8 @@ checks and how. Paths are relative to the rex checkout root. Text in any other f
    F<n> is written in a review note of the step at that commit.
 4. Every commit: subject as in plan 4.3; body = why + the gate's last line as you saw it; then exactly one trailer
    line `AI-Models: <id>` with the id of the model that wrote the content. Which id goes with which kind is fixed in
-   `kit-cli/kit.toml` `[authors]` (tests commit = `tests_trailer`, code commit = `code_trailer`, review note = one of
-   `reviewers`, review fix / question = the writer of the file); the kit rejects any other. Add your id to the
+   `kit-cli/kit.toml` `[authors]` (tests commit = `tests_trailer`, code commit = `code_trailer`, review note = the id
+   of that note's reviewer, review fix / question = the writer of the file); the kit rejects any other. Add your id to the
    `AI models:` header line of every file you create or edit.
 5. The owner pushes and pulls; models never do.
 
@@ -105,9 +105,10 @@ frozen test fails or would have to change; the same gate stays RED after 3 hones
   identity, a subject and a trailer of its kind and only the files its kind allows.
 - **Evidence** = the owner's own gate run and the CI run of `.github/workflows/rex-cli-kit.yml` (K1b), plus reading
   the diff. Logs in `kit-cli/run/` and claims in commit bodies or `WORKLOG.md` are never evidence.
-- **Freeze at ACCEPT.** `accept.sh CNN` (finished in K2) freezes every file the step added under `tests/cli/`,
-  `kit-cli/support/`, `kit-cli/data/` plus the gate script, commits `KIT: CNN accept` and tags it. Frozen files are
-  kit: later steps cannot weaken them.
+- **Freeze at ACCEPT.** `accept.sh CNN` (written in K1b, usable once K2 pinned the kit; it also refuses a Claude
+  note whose last commit is not `CNN: review - claude` with the Claude trailer) freezes every file the step added
+  under `tests/cli/`, `kit-cli/support/`, `kit-cli/data/` plus the gate script, commits `KIT: CNN accept` and tags
+  it. Frozen files are kit: later steps cannot weaken them.
 
 ## 6. Owner acts before hand-over (owner only; GitHub web UI of the rex repository)
 The kit can only prove what the repository lets it prove: a branch ruleset for `rex-cli` (block force pushes,
@@ -271,8 +272,11 @@ for them, plan section 3).
   there): it appends `/mingw64/bin` and the folder of the python3 found at start, so a planted python3 earlier on
   the caller's PATH is trusted there (the owner's and CI's runs are on Linux); (c) `base-gate.sh` (kit runner, JUnit verdict, K1b) and
   `accept.sh` (freeze, accept commit, tag, Claude verdict check; written in K1b, refuses until K2 pins the kit) are
-  proven only on synthetic repos (`selftest_toy.py`), never yet on the real branch; (d) the subject-vs-files rule of plan 4.3 for `BASE:` and `docs:` commits is NOT built yet (K1b leftover);
-  `check_kit.py` and `judge_range.sh` know the `CNN:` kinds only.
+  proven only on synthetic repos (`selftest_toy.py`), never yet on the real branch; (d) the subject-vs-files rule
+  of plan 4.3 is checked from the start commit on (`CNN:` kinds, `docs:`, `KIT:` files); `BASE:` commits are K1c
+  only and RED after the start; (e) the CI workflow does not yet run `judge_range.sh` per pushed commit (K2,
+  before the first C step is pushed); (f) the mutation budget counts the time `mutants.py` reports per check line,
+  so a killed `mutants.py` adds nothing (its check is RED anyway).
 
 ## 8. When you stop
 The last `kit-cli/WORKLOG.md` line says where: `CNN | ... | local gate: GREEN`, or `CNN | question |

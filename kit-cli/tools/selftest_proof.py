@@ -60,6 +60,7 @@ def make_repo(tmp: Path) -> Path:
     for d in ("kit-cli", ".github"):
         shutil.copytree(KIT / d, root / d, ignore=shutil.ignore_patterns("run", "__pycache__", "*.pyc", "support",
                                                                            "questions"))
+    (root / "kit-cli/KIT_START").write_text("not-started\n", encoding="utf-8", newline="\n")   # not the real pin
     git(root, "init", "-q", "-b", "rex-cli")
     name, mail = OWNER.split(" <")
     for k, v in (("user.name", name), ("user.email", mail.rstrip(">")), ("core.autocrlf", "false"),

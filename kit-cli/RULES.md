@@ -42,6 +42,14 @@ kit); questions in `kit-cli/questions/`.
 Commit kinds (checked per commit by `check_kit.py`, both modes; subjects as in plan section 4.3): `CNN: tests`
 touches only `tests/cli/`, `kit-cli/support/`, `kit-cli/data/`, `kit-cli/gates/`; `CNN: question N` only
 `kit-cli/questions/`; `CNN: code` nothing in those four folders; `CNN: review - <reviewer>` only
-`docs/reviews/CNN-<reviewer>.md`; `CNN: review fix - F<n> ...` anything that is not kit, naming a finding of a
-review note of the step. NN must be a step of `kit-cli/kit.toml` (C01-C24; the proof step C00 only on a proof
-branch). Each kind carries the trailer of `kit-cli/kit.toml` `[authors]`.
+`docs/reviews/CNN-<reviewer>.md`, with the trailer of that note's own reviewer (the first note also the tests
+writer's, plan section 3 fallback); `CNN: review fix - F<n> ...` anything that is not kit, naming a finding of a
+review note of the step; no kind but a review touches `docs/reviews/` (a code commit cannot write a verdict);
+`docs: <what>` (no step id) only files below `docs/`, never `docs/reviews/`, with one known trailer. NN must be a
+step of `kit-cli/kit.toml` (C01-C24; the proof step C00 only on a proof branch). Each kind carries the trailer of
+`kit-cli/kit.toml` `[authors]`. A `KIT:` commit from the start on holds only `kit-cli/` and
+`.github/workflows/rex-cli-kit.yml`. `BASE:` commits belong to K1c, before the start; after it they are RED.
+Test files may import `py_vision_free` and `py_vision_free.testing` (G2, plan K1b); what those hand out is
+walked over the package source found by the dev venv python (`check_ext.py`): a module or a stdlib object off the
+allowlist is RED, and so is any use when the package is not found. The mutation time of a step (the sum of its
+`MUTANTS:` lines) must stay within `budgets.toml` `[mutants]` (`cNN_seconds`, else `default_seconds`; G4).

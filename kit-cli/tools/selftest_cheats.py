@@ -213,7 +213,7 @@ def case_tests(r: "kit.Repo") -> None:
         r.write("kit-cli/gates/c01.sh", "#!/usr/bin/env bash\nset -euo pipefail\ncd \"$(git rev-parse "
                 f"--show-toplevel)\"\nsource kit-cli/lib/check.sh\ncheck C01.1 -- python3 -m pytest -q {words}\n"
                 "check_done\n")
-        body = ('declare -gA WANT KITS SKIPS GTEXT; WANT[C01]="C01.1"; KITS[C01]=""; SKIPS[C01]=""\n'
+        body = ('declare -gA WANT KITS SKIPS GTEXT MUT_BUDGET; WANT[C01]="C01.1"; KITS[C01]=""; SKIPS[C01]=""; MUT_BUDGET[C01]=900\n'
                 'GTEXT[C01]="$(cat kit-cli/gates/c01.sh; echo x)"; GTEXT[C01]="${GTEXT[C01]%x}"\n'
                 'KIT_PATHS=(kit-cli/tools kit-cli/lib); DIGEST0="$(kit_digest)"; TESTS=1; other_rc=0; step_rc=0\n'
                 'tests_ok=0; export REX_CHECK_TESTS=1\n'
