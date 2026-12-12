@@ -351,12 +351,23 @@ class TestStore:
     def test_use_store_file(self, tmp_path):
         shared = tmp_path / "shared.yaml"
         R.save_store(shared, ["bash(make)", "bad(("])
-        r = make({}, store_dir=tmp_path / "ws", persist=False)
+        r = make({}, store_dir=tmp_path / "ws", persist=True)
         r.use_store_file(shared)
         assert verdict(r, "bash", {"command": "make"})[0] == PR.ALLOW
         assert r.errors
         r.add_allow_always("edit", {"path": "a"})
         assert R.load_store(shared) == ["bash(make)", "bad((", "edit(a)"]
+
+    def test_use_store_file_is_a_no_op_with_persist_false(self, tmp_path):
+        """Changed 2026-12-12 (rex web review H1): an explicit persist=False wins over a store file (before, the
+        file turned persistence on). Env-only mode sets permissions.persist=true itself when the file is named."""
+        shared = tmp_path / "shared.yaml"
+        R.save_store(shared, ["bash(make)"])
+        r = make({}, store_dir=tmp_path / "ws", persist=False)
+        r.use_store_file(shared)
+        assert verdict(r, "bash", {"command": "make"})[0] != PR.ALLOW
+        r.add_allow_always("edit", {"path": "a"})
+        assert R.load_store(shared) == ["bash(make)"]
 
     def test_save_error_is_recorded(self, tmp_path):
         blocker = tmp_path / "file"
