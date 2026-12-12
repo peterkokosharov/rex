@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# AI models: claude-opus-5-5
+# AI models: claude-opus-5-5, claude-sonnet-5-5
 # Licensed under MIT License
 
 """App budget ratchet (rexlib design section 5, step S0).
@@ -71,7 +71,7 @@ ENGINE = {
     *_files("ai_runtime_rex/core", "__init__", "procutil", "trust", "yaml_lite"),
     *_files("ai_runtime_rex/core/acp", "__init__", "server"),
     *_files("ai_runtime_rex/core/agent", "__init__", "callbacks", "context", "context_status", "gate",
-             "instructions", "llm_turn", "loop", "markup", "policy", "prompt", "sigint", "state",
+             "instructions", "llm_turn", "loop", "markup", "policy", "prompt", "sandbox_auto", "sigint", "state",
              "tool_calls"),
     *_files("ai_runtime_rex/core/cli", "jsonl_bridge"),
     *_files("ai_runtime_rex/core/guard", "__init__", "engine", "methods", "sandbox",
@@ -84,7 +84,7 @@ ENGINE = {
     *_files("ai_runtime_rex/core/mcp", "__init__"),
     *_files("ai_runtime_rex/core/native", "__init__", "_fallback"),
     *_files("ai_runtime_rex/core/permissions", "__init__", "allow_buffer", "base", "bash_allow", "bash_parse", "bash_words", "git_opts", "git_paths",
-             "globs", "path_norm", "real_paths", "rules", "store", "actions", "git_subject", "vcs_remote"),
+             "globs", "own_paths", "path_norm", "real_paths", "rules", "store", "actions", "git_subject", "vcs_remote"),
     *_files("ai_runtime_rex/core/profiles", "__init__"),
     *_files("ai_runtime_rex/core/security", "__init__", "sanitizer"),
     *_files("ai_runtime_rex/core/session", "__init__"),

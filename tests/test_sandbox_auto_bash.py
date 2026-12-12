@@ -335,9 +335,8 @@ class M2PinTests(GateBase):
 
 class FlagSourceTests(unittest.TestCase):
     def test_flag_is_read_from_yaml_only(self):
-        cfg = Config({"permissions": {"sandbox_auto_bash": True}})
-        cfg._yaml_data = {}  # as Config.load builds it: the YAML file did not set the key
-        self.assertIsNone(cfg.get_yaml("permissions.sandbox_auto_bash"))
+        cfg = Config({"permissions": {"sandbox_auto_bash": True}}, yaml_data={})  # as load: the file did not set it
+        self.assertIsNone(cfg.get("permissions.sandbox_auto_bash", yaml=True))
         self.assertTrue(cfg.get("permissions.sandbox_auto_bash"))
 
     def test_config_load_keeps_yaml_snapshot_apart_from_env(self):
@@ -346,7 +345,7 @@ class FlagSourceTests(unittest.TestCase):
             yaml_path.write_text("permissions:\n  sandbox_auto_bash: true\n", encoding="utf-8")
             with mock.patch.dict(os.environ, {"AI_REX_PERMISSIONS__SANDBOX_AUTO_BASH": "false"}):
                 cfg = Config.load(config_path=yaml_path, env_path=Path(tmp) / "none.env")
-            self.assertIs(cfg.get_yaml("permissions.sandbox_auto_bash"), True)
+            self.assertIs(cfg.get("permissions.sandbox_auto_bash", yaml=True), True)
 
     def test_env_cannot_set_the_flag(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -354,7 +353,7 @@ class FlagSourceTests(unittest.TestCase):
             yaml_path.write_text("hooks:\n  on_error: deny\n", encoding="utf-8")
             with mock.patch.dict(os.environ, {"AI_REX_PERMISSIONS__SANDBOX_AUTO_BASH": "true"}):
                 cfg = Config.load(config_path=yaml_path, env_path=Path(tmp) / "none.env")
-            self.assertIsNone(cfg.get_yaml("permissions.sandbox_auto_bash"))
+            self.assertIsNone(cfg.get("permissions.sandbox_auto_bash", yaml=True))
 
 
 class StatusLineTests(GateBase):

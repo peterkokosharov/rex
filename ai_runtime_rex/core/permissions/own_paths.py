@@ -21,6 +21,8 @@ import shlex
 from pathlib import Path
 from typing import Any, Iterable
 
+from . import git_paths
+
 MESSAGE = ("Permission denied (rex's own config, .env, state folder and hook scripts are protected: a tool "
            "cannot write them; change them by hand in your own shell on the host)")
 _PATH_KEYS = ("path", "dest", "destination", "to", "target", "new_path")
@@ -96,3 +98,13 @@ def _bash_writes_own(command: str, cwd: str, roots: list[str]) -> bool:
                         and any(_inside(c, roots) for c in _candidates(piece, cwd)):
                     return True
     return False
+
+
+def protected_message(tool: str, args: dict[str, Any], kind: str, guarded: bool, workspace: str,
+                      extra: Iterable[str] = ()) -> str | None:
+    """The refusal text when a call writes git control files or rex's own files, else None (one check for rules.py)."""
+    if kind == "write" and git_paths.protected_git_path(tool, args, workspace, guarded):
+        return git_paths.MESSAGE
+    if (kind == "write" or tool == "bash") and protected_own_path(tool, args, workspace, extra):
+        return MESSAGE
+    return None
