@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# LLM: claude-sonnet-5-5
+# AI models: claude-sonnet-5-5
 # Licensed under MIT License
 
 """User-configured hook commands (pre_tool / post_tool).
@@ -18,6 +18,9 @@ Pre-tool contract:
 
 Post-tool: stdout text (at most 2 KB) is returned as a note. A post hook can
 never undo the call; failures are reported in the note, never raised.
+
+Payload: see docs/HOOKS.md. Besides event/tool/args/cwd/session/mode every payload names the caller: ``host``
+("rex"), ``agent_id`` (None = the top-level session), ``role`` (None when unknown) and ``session_id``.
 
 Config shape (see docs/plans/2026-11-23-rex-gaps.md)::
 
@@ -39,6 +42,7 @@ from typing import Any, Mapping, Optional, Sequence
 from .. import procutil
 
 DEFAULT_TIMEOUT = 10.0
+HOST = "rex"  # payload field ``host``: lets a shared guard tell rex from other runtimes
 MAX_NOTE_CHARS = 2048
 MAX_REASON_CHARS = 2048
 ON_ERROR_VALUES = ("deny", "ignore")
@@ -181,10 +185,11 @@ class CommandHookRunner:
 
     # -- public API ---------------------------------------------------------
 
-    def run_pre(self, tool: str, args: Optional[Mapping[str, Any]] = None) -> PreHookResult:
+    def run_pre(self, tool: str, args: Optional[Mapping[str, Any]] = None,
+                caller: Optional[Mapping[str, Any]] = None) -> PreHookResult:
         """Run all matching pre hooks; the strictest decision wins (deny > ask > allow)."""
         best = PreHookResult()
-        payload = self._payload("pre_tool", tool, args)
+        payload = self._payload("pre_tool", tool, args, caller)
         for hook in self.pre_tool:
             if not hook.matches(tool):
                 continue
@@ -204,9 +209,10 @@ class CommandHookRunner:
         ok: bool = True,
         error: Optional[str] = None,
         result_preview: str = "",
+        caller: Optional[Mapping[str, Any]] = None,
     ) -> str:
         """Run all matching post hooks; returns the joined stdout notes (<= 2 KB)."""
-        payload = self._payload("post_tool", tool, args)
+        payload = self._payload("post_tool", tool, args, caller)
         payload["ok"] = bool(ok)
         payload["error"] = error
         payload["result_preview"] = result_preview
@@ -223,7 +229,10 @@ class CommandHookRunner:
 
     # -- internals ----------------------------------------------------------
 
-    def _payload(self, event: str, tool: str, args: Optional[Mapping[str, Any]]) -> dict[str, Any]:
+    def _payload(self, event: str, tool: str, args: Optional[Mapping[str, Any]],
+                 caller: Optional[Mapping[str, Any]] = None) -> dict[str, Any]:
+        """The JSON sent to a hook. ``caller`` may hold ``agent_id``, ``role``, ``session_id``; missing = None."""
+        caller = caller or {}
         return {
             "event": event,
             "tool": tool,
@@ -231,6 +240,10 @@ class CommandHookRunner:
             "cwd": self.cwd,
             "session": self.session,
             "mode": self.mode,
+            "host": HOST,
+            "agent_id": caller.get("agent_id"),
+            "role": caller.get("role"),
+            "session_id": caller.get("session_id") or self.session,
         }
 
     def _execute(self, hook: HookCommand, payload: Mapping[str, Any]) -> _Outcome:

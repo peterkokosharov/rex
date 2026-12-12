@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# LLM: claude-sonnet-5-5, claude-opus-5-5
+# AI models: claude-sonnet-5-5, claude-opus-5-5
 # Licensed under MIT License
 
 """Permission gate for tool calls in the agent loop.
@@ -231,7 +231,9 @@ class PermissionGate:
         self.asker = asker or DenyAsker()
 
     # -- before the call
-    def check(self, name: str, args: Mapping[str, Any] | None, tool: Optional[Tool] = None) -> GateDecision:
+    def check(self, name: str, args: Mapping[str, Any] | None, tool: Optional[Tool] = None,
+              caller: Optional[Mapping[str, Any]] = None) -> GateDecision:
+        """Decide one call. ``caller`` (agent_id, role, session_id) is passed to the command hooks only."""
         clean = strip_internal(args)
         mode = self.mode
         manager = SecurityManager(self.rules, bash_asks=not self._profile_bash())
@@ -243,7 +245,7 @@ class PermissionGate:
         hook_decision = None
         if self.hooks is not None:
             self.hooks.mode = mode
-            pre = self.hooks.run_pre(name, clean)
+            pre = self.hooks.run_pre(name, clean, caller=caller)
             hook_decision = pre.decision
             if pre.denied:
                 return GateDecision(False, f"Permission denied by hook: {pre.reason}".rstrip(": "), "hook")
@@ -355,7 +357,8 @@ class PermissionGate:
 
     # -- after the call
     def post(self, name: str, args: Mapping[str, Any] | None, ok: bool,
-             error: Optional[str] = None, result: Any = None) -> str:
+             error: Optional[str] = None, result: Any = None,
+             caller: Optional[Mapping[str, Any]] = None) -> str:
         """Run post_tool hooks; returns the note to append to the result (may be empty)."""
         if self.hooks is None:
             return ""
@@ -366,6 +369,6 @@ class PermissionGate:
         try:
             self.hooks.mode = self.mode
             return self.hooks.run_post(name, strip_internal(args), ok=ok, error=error,
-                                       result_preview=preview[:2000])
+                                       result_preview=preview[:2000], caller=caller)
         except Exception as exc:  # post hooks never break the call
             return f"[post hook failed: {exc}]"

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# LLM: claude-opus-5-5
+# AI models: claude-opus-5-5, claude-sonnet-5-5
 # Licensed under MIT License
 
 """Tool-call execution for the agent loop (moved out of ``loop.py``, cleanup plan step 8).
@@ -67,6 +67,14 @@ def _cancel(loop: "AgentLoop", calls: list[ToolCall]) -> None:
         loop.state.messages.append(ChatMessage(role="tool", content=CANCELLED_RESULT, tool_call_id=rest.id))
 
 
+def _caller(loop: "AgentLoop") -> dict[str, Any]:
+    """Who is calling, for the command hooks: a sub-agent (depth > 0) has its id and role; the top-level session
+    sends None for both (its default id and role are placeholders, not an identity)."""
+    sub = loop.depth > 0
+    return {"agent_id": loop.agent_id if sub else None, "role": loop.role if sub else None,
+            "session_id": loop.session_manager.session_id}
+
+
 def _run_one(loop: "AgentLoop", tc: ToolCall, tool_name: str) -> tuple[dict[str, Any], Optional[ToolResult]]:
     """Parse, gate and run one call. Returns the arguments (with internal keys once gated) and the result;
     the result is None when the user stopped the request while the gate was deciding."""
@@ -78,7 +86,7 @@ def _run_one(loop: "AgentLoop", tc: ToolCall, tool_name: str) -> tuple[dict[str,
     try:
         args = _parse_tool_arguments(tc.function.get("arguments", "{}"))
         # Gate first: a denied call never reaches execute().
-        decision = loop.gate.check(tool_name, args, tool)
+        decision = loop.gate.check(tool_name, args, tool, caller=_caller(loop))
         # A stop while the gate waited (slow hook, open question) cancels the call even if the gate said yes.
         if loop._interrupt_event.is_set():
             return args, None
@@ -98,7 +106,7 @@ def _run_one(loop: "AgentLoop", tc: ToolCall, tool_name: str) -> tuple[dict[str,
     except Exception as e:
         result = ToolResult(tool_name=tool_name, success=False, error=f"Tool execution failed: {e}")
         if args and decision is not None and decision.allowed:
-            loop.gate.post(tool_name, args, False, result.error)
+            loop.gate.post(tool_name, args, False, result.error, caller=_caller(loop))
         return args, result
 
 
@@ -108,7 +116,7 @@ def _run_allowed(loop: "AgentLoop", tool: Tool, tool_name: str, args: dict[str, 
         tool.cancel_event = loop._interrupt_event  # Ctrl+C ends a running command
     result_data = tool.execute(**args)
     result = ToolResult(tool_name=tool_name, success=True, result=result_data)
-    note = loop.gate.post(tool_name, args, True, None, result_data)
+    note = loop.gate.post(tool_name, args, True, None, result_data, caller=_caller(loop))
     if note:
         result.result = (
             {**result_data, "hook_note": note} if isinstance(result_data, dict)
