@@ -17,7 +17,7 @@ from kikolib import dotenv
 
 from .. import yaml_lite
 
-from . import paths
+from . import paths, sysconfig
 
 
 DEFAULT_CONFIG_PATH = paths.config_dir() / "config.yaml"
@@ -27,8 +27,10 @@ DEFAULT_ENV_PATH = paths.config_dir() / ".env"
 class Config:
     """Runtime configuration with YAML + env override."""
 
-    def __init__(self, data: dict[str, Any], yaml_data: Optional[dict[str, Any]] = None) -> None:
-        self._data, self._yaml_data = data, yaml_data  # the YAML file alone (set by ``load``); None: ``data`` counts as YAML
+    def __init__(self, data: dict[str, Any], yaml_data: Optional[dict[str, Any]] = None, sources: Any = ()) -> None:
+        # ``yaml_data``: what the YAML file alone said (set by ``load``); None = no yaml-only keys (fail closed).
+        # ``sources``: the config files actually loaded (config.yaml, .env), for the sandbox auto bash trust rule.
+        self._data, self._yaml_data, self.sources = data, yaml_data, tuple(sources)
 
     @classmethod
     def load(
@@ -37,8 +39,8 @@ class Config:
         env_path: Optional[Path] = None,
     ) -> "Config":
         """Load config from YAML file and .env file."""
-        config_path = config_path or DEFAULT_CONFIG_PATH
-        env_path = env_path or DEFAULT_ENV_PATH
+        config_path = config_path or sysconfig.config_file()
+        env_path = env_path or sysconfig.env_file()
 
         # Load .env first (lower priority)
         env_data = {}
@@ -46,11 +48,8 @@ class Config:
             env_data = dotenv.parse(env_path.read_text(encoding="utf-8-sig"))
 
         # Load YAML config
-        yaml_data = {}
-        if config_path.exists():
-            yaml_data = yaml_lite.load_file(config_path)
-
-        yaml_only = yaml_lite.load_file(config_path) if config_path.exists() else {}  # a second copy: the overrides below edit nested dicts in place
+        yaml_data = yaml_lite.load_file(config_path) if config_path.exists() else {}
+        yaml_only = yaml_lite.load_file(config_path) if config_path.exists() else {}  # a second copy: overrides edit nested dicts
 
         # Merge: .env overrides YAML
         merged = {**yaml_data, **env_data}
@@ -58,7 +57,7 @@ class Config:
         # Apply env var overrides (highest priority)
         merged = Config._apply_env_overrides(merged)
 
-        return cls(merged, yaml_only)
+        return cls(merged, yaml_only, [p for p in (config_path, env_path) if p.exists()])
 
     @staticmethod
     def _apply_env_overrides(data: dict[str, Any]) -> dict[str, Any]:
@@ -125,7 +124,7 @@ class Config:
 
     def get(self, key: str, default: Any = None, yaml: bool = False) -> Any:
         """Get config value with dot notation; ``yaml=True``: from the YAML file only (no .env / AI_REX_*)."""
-        current = self._yaml_data if yaml and self._yaml_data is not None else self._data
+        current = self._yaml_data if yaml else self._data
         for part in key.split("."):
             if isinstance(current, dict) and part in current:
                 current = current[part]

@@ -71,7 +71,7 @@ def rex_gate(workspace: Path | None = None, config: Any = None) -> Any:
     from ai_runtime_rex.core.agent.gate import PermissionGate
     from ai_runtime_rex.core.config import Config
 
-    config = Config.load() if config is None else Config(copy.deepcopy(config._data))  # never mutate the caller's
+    config = Config.load() if config is None else Config(copy.deepcopy(config._data), copy.deepcopy(config._yaml_data), config.sources)  # never mutate the caller's
     config.set("cli.unsafe_local_tools", True)  # the tools run on this machine (default_tools)
     return PermissionGate.from_config(config, asker=_AskProbe(), workspace=str(workspace or Path.cwd()),
                                       persist=False)
