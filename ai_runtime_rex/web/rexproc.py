@@ -39,6 +39,7 @@ log = logging.getLogger("rex.web")
 MAX_LINE = 4 * 1024 * 1024     # one JSON line from rex (a long final answer fits)
 STOP_GRACE = 3.0               # seconds rex gets to answer "bye" before the process tree is killed
 ALLOW_BUFFER = 1024            # --allow-buffer for the child (R8)
+BYE_WAIT = 1.0                 # seconds stop() gives the "bye" writer before it goes on to the kill
 LOCAL_KEY = "local-no-key"     # placeholder key for a loopback endpoint (D5, F2)
 SESSION_ID = re.compile(r"[A-Za-z0-9_-]{1,80}")
 NO_WINDOW = 0x08000000 if os.name == "nt" else 0  # creationflags CREATE_NO_WINDOW: no console window pops up
@@ -214,6 +215,18 @@ def new_job() -> Any:
     return job
 
 
+def _close_job(job: Any, terminate: bool = False) -> None:
+    """Close a job handle; ``terminate`` first ends every process still in it (grandchildren included)."""
+    try:
+        import ctypes
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        if terminate:
+            k32.TerminateJobObject(ctypes.c_void_p(job), 1)
+        k32.CloseHandle(ctypes.c_void_p(job))
+    except (OSError, AttributeError, TypeError, ValueError):
+        pass
+
+
 def assign_job(proc: Any, job: Any = None) -> bool:
     """Put a started process into the job (the shared one by default). True on success; failure is not fatal."""
     global _JOB
@@ -238,7 +251,8 @@ def assign_job(proc: Any, job: Any = None) -> bool:
 
 def _kill_tree(proc: Any) -> None:
     """Kill the process and everything it started. On POSIX the group is killed even when the leader is already
-    gone: its children may still run."""
+    gone: its children may still run. Limit (POSIX): a grandchild that starts its own session or process group
+    (setsid) leaves the group and is not reached; Windows uses the child's job object instead (see stop())."""
     try:
         if sys.platform == "win32":
             if proc.poll() is not None:
@@ -274,7 +288,13 @@ class RexProcess:
                                          stderr=subprocess.PIPE, **kw)
         except OSError as exc:
             raise RexError("rex could not be started: %s" % exc.strerror) from None
-        assign_job(self.proc)         # Windows: the tree dies with rex web
+        # Windows: one job per child (review M-c). Its grandchildren join it; stop() terminates the job, and when
+        # rex web itself dies the handle closes and KILL_ON_JOB_CLOSE ends the whole tree.
+        self._job = new_job() if os.name == "nt" else None
+        if not assign_job(self.proc, self._job) and self._job is not None:
+            _close_job(self._job)     # nested jobs forbidden here: fall back to the shared job
+            self._job = None
+            assign_job(self.proc)
         self._out = threading.Thread(target=self._read_stdout, daemon=True)
         self._err = threading.Thread(target=self._read_stderr, daemon=True)
         self._out.start()
@@ -331,16 +351,32 @@ class RexProcess:
             pass
 
     def stop(self, grace: float = STOP_GRACE) -> None:
-        """Say bye, wait a moment, then kill the process tree."""
-        self.send({"type": "bye"})
-        with self._write_lock:
-            self._closed = True
-            try:
-                self.proc.stdin.close()
-            except (OSError, ValueError):
-                pass
+        """Say bye, wait up to ``grace`` seconds, then end the job (Windows) and kill the process tree. Never hangs:
+        "bye" is written by a helper thread that gets at most BYE_WAIT seconds (a child that never reads its stdin
+        keeps a writer blocked; the kill below breaks the pipe and frees it)."""
+        bye = threading.Thread(target=self._say_bye, daemon=True)
+        bye.start()
+        bye.join(BYE_WAIT)
+        self._closed = True
         try:
             self.proc.wait(grace)
         except subprocess.TimeoutExpired:
             pass
+        job, self._job = self._job, None
+        if job:
+            _close_job(job, terminate=True)
         _kill_tree(self.proc)
+
+    def _say_bye(self) -> None:
+        if not self._write_lock.acquire(timeout=BYE_WAIT):
+            return                    # another write is stuck: skip "bye", the kill follows
+        try:
+            if not self._closed and self.proc.poll() is None:
+                self.proc.stdin.write((json.dumps({"type": "bye"}) + "\n").encode("utf-8"))
+                self.proc.stdin.flush()
+            self._closed = True
+            self.proc.stdin.close()
+        except (OSError, ValueError):
+            pass
+        finally:
+            self._write_lock.release()
