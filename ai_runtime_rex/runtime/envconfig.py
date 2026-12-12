@@ -258,4 +258,4 @@ def env_config(model: Optional[str] = None, port: Optional[int] = None, base_url
             data.setdefault("models", {})[lite["model"]] = {"context_window": value}
     if origins is not None:
         origins.update(src)
-    return Config(data)
+    return Config(data, {})  # no YAML file here: a yaml-only key (permissions.sandbox_auto_bash) is never set
