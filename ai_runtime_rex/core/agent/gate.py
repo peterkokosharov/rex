@@ -33,12 +33,13 @@ from __future__ import annotations
 import json
 import os
 import sys
+import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Mapping, Optional, Protocol
 
 from ..hooks.commands import CommandHookRunner
-from .sandbox_auto import detect_sandbox, guard_hooks_protected
+from .sandbox_auto import config_files_protected, detect_sandbox, guard_hooks_protected, hook_files
 from ..permissions.actions import PROFILE_BASH_ALLOW, SecurityManager, action_for
 from ..permissions.base import PermissionResult
 from ..permissions.rules import (
@@ -190,10 +191,12 @@ class PermissionGate:
         # Request ids are "<prefix>:perm-<n>" when a prefix is set (one gate per agent,
         # e.g. "t-3"), so questions from several agents never share an id.
         self.id_prefix = id_prefix
-        for hook in (hooks.pre_tool if hooks is not None else []):  # the guard scripts are protected paths
-            rules.extra_protected += [a for a in hook.command if a and (os.sep in a or "/" in a or os.path.exists(a))]
+        for hook in (hooks.pre_tool if hooks is not None else []):  # the guard program and scripts: protected paths
+            rules.extra_protected += hook_files(tuple(hook.command), rules.workspace)
         # Sandbox auto bash is decided ONCE here and pinned: a marker file created later cannot switch it on.
         self._auto_bash: tuple[bool, str] = self._pin_auto_bash()
+        if self._auto_bash[0] and hooks is not None:
+            hooks.pre_cwd = self._hook_cwd()  # guard processes never start in the workspace (relative imports)
 
     @property
     def mode(self) -> str:
@@ -251,10 +254,16 @@ class PermissionGate:
             return False, "hooks.on_error is not deny (a failing guard must deny)"
         if not any(h.matches("bash") for h in hooks.pre_tool):
             return False, "no pre_tool hook matches bash (use match: \"*\")"
-        protected, why = guard_hooks_protected(hooks, self.rules.workspace)
-        if not protected:
-            return False, why
+        for protected, why in (guard_hooks_protected(hooks, self.rules.workspace), config_files_protected()):
+            if not protected:
+                return False, why
         return detect_sandbox()
+
+    @staticmethod
+    def _hook_cwd() -> str:
+        """Working folder of guard hook processes: rex's config folder, else the temp folder (never the workspace)."""
+        from ..config import paths
+        return str(paths.config_dir()) if paths.config_dir().is_dir() else tempfile.gettempdir()
 
     def _sandbox_auto_bash(self) -> tuple[bool, str]:
         """The pinned (active, why). A pinned mode (``gate.mode = ...`` detaches the config) turns it off."""
@@ -265,7 +274,7 @@ class PermissionGate:
     @property
     def sandbox_auto_bash_status(self) -> str:
         """One line for the start log: whether sandbox auto bash is active and why / why not."""
-        active, why = self._auto_bash
+        active, why = self._sandbox_auto_bash()
         return f"sandbox auto bash: {'on' if active else 'off'} ({why})"
 
     def _plain_bash_ask(self, name: str, clean: dict[str, Any], mode: str) -> bool:

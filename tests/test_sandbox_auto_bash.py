@@ -21,7 +21,9 @@ from unittest import mock
 
 import runtimelib.agent.gate as gate_mod
 from runtimelib.agent.gate import PermissionGate
-from runtimelib.agent.sandbox_auto import detect_sandbox, guard_hooks_protected
+import runtimelib.agent.sandbox_auto as sa
+from runtimelib.agent.sandbox_auto import (config_files_protected, detect_sandbox, guard_hooks_protected,
+                                           hook_files)
 from runtimelib.config import Config
 from runtimelib.hooks.commands import CommandHookRunner, parse_hooks
 from runtimelib.permissions.rules import PermissionRules
@@ -168,7 +170,33 @@ class GuardHookTests(unittest.TestCase):
         self.assertFalse(ok)
 
     def test_flag_arguments_are_not_paths(self):
-        self.assertTrue(self.check([sys.executable, str(self.guard), "--strict", "deny"])[0])
+        self.assertTrue(self.check([sys.executable, str(self.guard), "--strict", "--mode=deny"])[0])
+
+    def test_f1_missing_relative_script_refused(self):
+        ok, why = self.check([sys.executable, "check.py"])  # the file does not exist yet: the agent could plant it
+        self.assertFalse(ok)
+        self.assertIn("relative", why)
+
+    def test_f1_plain_word_argument_refused(self):
+        self.assertFalse(self.check([sys.executable, str(self.guard), "deny"])[0])
+
+    def test_f1_module_and_inline_forms_refused(self):
+        for extra in (["-m", "guard"], ["-c", "import guard"], ["-e", "1"], ["-Ic", "x"], ["--eval", "x"]):
+            ok, why = self.check([sys.executable] + extra)
+            self.assertFalse(ok, extra)
+            self.assertIn("inline", why)
+        ok, _ = self.check([sys.executable, "-I", str(self.guard)])  # -I (isolated) is fine, and recommended
+        self.assertTrue(ok)
+
+    def test_f1_unresolvable_program_refused(self):
+        self.assertFalse(self.check(["no-such-guard-program-xyz", str(self.guard)])[0])
+
+    def test_f6_only_files_become_protected_roots(self):
+        files = hook_files((sys.executable, "-I", "/", "/tmp", str(self.guard.parent), str(self.guard)), str(self.ws))
+        self.assertIn(str(self.guard), files)
+        self.assertNotIn("/", files)
+        self.assertNotIn("/tmp", files)
+        self.assertNotIn(str(self.guard.parent), files)
 
 
 class GateBase(unittest.TestCase):
@@ -187,7 +215,7 @@ class GateBase(unittest.TestCase):
         return [{"match": match, "command": [sys.executable, str(path)]}]
 
     def gate(self, *, flag=True, sandbox=True, hook="allow", asker=None, ask_rules=(), match="*", on_error="deny",
-             protected=True, flag_value=True):
+             protected=True, flag_value=True, config_ok=True):
         perms = {"sandbox_auto_bash": flag_value} if flag else {}
         config = Config({"permissions": perms})
         rules = PermissionRules({"ask": list(ask_rules)}, str(self.dir), store_dir=self.dir / "store", persist=False)
@@ -197,7 +225,9 @@ class GateBase(unittest.TestCase):
                                       mode="guard", on_error=on_error)
         with mock.patch.object(gate_mod, "detect_sandbox", return_value=(sandbox, "mocked")), \
                 mock.patch.object(gate_mod, "guard_hooks_protected",
-                                  return_value=(protected, "ok" if protected else "guard hook is writable")):
+                                  return_value=(protected, "ok" if protected else "guard hook is writable")), \
+                mock.patch.object(gate_mod, "config_files_protected",
+                                  return_value=(config_ok, "ok" if config_ok else "config file is writable")):
             return PermissionGate(rules, hooks, asker or Asker(), "guard", config=config)
 
 
@@ -310,7 +340,8 @@ class M1M3Tests(GateBase):
 class M2PinTests(GateBase):
     def test_detection_runs_once_at_start(self):
         with mock.patch.object(gate_mod, "detect_sandbox", return_value=(True, "mocked")) as det, \
-                mock.patch.object(gate_mod, "guard_hooks_protected", return_value=(True, "ok")):
+                mock.patch.object(gate_mod, "guard_hooks_protected", return_value=(True, "ok")), \
+                mock.patch.object(gate_mod, "config_files_protected", return_value=(True, "ok")):
             config = Config({"permissions": {"sandbox_auto_bash": True}})
             rules = PermissionRules({}, str(self.dir), store_dir=self.dir / "store", persist=False)
             hooks = CommandHookRunner(pre_tool=parse_hooks(self.hook("allow")), cwd=str(self.dir))
@@ -331,6 +362,113 @@ class M2PinTests(GateBase):
         gate.mode = "guard"  # detaches the config
         gate.check("bash", {"command": "make"})
         self.assertEqual(asker.asked, 1)
+
+
+class F2ConfigTests(GateBase):
+    def test_writable_config_turns_it_off_with_reason(self):
+        asker = Asker("deny")
+        gate = self.gate(config_ok=False, asker=asker)
+        gate.check("bash", {"command": "make"})
+        self.assertEqual(asker.asked, 1)
+        self.assertIn("off", gate.sandbox_auto_bash_status)
+        self.assertIn("config", gate.sandbox_auto_bash_status)
+
+
+class ConfigFilesTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.root = Path(self._tmp.name)
+        self.cfg = self.root / "cfg"
+        self.cfg.mkdir()
+        (self.cfg / "config.yaml").write_text("x: 1", encoding="utf-8")
+        (self.cfg / ".env").write_text("A=1", encoding="utf-8")
+        self.state = self.root / "state"
+
+    def check(self, writable=lambda p: False, state=None):
+        return config_files_protected(config_dir=self.cfg, state_dir=state or self.state, writable=writable)
+
+    def test_all_read_only_and_state_outside_is_ok(self):
+        self.assertTrue(self.check()[0])
+
+    def test_each_writable_target_refuses(self):
+        for target in (self.cfg, self.cfg / "config.yaml", self.cfg / ".env"):
+            ok, why = self.check(writable=lambda p, t=target: Path(p) == t)
+            self.assertFalse(ok, target)
+            self.assertIn("writable", why)
+
+    def test_state_folder_inside_config_folder_refused(self):
+        ok, why = self.check(state=self.cfg / "state")
+        self.assertFalse(ok)
+        self.assertIn("state", why)
+        self.assertFalse(self.check(state=self.cfg)[0])
+
+
+class F4SudoTests(unittest.TestCase):
+    def setUp(self) -> None:
+        sa._sudo_passwordless.cache_clear()
+        self.addCleanup(sa._sudo_passwordless.cache_clear)
+
+    def test_timeout_counts_as_sudo_possible(self):
+        import subprocess
+        with mock.patch.object(sa.subprocess, "run", side_effect=subprocess.TimeoutExpired("sudo", 3)):
+            self.assertTrue(sa._sudo_passwordless())
+
+    def test_sudo_not_installed_means_no_sudo(self):
+        with mock.patch.object(sa.subprocess, "run", side_effect=FileNotFoundError()):
+            self.assertFalse(sa._sudo_passwordless())
+
+    def test_other_errors_count_as_sudo_possible(self):
+        with mock.patch.object(sa.subprocess, "run", side_effect=PermissionError()):
+            self.assertTrue(sa._sudo_passwordless())
+
+    def test_called_by_absolute_path(self):
+        done = SimpleNamespace(returncode=1)
+        with mock.patch.object(sa.subprocess, "run", return_value=done) as run:
+            self.assertFalse(sa._sudo_passwordless())
+        self.assertEqual(run.call_args.args[0][0], "/usr/bin/sudo")
+
+    def test_result_is_cached(self):
+        done = SimpleNamespace(returncode=1)
+        with mock.patch.object(sa.subprocess, "run", return_value=done) as run:
+            sa._sudo_passwordless()
+            sa._sudo_passwordless()
+        self.assertEqual(run.call_count, 1)
+
+
+class F1HookCwdTests(GateBase):
+    def test_pre_hooks_run_outside_the_workspace_when_auto_is_on(self):
+        gate = self.gate()
+        self.assertIsNotNone(gate.hooks.pre_cwd)
+        self.assertNotEqual(os.path.realpath(gate.hooks.pre_cwd), os.path.realpath(str(self.dir)))
+
+    def test_pre_hooks_keep_the_workspace_cwd_when_auto_is_off(self):
+        self.assertIsNone(self.gate(flag=False).hooks.pre_cwd)
+
+    def test_hook_process_cwd_and_payload_cwd(self):
+        out = self.dir / "seen.txt"
+        script = self.dir / "cwd.py"
+        script.write_text(textwrap.dedent(f"""
+            import json, os, sys
+            p = json.load(sys.stdin)
+            open({str(out)!r}, 'w').write(os.getcwd() + '|' + str(p['cwd']))
+        """), encoding="utf-8")
+        elsewhere = Path(tempfile.mkdtemp())
+        self.addCleanup(lambda: __import__("shutil").rmtree(elsewhere, ignore_errors=True))
+        runner = CommandHookRunner(pre_tool=parse_hooks([{"command": [sys.executable, str(script)]}]),
+                                   cwd=str(self.dir), pre_cwd=str(elsewhere))
+        runner.run_pre("bash", {"command": "ls"})
+        cwd_seen, payload_cwd = out.read_text(encoding="utf-8").split("|")
+        self.assertEqual(os.path.realpath(cwd_seen), os.path.realpath(str(elsewhere)))
+        self.assertEqual(payload_cwd, str(self.dir))
+
+
+class F3EnvconfigTests(unittest.TestCase):
+    def test_env_config_cannot_set_the_yaml_only_flag(self):
+        from ai_runtime_rex.runtime import envconfig
+        with mock.patch.dict(os.environ, {"AI_REX_PERMISSIONS__SANDBOX_AUTO_BASH": "true"}):
+            cfg = envconfig.env_config()
+        self.assertIsNone(cfg.get("permissions.sandbox_auto_bash", yaml=True))
 
 
 class FlagSourceTests(unittest.TestCase):
@@ -361,6 +499,7 @@ class StatusLineTests(GateBase):
         lines = []
         cfg = Config({"permissions": {"sandbox_auto_bash": True}, "hooks": {"pre_tool": self.hook("allow")}})
         with mock.patch.object(gate_mod, "detect_sandbox", return_value=detect), \
+                mock.patch.object(gate_mod, "config_files_protected", return_value=(True, "ok")), \
                 mock.patch.object(gate_mod, "guard_hooks_protected", return_value=protected):
             gate = PermissionGate.from_config(cfg, workspace=str(self.dir), persist=False,
                                               notify=lambda sev, text: lines.append(text))
