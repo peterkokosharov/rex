@@ -30,16 +30,16 @@ for one-shot runs without a UI.
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import os
 import sys
-import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Mapping, Optional, Protocol
 
 from ..hooks.commands import CommandHookRunner
-from .sandbox_auto import config_files_protected, detect_sandbox, guard_hooks_protected, hook_files
+from .sandbox_auto import detect_sandbox, hook_files, trust_guard
 from ..permissions.actions import PROFILE_BASH_ALLOW, SecurityManager, action_for
 from ..permissions.base import PermissionResult
 from ..permissions.rules import (
@@ -195,8 +195,6 @@ class PermissionGate:
             rules.extra_protected += hook_files(tuple(hook.command), rules.workspace)
         # Sandbox auto bash is decided ONCE here and pinned: a marker file created later cannot switch it on.
         self._auto_bash: tuple[bool, str] = self._pin_auto_bash()
-        if self._auto_bash[0] and hooks is not None:
-            hooks.pre_cwd = self._hook_cwd()  # guard processes never start in the workspace (relative imports)
 
     @property
     def mode(self) -> str:
@@ -254,16 +252,18 @@ class PermissionGate:
             return False, "hooks.on_error is not deny (a failing guard must deny)"
         if not any(h.matches("bash") for h in hooks.pre_tool):
             return False, "no pre_tool hook matches bash (use match: \"*\")"
-        for protected, why in (guard_hooks_protected(hooks, self.rules.workspace), config_files_protected()):
-            if not protected:
-                return False, why
-        return detect_sandbox()
-
-    @staticmethod
-    def _hook_cwd() -> str:
-        """Working folder of guard hook processes: rex's config folder, else the temp folder (never the workspace)."""
-        from ..config import paths
-        return str(paths.config_dir()) if paths.config_dir().is_dir() else tempfile.gettempdir()
+        for key in ("hooks.pre_tool", "hooks.on_error"):  # the environment must not add or change the guard
+            if self._config.get(key) != self._config.get(key, yaml=True):
+                return False, f"{key} comes from the environment or .env, not from the trusted config file"
+        trusted, why, commands = trust_guard(hooks, getattr(self._config, "sources", ()))
+        if not trusted:
+            return False, why
+        active, why = detect_sandbox()
+        if active:  # run exactly the resolved absolute paths, from "/" (never the workspace or a temp folder)
+            if commands is not None:
+                hooks.pre_tool = [dataclasses.replace(h, command=c) for h, c in zip(hooks.pre_tool, commands)]
+            hooks.pre_cwd = "/"
+        return active, why
 
     def _sandbox_auto_bash(self) -> tuple[bool, str]:
         """The pinned (active, why). A pinned mode (``gate.mode = ...`` detaches the config) turns it off."""

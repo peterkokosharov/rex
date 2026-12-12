@@ -9,13 +9,18 @@ the machine; the gate calls them once at start and pins the answer.
 
 * ``detect_sandbox``: is rex itself running in a container or in a locked-down WSL? Reads only the system (marker
   files, kernel release, binfmt interop, mounts, uid, sudo), never environment variables.
-* ``guard_hooks_protected``: are the pre_tool hook scripts out of the agent's reach?
+* ``trust_guard``: the ONE trust rule: the pre_tool hook argv has a fixed shape (``[ABS_EXE]`` or
+  ``[ABS_PYTHON, "-I", ABS_SCRIPT]``, then ``--long=value`` options only), is resolved once to absolute paths, and
+  every file the decision depends on (programs, script, the config files actually loaded) and all their parent
+  folders are owned by root and not group- or other-writable. Ownership, not ``os.access``: the owner of a file can
+  always chmod it.
 """
 
 from __future__ import annotations
 
 import functools
 import os
+import posixpath
 import re
 import stat
 import subprocess
@@ -127,18 +132,6 @@ def detect_sandbox(platform: Optional[str] = None, lstat: Callable[[str], Any] =
     return True, f"{why}; no Windows drives mounted"
 
 
-def _writable(path: str) -> bool:
-    return os.access(path, os.W_OK)
-
-
-def _is_inside(path: str, folder: str) -> bool:
-    p, f = os.path.normcase(os.path.realpath(path)), os.path.normcase(os.path.realpath(folder))
-    return p == f or p.startswith(f.rstrip(os.sep) + os.sep)
-
-
-_INLINE = re.compile(r"^(-[A-Za-z]*[cmeEp]|--eval|--print|--command|--module)$")  # python/perl/node/sh inline code
-
-
 def _program(argv: tuple[str, ...], workspace: str) -> Optional[str]:
     """The absolute path of the hook program (a bare name is looked up on PATH, never in the workspace)."""
     from .. import procutil
@@ -156,50 +149,80 @@ def hook_files(argv: tuple[str, ...], workspace: str) -> list[str]:
     return [p for p in found if p and os.path.isfile(p)]
 
 
-def _argv_problem(argv: tuple[str, ...], workspace: str, writable: Callable[[str], bool]) -> str:
-    """Why this hook command could be replaced by the agent ("" = it cannot)."""
-    for arg in argv[1:]:
-        if _INLINE.match(arg):
-            return f"hook uses an inline or module form ({arg}): the code it runs is not a protected file"
-        if arg and not arg.startswith("-") and not os.path.isabs(arg):
-            return (f"hook argument {arg!r} is relative: the agent could plant that file; "
-                    "use absolute paths and --option=value forms")
-    program = _program(argv, workspace)
-    if program is None:
-        return f"hook program {argv[0]!r} is relative or not found"
-    for path in [program] + [a for a in argv[1:] if os.path.isabs(a)]:
-        if _is_inside(path, workspace):
-            return f"guard hook {path} is inside the workspace"
-        for target in ((path,) if os.path.exists(path) else ()) + (os.path.dirname(path),):
-            if writable(target):
-                return f"guard hook {path} is writable by the agent ({target})"
-    return ""
+_PYTHON = re.compile(r"^python[0-9.]*$")
+_INTERPRETERS = re.compile(r"^(python[0-9.]*|pypy[0-9.]*|perl[0-9.]*|ruby[0-9.]*|node(js)?|deno|bun|php[0-9.]*|lua[0-9.]*|"
+                           r"tclsh[0-9.]*|java|sh|bash|dash|zsh|ksh|csh|tcsh|fish|pwsh|powershell|env|busybox|xargs|"
+                           r"nohup|timeout|time|nice|stdbuf|setsid)$")
+_LONG_OPTION = re.compile(r"^--[A-Za-z][A-Za-z0-9-]*(=.*)?$")
 
 
-def guard_hooks_protected(hooks: Any, workspace: str,
-                          writable: Callable[[str], bool] = _writable) -> tuple[bool, str]:
-    """(True, "") when every ``pre_tool`` hook is a program plus absolute script paths outside the workspace that
-    the current user cannot write (nor their folders), with no relative argument and no -m / -c / -e form;
-    else (False, why). A guard the agent can rewrite or plant is no guard."""
-    ws = os.path.realpath(workspace or ".")
+def parse_guard_argv(argv: tuple[str, ...], realpath: Callable[[str], str] = os.path.realpath
+                     ) -> tuple[Optional[tuple[str, ...]], str]:
+    """(resolved argv, "") for the two accepted shapes, else (None, why). Shapes: ``[ABS_EXE, *--opts]`` where the
+    program is no interpreter, or ``[ABS_PYTHON, "-I", ABS_SCRIPT, *--opts]``. Paths are resolved here, once; the
+    gate then runs exactly these paths, so a later PATH lookup or symlink change cannot swap the guard."""
+    def absolute(path: str) -> bool:
+        return posixpath.isabs(path) and not path.startswith("-")
+
+    if not argv or not absolute(argv[0]):
+        return None, f"hook program {argv[0] if argv else ''!r} is not an absolute path"
+    exe = realpath(argv[0])
+    names = {posixpath.basename(argv[0]).lower(), posixpath.basename(exe).lower()}
+    if _PYTHON.match(posixpath.basename(argv[0]).lower()) and _PYTHON.match(posixpath.basename(exe).lower()):
+        if argv[1:2] != ("-I",) or len(argv) < 3 or not absolute(argv[2]):
+            return None, "a python guard must be [ABS_PYTHON, \"-I\", ABS_SCRIPT, --long=value ...]"
+        head, rest = (exe, "-I", realpath(argv[2])), argv[3:]
+    elif any(_INTERPRETERS.match(n) for n in names):
+        return None, f"hook program {argv[0]} is an interpreter: only python with -I is accepted"
+    else:
+        head, rest = (exe,), argv[1:]
+    bad = [a for a in rest if not _LONG_OPTION.match(a)]
+    if bad:
+        return None, f"hook argument {bad[0]!r} is not a --long[=value] option"
+    return head + tuple(rest), ""
+
+
+def trusted_chain(path: str, stat_fn: Callable[[str], Any] = os.stat,
+                  geteuid: Optional[Callable[[], int]] = None) -> str:
+    """"" when ``path`` and every parent folder up to ``/`` is owned by root and not group- or other-writable
+    (like OpenSSH StrictModes), else the exact path and reason. If rex itself runs as root nothing is out of its
+    reach, so that fails first."""
+    getter = geteuid if geteuid is not None else getattr(os, "geteuid", None)
+    if getter is None or getter() == 0:
+        return "rex runs as root (or not on Linux): root-owned files are not out of its reach"
+    current = path
+    while True:
+        try:
+            info = stat_fn(current)
+        except OSError:
+            return f"{current}: cannot be read"
+        if info.st_uid != 0:
+            return f"{current}: owned by uid {info.st_uid}, not root"
+        if info.st_mode & (stat.S_IWGRP | stat.S_IWOTH):
+            return f"{current}: group- or other-writable"
+        parent = posixpath.dirname(current)
+        if parent == current:
+            return ""
+        current = parent
+
+
+def trust_guard(hooks: Any, sources: Any, stat_fn: Callable[[str], Any] = os.stat,
+                realpath: Callable[[str], str] = os.path.realpath,
+                geteuid: Optional[Callable[[], int]] = None) -> tuple[bool, str, Optional[list[tuple[str, ...]]]]:
+    """(ok, why, resolved commands): the one trust rule for sandbox auto bash. ``sources`` are the config files
+    actually loaded (config.yaml, .env). The commands are what the gate must run, in place of the configured ones."""
+    commands: list[tuple[str, ...]] = []
+    depends: list[str] = [realpath(str(p)) for p in sources]
+    if not depends:
+        return False, "no config file in use: the flag must come from a root-owned config.yaml", None
     for hook in getattr(hooks, "pre_tool", []):
-        why = _argv_problem(tuple(hook.command), ws, writable)
+        resolved, why = parse_guard_argv(tuple(hook.command), realpath)
+        if resolved is None:
+            return False, why, None
+        commands.append(resolved)
+        depends += [a for a in resolved if posixpath.isabs(a)]
+    for path in depends:
+        why = trusted_chain(path, stat_fn, geteuid)
         if why:
-            return False, why
-    return True, ""
-
-
-def config_files_protected(config_dir: Optional[Path] = None, state_dir: Optional[Path] = None,
-                           writable: Callable[[str], bool] = _writable) -> tuple[bool, str]:
-    """(True, "") when rex's config folder, ``config.yaml`` and ``.env`` are not writable by the current user and
-    the state folder lies outside the config folder. Otherwise the agent could rewrite ``hooks.pre_tool`` (or the
-    flag) for the next session with ANY tool, including a bash trick the text heuristic misses."""
-    from ..config import paths
-    config_dir = config_dir or paths.config_dir()
-    state_dir = state_dir or paths.state_home()
-    for target in (config_dir, config_dir / "config.yaml", config_dir / ".env"):
-        if (target == config_dir or target.exists()) and writable(str(target)):
-            return False, f"config path {target} is writable by the agent"
-    if _is_inside(str(state_dir), str(config_dir)):
-        return False, f"state folder {state_dir} is inside the config folder (set AI_REX_STATE_DIR elsewhere)"
-    return True, ""
+            return False, why, None
+    return True, "", commands
