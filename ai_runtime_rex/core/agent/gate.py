@@ -238,7 +238,11 @@ class PermissionGate:
 
     def _pin_auto_bash(self) -> tuple[bool, str]:
         """(active, why) for sandbox auto bash, from the YAML config key, the hooks and the system (docs/HOOKS.md)."""
-        if self._config is None or self._config.get("permissions.sandbox_auto_bash", yaml=True) is not True:
+        try:
+            flag = self._config.get("permissions.sandbox_auto_bash", yaml=True) if self._config is not None else None
+        except TypeError:  # a config object that cannot say "YAML only" never turns this on
+            flag = None
+        if flag is not True:
             return False, "permissions.sandbox_auto_bash is not true in the config file"
         hooks = self.hooks
         if hooks is None or not hooks.pre_tool:
