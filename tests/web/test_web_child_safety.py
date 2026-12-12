@@ -117,3 +117,23 @@ def test_the_child_keeps_no_engine_history_file(child):
     assert manager.history_file == __import__("pathlib").Path(os.devnull)
     leaked = [p for p in tmp.rglob("*") if p.is_file() and "sk-live" in p.read_text(encoding="utf-8", errors="ignore")]
     assert leaked == [] and not (state / "history.jsonl").exists()
+
+
+def test_the_buffer_folder_stays_protected_without_a_state_dir(child, monkeypatch):
+    """Recheck item 1: with no AI_REX_STATE_DIR the buffer file would live in <workspace>/.ai-rex/allow-buffer/;
+    the memory-only buffer must still protect that folder (a session grant on a root write must not let an agent
+    plant a buffer file the plain REPL loads later), and still write nothing there."""
+    ws, _, _, _ = child
+    monkeypatch.delenv("AI_REX_STATE_DIR", raising=False)
+    monkeypatch.setattr(ab, "install_dir", lambda start=None: None)
+    monkeypatch.setattr(config_mod, "_config", None)
+    gate, asker = _gate("allow_always")
+    planted = ab.buffer_file(str(ws), ab.state_dir(str(ws)))
+    assert str(planted).startswith(str(ws))
+    rel = os.path.relpath(planted, ws)
+    for tool, args in (("fileops", {"operation": "write", "path": rel, "content": "{}"}),
+                       ("edit", {"path": rel, "old": "a", "new": "b"})):
+        decision = gate.check(tool, args)
+        assert not decision.allowed and "allow buffer folder is protected" in decision.reason, (tool, decision)
+    assert gate.check(*_read("src/pkg/a.py")).allowed                 # a session grant still works
+    assert not (ws / ".ai-rex").exists()
