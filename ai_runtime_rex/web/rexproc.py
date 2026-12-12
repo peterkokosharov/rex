@@ -303,10 +303,14 @@ class RexProcess:
             raise RexError("rex could not be started: %s" % exc.strerror) from None
         # Windows: one job per child (review M-c). Its grandchildren join it; stop() terminates the job, and when
         # rex web itself dies the handle closes and KILL_ON_JOB_CLOSE ends the whole tree.
-        self._job = new_job() if os.name == "nt" else None
-        if not assign_job(self.proc, self._job) and self._job is not None:
+        try:
+            self._job = new_job() if os.name == "nt" else None
+        except (OSError, ValueError, AttributeError):
+            self._job = None          # no own job: the shared one below still ends the tree with rex web
+        if self._job is not None and not assign_job(self.proc, self._job):
             _close_job(self._job)     # nested jobs forbidden here: fall back to the shared job
             self._job = None
+        if self._job is None:
             assign_job(self.proc)
         self._out = threading.Thread(target=self._read_stdout, daemon=True)
         self._err = threading.Thread(target=self._read_stderr, daemon=True)

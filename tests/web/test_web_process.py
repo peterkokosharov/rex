@@ -136,3 +136,22 @@ def test_no_window_flag_at_every_process_start(monkeypatch, tmp_path):
         assert all(flags & 0x08000000 for _, flags in seen), seen
     else:
         assert [k for k, _ in seen][:1] == ["Popen"]
+
+
+def test_a_failing_job_creation_falls_back_to_the_shared_job(monkeypatch):
+    """Recheck item 3: an error while creating the child's job must not leave the started child without a job."""
+    if os.name != "nt":
+        return
+    calls = []
+
+    def broken():
+        raise OSError(5, "access denied")
+    real_assign = rexproc.assign_job
+    monkeypatch.setattr(rexproc, "new_job", broken)
+    monkeypatch.setattr(rexproc, "assign_job", lambda proc, job=None: calls.append(job) or real_assign(proc, job))
+    rex = RexProcess([sys.executable, "-c", "import time; time.sleep(30)"], dict(os.environ), os.getcwd(), lambda e: 0)
+    try:
+        assert rex._job is None and calls == [None]       # the shared job
+    finally:
+        rex.stop(grace=0.1)
+    assert not rex.running
