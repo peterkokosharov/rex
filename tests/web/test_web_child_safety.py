@@ -103,3 +103,17 @@ def test_the_card_says_always_lasts_for_this_session():
     web = Path(__file__).resolve().parents[2] / "ai_runtime_rex" / "web"
     assert "session" in json.loads((web / "lang" / "en.json").read_text(encoding="utf-8"))["allowAlways"]
     assert "Allow for this session" in (web / "static" / "index.html").read_text(encoding="utf-8")
+
+
+def test_the_child_keeps_no_engine_history_file(child):
+    """Review M-b: the engine's run history (every tool result, e.g. a `cat .env`) is not written by the web child;
+    plain ai-rex is unchanged."""
+    from ai_runtime_rex.core.session import create_session_manager
+    ws, state, env, tmp = child
+    assert env["AI_REX_SESSION__HISTORY_FILE"] == os.devnull
+    manager = create_session_manager()
+    manager.append("tool_call", {"tool": "bash", "args": {"command": "cat .env"},
+                                 "result": {"stdout": "OPENAI_API_KEY=sk-live-0123456789abcdef"}})
+    assert manager.history_file == __import__("pathlib").Path(os.devnull)
+    leaked = [p for p in tmp.rglob("*") if p.is_file() and "sk-live" in p.read_text(encoding="utf-8", errors="ignore")]
+    assert leaked == [] and not (state / "history.jsonl").exists()

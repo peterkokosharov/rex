@@ -132,7 +132,8 @@ def child_env(environ: Mapping[str, str], endpoint: str) -> dict[str, str]:
     """The child's environment: no PYTHONPATH, no old RUNTIME_LITELLM__* names, absolute PATH entries only, UTF-8;
     the short key / endpoint names passed on under the names ``--jsonl`` reads; the loopback key placeholder
     (D5); ``permissions.persist`` and ``permissions.allow_buffer_persist`` off and no store file, so an "Always"
-    answer (exact rule or allow buffer) lasts only for this child and never reaches disk (review H1)."""
+    answer (exact rule or allow buffer) lasts only for this child and never reaches disk (review H1); the engine's
+    run history file is the null device (review M-b; the chat itself is kept only with --session / --continue)."""
     env = {k: v for k, v in environ.items() if k not in DROPPED and not k.startswith("RUNTIME_LITELLM__")}
     if not env.get(KEY_VAR) and env.get("AI_REX_API_KEY"):
         env[KEY_VAR] = env["AI_REX_API_KEY"]
@@ -142,6 +143,7 @@ def child_env(environ: Mapping[str, str], endpoint: str) -> dict[str, str]:
         env[KEY_VAR] = LOCAL_KEY
     env["AI_REX_PERMISSIONS__PERSIST"] = "false"
     env["AI_REX_PERMISSIONS__ALLOW_BUFFER_PERSIST"] = "false"
+    env["AI_REX_SESSION__HISTORY_FILE"] = os.devnull  # no engine run history (full tool results; review M-b)
     env["PYTHONUTF8"] = "1"
     env["PYTHONIOENCODING"] = "utf-8"
     env["PATH"] = findexe.safe_path(env.get("PATH"), env)
