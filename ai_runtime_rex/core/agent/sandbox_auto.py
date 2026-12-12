@@ -171,7 +171,8 @@ def parse_guard_argv(argv: tuple[str, ...], realpath: Callable[[str], str] = os.
     if _PYTHON.match(posixpath.basename(argv[0]).lower()) and _PYTHON.match(posixpath.basename(exe).lower()):
         if argv[1:2] != ("-I",) or len(argv) < 3 or not absolute(argv[2]):
             return None, "a python guard must be [ABS_PYTHON, \"-I\", ABS_SCRIPT, --long=value ...]"
-        head, rest = (exe, "-I", realpath(argv[2])), argv[3:]
+        head: tuple[str, ...] = (exe, "-I", realpath(argv[2]))
+        rest = argv[3:]
     elif any(_INTERPRETERS.match(n) for n in names):
         return None, f"hook program {argv[0]} is an interpreter: only python with -I is accepted"
     else:
