@@ -17,7 +17,9 @@ Wire additions (all optional for a front-end; without the flags nothing is store
 
 The conversation is saved after every chat request (also one that failed or was stopped). ``sessions`` lists the
 sessions started in the current folder, newest first; empty ones are left out except the current one. A bad id
-gives one ``error`` event after ``ready`` and the bridge runs without a store.
+gives one ``error`` event after ``ready`` and the bridge runs without a store; so does ``--session ID`` of a
+session that was started in another folder. Session files and ``history`` mask secret-looking values
+(``mask_text``); ``history`` carries the newest HISTORY_ITEMS items.
 """
 
 from __future__ import annotations
@@ -25,11 +27,24 @@ from __future__ import annotations
 import os
 from typing import Any, Optional
 
+from ..config.masktext import mask_text
 from ..session import SessionStore, open_session, save_session, sessions_dir
+
+HISTORY_ITEMS = 200        # the newest items a ``history`` event carries
+HISTORY_TEXT = 20000       # characters per item, then "... (truncated)"
 
 
 def history_items(messages: list[Any]) -> list[dict[str, str]]:
-    """User and assistant text; an assistant's tool calls become one ``tool`` line with the tool names."""
+    """User and assistant text; an assistant's tool calls become one ``tool`` line with the tool names. Only the
+    newest HISTORY_ITEMS items (a ``notice`` item says how many are left out); texts masked and cut."""
+    items = _all_items(messages)
+    cut = len(items) - HISTORY_ITEMS
+    if cut > 0:
+        items = [{"role": "notice", "text": f"... ({cut} earlier messages not shown)"}] + items[cut:]
+    return items
+
+
+def _all_items(messages: list[Any]) -> list[dict[str, str]]:
     items: list[dict[str, str]] = []
     for msg in messages:
         role = getattr(msg, "role", "")
@@ -41,6 +56,9 @@ def history_items(messages: list[Any]) -> list[dict[str, str]]:
             items.append({"role": "tool", "text": ", ".join(names)})
         text = getattr(msg, "content", None)
         if isinstance(text, str) and text:
+            text = mask_text(text)
+            if len(text) > HISTORY_TEXT:
+                text = text[:HISTORY_TEXT] + "\n... (truncated)"
             items.append({"role": role, "text": text})
     return items
 
@@ -61,6 +79,10 @@ class JsonlSessions:
             self.store = open_session(config, session, continue_last)
         except (ValueError, OSError) as exc:
             self.error = str(exc)
+        if self.store is not None and session and not _same_folder(str(self.store.meta().get("cwd", "")),
+                                                                    os.getcwd()):
+            self.error = f"session {session} belongs to another folder; resume it there"
+            self.store = None
 
     def attach(self, loop: Any) -> list[dict[str, str]]:
         """Put the stored messages into ``loop``; returns the history items to send (empty for a new session)."""
@@ -84,7 +106,7 @@ class JsonlSessions:
         messages = list(getattr(state, "messages", None) or [])
         try:
             save_session(self.store, self._loaded, messages)
-        except OSError as exc:
+        except Exception as exc:  # a save problem must never end the bridge (it runs in the chat's finally)
             return f"session not saved: {exc}"
         self._loaded = messages
         return ""

@@ -43,7 +43,8 @@ def handle_chat(text):
         emit("final", text=json.dumps({"argv": sys.argv[1:], "cwd": os.getcwd(),
                                        "endpoint": arg("--base-url"),
                                        "pythonpath": os.environ.get("PYTHONPATH"),
-                                       "key": os.environ.get("AI_REX_API_KEY")}))
+                                       "key": os.environ.get("AI_REX_LITELLM__API_KEY"),
+                                       "persist": os.environ.get("AI_REX_PERMISSIONS__PERSIST")}))
     elif text == "perm":
         with reply_ready:
             counter[0] += 1

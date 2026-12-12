@@ -6,7 +6,7 @@
 environment variables, then the command line.
 
 The engine settings (endpoint, model, key, tools) are NOT resolved here: the rex child resolves them itself (flag >
-env > rex.config > default), so ``rex web`` and ``ai-rex`` started in the same shell agree. ``endpoint`` and
+``AI_REX_<SECTION>__<KEY>`` env > its config file > default; ``--jsonl`` does not read rex.config, see rexproc). ``endpoint`` and
 ``model`` here are only what the page starts with when set; empty means "the child's own default".
 
 ``rex-web.config`` (INI, section ``[web]``) is looked up in this order: the ``--config`` argument, the

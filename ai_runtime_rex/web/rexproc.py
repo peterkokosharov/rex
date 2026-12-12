@@ -9,9 +9,10 @@ Start (design section 3, D1, D5): ``<python> -m runtime --jsonl --cwd <workspace
 ``runtime`` is found there (``-m`` puts that absolute folder first on ``sys.path``; no PYTHONPATH) and the
 workspace is never on the import path; ``--cwd`` then moves it into the workspace. ``--allow-buffer`` gives the
 page the "Always for <folder>" answer (R8: without it "Always" is an exact rule kept in the workspace store).
-Engine settings left empty are the child's own (rex.config, ``AI_REX_*``). Loopback key rule (F2): with no
-``AI_REX_API_KEY`` / ``AI_REX_LITELLM__API_KEY`` and a loopback endpoint, the child gets the placeholder
-``AI_REX_API_KEY=local-no-key``.
+Engine settings left empty are the child's own (``AI_REX_*``; note: ``--jsonl`` does not read rex.config).
+Key rule (F2): ``AI_REX_API_KEY`` is passed on as ``AI_REX_LITELLM__API_KEY`` (the name ``--jsonl`` reads); with no
+key and a loopback endpoint the child gets the placeholder ``local-no-key``. "Always" answers are not persisted
+(``AI_REX_PERMISSIONS__PERSIST=false``).
 
 Every JSON object rex writes on stdout is handed to `on_event` as it is. Other stdout lines and stderr lines become
 {"type": "log", "stream": "stdout|stderr", "text": ...}; the end of the process becomes {"type": "exit", "code": N}.
@@ -111,16 +112,30 @@ def _engine_flags(endpoint: str, model: str, local_tools: bool, session: Optiona
 
 
 def is_loopback(endpoint: str) -> bool:
-    host = (urlsplit(endpoint).hostname or "") if endpoint else ""
+    try:
+        host = (urlsplit(endpoint).hostname or "") if endpoint else ""
+    except ValueError:
+        return False
     return host in ("localhost", "::1") or host.startswith("127.")
 
 
+# ``--jsonl`` reads its settings from the AI_REX_<SECTION>__<KEY> names, not from the short CLI names
+# (AI_REX_API_KEY, AI_REX_BASE_URL are read only by the plain REPL / one-shot); live-checked 2026-12-12.
+KEY_VAR, URL_VAR = "AI_REX_LITELLM__API_KEY", "AI_REX_LITELLM__BASE_URL"
+
+
 def child_env(environ: Mapping[str, str], endpoint: str) -> dict[str, str]:
-    """The child's environment: no PYTHONPATH, no old RUNTIME_LITELLM__* names, absolute PATH entries only, UTF-8,
-    and the loopback key placeholder (D5)."""
+    """The child's environment: no PYTHONPATH, no old RUNTIME_LITELLM__* names, absolute PATH entries only, UTF-8;
+    the short key / endpoint names passed on under the names ``--jsonl`` reads; the loopback key placeholder
+    (D5); and ``permissions.persist`` off, so an "Always" answer lasts only for this child (review M1)."""
     env = {k: v for k, v in environ.items() if k != "PYTHONPATH" and not k.startswith("RUNTIME_LITELLM__")}
-    if not (env.get("AI_REX_API_KEY") or env.get("AI_REX_LITELLM__API_KEY")) and is_loopback(endpoint):
-        env["AI_REX_API_KEY"] = LOCAL_KEY
+    if not env.get(KEY_VAR) and env.get("AI_REX_API_KEY"):
+        env[KEY_VAR] = env["AI_REX_API_KEY"]
+    if not env.get(URL_VAR) and env.get("AI_REX_BASE_URL"):
+        env[URL_VAR] = env["AI_REX_BASE_URL"]
+    if not env.get(KEY_VAR) and is_loopback(endpoint or env.get(URL_VAR, "")):
+        env[KEY_VAR] = LOCAL_KEY
+    env["AI_REX_PERMISSIONS__PERSIST"] = "false"
     env["PYTHONUTF8"] = "1"
     env["PYTHONIOENCODING"] = "utf-8"
     env["PATH"] = findexe.safe_path(env.get("PATH"), env)

@@ -45,7 +45,7 @@ def test_command_line_and_environment(tmp_path):
 def test_engine_settings_are_left_to_the_child(tmp_path):
     argv, out, _ = build_command(Config(python=sys.executable), "", "", str(tmp_path), {}, rex_root=str(_root(tmp_path)))
     assert "--model" not in argv and "--base-url" not in argv
-    assert "AI_REX_API_KEY" not in out
+    assert "AI_REX_LITELLM__API_KEY" not in out
 
 
 def test_local_tools_and_session_flags(tmp_path):
@@ -62,14 +62,32 @@ def test_local_tools_and_session_flags(tmp_path):
     ("http://127.0.0.1:4000", {}, "local-no-key"),
     ("http://localhost:4000/v1", {}, "local-no-key"),
     ("http://[::1]:4000", {}, "local-no-key"),
+    ("", {"AI_REX_BASE_URL": "http://127.0.0.1:4000"}, "local-no-key"),   # the child's own loopback endpoint
     ("https://api.example.com", {}, None),                       # remote: the engine's own error, no placeholder
-    ("http://127.0.0.1:4000", {"AI_REX_API_KEY": "k"}, "k"),       # a real key is never replaced
-    ("http://127.0.0.1:4000", {"AI_REX_LITELLM__API_KEY": "k2"}, None),
+    ("", {}, None),                                              # endpoint unknown here: no placeholder
+    ("http://127.0.0.1:4000", {"AI_REX_API_KEY": "k"}, "k"),       # the documented name, passed on as the
+    ("https://api.example.com", {"AI_REX_API_KEY": "k"}, "k"),     # name --jsonl reads (live-checked)
+    ("http://127.0.0.1:4000", {"AI_REX_LITELLM__API_KEY": "k2"}, "k2"),   # never replaced
 ])
-def test_loopback_key_rule(tmp_path, endpoint, env, want):
+def test_key_rule(tmp_path, endpoint, env, want):
+    """``--jsonl`` reads the key only from ``AI_REX_LITELLM__API_KEY`` (not ``AI_REX_API_KEY``): the child gets the
+    user's key under that name, or the loopback placeholder (D5, F2)."""
     _, out, _ = build_command(Config(python=sys.executable), endpoint, "", str(tmp_path), env,
                               rex_root=str(_root(tmp_path)))
-    assert out.get("AI_REX_API_KEY") == want
+    assert out.get("AI_REX_LITELLM__API_KEY") == want
+
+
+def test_base_url_variable_is_passed_on_under_the_jsonl_name(tmp_path):
+    _, out, _ = build_command(Config(python=sys.executable), "", "", str(tmp_path),
+                              {"AI_REX_BASE_URL": "http://gw:1"}, rex_root=str(_root(tmp_path)))
+    assert out["AI_REX_LITELLM__BASE_URL"] == "http://gw:1"
+
+
+def test_always_lasts_only_for_the_child(tmp_path):
+    """Review M1 (b): the child never writes "always" rules to the workspace store."""
+    _, out, _ = build_command(Config(python=sys.executable), "", "", str(tmp_path),
+                              {"AI_REX_PERMISSIONS__PERSIST": "true"}, rex_root=str(_root(tmp_path)))
+    assert out["AI_REX_PERMISSIONS__PERSIST"] == "false"
 
 
 @pytest.mark.parametrize("endpoint", ["ftp://x", "http://", "localhost:5000", None, 5])

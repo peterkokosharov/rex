@@ -237,3 +237,65 @@ def test_r8_jsonl_has_no_buffer_by_default_and_the_flag_turns_it_on(monkeypatch)
     args = create_parser().parse_args(["--jsonl", "--allow-buffer", "1024"])
     assert args.jsonl and apply_allow_buffer(cfg, args.allow_buffer, env_only=False) == "flag --allow-buffer"
     assert cfg.get(KEY_ALLOW_BUFFER) == 1024
+
+
+# ---------- S2b (review of S0-S2): persistence, masking, caps ----------
+
+def test_r8_always_without_buffer_persists_unless_persist_is_off(ws, tmp_path, monkeypatch):
+    """With persist on (the --jsonl default) an exact "always" rule outlives the process; the web child runs with
+    ``AI_REX_PERMISSIONS__PERSIST=false`` so it lasts only for that child (what the card says)."""
+    monkeypatch.setenv("AI_REX_STATE_DIR", str(tmp_path / "state-r8"))
+    for persist, remembered in ((True, True), (False, False)):
+        cfg = Config({"permissions": {"defaults": {"read": "ask"}, "persist": persist},
+                      "cli": {"unsafe_local_tools": True}})
+        stream, out = PipeStream(), WaitOut()
+        bridge = JsonlBridge(_config(), loop_factory=lambda b: FakeLoop(b), stream=stream, out=out)
+        gate = PermissionGate.from_config(cfg, workspace=str(ws), persist=persist)
+        gate.set_asker(bridge.asker)
+        target = f"src/pkg/p{int(persist)}.py"
+        decision, _ = _ask_and_answer(gate, bridge, out, target, "allow_always")
+        assert decision.allowed
+        fresh = PermissionGate.from_config(cfg, workspace=str(ws), persist=persist)  # a new child process
+        fresh.set_asker(SimpleNamespace(ask=lambda request: "deny"))
+        assert fresh.check("fileops", {"operation": "read", "path": target}).allowed is remembered
+
+
+def test_persist_false_from_the_environment_reaches_the_config(monkeypatch):
+    from ai_runtime_rex.core.agent.policy import truthy
+    monkeypatch.setenv("AI_REX_PERMISSIONS__PERSIST", "false")
+    assert truthy(Config.load().get("permissions.persist", True)) is False
+
+
+def test_folder_answer_without_an_offered_folder_stores_only_the_exact_target(ws):
+    gate, bridge, out = _gate_over_bridge(ws, 64)
+    (ws / "top.txt").write_text("t", encoding="utf-8")
+    decision, permission = _ask_and_answer(gate, bridge, out, "top.txt", "allow_always_folder")
+    assert decision.allowed and permission["remember_folder"] == ""   # the workspace root is never offered
+    decision, permission = _ask_and_answer(gate, bridge, out, "other.txt", "deny")
+    assert not decision.allowed and permission is not None             # no widening to the root
+
+
+SECRET_TEXT = "PATH=/usr/bin\nAI_REX_API_KEY=sk-live-123\nexport GITHUB_TOKEN = ghp_abc\nurl=https://u:pw@h/x\n"
+
+
+def test_mask_text_hides_secret_assignments_and_url_credentials():
+    from ai_runtime_rex.core.config.masktext import mask_text
+    masked = mask_text(SECRET_TEXT)
+    assert "sk-live-123" not in masked and "ghp_abc" not in masked and "u:pw" not in masked
+    assert "PATH=/usr/bin" in masked and "AI_REX_API_KEY=***" in masked
+    assert mask_text('{"api_key": "abc", "max_tokens": 5}') == '{"api_key": "***", "max_tokens": 5}'
+    assert mask_text("+DB_PASSWORD=x\n-SECRET: y") == "+DB_PASSWORD=***\n-SECRET: ***"
+
+
+def test_tool_end_preview_error_and_diff_are_masked_and_capped():
+    bridge, out = _bridge()
+    bridge.on_tool_start("fileops", {})
+    bridge.on_tool_end(ToolResult(tool_name="fileops", success=True,
+                                  result={"text": SECRET_TEXT, "diff": "+API_TOKEN=zzz\n" + "x" * 30000}))
+    end = _events(out)[-1]
+    assert "sk-live-123" not in end["preview"] and "zzz" not in end["diff"]
+    assert end["diff"].endswith("\n... (truncated)") and len(end["diff"]) < 20100
+    bridge.on_tool_end(ToolResult(tool_name="bash", success=False, error="TOKEN=abc\n" + "e" * 5000))
+    end = _events(out)[-1]
+    assert "abc" not in end["error"] and end["error"].endswith("... (truncated)")
+    assert len(end["error"]) <= PREVIEW_CHARS + 20

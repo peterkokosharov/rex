@@ -203,3 +203,70 @@ def test_oneshot_uses_the_moved_session_helpers():
 
     assert oneshot.open_session is session.open_session
     assert oneshot.save_session is session.save_session
+
+
+# ---------- S2b (review of S0-S2) ----------
+
+def test_a_failed_chat_is_still_saved(tmp_path, ws):
+    out = io.StringIO()
+
+    def factory(bridge):
+        loop = StateLoop(bridge)
+
+        def run(prompt):
+            loop.state.messages.append(ChatMessage(role="user", content=prompt))
+            raise RuntimeError("boom")
+        loop.run = run
+        return loop
+
+    run_jsonl(_config(tmp_path), loop_factory=factory, stream=io.StringIO(json.dumps(CHAT) + "\n"), out=out,
+              continue_last=True)
+    events = [json.loads(line) for line in out.getvalue().splitlines()]
+    assert {"type": "error", "message": "boom"} in events
+    stored = SessionStore.open(tmp_path / "sessions", events[0]["session"]).load_messages()
+    assert [m.content for m in stored] == ["hi there"]
+
+
+def test_a_save_error_is_an_error_event_not_a_crash(tmp_path, ws, monkeypatch):
+    import ai_runtime_rex.core.cli.jsonl_sessions as js
+
+    def broken(*a, **k):
+        raise TypeError("odd payload")
+    monkeypatch.setattr(js, "save_session", broken)
+    events, _ = _run(tmp_path, [CHAT, CHAT, BYE], continue_last=True)
+    assert [e["type"] for e in events].count("final") == 2
+    assert {"type": "error", "message": "session not saved: odd payload"} in events
+    assert events[-1] == {"type": "bye"}
+
+
+def test_resume_of_another_folders_session_is_refused(tmp_path, ws):
+    other = tmp_path / "other"
+    other.mkdir()
+    foreign = SessionStore(tmp_path / "sessions", cwd=str(other), model="x")
+    foreign.append_message(ChatMessage(role="user", content="elsewhere"))
+    events, loop = _run(tmp_path, [BYE], session=foreign.id)
+    assert "session" not in events[0]
+    assert events[1]["type"] == "error" and "another folder" in events[1]["message"]
+    assert loop.state.messages == []
+
+
+def test_listing_id_is_the_file_name(tmp_path, ws):
+    first, _ = _run(tmp_path, [CHAT, BYE], continue_last=True)
+    sid = first[0]["session"]
+    (tmp_path / "sessions" / f"{sid}.jsonl").rename(tmp_path / "sessions" / "copied.jsonl")
+    events, _ = _run(tmp_path, [{"type": "command", "name": "sessions"}, BYE])
+    assert [i["id"] for i in next(e for e in events if e["type"] == "sessions")["items"]] == ["copied"]
+
+
+def test_session_files_and_history_are_masked_and_history_is_capped(tmp_path, ws, monkeypatch):
+    import ai_runtime_rex.core.cli.jsonl_sessions as js
+    monkeypatch.setattr(js, "HISTORY_ITEMS", 3)
+    secret = "my key: AI_REX_API_KEY=sk-live-999"
+    first, _ = _run(tmp_path, [{"type": "chat", "text": secret}, CHAT, BYE], continue_last=True)
+    sid = first[0]["session"]
+    raw = (tmp_path / "sessions" / f"{sid}.jsonl").read_text(encoding="utf-8")
+    assert "sk-live-999" not in raw and "AI_REX_API_KEY=***" in raw
+    events, _ = _run(tmp_path, [BYE], session=sid)
+    history = events[1]["messages"]
+    assert history[0] == {"role": "notice", "text": "... (1 earlier messages not shown)"}
+    assert len(history) == 4 and "sk-live-999" not in json.dumps(history)

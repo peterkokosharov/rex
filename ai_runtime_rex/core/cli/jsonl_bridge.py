@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# LLM: nvidia nemotron ultra, claude-sonnet-5-5, claude-opus-5-5
+# AI models: nvidia nemotron ultra, claude-sonnet-5-5, claude-opus-5-5
 # Licensed under MIT License
 
 """JSON-lines stdio bridge for external UIs (the C++ Turbo Vision front-end).
@@ -35,7 +35,8 @@ Wire format, one JSON object per line:
 ``context`` follows every ``final`` and every ``model_ok`` (recomputed against
 the new model's window); ``warning`` appears only once per arm, when the
 estimate first reaches ``context.warn_percent`` (default 80). ``tool_end``: ``ms`` since the matching
-``tool_start`` (0 without one), ``preview`` the result text cut at 2000 characters ("" after an error), ``diff`` the
+``tool_start`` (0 without one), ``preview`` the result text cut at 2000 characters ("" after an error), ``error`` cut at 2000 too; secret-looking
+values are masked in ``preview``, ``error`` and ``diff`` (``mask_text``), ``diff`` the
 unified diff of an edit (never inside ``preview``).
 
 Everything is written to stdout with an explicit flush, because the caller
@@ -68,6 +69,7 @@ from typing import Any, Callable, IO, Optional
 from ..agent import create_agent_loop
 from ..agent.context_status import switch_model
 from ..agent.gate import ALLOW_ALWAYS, ALLOW_ALWAYS_FOLDER, ALLOW_ONCE, DENY, MAX_DETAIL_CHARS, PermissionRequest
+from ..config.masktext import mask_deep, mask_text
 from .jsonl_sessions import JsonlSessions
 
 Eof = object()
@@ -209,6 +211,7 @@ class JsonlBridge:
         name = getattr(result, "tool_name", None) or (started[0] if started else "")
         ms = int(round((time.monotonic() - started[1]) * 1000)) if started and started[0] == name else 0
         error = getattr(result, "error", None)
+        error = clip(mask_text(error), PREVIEW_CHARS) if isinstance(error, str) else error
         ok = bool(getattr(result, "success", False))
         preview, diff = tool_preview(getattr(result, "result", None) if ok else None)
         extra = {"diff": diff} if diff else {}
@@ -404,11 +407,18 @@ class JsonlBridge:
         return 0
 
 
+def clip(text: str, limit: int) -> str:
+    """``text`` cut at ``limit`` characters with a "... (truncated)" line when it was longer."""
+    return text if len(text) <= limit else text[:limit] + "\n... (truncated)"
+
+
 def tool_preview(value: Any) -> tuple[str, str]:
-    """(preview text cut at PREVIEW_CHARS, diff) for a tool result; a dict's ``diff`` is taken out of the preview."""
+    """(preview text cut at PREVIEW_CHARS, diff) for a tool result; a dict's ``diff`` is taken out of the preview.
+    Secret-looking values are masked in both (``mask_deep``), before cutting."""
     diff = ""
+    value = mask_deep(value)
     if isinstance(value, dict) and isinstance(value.get("diff"), str):
-        diff = value["diff"][:MAX_DETAIL_CHARS]
+        diff = clip(value["diff"], MAX_DETAIL_CHARS)
         value = {k: v for k, v in value.items() if k != "diff"}
     if value is None:
         text = ""

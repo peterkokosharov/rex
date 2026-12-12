@@ -78,7 +78,7 @@ ENGINE = {
     *_files("ai_runtime_rex/core/guard", "__init__", "engine", "methods", "sandbox",
              "changeset", "copyapply", "copyclean", "copyclient", "copyhooks", "copyin", "copynames", "copyprompt", "copyreview",
              "copyvol", "sync"),
-    *_files("ai_runtime_rex/core/config", "boolean", "guardfields"),
+    *_files("ai_runtime_rex/core/config", "boolean", "guardfields", "masktext"),
     *_files("ai_runtime_rex/core/hooks", "__init__", "commands"),
     *_files("ai_runtime_rex/core/llm", "__init__", "client", "models"),
     *_files("ai_runtime_rex/core/logging", "__init__"),

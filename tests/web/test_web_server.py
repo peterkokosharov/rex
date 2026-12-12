@@ -164,10 +164,9 @@ def test_relay_chat_permission_model_reset(srv, tmp_path):
                                "--model", "m1", "--base-url", "http://127.0.0.1:9"]
         assert env["endpoint"] == "http://127.0.0.1:9" and env["pythonpath"] is None
         import os
-        if os.environ.get("AI_REX_API_KEY"):
-            assert env["key"] == os.environ["AI_REX_API_KEY"]      # a real key is passed on, never replaced
-        elif not os.environ.get("AI_REX_LITELLM__API_KEY"):
-            assert env["key"] == "local-no-key"                   # loopback without a key: the placeholder
+        own = os.environ.get("AI_REX_LITELLM__API_KEY") or os.environ.get("AI_REX_API_KEY")
+        assert env["key"] == (own or "local-no-key")             # loopback without a key: the placeholder
+        assert env["persist"] == "false"
         assert Path(env["cwd"]).resolve() == tmp_path.resolve()
 
         assert api(srv, "chat", {"sid": sid, "text": "hello"})[0] == 200

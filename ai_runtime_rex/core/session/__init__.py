@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# LLM: nvidia nemotron ultra, claude-sonnet-5-5, claude-opus-5-5
+# AI models: nvidia nemotron ultra, claude-sonnet-5-5, claude-opus-5-5
 # Licensed under MIT License
 
 """Session management - JSONL persistence with checkpoints."""
@@ -18,6 +18,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Optional
 
+from ..config.masktext import mask_deep, mask_text
 from ..llm import ChatMessage
 from ..agent.state import AgentState, CheckpointManager
 
@@ -259,15 +260,20 @@ class SessionStore:
             f.write(prefix + json.dumps(rec, ensure_ascii=False) + "\n")
 
     def append_message(self, msg: ChatMessage) -> None:
-        self._write({"type": "message", "m": msg.to_dict()})
+        """Store one message; secret-looking values are masked in the file (``mask_deep``)."""
+        self._write({"type": "message", "m": mask_deep(msg.to_dict())})
         if not self._titled and msg.role == "user" and msg.content:
-            first = msg.content.strip().splitlines()[0][:80] if msg.content.strip() else ""
+            first = mask_text(msg.content.strip().splitlines()[0])[:80] if msg.content.strip() else ""
             if first:
                 self._write({"type": "title", "title": first})
                 self._titled = True
 
     def append_compact(self, messages: list[ChatMessage]) -> None:
-        self._write({"type": "compact", "messages": [m.to_dict() for m in messages]})
+        self._write({"type": "compact", "messages": [mask_deep(m.to_dict()) for m in messages]})
+
+    def meta(self) -> dict[str, Any]:
+        """The file's ``meta`` record ({} when missing)."""
+        return next((r for r in _read_lines(self.path) if r.get("type") == "meta"), {})
 
     def load_messages(self) -> list[ChatMessage]:
         return _replay(_read_lines(self.path))[0]
@@ -301,7 +307,7 @@ class SessionStore:
             msgs, title, count = _replay(recs)
             mtimes[p] = mtime_ns
             infos.append(SessionInfo(
-                id=str(meta.get("id") or p.stem), path=p,
+                id=p.stem, path=p,  # the file name is the id SessionStore opens
                 cwd=str(meta.get("cwd", "")), model=str(meta.get("model", "")),
                 started=str(meta.get("started", "")),
                 updated=datetime.fromtimestamp(mtime_ns / 1e9).isoformat(),
