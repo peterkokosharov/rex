@@ -123,3 +123,31 @@ leave the auto-bash path inert: keep the code, but make `_pin_auto_bash` return 
 caller-context part (payload fields, docs) is ready either way.
 
 Sources: branch `feat/hook-caller-ctx` at `008553a` (read 2026-12-12); probe and test runs 2026-12-12.
+
+## Recheck 4 (commit `7a1638d`): PUSH OK
+
+- **T1 CLOSED.** `bad_environment` refuses `LD_PRELOAD`, `LD_AUDIT`, any `LD_*` or `PYTHON*` variable, `BASH_ENV`
+  and `ENV`. A real hook process run with `pre_env` set saw only `HOME`, `LANG`, `LC_ALL` and `PATH`; the test
+  added `SYSTEMROOT` only so that Python would start on Windows. Without `pre_env`, inherited variables reach the
+  hook, so the earlier behaviour is unchanged outside auto mode.
+- **T2 CLOSED.** `rex_code_paths` adds the `ai_runtime_rex` / `kikolib` / `rexlib` package folders, the realpath
+  of `sys.executable`, and the user site-packages folder when Python loads it (it is skipped with
+  `no_user_site`). A user-owned rex path gives off (`/home/u: owned by uid 1000`).
+- **T3 CLOSED.** `--policy=/home/u/p.yaml` gives off (chain check fails), `~/p.yaml` and `rel/p.yaml` are refused,
+  and `/etc/guard/p.yaml` passes when root-owned. A bare `--policy=p.yaml` passes too. That is acceptable:
+  hooks run with cwd `/`, which is root-owned, so nothing can be planted there.
+- **T4 CLOSED** (HOOKS.md).
+- **LOW, not blocking:**
+  - only the package folders and their parents are checked, not every subfolder or file inside them (a
+    `.deb`/root install is uniform);
+  - `GCONV_PATH` and `MALLOC_*`-type loaders are not refused;
+  - `PYTHONIOENCODING` / `PYTHONUTF8` in rex's environment turn auto mode off (fails closed, but may surprise the
+    owner: worth one line in the docs).
+- **Tests:** `test_auto_trust`, `test_sandbox_auto_bash`, `test_hook_commands`, `test_gate`, `test_layering`,
+  `test_code_shape`, `test_app_budget`, `test_cognitive_complexity`: **166 passed, 1 skipped, 8 subtests passed,
+  1 warning**.
+- **Pre-push scan of `7a1638d`:** no secrets, personal paths or company traces. All 5 changed `.py` files have
+  the MIT, personal copyright and `AI models:` headers. Author is the gmail identity, with an
+  `AI-Models: claude-sonnet-5-5` trailer.
+
+Verdict: **PUSH OK.**
