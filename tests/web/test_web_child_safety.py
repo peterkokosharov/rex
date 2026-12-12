@@ -94,7 +94,7 @@ def test_store_file_respects_an_explicit_persist_false(tmp_path):
     rules = PermissionRules({}, str(tmp_path), persist=False)
     rules.use_store_file(tmp_path / "rules.yaml")
     rules.add_allow_always("webfetch", {"url": "https://example.com/x"})
-    assert not (tmp_path / "rules.yaml").exists()
+    assert not (tmp_path / "rules.yaml").exists()            # read only: nothing is written
 
 
 def test_the_card_says_always_lasts_for_this_session():

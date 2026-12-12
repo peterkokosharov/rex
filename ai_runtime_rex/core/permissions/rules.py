@@ -335,11 +335,8 @@ class PermissionRules:
                 self.errors.append(str(exc))
 
     def use_store_file(self, path: str | os.PathLike[str]) -> None:
-        """Keep allow-always rules in ``path`` (one file for all workspaces); a no-op with ``persist=False``."""
-        if not self._persist:
-            return
+        """Use ``path`` (one file for all workspaces) as the rule store; with ``persist=False`` it is only read."""
         self._store = Path(path).expanduser()
-        self._persist = True
         for text in load_store(self._store):
             if text in self._stored:
                 continue
