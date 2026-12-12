@@ -81,4 +81,5 @@ def test_root_wheel_builds_with_every_package_top_level(tmp_path):
     assert "ai_runtime_rex/rt/gateway.toml" in names and "rexlib/cli/repl.py" in names  # the bare rex rt prompt
     assert "rexlib/py.typed" in names  # PEP 561
     assert "lib_runtime_rex/profiles/hans.toml" in names  # lib-rex built-in role profile
+    assert "ai_runtime_rex/web/static/app.js" in names and "ai_runtime_rex/web/lang/en.json" in names  # rex web
     assert "lib_runtime_rex/profiles/agents/roles/hans/LAYER.md" in names

@@ -1,0 +1,147 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
+# AI models: claude-sonnet-5-5, claude-opus-5-5
+# Licensed under MIT License
+"""The rex child command line and environment (design section 3, F3, D5, R8)."""
+import os
+import subprocess
+import sys
+
+import pytest
+
+from ai_runtime_rex.web import rexproc
+from ai_runtime_rex.web.config import Config
+from ai_runtime_rex.web.rexproc import Child, RexError, check_endpoint, python_exe
+from ai_runtime_rex.web.rexproc import build_command as _build
+
+
+def build_command(cfg, endpoint, model, workspace, environ=None, rex_root=None, session=None, continue_last=False):
+    return _build(cfg, Child(workspace, endpoint, model, session, continue_last, rex_root), environ)
+
+NO_WINDOW = 0x08000000 if os.name == "nt" else 0
+
+
+def _root(tmp_path):
+    root = tmp_path / "rexroot"
+    root.mkdir()
+    return root
+
+
+def test_command_line_and_environment(tmp_path):
+    root = _root(tmp_path)
+    cfg = Config(python=sys.executable)
+    env = {"PATH": os.pathsep.join([".", "relative", str(tmp_path)]), "PYTHONPATH": "rel" + os.pathsep + "/x",
+           "RUNTIME_LITELLM__BASE_URL": "http://old", "RUNTIME_LITELLM__API_KEY": "old"}
+    argv, out, cwd = build_command(cfg, "http://gw:5000/", " m1 ", str(tmp_path), env, rex_root=str(root))
+    assert argv == [sys.executable, "-m", "runtime", "--jsonl", "--cwd", str(tmp_path.resolve()),
+                    "--allow-buffer", "1024", "--model", "m1", "--base-url", "http://gw:5000"]
+    assert cwd == str(root)                                # the child starts in the rex folder, never the workspace
+    assert "PYTHONPATH" not in out                         # the rex folder is found as the start folder
+    assert not any(k.startswith("RUNTIME_LITELLM__") for k in out)  # old names (F3) are not passed on
+    assert out["PATH"] == str(tmp_path)                    # relative PATH entries are dropped
+    assert "PYTHONPATH" in env                             # the caller's mapping is not changed
+
+
+def test_engine_settings_are_left_to_the_child(tmp_path):
+    argv, out, _ = build_command(Config(python=sys.executable), "", "", str(tmp_path), {}, rex_root=str(_root(tmp_path)))
+    assert "--model" not in argv and "--base-url" not in argv
+    assert "AI_REX_API_KEY" not in out
+
+
+def test_local_tools_and_session_flags(tmp_path):
+    root = str(_root(tmp_path))
+    argv, _, _ = build_command(Config(python=sys.executable, local_tools=True), "", "", str(tmp_path), {},
+                               rex_root=root, session="abc")
+    assert argv[-3:] == ["--local-tools", "--session", "abc"]
+    argv, _, _ = build_command(Config(python=sys.executable), "", "", str(tmp_path), {}, rex_root=root,
+                               continue_last=True)
+    assert argv[-1] == "--continue" and "--local-tools" not in argv
+
+
+@pytest.mark.parametrize("endpoint, env, want", [
+    ("http://127.0.0.1:4000", {}, "local-no-key"),
+    ("http://localhost:4000/v1", {}, "local-no-key"),
+    ("http://[::1]:4000", {}, "local-no-key"),
+    ("https://api.example.com", {}, None),                       # remote: the engine's own error, no placeholder
+    ("http://127.0.0.1:4000", {"AI_REX_API_KEY": "k"}, "k"),       # a real key is never replaced
+    ("http://127.0.0.1:4000", {"AI_REX_LITELLM__API_KEY": "k2"}, None),
+])
+def test_loopback_key_rule(tmp_path, endpoint, env, want):
+    _, out, _ = build_command(Config(python=sys.executable), endpoint, "", str(tmp_path), env,
+                              rex_root=str(_root(tmp_path)))
+    assert out.get("AI_REX_API_KEY") == want
+
+
+@pytest.mark.parametrize("endpoint", ["ftp://x", "http://", "localhost:5000", None, 5])
+def test_bad_endpoint(endpoint):
+    with pytest.raises(RexError):
+        check_endpoint(endpoint)
+
+
+def test_bad_inputs(tmp_path):
+    cfg = Config(python=sys.executable)
+    root = str(_root(tmp_path))
+    for model, ws in (("m\x01m", str(tmp_path)), ("m", "relative/dir"), ("m", str(tmp_path / "missing")), ("m", "")):
+        with pytest.raises(RexError):
+            build_command(cfg, "http://x", model, ws, {}, rex_root=root)
+    with pytest.raises(RexError):
+        build_command(cfg, "http://x", "m", str(tmp_path), {}, rex_root=root, session="../x")
+
+
+def test_default_rex_root_is_the_install_folder(tmp_path):
+    from ai_runtime_rex.cli import paths
+    _, _, cwd = build_command(Config(python=sys.executable), "", "", str(tmp_path), {})
+    assert cwd == str(paths.install_dir())
+    assert (paths.install_dir() / "runtime" / "__main__.py").is_file()
+
+
+def test_python_lookup_never_uses_cwd(tmp_path, monkeypatch):
+    assert python_exe("") == sys.executable
+    with pytest.raises(RexError):
+        python_exe("sub/python")
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ("python-web-test.exe" if os.name == "nt" else "python-web-test")).write_text("x")
+    with pytest.raises(RexError):
+        python_exe("python-web-test", {"PATH": "."})
+
+
+def test_no_console_window_for_helpers():
+    assert rexproc.NO_WINDOW == NO_WINDOW
+
+
+def _sleeper():
+    return subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], stdin=subprocess.DEVNULL,
+                            creationflags=NO_WINDOW)
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows job object")
+def test_job_object_kills_the_process_when_closed():
+    import ctypes
+    import time
+    job = rexproc.new_job()
+    assert job
+    p = _sleeper()
+    try:
+        if not rexproc.assign_job(p, job):
+            pytest.skip("this process is itself in a job that forbids nesting")
+        ctypes.WinDLL("kernel32").CloseHandle(ctypes.c_void_p(job))
+        end = time.monotonic() + 10
+        while p.poll() is None and time.monotonic() < end:
+            time.sleep(0.05)
+        assert p.poll() is not None
+    finally:
+        p.kill()
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX process groups")
+def test_kill_tree_kills_group_even_when_leader_is_gone():
+    import time
+    p = subprocess.Popen([sys.executable, "-c",
+                          "import subprocess,sys;c=subprocess.Popen([sys.executable,'-c','import time;time.sleep(60)']);"
+                          "print(c.pid,flush=True)"], stdout=subprocess.PIPE, start_new_session=True)
+    child = int(p.stdout.readline())
+    p.wait()
+    rexproc._kill_tree(p)
+    time.sleep(0.5)
+    with pytest.raises(OSError):
+        os.kill(child, 0)

@@ -45,6 +45,10 @@ CLI_ENGINE = ("ai_runtime_rex.api", "ai_runtime_rex.core", "ai_runtime_rex.runti
 CLI_MAY_IMPORT_LIB = ("rexlib.container",)
 CLI_VIEW_GROUPS = ("views", "dialogs", "managers")
 CLI_VIEW_MAY_IMPORT = (CLI + ".commands", CLI + ".theme", CLI + ".views", CLI + ".dialogs")
+# rex web (design D2): the web server imports the standard library, rex's install paths and the launcher helpers
+# (probe, doctor) only; the engine runs only in the child process (``python -m runtime --jsonl``).
+WEB = "ai_runtime_rex.web"
+WEB_MAY_IMPORT = (WEB, "ai_runtime_rex.cli.paths", "ai_runtime_rex.cli.launch")
 TOOLKIT = "py_vision_free"
 PRIVATE_TOOLKIT = "py_" + "tvision"  # the old private toolkit (name kept out of the tree)
 
@@ -153,6 +157,18 @@ def cli_rule_hits(dotted: str, imports) -> list[tuple[str, str]]:
     return hits
 
 
+def web_rule_hits(imports) -> list[tuple[str, str]]:
+    """(rule, "module:line") for a module inside ai_runtime_rex.web: first-party imports other than WEB_MAY_IMPORT."""
+    hits = []
+    for mod, line in imports:
+        top = mod.split(".")[0]
+        if mod == "ai_runtime_rex" or top in sys.stdlib_module_names or _under(mod, *WEB_MAY_IMPORT):
+            continue
+        if top in FIRST_PARTY:
+            hits.append(("web-imports-engine", f"{mod}:{line}"))
+    return hits
+
+
 def scan() -> dict[tuple[str, str], list[str]]:
     found: dict[tuple[str, str], list[str]] = {}
 
@@ -168,6 +184,9 @@ def scan() -> dict[tuple[str, str], list[str]]:
                 add("third-party-import", path, f"{mod}:{line}")
     for path in _modules(PKG / "cli"):
         for rule, where in cli_rule_hits(_dotted(path), _imports(path)):
+            add(rule, path, where)
+    for path in _modules(PKG / "web"):
+        for rule, where in web_rule_hits(_imports(path)):
             add(rule, path, where)
     for path in _modules(ENGINE):
         me = _area(_dotted(path))
@@ -246,3 +265,17 @@ def test_cli_rules_allow_the_design_imports(dotted, mod):
 
 def test_cli_rules_take_no_allowances():
     assert not any(k[0].startswith("cli-") or k[1].startswith("ai_runtime_rex/cli/") for k in ALLOWED)
+
+
+@pytest.mark.parametrize("mod, hit", [
+    ("ai_runtime_rex.core.agent", True), ("ai_runtime_rex.core.cli.jsonl_bridge", True), ("runtime", True),
+    ("ai_runtime_rex.api", True), ("rexlib", True), ("ai_runtime_rex.cli.app", True),
+    ("ai_runtime_rex.cli.paths", False), ("ai_runtime_rex.cli.launch", False), ("ai_runtime_rex.web.server", False),
+    ("ai_runtime_rex", False), ("json", False),
+])
+def test_web_rule(mod, hit):
+    assert bool(web_rule_hits([(mod, 1)])) is hit
+
+
+def test_web_rule_takes_no_allowances():
+    assert not any(k[0].startswith("web-") or k[1].startswith("ai_runtime_rex/web/") for k in ALLOWED)

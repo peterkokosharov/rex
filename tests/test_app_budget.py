@@ -41,7 +41,7 @@ SHIM_MAX = 15
 RATCHET_SLACK = 20
 
 PREFIX_PARTS = {"ai_runtime_rex/cli/": "rex", "ai_runtime_rex/rt/": "rex", "ai_runtime_rex/appkit/": "appkit",
-                "ai_runtime_rex/extras/": "extras"}
+                "ai_runtime_rex/extras/": "extras", "ai_runtime_rex/web/": "web"}
 
 
 def _files(folder: str, *names: str) -> set[str]:
