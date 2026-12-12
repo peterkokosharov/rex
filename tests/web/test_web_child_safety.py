@@ -8,8 +8,7 @@ import sys
 
 import pytest
 
-from ai_runtime_rex.core.agent.gate import ALLOW_ALWAYS_FOLDER, PermissionGate
-from ai_runtime_rex.core.agent.policy import truthy
+from ai_runtime_rex.core.agent.gate import ALLOW_ALWAYS_FOLDER
 from ai_runtime_rex.core.config import config as config_mod
 from ai_runtime_rex.core.config.config import Config
 from ai_runtime_rex.core.permissions import allow_buffer as ab
@@ -55,12 +54,12 @@ def _gate(answer):
     cfg.set("permissions.defaults", {"read": "ask"})
     cfg.set("cli.unsafe_local_tools", True)
     asker = Asker(answer)
-    gate = PermissionGate.from_config(cfg, workspace=os.getcwd(), persist=truthy(cfg.get("permissions.persist", True)),
-                                      asker=asker)
-    store_file = cfg.get("permissions.store_file")
-    if store_file:
-        gate.rules.use_store_file(str(store_file))
-    return gate, asker
+    from ai_runtime_rex.core.agent.loop import AgentLoop
+    loop = AgentLoop.__new__(AgentLoop)   # the agent loop's own gate wiring (persist, store file, buffer)
+    loop.tools, loop.session_manager, loop.config = {}, None, cfg
+    loop._on_notice = lambda kind, text: None
+    loop._setup_gate(cfg, None, asker)
+    return loop.gate, asker
 
 
 def _read(path):
