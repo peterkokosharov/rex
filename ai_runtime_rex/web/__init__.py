@@ -4,7 +4,8 @@
 # Licensed under MIT License
 """rex web: the browser front-end of rex (design ``docs/design/2026-12-12-rex-web.md``).
 
-The web server imports only the standard library, ``ai_runtime_rex.cli.paths`` and ``ai_runtime_rex.cli.launch``;
+The web server imports only the standard library, ``ai_runtime_rex.cli.paths``, ``ai_runtime_rex.cli.launch`` and
+``ai_runtime_rex.textmask``;
 the engine runs only in the child (``python -m runtime --jsonl``), one per page (design D1, D2).
 """
 from ai_runtime_rex import __version__

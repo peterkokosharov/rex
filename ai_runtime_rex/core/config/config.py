@@ -160,42 +160,10 @@ class Config:
         raise NotImplementedError("YAML config is read-only")
 
 
-SECRET_WORDS = {
-    "key", "apikey", "token", "secret", "password", "passwd", "credential", "credentials",
-    "secrets", "passwords", "authorization", "auth", "pat", "cookie", "cookies",
-}
-MASK = "***"
-
-# scheme://user:pass@host or scheme://token@host -> scheme://***@host
-_URL_USERINFO_RE = re.compile(r"([A-Za-z][A-Za-z0-9+.-]*://)[^/@\s]+@")
-
-
-def is_secret_key(name: str) -> bool:
-    """True for config keys whose values must never be printed.
-
-    ``api_key``, ``apiKey``, ``auth_token``, ``client_secret``, ``github_pat``,
-    ``Authorization`` and ``session_cookie`` match; ``max_tokens``,
-    ``keep_recent`` and ``auth_type`` do not.
-    """
-    snake = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", str(name)).lower().replace("-", "_")
-    words = [w for w in snake.split("_") if w]
-    if not words:
-        return False
-    return words[-1] in SECRET_WORDS or "secret" in words or "password" in words
-
-
-def mask_url_credentials(text: str) -> str:
-    """Hide the user:pass (or token) part of URLs inside ``text``."""
-    return _URL_USERINFO_RE.sub(lambda m: m.group(1) + MASK + "@", text)
-
-
-def _mask_all(value: Any) -> Any:
-    """Everything under a secret key: every non-empty scalar becomes MASK."""
-    if isinstance(value, dict):
-        return {k: _mask_all(v) for k, v in value.items()}
-    if isinstance(value, list):
-        return [_mask_all(v) for v in value]
-    return MASK if value not in (None, "") else value
+# The secret-name rule and the URL masking live in ai_runtime_rex.textmask (shared with rex web); the old
+# names stay importable from here.
+from ai_runtime_rex.textmask import (  # noqa: E402,F401
+    MASK, SECRET_WORDS, _mask_all, _URL_USERINFO_RE, is_secret_key, mask_url_credentials)
 
 
 def mask_value(key: str, value: Any) -> Any:

@@ -27,7 +27,7 @@ from __future__ import annotations
 import os
 from typing import Any, Optional
 
-from ..config.masktext import mask_text
+from ai_runtime_rex.textmask import mask_text
 from ..session import SessionStore, open_session, save_session, sessions_dir
 
 HISTORY_ITEMS = 200        # the newest items a ``history`` event carries

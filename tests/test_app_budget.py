@@ -33,8 +33,9 @@ SCANNED = ("ai_runtime_rex", "runtime")
 # and api.py, which are engine code here: Session, AgentEvent and GatewayLLM move to rexlib.api and api.Agent
 # becomes the facade over rexlib.Agent in step S11, and the TUI E-steps still grow both until then (measured
 # 4169 at 685f0f8; 4054 after rexlib step S5 moved the Anthropic wire; 4035 after rex web S2 moved the session
-# helpers into core.session). Target ai-rex <= 1000 (step S17).
-BUDGET = {"ai-rex": 4035, "extras": 1182}
+# helpers into core.session; 4010 after the secret masking moved to ai_runtime_rex.textmask). Target ai-rex
+# <= 1000 (step S17).
+BUDGET = {"ai-rex": 4010, "extras": 1182}
 CAP = {"rex": 1000}
 TARGET_AI_REX = 1000
 SHIM_MAX = 15
@@ -67,7 +68,7 @@ AI_REX = {
 }
 
 ENGINE = {
-    *_files("ai_runtime_rex", "__init__", "_shim", "api"),
+    *_files("ai_runtime_rex", "__init__", "_shim", "api", "textmask"),
     *_files("ai_runtime_rex/runtime", "__init__", "embed"),
     *_files("ai_runtime_rex/core", "__init__", "procutil", "trust", "yaml_lite"),
     *_files("ai_runtime_rex/core/acp", "__init__", "server"),
@@ -78,7 +79,7 @@ ENGINE = {
     *_files("ai_runtime_rex/core/guard", "__init__", "engine", "methods", "sandbox",
              "changeset", "copyapply", "copyclean", "copyclient", "copyhooks", "copyin", "copynames", "copyprompt", "copyreview",
              "copyvol", "sync"),
-    *_files("ai_runtime_rex/core/config", "boolean", "guardfields", "masktext"),
+    *_files("ai_runtime_rex/core/config", "boolean", "guardfields"),
     *_files("ai_runtime_rex/core/hooks", "__init__", "commands"),
     *_files("ai_runtime_rex/core/llm", "__init__", "client", "models"),
     *_files("ai_runtime_rex/core/logging", "__init__"),

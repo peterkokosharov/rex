@@ -31,6 +31,7 @@ from typing import Any, Callable, Mapping, Optional
 from urllib.parse import urlsplit
 
 from ai_runtime_rex.cli.paths import install_dir
+from ai_runtime_rex.textmask import mask_text
 from ai_runtime_rex.web import findexe
 
 log = logging.getLogger("rex.web")
@@ -306,7 +307,7 @@ class RexProcess:
                 if isinstance(obj, dict) and isinstance(obj.get("type"), str):
                     self.on_event(obj)
                 else:
-                    self.on_event({"type": "log", "stream": "stdout", "text": text[:2000]})
+                    self.on_event({"type": "log", "stream": "stdout", "text": mask_text(text)[:2000]})
         except (OSError, ValueError):
             pass
         code = self.proc.wait()
@@ -318,7 +319,7 @@ class RexProcess:
             for raw in iter(lambda: self.proc.stderr.readline(65536), b""):
                 text = raw.decode("utf-8", "replace").rstrip("\r\n")
                 if text.strip():
-                    self.on_event({"type": "log", "stream": "stderr", "text": text[:2000]})
+                    self.on_event({"type": "log", "stream": "stderr", "text": mask_text(text)[:2000]})
         except (OSError, ValueError):
             pass
 

@@ -279,7 +279,7 @@ SECRET_TEXT = "PATH=/usr/bin\nAI_REX_API_KEY=sk-live-123\nexport GITHUB_TOKEN = 
 
 
 def test_mask_text_hides_secret_assignments_and_url_credentials():
-    from ai_runtime_rex.core.config.masktext import mask_text
+    from ai_runtime_rex.textmask import mask_text
     masked = mask_text(SECRET_TEXT)
     assert "sk-live-123" not in masked and "ghp_abc" not in masked and "u:pw" not in masked
     assert "PATH=/usr/bin" in masked and "AI_REX_API_KEY=***" in masked
@@ -299,3 +299,15 @@ def test_tool_end_preview_error_and_diff_are_masked_and_capped():
     end = _events(out)[-1]
     assert "abc" not in end["error"] and end["error"].endswith("... (truncated)")
     assert len(end["error"]) <= PREVIEW_CHARS + 20
+
+
+def test_tool_start_and_permission_args_and_detail_are_masked():
+    bridge, out = _bridge()
+    bridge.on_tool_start("bash", {"command": "curl -H 'Authorization: Bearer abc123' x", "api_key": "k9"})
+    start = _events(out)[-1]
+    assert "abc123" not in json.dumps(start) and "k9" not in json.dumps(start)
+    request = PermissionRequest(id="perm-1", tool="bash", kind="exec", summary="run with TOKEN=t0p",
+                                detail="+DB_PASSWORD=hunter2\n", args={"command": "export API_KEY=zz9"})
+    permission, _ = _ask(request, "deny")
+    text = json.dumps(permission)
+    assert "hunter2" not in text and "zz9" not in text and "t0p" not in text

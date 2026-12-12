@@ -46,9 +46,9 @@ CLI_MAY_IMPORT_LIB = ("rexlib.container",)
 CLI_VIEW_GROUPS = ("views", "dialogs", "managers")
 CLI_VIEW_MAY_IMPORT = (CLI + ".commands", CLI + ".theme", CLI + ".views", CLI + ".dialogs")
 # rex web (design D2): the web server imports the standard library, rex's install paths and the launcher helpers
-# (probe, doctor) only; the engine runs only in the child process (``python -m runtime --jsonl``).
+# (probe, doctor) and the stdlib-only masking (textmask) only; the engine runs only in the child process (``python -m runtime --jsonl``).
 WEB = "ai_runtime_rex.web"
-WEB_MAY_IMPORT = (WEB, "ai_runtime_rex.cli.paths", "ai_runtime_rex.cli.launch")
+WEB_MAY_IMPORT = (WEB, "ai_runtime_rex.cli.paths", "ai_runtime_rex.cli.launch", "ai_runtime_rex.textmask")
 TOOLKIT = "py_vision_free"
 PRIVATE_TOOLKIT = "py_" + "tvision"  # the old private toolkit (name kept out of the tree)
 
@@ -271,7 +271,7 @@ def test_cli_rules_take_no_allowances():
     ("ai_runtime_rex.core.agent", True), ("ai_runtime_rex.core.cli.jsonl_bridge", True), ("runtime", True),
     ("ai_runtime_rex.api", True), ("rexlib", True), ("ai_runtime_rex.cli.app", True),
     ("ai_runtime_rex.cli.paths", False), ("ai_runtime_rex.cli.launch", False), ("ai_runtime_rex.web.server", False),
-    ("ai_runtime_rex", False), ("json", False),
+    ("ai_runtime_rex", False), ("json", False), ("ai_runtime_rex.textmask", False),
 ])
 def test_web_rule(mod, hit):
     assert bool(web_rule_hits([(mod, 1)])) is hit

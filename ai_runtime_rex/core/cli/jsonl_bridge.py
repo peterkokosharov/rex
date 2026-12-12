@@ -69,7 +69,7 @@ from typing import Any, Callable, IO, Optional
 from ..agent import create_agent_loop
 from ..agent.context_status import switch_model
 from ..agent.gate import ALLOW_ALWAYS, ALLOW_ALWAYS_FOLDER, ALLOW_ONCE, DENY, MAX_DETAIL_CHARS, PermissionRequest
-from ..config.masktext import mask_deep, mask_text
+from ai_runtime_rex.textmask import mask_deep, mask_text
 from .jsonl_sessions import JsonlSessions
 
 Eof = object()
@@ -111,9 +111,9 @@ class JsonlAsker:
                 id=request.id,
                 tool=request.tool,
                 kind=request.kind,
-                summary=request.summary,
-                detail=request.detail,
-                args=request.args,
+                summary=mask_text(request.summary),   # what a UI shows is masked; the gate keeps the real call
+                detail=mask_text(request.detail),
+                args=mask_deep(request.args),
                 rule=request.rule,
                 reason=request.reason,
                 remember=request.remember,
@@ -203,7 +203,7 @@ class JsonlBridge:
         self.emit(
             "tool_start",
             name=name,
-            args={k: v for k, v in (args or {}).items() if not k.startswith("_")},
+            args=mask_deep({k: v for k, v in (args or {}).items() if not k.startswith("_")}),
         )
 
     def on_tool_end(self, result: Any) -> None:

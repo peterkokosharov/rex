@@ -163,3 +163,18 @@ def test_kill_tree_kills_group_even_when_leader_is_gone():
     time.sleep(0.5)
     with pytest.raises(OSError):
         os.kill(child, 0)
+
+
+def test_child_stderr_and_stray_stdout_are_masked():
+    events = []
+    done = __import__("threading").Event()
+
+    def on_event(e):
+        events.append(e)
+        if e["type"] == "exit":
+            done.set()
+    code = "import sys; sys.stderr.write('TOKEN=leak1\\n'); print('API_KEY=leak2', flush=True)"
+    rexproc.RexProcess([sys.executable, "-c", code], dict(os.environ), os.getcwd(), on_event)
+    assert done.wait(30)
+    text = repr(events)
+    assert "leak1" not in text and "leak2" not in text and "TOKEN=***" in text
