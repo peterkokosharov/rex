@@ -430,3 +430,12 @@ def test_start_with_session_and_folder_answer(srv, tmp_path):
         st.close()
     status, _, data = api(srv, "start", {"model": "m1", "workspace": str(tmp_path), "session": "../x"})
     assert status == 400 and "session" in data["error"]
+
+
+def test_a_failed_first_start_leaves_no_session(srv, tmp_path):
+    """Review L3: a new session whose start failed is dropped (it would hold a slot of MAX_SESSIONS)."""
+    status, _, data = api(srv, "start", {"endpoint": "ftp://x", "workspace": str(tmp_path)})
+    assert status == 400 and srv.session(data["sid"]) is None and not srv.sessions
+    sid = start(srv, tmp_path)                                  # a running session keeps its slot on a bad restart
+    status, _, _ = api(srv, "start", {"sid": sid, "endpoint": "ftp://x", "workspace": str(tmp_path)})
+    assert status == 400 and srv.session(sid) is not None

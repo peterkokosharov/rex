@@ -129,6 +129,19 @@ KEY_VAR, URL_VAR = "AI_REX_LITELLM__API_KEY", "AI_REX_LITELLM__BASE_URL"
 DROPPED = ("PYTHONPATH", "AI_REX_PERMISSIONS__STORE_FILE", "AI_REX_PERMISSIONS_FILE")
 
 
+def models_key(endpoint: str, environ: Mapping[str, str]) -> Optional[str]:
+    """The key for ``<endpoint>/v1/models``: the one the child would use (``AI_REX_LITELLM__API_KEY``, else
+    ``AI_REX_API_KEY``), and only over https or to a loopback host (never in clear text over a network)."""
+    key = environ.get(KEY_VAR) or environ.get("AI_REX_API_KEY")
+    if not key:
+        return None
+    try:
+        https = urlsplit(endpoint).scheme == "https"
+    except ValueError:
+        return None
+    return key if https or is_loopback(endpoint) else None
+
+
 def child_env(environ: Mapping[str, str], endpoint: str) -> dict[str, str]:
     """The child's environment: no PYTHONPATH, no old RUNTIME_LITELLM__* names, absolute PATH entries only, UTF-8;
     the short key / endpoint names passed on under the names ``--jsonl`` reads; the loopback key placeholder

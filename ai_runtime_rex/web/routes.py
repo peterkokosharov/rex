@@ -33,7 +33,7 @@ from typing import Any, Optional
 
 from ai_runtime_rex.web import __version__, confine
 from ai_runtime_rex.web.render import MAX_SOURCE, RenderError
-from ai_runtime_rex.web.rexproc import RexError, check_endpoint
+from ai_runtime_rex.web.rexproc import RexError, check_endpoint, models_key
 from ai_runtime_rex.web.server import (CSP, HEARTBEAT, LANG_DIR, MAX_BODY, MAX_TEXT, MODELS_MAX, MODELS_TIMEOUT,
                                        STATIC, STATIC_DIR, _OPENER, Session, WebServer, _eq, parse_models,
                                        sse_frame)
@@ -222,7 +222,7 @@ class Handler(BaseHTTPRequestHandler):
         except RexError as exc:
             return self._reply(200, {"models": [], "error": str(exc)})
         req = urllib.request.Request(endpoint + "/v1/models", headers={"Accept": "application/json"})
-        key = os.environ.get("AI_REX_API_KEY")
+        key = models_key(endpoint, os.environ)
         if key:
             req.add_header("Authorization", "Bearer " + key)
         try:
@@ -245,6 +245,7 @@ class Handler(BaseHTTPRequestHandler):
         if data is None:
             return
         ses = srv.session(data.get("sid")) if data.get("sid") else None
+        fresh = ses is None
         if ses is None:
             ses = srv.new_session()
             if ses is None:
@@ -256,6 +257,8 @@ class Handler(BaseHTTPRequestHandler):
                        "continue_last": data.get("continue") is True})
         except RexError as exc:
             ses.note("failed", message=str(exc))
+            if fresh:
+                srv.drop(ses.sid)     # a new session that never ran keeps no slot (review L3)
             return self._reply(400, {"sid": ses.sid, "error": str(exc)})
         return self._reply(200, {"sid": ses.sid, "workspace": ses.workspace})
 

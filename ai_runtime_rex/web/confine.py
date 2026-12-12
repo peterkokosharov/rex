@@ -112,8 +112,8 @@ def resolve_image(workspace: str, ref: Any, win: Optional[bool] = None) -> Optio
         real = os.path.realpath(cand)
     except (OSError, ValueError):
         return None
-    if not path_inside(real, real_ws, win):
-        return None
+    if not path_inside(real, real_ws, win) or Path(real).suffix.lower() not in IMAGE_TYPES:
+        return None                    # the resolved file counts: a link "a.png" to a text file is refused
     try:
         if not os.path.isfile(real) or os.path.getsize(real) > MAX_IMAGE:
             return None

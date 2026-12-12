@@ -178,3 +178,15 @@ def test_child_stderr_and_stray_stdout_are_masked():
     assert done.wait(30)
     text = repr(events)
     assert "leak1" not in text and "leak2" not in text and "TOKEN=***" in text
+
+
+@pytest.mark.parametrize("endpoint, env, want", [
+    ("http://127.0.0.1:4000", {"AI_REX_LITELLM__API_KEY": "k1", "AI_REX_API_KEY": "k2"}, "k1"),
+    ("http://127.0.0.1:4000", {"AI_REX_API_KEY": "k2"}, "k2"),
+    ("https://gw.example.com", {"AI_REX_API_KEY": "k2"}, "k2"),
+    ("http://gw.example.com", {"AI_REX_API_KEY": "k2"}, None),      # never a key in clear text over the network
+    ("http://127.0.0.1:4000", {}, None),
+])
+def test_models_key_rule(endpoint, env, want):
+    """Review L2: /api/models sends the key the child would use, and never over non-loopback http."""
+    assert rexproc.models_key(endpoint, env) == want

@@ -37,7 +37,7 @@ def test_wheel_builds_with_the_library_only(tmp_path):
     names = set(zf.namelist())
     tops = {n.split("/")[0] for n in names if not n.split("/")[0].endswith(".dist-info")}
     assert tops == {"lib_runtime_rex", "ai_runtime_rex"}
-    assert not [n for n in names if n.startswith(("ai_runtime_rex/cli/", "ai_runtime_rex/rt/"))]
+    assert not [n for n in names if n.startswith(("ai_runtime_rex/cli/", "ai_runtime_rex/rt/", "ai_runtime_rex/web/"))]
     assert not [n for n in names if "__pycache__" in n or n.endswith(".pyc")]
     for data in ("lib_runtime_rex/profiles/hans.toml", "lib_runtime_rex/profiles/agents/roles/hans/LAYER.md",
                  "ai_runtime_rex/core/profiles/agents/LAYER.md", "ai_runtime_rex/core/skills/builtin/debug/SKILL.md"):

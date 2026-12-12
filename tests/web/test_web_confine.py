@@ -68,3 +68,12 @@ def test_symlink_out_of_workspace_refused(ws, tmp_path):
     except (OSError, NotImplementedError):
         pytest.skip("symbolic links not available")
     assert confine.resolve_image(str(ws), "link.png") is None
+
+
+def test_a_link_with_an_image_name_to_a_non_image_is_refused(tmp_path, monkeypatch):
+    """Review L1: the suffix of the resolved file counts (a.png -> notes.txt gave a 500 before)."""
+    (tmp_path / "notes.txt").write_text("x", encoding="utf-8")
+    real = os.path.realpath
+    monkeypatch.setattr(confine.os.path, "realpath",
+                        lambda p: str(tmp_path / "notes.txt") if str(p).endswith("a.png") else real(p))
+    assert confine.resolve_image(str(tmp_path), "a.png") is None
