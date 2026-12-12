@@ -54,3 +54,29 @@ so a hook written before them keeps working (tests: `tests/test_hook_caller_ctx.
 - any other exit, timeout, spawn failure or bad output: `hooks.on_error` (`deny` by default, or `ignore`)
 
 The strictest answer wins (deny, then ask, then allow). A hook can never allow `bash` without a question.
+
+## Sandbox auto bash
+
+Normally a hook `allow` never allows `bash` without a question: rex always asks for bash. One opt-in exception:
+when ALL three hold, a `pre_tool` hook answer `allow` for `bash` is final (no question):
+
+1. the config key `permissions.sandbox_auto_bash` is the boolean `true`;
+2. rex itself detects a sandbox: a Linux container (`/.dockerenv` or `/run/.containerenv` exists) or WSL
+   (`/proc/sys/kernel/osrelease` contains `microsoft` or `wsl`). Environment variables are never consulted, and on
+   Windows and macOS hosts detection is always false;
+3. a `pre_tool` hook is configured and answered `allow`.
+
+If any condition fails, nothing changes: rex asks. A hook `deny` (or a deny rule) always wins. The decision source
+is `hook+sandbox` in this case (`hook` otherwise). When the key is set, rex prints one line at start, for example
+`sandbox auto bash: on (container marker /.dockerenv)` or `sandbox auto bash: off (no container marker and not WSL)`.
+
+```yaml
+permissions:
+  sandbox_auto_bash: true
+hooks:
+  pre_tool:
+    - match: "bash"
+      command: ["python", "/opt/guard/check.py"]
+```
+
+The detection is one function, `detect_sandbox()` in `ai_runtime_rex/core/agent/gate.py` (tests: `tests/test_sandbox_auto_bash.py`).

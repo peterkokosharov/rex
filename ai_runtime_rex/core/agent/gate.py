@@ -13,7 +13,9 @@ Order of decisions for one call (strictest first):
 3. an ask (from a rule, the mode default, or a hook) goes to the asker;
 4. otherwise the call is allowed.
 
-A hook "allow" turns an ask into an allow but never overrides a deny rule.
+A hook "allow" turns an ask into an allow but never overrides a deny rule. For ``bash`` it never allows without a
+question, except in "sandbox auto bash" (``permissions.sandbox_auto_bash: true``, rex itself detects a container or
+WSL, a pre_tool hook answered allow): there the hook's allow is final. A deny always wins. See docs/HOOKS.md.
 ``_role`` / ``_agent_id`` are internal and are stripped before rules, hooks and
 askers see the arguments.
 
@@ -48,6 +50,8 @@ from ..permissions.rules import (
 from ..permissions.rules import buffer_target
 from ..tools.base import Tool, default_describe
 
+SANDBOX_MARKERS = ("/.dockerenv", "/run/.containerenv")
+OSRELEASE = "/proc/sys/kernel/osrelease"
 ALLOW_ONCE = "allow_once"
 ALLOW_ALWAYS = "allow_always"
 ALLOW_ALWAYS_FOLDER = "allow_always_folder"
@@ -101,6 +105,30 @@ class GateDecision:
     allowed: bool
     reason: str = ""
     source: str = ""  # rule / hook / user / default
+
+
+def detect_sandbox(platform: Optional[str] = None, exists: Callable[[str], bool] = os.path.exists,
+                   read_text: Optional[Callable[[str], str]] = None) -> tuple[bool, str]:
+    """(True, why) when rex runs in a Linux container or WSL; (False, why not) otherwise.
+
+    Looks only at the system itself (marker files, the kernel release); environment variables are never used,
+    so a process cannot switch it on by setting one. Always False off Linux. The probes are parameters so tests
+    can fake them.
+    """
+    platform = sys.platform if platform is None else platform
+    if not platform.startswith("linux"):
+        return False, f"not Linux ({platform})"
+    for marker in SANDBOX_MARKERS:
+        if exists(marker):
+            return True, f"container marker {marker}"
+    reader = read_text or (lambda path: Path(path).read_text(encoding="utf-8", errors="replace"))
+    try:
+        release = reader(OSRELEASE).lower()
+    except OSError:
+        release = ""
+    if "microsoft" in release or "wsl" in release:
+        return True, "WSL kernel"
+    return False, "no container marker and not WSL"
 
 
 def strip_internal(args: Mapping[str, Any] | None) -> dict[str, Any]:
@@ -220,7 +248,28 @@ class PermissionGate:
         gate = cls(rules, hooks if hooks.has_hooks else None, asker, mode, config=config, id_prefix=id_prefix)
         if not gate._profile_bash():
             reject_bash_allow(rules, notify)
+        if config is not None and config.get("permissions.sandbox_auto_bash") is not None:
+            line = gate.sandbox_auto_bash_status
+            if notify is not None:
+                notify("info", line)
+            else:
+                print(f"ai-rex: {line}", file=sys.stderr)
         return gate
+
+    def _sandbox_auto_bash(self) -> tuple[bool, str]:
+        """(active, why): the config key is true AND rex detects a sandbox itself. (The third condition, a
+        pre_tool hook that answered allow, is checked in ``check``.)"""
+        if self._config is None or self._config.get("permissions.sandbox_auto_bash") is not True:
+            return False, "permissions.sandbox_auto_bash is not true"
+        return detect_sandbox()
+
+    @property
+    def sandbox_auto_bash_status(self) -> str:
+        """One line for the start log: whether sandbox auto bash is active and why / why not."""
+        if self.hooks is None or not self.hooks.pre_tool:
+            return "sandbox auto bash: off (no pre_tool hook configured)"
+        active, why = self._sandbox_auto_bash()
+        return f"sandbox auto bash: {'on' if active else 'off'} ({why})"
 
     def _profile_bash(self) -> bool:
         """True for a role profile (``permissions.profile_bash_allow``): its allow rules for bash come from the
@@ -251,8 +300,12 @@ class PermissionGate:
                 return GateDecision(False, f"Permission denied by hook: {pre.reason}".rstrip(": "), "hook")
             if hook_decision == "ask":
                 decision = PermissionResult.ASK
-            elif hook_decision == "allow" and decision == PermissionResult.ASK and name != "bash":
-                return GateDecision(True, "", "hook")  # bash: a hook may tighten, never allow without a question
+            elif hook_decision == "allow" and decision == PermissionResult.ASK:
+                if name != "bash":
+                    return GateDecision(True, "", "hook")
+                # bash: a hook may tighten, never allow without a question - except in a detected sandbox
+                if self._sandbox_auto_bash()[0]:
+                    return GateDecision(True, "allowed by hook in sandbox", "hook+sandbox")
 
         if decision != PermissionResult.ASK:
             return GateDecision(True, "", "rule" if verdict.source == "allow" else "default")
