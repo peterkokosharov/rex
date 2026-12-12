@@ -1,13 +1,14 @@
 # SPDX-License-Identifier: MIT
 
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# LLM: nvidia nemotron ultra, claude-opus-5-5
+# AI models: nvidia nemotron ultra, claude-opus-5-5, claude-sonnet-5-5
 # Licensed under MIT License
 
 """Configuration system using the engine's own yaml_lite and kikolib.dotenv."""
 
 from __future__ import annotations
 
+import copy
 import os
 import re
 from pathlib import Path
@@ -29,6 +30,8 @@ class Config:
 
     def __init__(self, data: dict[str, Any]) -> None:
         self._data = data
+        # What the YAML file alone said (set by ``load``); None = this Config was built from a dict: its data counts.
+        self._yaml_data: Optional[dict[str, Any]] = None
 
     @classmethod
     def load(
@@ -50,13 +53,17 @@ class Config:
         if config_path.exists():
             yaml_data = yaml_lite.load_file(config_path)
 
+        yaml_only = copy.deepcopy(yaml_data)  # before the merge: the overrides below edit nested dicts in place
+
         # Merge: .env overrides YAML
         merged = {**yaml_data, **env_data}
 
         # Apply env var overrides (highest priority)
         merged = Config._apply_env_overrides(merged)
 
-        return cls(merged)
+        config = cls(merged)
+        config._yaml_data = yaml_only
+        return config
 
     @staticmethod
     def _apply_env_overrides(data: dict[str, Any]) -> dict[str, Any]:
@@ -126,6 +133,17 @@ class Config:
         parts = key.split(".")
         current = self._data
         for part in parts:
+            if isinstance(current, dict) and part in current:
+                current = current[part]
+            else:
+                return default
+        return current
+
+    def get_yaml(self, key: str, default: Any = None) -> Any:
+        """Like ``get`` but from the YAML file only: ``.env`` and ``AI_REX_*`` variables are ignored. For keys that
+        weaken a safety rule and so must be set deliberately in the protected config file."""
+        current: Any = self._data if self._yaml_data is None else self._yaml_data
+        for part in key.split("."):
             if isinstance(current, dict) and part in current:
                 current = current[part]
             else:
