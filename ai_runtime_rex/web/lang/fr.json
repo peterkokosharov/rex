@@ -21,7 +21,7 @@
  "keys": "Alt-S Envoyer   Alt-T Arrêter   Alt-R Réinitialiser   Alt-E/M/W Point d'accès/Modèle/Dossier",
  "permTitle": "rex demande une autorisation",
  "allowOnce": "Autoriser une fois",
- "allowAlways": "Toujours autoriser",
+ "allowAlways": "Autoriser pour cette session",
  "deny": "Refuser",
  "permRule": "règle : {rule}",
  "permMore": "{n} autres en attente",

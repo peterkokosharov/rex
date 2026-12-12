@@ -8,11 +8,11 @@ Start (design section 3, D1, D5): ``<python> -m runtime --jsonl --cwd <workspace
 [--base-url URL] [--local-tools] [--session ID | --continue]``. The child starts in the rex install folder, so
 ``runtime`` is found there (``-m`` puts that absolute folder first on ``sys.path``; no PYTHONPATH) and the
 workspace is never on the import path; ``--cwd`` then moves it into the workspace. ``--allow-buffer`` gives the
-page the "Always for <folder>" answer (R8: without it "Always" is an exact rule kept in the workspace store).
+page the "Always for <folder>" answer (R8: without it, plain ``--jsonl`` keeps "Always" as an exact rule).
 Engine settings left empty are the child's own (``AI_REX_*``; note: ``--jsonl`` does not read rex.config).
 Key rule (F2): ``AI_REX_API_KEY`` is passed on as ``AI_REX_LITELLM__API_KEY`` (the name ``--jsonl`` reads); with no
-key and a loopback endpoint the child gets the placeholder ``local-no-key``. "Always" answers are not persisted
-(``AI_REX_PERMISSIONS__PERSIST=false``).
+key and a loopback endpoint the child gets the placeholder ``local-no-key``. "Always" answers live in the child's memory
+only (``AI_REX_PERMISSIONS__PERSIST=false``, ``AI_REX_PERMISSIONS__ALLOW_BUFFER_PERSIST=false``, no store file).
 
 Every JSON object rex writes on stdout is handed to `on_event` as it is. Other stdout lines and stderr lines become
 {"type": "log", "stream": "stdout|stderr", "text": ...}; the end of the process becomes {"type": "exit", "code": N}.
@@ -123,13 +123,17 @@ def is_loopback(endpoint: str) -> bool:
 # ``--jsonl`` reads its settings from the AI_REX_<SECTION>__<KEY> names, not from the short CLI names
 # (AI_REX_API_KEY, AI_REX_BASE_URL are read only by the plain REPL / one-shot); live-checked 2026-12-12.
 KEY_VAR, URL_VAR = "AI_REX_LITELLM__API_KEY", "AI_REX_LITELLM__BASE_URL"
+# Never passed on: PYTHONPATH (the rex folder is the start folder) and the permission store files ("Always" in the
+# web child lives in memory only, review H1).
+DROPPED = ("PYTHONPATH", "AI_REX_PERMISSIONS__STORE_FILE", "AI_REX_PERMISSIONS_FILE")
 
 
 def child_env(environ: Mapping[str, str], endpoint: str) -> dict[str, str]:
     """The child's environment: no PYTHONPATH, no old RUNTIME_LITELLM__* names, absolute PATH entries only, UTF-8;
     the short key / endpoint names passed on under the names ``--jsonl`` reads; the loopback key placeholder
-    (D5); and ``permissions.persist`` off, so an "Always" answer lasts only for this child (review M1)."""
-    env = {k: v for k, v in environ.items() if k != "PYTHONPATH" and not k.startswith("RUNTIME_LITELLM__")}
+    (D5); ``permissions.persist`` and ``permissions.allow_buffer_persist`` off and no store file, so an "Always"
+    answer (exact rule or allow buffer) lasts only for this child and never reaches disk (review H1)."""
+    env = {k: v for k, v in environ.items() if k not in DROPPED and not k.startswith("RUNTIME_LITELLM__")}
     if not env.get(KEY_VAR) and env.get("AI_REX_API_KEY"):
         env[KEY_VAR] = env["AI_REX_API_KEY"]
     if not env.get(URL_VAR) and env.get("AI_REX_BASE_URL"):
@@ -137,6 +141,7 @@ def child_env(environ: Mapping[str, str], endpoint: str) -> dict[str, str]:
     if not env.get(KEY_VAR) and is_loopback(endpoint or env.get(URL_VAR, "")):
         env[KEY_VAR] = LOCAL_KEY
     env["AI_REX_PERMISSIONS__PERSIST"] = "false"
+    env["AI_REX_PERMISSIONS__ALLOW_BUFFER_PERSIST"] = "false"
     env["PYTHONUTF8"] = "1"
     env["PYTHONIOENCODING"] = "utf-8"
     env["PATH"] = findexe.safe_path(env.get("PATH"), env)

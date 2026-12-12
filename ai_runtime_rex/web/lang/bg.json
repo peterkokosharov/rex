@@ -21,7 +21,7 @@
  "keys": "Alt-S Изпрати   Alt-T Спри   Alt-R Нулирай   Alt-E/M/W Адрес/Модел/Работна папка",
  "permTitle": "rex иска разрешение",
  "allowOnce": "Разреши веднъж",
- "allowAlways": "Разреши винаги",
+ "allowAlways": "Разреши за тази сесия",
  "deny": "Откажи",
  "permRule": "правило: {rule}",
  "permMore": "още {n} чакат",

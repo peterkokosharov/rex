@@ -335,7 +335,10 @@ class PermissionRules:
                 self.errors.append(str(exc))
 
     def use_store_file(self, path: str | os.PathLike[str]) -> None:
-        """Keep allow-always rules in ``path`` (one file for every workspace) instead of the per-workspace store."""
+        """Keep allow-always rules in ``path`` (one file for every workspace) instead of the per-workspace store.
+        An explicit ``persist=False`` wins: nothing is read from or written to any store then (rex web child)."""
+        if not self._persist:
+            return
         self._store = Path(path).expanduser()
         self._persist = True
         for text in load_store(self._store):

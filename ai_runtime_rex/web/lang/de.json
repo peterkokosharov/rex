@@ -21,7 +21,7 @@
  "keys": "Alt-S Senden   Alt-T Stopp   Alt-R Zurücksetzen   Alt-E/M/W Endpunkt/Modell/Arbeitsordner",
  "permTitle": "rex bittet um Erlaubnis",
  "allowOnce": "Einmal erlauben",
- "allowAlways": "Immer erlauben",
+ "allowAlways": "Für diese Sitzung erlauben",
  "deny": "Ablehnen",
  "permRule": "Regel: {rule}",
  "permMore": "{n} weitere warten",

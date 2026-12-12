@@ -120,7 +120,8 @@ def attach_allow_buffer(rules: PermissionRules, config: Any, workspace: str,
     """Attach the workspace's allow buffer when ``permissions.allow_buffer_size`` is set (> 0).
 
     The plain REPL / one-shot set it (default 1024, ``--allow-buffer`` / ``AI_REX_ALLOW_BUFFER``); a config file
-    may set it too. A bad value or an unusable state folder leaves the buffer off (noted in ``rules.errors``).
+    may set it too. ``permissions.allow_buffer_persist`` false keeps the buffer in memory only (the rex web child:
+    "Always" lasts for that process and never reaches disk). A bad value or an unusable state folder leaves the buffer off (noted in ``rules.errors``).
     The warnings go to ``notify("warning", text)`` when given (embedded use), else to stderr.
     """
     def warn(text: str) -> None:
@@ -132,10 +133,14 @@ def attach_allow_buffer(rules: PermissionRules, config: Any, workspace: str,
     raw = config.get("permissions.allow_buffer_size") if config is not None else None
     if raw is None:
         return
-    from ..permissions.allow_buffer import get_buffer, parse_size
+    from ..permissions.allow_buffer import AllowBuffer, get_buffer, parse_size
+    keep = config.get("permissions.allow_buffer_persist", True)
     try:
         size = parse_size(raw)
-        rules.buffer = get_buffer(workspace, size)
+        if keep is False or str(keep).strip().lower() in ("0", "false", "no", "off"):
+            rules.buffer = AllowBuffer(workspace, None, size)  # memory only: no file is read or written (rex web)
+        else:
+            rules.buffer = get_buffer(workspace, size)
     except (ValueError, OSError) as exc:
         rules.errors.append(f"allow buffer off: {exc}")
         warn(f"allow buffer off: {exc}")

@@ -21,7 +21,7 @@
  "keys": "Alt-S 发送   Alt-T 停止   Alt-R 重置   Alt-E/M/W 接口/模型/工作目录",
  "permTitle": "rex 请求权限",
  "allowOnce": "允许一次",
- "allowAlways": "始终允许",
+ "allowAlways": "本次会话内允许",
  "deny": "拒绝",
  "permRule": "规则：{rule}",
  "permMore": "还有 {n} 个在等待",
