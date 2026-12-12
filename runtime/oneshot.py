@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from ai_runtime_rex.core.agent import create_agent_loop
+from ai_runtime_rex.core.session import open_session, save_session  # moved there for --jsonl (rex web G2)
 
 _MODEL_KEY = "liteLLM.model"
 
@@ -103,33 +104,6 @@ class _LazyFile:
     def close(self) -> None:
         if self._fh is not None:
             self._fh.close()
-
-
-def open_session(config: Any, session: Optional[str], continue_last: bool) -> Any:
-    """The ``SessionStore`` for --session / --continue, else None. Directory: ``session.dir`` from the
-    (env-only) config, default ``state_home()/sessions`` (``<install>/state/sessions``)."""
-    if not session and not continue_last:
-        return None
-    from ai_runtime_rex.core.session import SessionStore, validate_session_id
-
-    from ai_runtime_rex.core.config.paths import state_home
-    directory = Path(str(config.get("session.dir") or state_home() / "sessions")).expanduser()
-    if session:
-        validate_session_id(session)
-    else:
-        latest = SessionStore.latest_for_cwd(directory)
-        session = latest.id if latest is not None else None  # nothing to continue: start a new one
-    return SessionStore(directory, session_id=session, model=str(config.get(_MODEL_KEY, "")))
-
-
-def save_session(store: Any, loaded: list, messages: list) -> None:
-    """Append what this run added; after a compaction (the loaded prefix changed) store a snapshot."""
-    n = len(loaded)
-    if len(messages) >= n and all(a is b for a, b in zip(messages[:n], loaded)):
-        for msg in messages[n:]:
-            store.append_message(msg)
-    else:
-        store.append_compact(list(messages))
 
 
 def read_text_arg(value: str) -> str:

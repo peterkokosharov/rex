@@ -12,19 +12,22 @@ Wire format, one JSON object per line:
                 {"type":"reset"}
                 {"type":"model","model":"..."}
                 {"type":"command","name":"model","value":"..."}
+                {"type":"command","name":"reset|sessions"}
                 {"type":"permission_reply","id":"perm-1","decision":"allow_once|allow_always|allow_always_folder|deny"}
                 {"type":"stop"}
                 {"type":"bye"}
 
     rex -> UI:  {"type":"permission","id":"perm-1","tool":"...","kind":"...","summary":"...","detail":"...","args":{...},"rule":null,"reason":"",
                  "remember":"read src/a.py","remember_folder":"src","detail_format":"text|diff"}
-                {"type":"ready","model":"...","instructions":[paths]}  (instructions only when AGENTS.md files were loaded)
+                {"type":"ready","model":"...","instructions":[paths],"session":"<id>"}  (instructions only when AGENTS.md
+                                                files were loaded; session only with --session / --continue)
                 {"type":"token","text":"..."}
                 {"type":"tool_start","name":"...","args":{...}}
                 {"type":"tool_end","ok":true,"error":null,"name":"...","ms":N,"preview":"..."[,"diff":"..."]}
                 {"type":"final","text":"..."}
                 {"type":"error","message":"..."}
-                {"type":"reset_ok"}
+                {"type":"reset_ok"[,"session":"<new id>"]}
+                {"type":"history",...} / {"type":"sessions",...}   (sessions: see jsonl_sessions.py)
                 {"type":"model_ok","model":"..."}
                 {"type":"context","used":N,"limit":N,"percent":N,"model":"...","source":"config|endpoint|table|name|default"[,"warning":true]}
                 {"type":"bye"}
@@ -65,6 +68,7 @@ from typing import Any, Callable, IO, Optional
 from ..agent import create_agent_loop
 from ..agent.context_status import switch_model
 from ..agent.gate import ALLOW_ALWAYS, ALLOW_ALWAYS_FOLDER, ALLOW_ONCE, DENY, MAX_DETAIL_CHARS, PermissionRequest
+from .jsonl_sessions import JsonlSessions
 
 Eof = object()
 DEFAULT_ASK_TIMEOUT = 300.0
@@ -156,8 +160,10 @@ class JsonlBridge:
         loop_factory: Optional[Callable[["JsonlBridge"], Any]] = None,
         stream: Optional[IO[str]] = None,
         out: Optional[IO[str]] = None,
+        sessions: Optional[JsonlSessions] = None,
     ) -> None:
         self.config = config
+        self.sessions = sessions if sessions is not None else JsonlSessions(config)
         self.stream = stream if stream is not None else sys.stdin
         self.out = out if out is not None else sys.stdout
         self._loop_factory = loop_factory or self._default_loop_factory
@@ -303,6 +309,9 @@ class JsonlBridge:
             return
         finally:
             self._busy = False
+            problem = self.sessions.save(loop)
+            if problem:
+                self.emit("error", message=problem)
         self.emit("final", text=response or "".join(self.tokens))
         state = getattr(loop, "state", None)
         if state is not None and hasattr(state, "turn_tokens_in"):
@@ -329,28 +338,33 @@ class JsonlBridge:
             self._pending_context = result["context"]
         self._flush_context()
 
+    def _reset(self) -> None:
+        self._ensure_loop().reset_context()
+        self.tokens = []
+        self.emit("reset_ok", **self.sessions.reset())
+
+    def _handle_command(self, item: dict) -> None:
+        name = str(item.get("name") or "")
+        if name == "model":
+            self._handle_model(str(item.get("value") or ""))
+        elif name == "reset":
+            self._reset()
+        elif name == "sessions":
+            self.emit("sessions", items=self.sessions.listing())
+        else:
+            self.emit("error", message=f"unknown command: {name}")
+
     def _dispatch(self, item: dict) -> bool:
         """Handle one command. Return False when the bridge should stop."""
         kind = item.get("type")
         if kind == "chat":
             self._handle_chat(item)
         elif kind == "reset":
-            self._ensure_loop().reset_context()
-            self.tokens = []
-            self.emit("reset_ok")
+            self._reset()
         elif kind == "model":
             self._handle_model(str(item.get("model") or ""))
         elif kind == "command":
-            name = str(item.get("name") or "")
-            value = str(item.get("value") or "")
-            if name == "model":
-                self._handle_model(value)
-            elif name == "reset":
-                self._ensure_loop().reset_context()
-                self.tokens = []
-                self.emit("reset_ok")
-            else:
-                self.emit("error", message=f"unknown command: {name}")
+            self._handle_command(item)
         elif kind == "stop":
             loop = self._ensure_loop()
             if hasattr(loop, "interrupt"):
@@ -366,11 +380,17 @@ class JsonlBridge:
 
     def run(self) -> int:
         self._ensure_loop()
-        extra = {}
+        extra: dict[str, Any] = {}
         paths = list(getattr(self.loop, "instruction_paths", None) or [])
         if paths:
             extra["instructions"] = paths
+        history = self.sessions.attach(self.loop)
+        extra.update(self.sessions.ready_fields())
         self.emit("ready", model=self.config.get("liteLLM.model", ""), **extra)
+        if self.sessions.error:
+            self.emit("error", message=self.sessions.error)
+        if history:
+            self.emit("history", session=self.sessions.store.id if self.sessions.store else "", messages=history)
         reader = threading.Thread(target=self._reader, daemon=True)
         reader.start()
 
@@ -419,8 +439,9 @@ def force_utf8_stdio() -> None:
             pass
 
 
-def run_jsonl(config: Any, **kwargs: Any) -> int:
-    """Convenience wrapper used by ``python3 -m runtime --jsonl``."""
+def run_jsonl(config: Any, session: Optional[str] = None, continue_last: bool = False, **kwargs: Any) -> int:
+    """Convenience wrapper used by ``python3 -m runtime --jsonl [--session ID | --continue]``."""
     if "stream" not in kwargs and "out" not in kwargs:
         force_utf8_stdio()
+    kwargs.setdefault("sessions", JsonlSessions(config, session, continue_last))
     return JsonlBridge(config, **kwargs).run()

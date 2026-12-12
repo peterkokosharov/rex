@@ -160,6 +160,7 @@ class SessionInfo:
     updated: str
     title: str
     messages: int
+    turns: int = 0  # user messages
 
 
 _SESSION_ID_RE = re.compile(r"[A-Za-z0-9_-]{1,80}")
@@ -297,14 +298,14 @@ class SessionStore:
                 mtime_ns = p.stat().st_mtime_ns
             except OSError:
                 continue  # vanished or unreadable between glob and stat
-            _, title, count = _replay(recs)
+            msgs, title, count = _replay(recs)
             mtimes[p] = mtime_ns
             infos.append(SessionInfo(
                 id=str(meta.get("id") or p.stem), path=p,
                 cwd=str(meta.get("cwd", "")), model=str(meta.get("model", "")),
                 started=str(meta.get("started", "")),
                 updated=datetime.fromtimestamp(mtime_ns / 1e9).isoformat(),
-                title=title, messages=count,
+                title=title, messages=count, turns=sum(1 for m in msgs if m.role == "user"),
             ))
         infos.sort(key=lambda i: (mtimes[i.path], i.id), reverse=True)
         return infos
@@ -317,6 +318,39 @@ class SessionStore:
             if info.cwd and os.path.normcase(os.path.abspath(info.cwd)) == want:
                 return info
         return None
+
+
+def sessions_dir(config: Any) -> Path:
+    """Folder of the session files: ``session.dir`` from ``config``, default ``state_home()/sessions``."""
+    from ..config.paths import state_home
+    return Path(str(config.get("session.dir") or state_home() / "sessions")).expanduser()
+
+
+def open_session(config: Any, session: Optional[str], continue_last: bool) -> Optional[SessionStore]:
+    """The ``SessionStore`` for --session / --continue, else None (one-shot and ``--jsonl``).
+
+    ``--session ID`` opens or creates ID (ValueError for a bad id); ``--continue`` the latest session of the
+    current folder, or a new one when there is none.
+    """
+    if not session and not continue_last:
+        return None
+    directory = sessions_dir(config)
+    if session:
+        validate_session_id(session)
+    else:
+        latest = SessionStore.latest_for_cwd(directory)
+        session = latest.id if latest is not None else None  # nothing to continue: start a new one
+    return SessionStore(directory, session_id=session, model=str(config.get("liteLLM.model", "")))
+
+
+def save_session(store: Any, loaded: list, messages: list) -> None:
+    """Append what this run added; after a compaction (the loaded prefix changed) store a snapshot."""
+    n = len(loaded)
+    if len(messages) >= n and all(a is b for a, b in zip(messages[:n], loaded)):
+        for msg in messages[n:]:
+            store.append_message(msg)
+    else:
+        store.append_compact(list(messages))
 
 
 def create_session_manager(

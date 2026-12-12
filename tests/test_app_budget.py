@@ -32,8 +32,9 @@ SCANNED = ("ai_runtime_rex", "runtime")
 # Ratchets in code lines, measured 2026-11-29 (rexlib step S0). ai-rex: the design's 4 472 minus runtime/embed.py
 # and api.py, which are engine code here: Session, AgentEvent and GatewayLLM move to rexlib.api and api.Agent
 # becomes the facade over rexlib.Agent in step S11, and the TUI E-steps still grow both until then (measured
-# 4169 at 685f0f8; 4054 after rexlib step S5 moved the Anthropic wire). Target ai-rex <= 1000 (step S17).
-BUDGET = {"ai-rex": 4054, "extras": 1182}
+# 4169 at 685f0f8; 4054 after rexlib step S5 moved the Anthropic wire; 4035 after rex web S2 moved the session
+# helpers into core.session). Target ai-rex <= 1000 (step S17).
+BUDGET = {"ai-rex": 4035, "extras": 1182}
 CAP = {"rex": 1000}
 TARGET_AI_REX = 1000
 SHIM_MAX = 15
@@ -73,7 +74,7 @@ ENGINE = {
     *_files("ai_runtime_rex/core/agent", "__init__", "callbacks", "context", "context_status", "gate",
              "instructions", "llm_turn", "loop", "markup", "policy", "prompt", "sigint", "state",
              "tool_calls"),
-    *_files("ai_runtime_rex/core/cli", "jsonl_bridge"),
+    *_files("ai_runtime_rex/core/cli", "jsonl_bridge", "jsonl_sessions"),
     *_files("ai_runtime_rex/core/guard", "__init__", "engine", "methods", "sandbox",
              "changeset", "copyapply", "copyclean", "copyclient", "copyhooks", "copyin", "copynames", "copyprompt", "copyreview",
              "copyvol", "sync"),

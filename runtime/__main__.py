@@ -212,6 +212,8 @@ def _dispatch(args: Any, config: Config, tool_note: Optional[str], backend: Opti
 
     if args.jsonl:
         from ai_runtime_rex.core.cli import run_jsonl
+        if args.session or args.continue_last:  # the bridge keeps the conversation (rex web G2)
+            return run_jsonl(config, session=args.session, continue_last=args.continue_last)
         return run_jsonl(config)
 
     if args.input_text is not None or args.input_file is not None or (not args.prompt and not _isatty(sys.stdin)):
