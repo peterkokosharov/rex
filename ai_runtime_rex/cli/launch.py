@@ -3,13 +3,15 @@
 # AI models: claude-opus-5-5
 # Licensed under MIT License
 """The ``rex`` command: one name for every mode. ``rex rt`` = the rexlib prompt, ``rex rt ARGS`` = ai-rex,
-``rex cli`` (the terminal UI: hidden in 0.4.0, prints "not available"), ``rex ui`` and ``rex web`` (not built yet), ``rex doctor`` (which modes work here
+``rex cli`` (the terminal UI: hidden in 0.4.0, prints "not available"), ``rex ui`` (not built yet), ``rex web`` (the
+browser UI, :mod:`ai_runtime_rex.web`), ``rex doctor`` (which modes work here
 and why), ``rex sysinfo`` (where this rex runs: ``rexlib.container`` with sources; ``--json``), ``rex`` /
 ``rex help`` (short help).
 
 The launchers ``rex`` / ``rex.cmd`` send a bare ``rt`` to ``python -m ai_runtime_rex.rt``, ``rt ARGS`` straight to
 ``python -m runtime`` (so the output is exactly ai-rex's) and every other word here. Nothing is imported at module load except the standard library; the TUI is
-loaded only for ``rex cli``, the engine never (doctor asks ``ai-rex --show-config`` in a child process).
+loaded only for ``rex cli``, the web server only for ``rex web``, the engine never (doctor asks ``ai-rex --show-config``
+in a child process; rex web runs it as one child per page).
 """
 
 from __future__ import annotations
@@ -23,7 +25,7 @@ from typing import Callable, Mapping, Optional, TextIO
 
 from . import paths
 
-USAGE = "usage: rex [help | doctor | sysinfo [--json] | rt ARGS | --version]"
+USAGE = "usage: rex [help | doctor | sysinfo [--json] | rt ARGS | web [OPTIONS] | --version]"
 NOT_BUILT = "rex {mode}: not built yet; use rex rt"
 TUI_AVAILABLE = False  # the terminal UI (rex cli) is a mockup (dialogs do not work, no chat): not shipped in 0.4.0
 TUI_HIDDEN = "rex cli: not available in this release, use `rex rt`"
@@ -88,7 +90,8 @@ def modes(m: Machine) -> list[tuple[str, bool, str]]:
     shown = [("rt", True, "the ai-rex engine; works everywhere, also in pipes and scripts")]
     if TUI_AVAILABLE:
         shown.append(("cli", *cli))
-    return shown + [("ui", False, ui_why), ("web", False, "not built yet")]
+    web = (True, "the browser UI on 127.0.0.1 (rex web --help); any browser on this machine")
+    return shown + [("ui", False, ui_why), ("web", *web)]
 
 
 def version() -> str:
@@ -101,7 +104,7 @@ def help_text(m: Machine) -> str:
              "  rex rt        the interactive prompt (rexlib.cli: /help /tools /cost /model /quit)",
              "  rex rt ARGS   the ai-rex engine, exactly like \"ai-rex ARGS\" (rex rt --help for its options)",
              "  rex ui        the desktop window (not built yet)",
-             "  rex web       the browser UI (not built yet)",
+             "  rex web       the browser UI on 127.0.0.1 (rex web --help for its options)",
              "  rex doctor    which modes work on this machine and why",
              "  rex sysinfo   where this rex runs (OS, host app, container, channel) and why; --json",
              "  rex help      this text", "", "modes here:"]
@@ -222,7 +225,10 @@ def main(argv: Optional[list[str]] = None) -> int:
             return EXIT_USAGE
         from . import main as tui
         return tui.main()
-    if word in ("ui", "web"):
+    if word == "web":
+        from ai_runtime_rex.web.__main__ import main as web_main
+        return web_main(args[1:])
+    if word == "ui":
         print(NOT_BUILT.format(mode=word), file=sys.stderr)
         return EXIT_USAGE
     if word == "rt":

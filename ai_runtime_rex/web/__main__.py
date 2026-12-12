@@ -2,54 +2,94 @@
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
 # AI models: claude-sonnet-5-5, claude-opus-5-5
 # Licensed under MIT License
-"""Command line: python -m ai_runtime_rex.web [--config FILE] [--port N] [--open]"""
+"""``rex web [--port N] [--workspace DIR] [--model M] [--base-url URL] [--local-tools] [--open] [--config FILE]``
+(also ``python -m ai_runtime_rex.web``): start the browser UI on 127.0.0.1 and print its start link.
+
+Ctrl+C, a closed console or SIGTERM stops the server and every rex child. A browser is opened only with ``--open``.
+"""
 import argparse
 import logging
+import os
 import signal
 import sys
 import threading
 import webbrowser
-from typing import Any, Optional
+from pathlib import Path
+from typing import Any, Callable, Mapping, Optional, TextIO
 
 from ai_runtime_rex.web import __version__, config
+from ai_runtime_rex.web.rexproc import RexError, check_endpoint
 from ai_runtime_rex.web.server import WebServer
 
 
-def main(argv: Optional[list[str]] = None) -> int:
-    ap = argparse.ArgumentParser(prog="rex web", description="rex web - a browser window for the rex agent")
-    ap.add_argument("--config", help="rex-web.config to read (absolute path)")
+def parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
+    ap = argparse.ArgumentParser(prog="rex web", description="rex web: the browser UI of rex (127.0.0.1 only)")
     ap.add_argument("--port", help="port on 127.0.0.1 (default 4100; 0 = any free port)")
+    ap.add_argument("--workspace", help="folder rex works in (absolute; default: the current folder)")
+    ap.add_argument("--model", help="model for new chats (default: rex's own)")
+    ap.add_argument("--base-url", dest="base_url", help="OpenAI-compatible endpoint (default: rex's own)")
+    ap.add_argument("--local-tools", dest="local_tools", action="store_true", default=None,
+                    help="tools run on this machine without the Docker guard")
     ap.add_argument("--open", action="store_true", help="open the start link in the default browser")
+    ap.add_argument("--config", help="rex-web.config to read (absolute path)")
     ap.add_argument("--verbose", action="store_true", help="log every request")
     ap.add_argument("--version", action="version", version="rex web " + __version__)
-    args = ap.parse_args(argv)
-    logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO, format="rex web: %(message)s")
-    try:
-        cfg = config.load(args.config, overrides={"port": args.port})
-    except config.ConfigError as exc:
-        print("rex web: %s" % exc, file=sys.stderr)
-        return 2
-    try:
-        srv = WebServer(cfg)
-    except OSError as exc:
-        print("rex web: cannot listen on 127.0.0.1:%d: %s" % (cfg.port, exc.strerror), file=sys.stderr)
-        return 1
-    srv.watch()
-    print("rex web %s on 127.0.0.1:%d%s" % (__version__, srv.port, (" (config %s)" % cfg.source) if cfg.source else ""))
-    print("Open: %s" % srv.url, flush=True)
-    if not srv.merman:
-        print("merman-cli not found: mermaid blocks stay as code (set MERMAN_HOME or PATH)")
-    if args.open:
-        webbrowser.open(srv.url)
+    return ap.parse_args(argv)
 
-    def bye(signum: int, frame: Any) -> None:   # a closed terminal or a kill: stop serving, then the rex processes are stopped below
+
+def build_config(args: argparse.Namespace, environ: Optional[Mapping[str, str]] = None) -> config.Config:
+    """The web settings from the flags over rex-web.config / REX_WEB_*. Raises ConfigError (message for the user)."""
+    overrides = {"port": args.port, "workspace": args.workspace, "model": args.model, "endpoint": args.base_url,
+                 "local_tools": args.local_tools}
+    cfg = config.load(args.config, environ, overrides)
+    if cfg.endpoint:
+        try:
+            cfg.endpoint = check_endpoint(cfg.endpoint)
+        except RexError as exc:
+            raise config.ConfigError("--base-url: %s" % exc) from None
+    ws = Path(cfg.workspace or os.getcwd()).expanduser()
+    if not ws.is_absolute() or not ws.is_dir():
+        raise config.ConfigError("workspace must be an existing absolute folder: %s" % cfg.workspace)
+    cfg.workspace = str(ws.resolve())
+    return cfg
+
+
+def open_browser(url: str, wanted: bool) -> None:
+    """Open the start link only when asked for (``--open``); tests and scripts never get a window."""
+    if wanted:
+        webbrowser.open(url)
+
+
+def _on_signals(srv: WebServer) -> None:
+    def bye(signum: int, frame: Any) -> None:  # a closed terminal or a kill: stop serving; children stop below
         threading.Thread(target=srv.shutdown, daemon=True).start()
     for name in ("SIGTERM", "SIGHUP", "SIGBREAK"):
         if hasattr(signal, name):
             try:
                 signal.signal(getattr(signal, name), bye)
-            except (ValueError, OSError):
+            except (ValueError, OSError):  # not the main thread (tests) or not allowed here
                 pass
+
+
+def serve(cfg: config.Config, wanted_open: bool, out: TextIO,
+          ready: Optional[Callable[[dict[str, Any]], None]] = None, rex_root: Optional[str] = None) -> int:
+    """Run the server until Ctrl+C / shutdown, then stop every rex child. ``ready({"server": srv})`` is called once
+    it listens (tests)."""
+    try:
+        srv = WebServer(cfg, rex_root=rex_root)
+    except OSError as exc:
+        print("rex web: cannot listen on 127.0.0.1:%d: %s" % (cfg.port, exc.strerror), file=sys.stderr)
+        return 1
+    srv.watch()
+    where = (" (config %s)" % cfg.source) if cfg.source else ""
+    print("rex web %s on 127.0.0.1:%d, workspace %s%s" % (__version__, srv.port, cfg.workspace, where), file=out)
+    print("Open: %s" % srv.url, file=out, flush=True)
+    if not srv.merman:
+        print("merman-cli not found: mermaid blocks stay as code (set MERMAN_HOME or PATH)", file=out)
+    open_browser(srv.url, wanted_open)
+    _on_signals(srv)
+    if ready is not None:
+        ready({"server": srv})
     try:
         srv.serve_forever(poll_interval=0.5)
     except KeyboardInterrupt:
@@ -58,6 +98,17 @@ def main(argv: Optional[list[str]] = None) -> int:
         srv.close_all()
         srv.server_close()
     return 0
+
+
+def main(argv: Optional[list[str]] = None, environ: Optional[Mapping[str, str]] = None) -> int:
+    args = parse_args(argv)
+    logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO, format="rex web: %(message)s")
+    try:
+        cfg = build_config(args, environ)
+    except config.ConfigError as exc:
+        print("rex web: %s" % exc, file=sys.stderr)
+        return 2
+    return serve(cfg, bool(args.open), sys.stdout)
 
 
 if __name__ == "__main__":

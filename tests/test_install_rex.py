@@ -88,11 +88,17 @@ def test_doctor_finds_the_install_config(installed):
     assert "rex cli" not in out  # the TUI is not shipped in 0.4.0
 
 
-@pytest.mark.parametrize("mode", ["ui", "web"])
-def test_ui_and_web_not_built(installed, mode):
+def test_ui_not_built(installed):
     dest, elsewhere = installed
-    code, out, err = _run(_launch(dest, "rex", [mode]), elsewhere)
-    assert (code, out) == (2, "") and err.strip().startswith(f"rex {mode}: not built yet")
+    code, out, err = _run(_launch(dest, "rex", ["ui"]), elsewhere)
+    assert (code, out) == (2, "") and err.strip().startswith("rex ui: not built yet")
+
+
+def test_rex_web_help_from_another_folder(installed):
+    dest, elsewhere = installed
+    code, out, err = _run(_launch(dest, "rex", ["web", "--help"]), elsewhere)
+    assert code == 0, err
+    assert "usage: rex web" in out and "--workspace" in out
 
 
 @pytest.mark.parametrize("args", [["--help"], ["--version"], ["--bogus"]], ids=["help", "version", "bad-flag"])

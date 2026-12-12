@@ -2,7 +2,8 @@
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
 # AI models: claude-opus-5-5
 # Licensed under MIT License
-"""``rex`` modes: help, doctor, the availability rules (no display -> no ui, no TTY -> no cli), ui/web not built."""
+"""``rex`` modes: help, doctor, the availability rules (no display -> no ui, no TTY -> no cli), ui not built,
+``rex web`` (the browser UI)."""
 import pytest
 
 from ai_runtime_rex.cli import launch
@@ -35,10 +36,10 @@ def test_missing_toolkit_names_py_vision_free(tui_on):
     assert _modes(_m())["cli"][0] is True
 
 
-def test_ui_and_web_are_not_built_and_no_display_points_to_rt():
-    got = _modes(_m(display=False))
+def test_ui_is_not_built_and_web_works_everywhere():
+    got = _modes(_m(display=False, terminal=False))
     assert got["ui"] == (False, "not built yet; and no display here: use rex rt")
-    assert got["web"] == (False, "not built yet")
+    assert got["web"][0] is True and "browser" in got["web"][1]   # a browser on this or the same machine
     assert _modes(_m())["ui"] == (False, "not built yet")
 
 
@@ -58,11 +59,26 @@ def test_help_lists_every_mode(capsys):
     assert launch.main([]) == 0 and capsys.readouterr().out == out
 
 
-@pytest.mark.parametrize("mode", ["ui", "web"])
-def test_ui_and_web_say_one_line_and_exit_2(capsys, mode):
-    assert launch.main([mode]) == 2
+def test_ui_says_one_line_and_exits_2(capsys):
+    assert launch.main(["ui"]) == 2
     err = capsys.readouterr().err
-    assert err.count("\n") == 1 and f"rex {mode}: not built yet" in err
+    assert err.count("\n") == 1 and "rex ui: not built yet" in err
+
+
+def test_rex_web_help_exits_0_and_names_the_flags(capsys):
+    with pytest.raises(SystemExit) as exc:
+        launch.main(["web", "--help"])
+    assert exc.value.code == 0
+    out = capsys.readouterr().out
+    for flag in ("--port", "--workspace", "--model", "--base-url", "--local-tools", "--open", "--config"):
+        assert flag in out
+
+
+def test_rex_web_unknown_flag_exits_2(capsys):
+    with pytest.raises(SystemExit) as exc:
+        launch.main(["web", "--bogus"])
+    assert exc.value.code == 2
+    assert "usage: rex web" in capsys.readouterr().err
 
 
 def test_rex_cli_says_it_is_not_available_and_never_loads_the_tui(capsys):
