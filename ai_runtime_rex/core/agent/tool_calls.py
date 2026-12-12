@@ -68,10 +68,14 @@ def _cancel(loop: "AgentLoop", calls: list[ToolCall]) -> None:
         loop.state.messages.append(ChatMessage(role="tool", content=CANCELLED_RESULT, tool_call_id=rest.id))
 
 
+DEFAULT_AGENT_ID = "default"  # LoopOptions.agent_id default: no identity
+
+
 def _caller(loop: "AgentLoop") -> dict[str, Any]:
-    """Who is calling, for the command hooks: a sub-agent (depth > 0) has its id and role; the top-level session
-    sends None for both (its default id and role are placeholders, not an identity)."""
-    sub = loop.depth > 0
+    """Who is calling, for the command hooks: a sub-agent (depth > 0) or a loop that was given an identity
+    (``agent_id`` other than the placeholder "default", as ``Rex.run_agent`` does) has its id and role; the
+    top-level session sends None for both (its default id and role are placeholders, not an identity)."""
+    sub = loop.depth > 0 or loop.agent_id != DEFAULT_AGENT_ID
     return {"agent_id": loop.agent_id if sub else None, "role": loop.role if sub else None,
             "session_id": loop.session_manager.session_id}
 
