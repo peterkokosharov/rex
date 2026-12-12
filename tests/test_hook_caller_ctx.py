@@ -71,9 +71,9 @@ class HookCtxBase(unittest.TestCase):
         return AgentLoop(Config(dict(CFG)), llm_client=object(), tools=[_Tool()], gate=gate,
                          session_manager=_Session(), **kw)
 
-    def call(self, loop: AgentLoop) -> None:
+    def call(self, loop: AgentLoop, **extra) -> None:
         tc = ToolCall(id="c1", type="function", function={
-            "name": "fileops", "arguments": json.dumps({"operation": "read", "path": "a.txt"})})
+            "name": "fileops", "arguments": json.dumps({"operation": "read", "path": "a.txt", **extra})})
         loop._execute_tool_calls([tc])
 
 
@@ -107,6 +107,21 @@ class CallerContextTests(HookCtxBase):
         self.assertEqual(pre["mode"], "guard")
         self.assertTrue(post["ok"])
         self.assertIn("result_preview", post)
+
+    def test_model_cannot_spoof_role_or_agent_id(self):
+        self.call(self.loop(), _role="ADMIN", _agent_id="root-0")
+        for p in self.payloads():
+            self.assertIsNone(p["agent_id"])
+            self.assertIsNone(p["role"])
+            self.assertNotIn("_role", p.get("args", {}))
+            self.assertNotIn("_agent_id", p.get("args", {}))
+
+    def test_agent_with_identity_at_depth_zero_is_reported(self):
+        # Rex.run_agent passes agent_id and role without a depth.
+        self.call(self.loop(agent_id="coder-1a2b3c4d", role="CODER"))
+        pre, _post = self.payloads()
+        self.assertEqual(pre["agent_id"], "coder-1a2b3c4d")
+        self.assertEqual(pre["role"], "CODER")
 
     def test_runner_without_caller_sends_nulls(self):
         runner = CommandHookRunner(pre_tool=parse_hooks([{"command": self.cmd}]), cwd=str(self.dir))

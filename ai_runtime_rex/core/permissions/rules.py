@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# LLM: claude-sonnet-5-5, claude-opus-5-5
+# AI models: claude-sonnet-5-5, claude-opus-5-5
 # Licensed under MIT License
 
 r"""Configurable permission rules (allow / ask / deny) for tool calls.
@@ -58,6 +58,7 @@ from .bash_words import (  # noqa: F401
 from .globs import _cmd_match, _glob_bracket, _glob_match, _glob_to_regex, escape_glob  # noqa: F401
 from .git_subject import git_subject
 from .git_paths import MESSAGE as GIT_PATH_MESSAGE, protected_git_path
+from .own_paths import MESSAGE as OWN_PATH_MESSAGE, protected_own_path
 from .real_paths import real_alternatives
 from .path_norm import _DRIVE, _is_abs, _norm, normalize_path  # noqa: F401
 from .store import load_store, save_store, store_path  # noqa: F401
@@ -326,6 +327,7 @@ class PermissionRules:
         self._persist = persist
         # Persistent allow buffer (see allow_buffer.py); attached by the gate when configured.
         self.buffer: Any = None
+        self.extra_protected: list[str] = []  # hook script paths: set by the gate (own_paths.py)
         self._store = store_path(self.workspace, store_dir)
         self._stored: list[str] = load_store(self._store) if persist else []
         for text in self._stored:
@@ -375,6 +377,8 @@ class PermissionRules:
             strict_subjects = strict_subjects + _strict_subjects(tool, args, [alt], mode)[0]
         if kind == KIND_WRITE and protected_git_path(tool, args, self.workspace, mode != MODE_LOCAL):
             return RuleVerdict(DENY, kind, "deny", None, GIT_PATH_MESSAGE)
+        if (kind == KIND_WRITE or tool == "bash") and protected_own_path(tool, args, self.workspace, self.extra_protected):
+            return RuleVerdict(DENY, kind, "deny", None, OWN_PATH_MESSAGE)
         buffer_path = buffer_target(tool, args)
         if self.buffer is not None and buffer_path is not None and kind == KIND_WRITE and self.buffer.protects(buffer_path):
             return RuleVerdict(DENY, kind, "deny", None, "Permission denied (the allow buffer folder is protected)")
