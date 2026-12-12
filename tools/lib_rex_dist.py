@@ -25,7 +25,7 @@ DIST = ROOT / "packaging" / "lib-rex-dist"
 FILES = {DIST / "pyproject.toml": "pyproject.toml", DIST / "README-PYPI.md": "README-PYPI.md",
          DIST / "CHANGES.md": "CHANGES.md", ROOT / "LICENSE": "LICENSE"}
 PACKAGES = ("lib_runtime_rex", "ai_runtime_rex")
-APPS = ("ai_runtime_rex/cli", "ai_runtime_rex/rt")  # apps of the ai-rex distribution, never in the library
+APPS = ("ai_runtime_rex/cli", "ai_runtime_rex/rt", "ai_runtime_rex/web")  # apps of the ai-rex distribution, never in the library
 IGNORE = shutil.ignore_patterns("__pycache__", "*.pyc", "*.pyo", "*.egg-info")
 
 
