@@ -131,5 +131,22 @@ class OldHookTests(HookCtxBase):
         self.assertEqual(runner.run_pre("bash", {}, caller=caller).decision, "deny")
 
 
+class OldGateTests(HookCtxBase):
+    def test_custom_gate_without_caller_parameter_still_works(self):
+        class OldGate:
+            def check(self, name, args, tool=None):
+                from runtimelib.agent.gate import GateDecision
+                return GateDecision(True)
+
+            def post(self, name, args, ok, error=None, result=None):
+                return ""
+
+        tool = _Tool()
+        loop = AgentLoop(Config(dict(CFG)), llm_client=object(), tools=[tool], gate=OldGate(),
+                         session_manager=_Session())
+        self.call(loop)
+        self.assertEqual(len(tool.calls), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

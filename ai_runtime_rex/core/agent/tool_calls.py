@@ -13,8 +13,9 @@ calls are answered with a "cancelled" result). ``loop`` re-exports the public na
 
 from __future__ import annotations
 
+import inspect
 import json
-from typing import TYPE_CHECKING, Any, Optional
+from typing import TYPE_CHECKING, Any, Callable, Optional
 
 from ..hooks import HookEvent
 from ..llm import ChatMessage, ToolCall
@@ -75,6 +76,18 @@ def _caller(loop: "AgentLoop") -> dict[str, Any]:
             "session_id": loop.session_manager.session_id}
 
 
+def _gate_call(loop: "AgentLoop", method: Callable[..., Any], *args: Any) -> Any:
+    """Call a gate method, adding ``caller=`` only when the gate accepts it (a custom gate written before the
+    caller context existed keeps working)."""
+    try:
+        params = inspect.signature(method).parameters
+    except (TypeError, ValueError):
+        return method(*args)
+    if "caller" in params or any(p.kind is inspect.Parameter.VAR_KEYWORD for p in params.values()):
+        return method(*args, caller=_caller(loop))
+    return method(*args)
+
+
 def _run_one(loop: "AgentLoop", tc: ToolCall, tool_name: str) -> tuple[dict[str, Any], Optional[ToolResult]]:
     """Parse, gate and run one call. Returns the arguments (with internal keys once gated) and the result;
     the result is None when the user stopped the request while the gate was deciding."""
@@ -86,7 +99,7 @@ def _run_one(loop: "AgentLoop", tc: ToolCall, tool_name: str) -> tuple[dict[str,
     try:
         args = _parse_tool_arguments(tc.function.get("arguments", "{}"))
         # Gate first: a denied call never reaches execute().
-        decision = loop.gate.check(tool_name, args, tool, caller=_caller(loop))
+        decision = _gate_call(loop, loop.gate.check, tool_name, args, tool)
         # A stop while the gate waited (slow hook, open question) cancels the call even if the gate said yes.
         if loop._interrupt_event.is_set():
             return args, None
@@ -106,7 +119,7 @@ def _run_one(loop: "AgentLoop", tc: ToolCall, tool_name: str) -> tuple[dict[str,
     except Exception as e:
         result = ToolResult(tool_name=tool_name, success=False, error=f"Tool execution failed: {e}")
         if args and decision is not None and decision.allowed:
-            loop.gate.post(tool_name, args, False, result.error, caller=_caller(loop))
+            _gate_call(loop, loop.gate.post, tool_name, args, False, result.error)
         return args, result
 
 
@@ -116,7 +129,7 @@ def _run_allowed(loop: "AgentLoop", tool: Tool, tool_name: str, args: dict[str, 
         tool.cancel_event = loop._interrupt_event  # Ctrl+C ends a running command
     result_data = tool.execute(**args)
     result = ToolResult(tool_name=tool_name, success=True, result=result_data)
-    note = loop.gate.post(tool_name, args, True, None, result_data, caller=_caller(loop))
+    note = _gate_call(loop, loop.gate.post, tool_name, args, True, None, result_data)
     if note:
         result.result = (
             {**result_data, "hook_note": note} if isinstance(result_data, dict)
