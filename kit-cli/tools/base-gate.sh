@@ -20,7 +20,7 @@
 # if the base gate ran them, every correct "CNN: tests" commit would make the base RED (K1b decision: plan gap).
 # Python: $REX_PY, else the dev venv (.venv-test/bin/python or .venv-test/Scripts/python.exe; TESTING.md section 2).
 # Runs in the tree under test (env REX_REPO, set by gate.sh; default: the checkout holding this file).
-# Last line "BASE: GREEN" or "BASE: RED".
+# Prints "BASE: passed=<n>" (the runner's pass count); last line "BASE: GREEN" or "BASE: RED".
 set -uo pipefail
 KIT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 ROOT="$(cd "${REX_REPO:-$KIT}" && pwd)"
@@ -65,6 +65,8 @@ else
         "$KIT/kit-cli/budgets.toml" | tr -d '\r')"
     python3 -I "$KIT/kit-cli/tools/check_junit.py" "$junit" --min-passed 1 --newer kit-cli/run/base-junit.start \
         --sha256 "$sha" --allow-skipped "$skips" || red "rex python suite (JUnit XML)"
+    # plan K1c/K2: the passed count of this run (the runner's own line), for kit-cli/baseline-counts.json
+    echo "BASE: passed=$(sed -n 's/^RUN_PYTEST: tests=[0-9]* passed=\([0-9]*\) .*/\1/p' kit-cli/run/base-pytest.out | tail -n 1)"
   fi
 fi
 

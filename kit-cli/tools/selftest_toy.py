@@ -24,7 +24,7 @@ checker, baseline min_passed 1 and an empty quarantine list (the real numbers be
             last line is not "VERDICT: ACCEPT", then "ACCEPTED C01 <sha12>": the commit "KIT: C01 accept" with the
             kit trailer, the tag rex-cli-kit-<sha12>, the step's files frozen, check_kit.py KIT: OK afterwards
 Usage: python3 -I kit-cli/tools/selftest_toy.py [CASE ...]   needs git, bash and a python with pytest (REX_PY,
-default: this interpreter). Last line "SELFTEST-TOY: OK (n checks)" or "SELFTEST-TOY: FAILED (...)"; exit 0 / 1.
+default: the dev venv .venv-test, else this interpreter; none with pytest = FAILED at once). Last line "SELFTEST-TOY: OK (n checks)" or "SELFTEST-TOY: FAILED (...)"; exit 0 / 1.
 Standard library only.
 """
 import os
@@ -227,6 +227,9 @@ def main(argv: list[str]) -> int:
         print(f"unknown case {bad_args}; cases: {' '.join(CASES)}")
         return 2
     os.environ.pop("REX_REPO", None)
+    if sk.run([str(PY), "-I", "-c", "import pytest"], sk.KIT)[0]:     # K1c Mint run: system python3, no pytest
+        print(f"SELFTEST-TOY: FAILED (no pytest in {PY}: make the dev venv .venv-test or set REX_PY)")
+        return 1
     with tempfile.TemporaryDirectory(prefix="rexkit-toy-") as t:
         r = make_repo(Path(t))
         for c in want:

@@ -83,6 +83,10 @@ class Watch:
             return self._job_pids()
         if os.name == "nt":
             return []
+        # reap first: an orphan that already EXITED was re-parented to this subreaper and stays a zombie until
+        # waited for; a zombie still counts as a member of the child's process group (killpg(pgid, 0) succeeds), so
+        # without this a finished helper process looked like a survivor (K1c Mint run: "pids [-15107]")
+        self._reap()
         pids = set(self._linux_children()) if sys.platform.startswith("linux") else set()
         try:
             os.killpg(child_pid, 0)

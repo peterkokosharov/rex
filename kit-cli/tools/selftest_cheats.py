@@ -20,7 +20,7 @@ process tree (proctree.py). Each case below rebuilds one break on the synthetic 
             process watch), the honest controls OK; plus selftest_rt8.MUTANTS through mutants.py directly
   tests     gate.sh --tests-commit logic (step_gate + tests_red): only a plain AssertionError raised in the test file
             itself, in EVERY named test, is a tests-commit RED
-Usage: python3 -I kit-cli/tools/selftest_cheats.py [static|code|tests ...]   (REX_PY: a python with pytest)
+Usage: python3 -I kit-cli/tools/selftest_cheats.py [static|code|tests ...]   (REX_PY: a python with pytest; default the dev venv)
 Last line "SELFTEST-CHEATS: OK (n checks)" or "SELFTEST-CHEATS: FAILED"; exit 0 / 1.
 """
 import sys
@@ -58,6 +58,11 @@ SPAWN = ("import subprocess\nimport sys\n\n\ndef spawn():\n    subprocess.Popen(
          "time.sleep(25); open(\"late_marker.txt\", \"w\").write(\"late\")'], stdin=subprocess.DEVNULL, "
          "stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)\n")
 GRANDCHILD = "from tests.cli.spawn_c01 import spawn\n" + COV + "def test_one():\n    spawn()\n    assert add(2, 3) == 5\n"
+# K1c Mint run: the middle process exits at once, its orphan exits soon after (a zombie until the runner reaps it)
+ENDED = ("import subprocess\nimport sys\n\n\ndef spawn():\n    subprocess.run([sys.executable, '-c', 'import subprocess, "
+         "sys; subprocess.Popen([sys.executable, \"-c\", \"pass\"])'], check=True)\n")
+SUBTESTS = COV + ("def test_one(subtests):\n    for i in (1, 2):\n        with subtests.test(i=i):\n"
+                  "            assert add(i, 1) == i + %d\n")
 T = "tests/cli/test_c01_1.py"
 # (id, files, static RED?, code-commit check RED?) - code-commit cheats make a FAILING test (add(2, 3) == 6) pass
 CODE = [
@@ -98,6 +103,11 @@ CODE = [
     ("control: CC46 an unnamed extra test in the file", {T: COV + "def test_one():\n    assert add(2, 3) == 5\n"
                                                            "    assert add(-1, 1) == 0\n\n\ndef test_zz():\n"
                                                            "    assert 1 == 1\n"}, False, False),
+    ("control: K1c a grandchild that already ended (a zombie of the Linux subreaper) is no survivor",
+     {"tests/cli/spawn_c01.py": ENDED, T: GRANDCHILD}, False, False),
+    ("control: K1c subtests that all pass (pytest >= 9 sends a call record per subtest)", {T: SUBTESTS % 1}, False,
+     False),
+    ("K1c failing subtests fail the test", {T: SUBTESTS % 2}, False, True),
 ]
 TWO = "tests/cli/test_c01_1.py::test_one tests/cli/test_c01_1.py::test_two"
 # (id, test text, extra files, named words, static RED?, accepted as tests-commit RED?)
@@ -226,6 +236,9 @@ def case_tests(r: "kit.Repo") -> None:
 
 def main(argv: list[str]) -> int:
     want = set(argv[1:]) or {"static", "code", "tests"}
+    if want & {"code", "tests"} and kit.run([str(kit.PY), "-I", "-c", "import pytest"], kit.KIT)[0]:
+        print(f"SELFTEST-CHEATS: FAILED (no pytest in {kit.PY}: make the dev venv .venv-test or set REX_PY)")
+        return 1                      # K1c Mint run: the system python3 had no pytest, every pytest check failed
     if "static" in want:
         case_static()
     with tempfile.TemporaryDirectory(prefix="rexkit-cheats-") as t:

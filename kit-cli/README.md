@@ -27,7 +27,7 @@ every phase constant moved into `kit.toml`.
 | `check_kit.py` | kit files unchanged (`KIT.sha256`) and the history rules per commit; `--reviewer` = trust anchor |
 | `check_rules.py` | static rules N13-N18, R12, G1-G3; `--selftest` |
 | `lib/check.sh` | the only way a gate prints `OK: <id>`; whitelisted check commands |
-| `run_pytest.py`, `check_junit.py` | pytest in a child with signed records; the parent writes and judges the JUnit file |
+| `run_pytest.py`, `runner_judge.py`, `check_junit.py` | pytest in a child with signed records; the parent judges them (`runner_judge.py`: phases, subtests, exit code) and writes the JUnit file; `check_junit.py` judges that file |
 | `mutants.py` | mutation gate (G4): a test must fail on null and wrong-but-plausible mutants |
 | `check_allow.py`, `check_reach.py`, `check_weak.py` | G2 allowlist for test files, reach closure, weak-test shapes |
 | `check_ext.py` | G2 reach closure for the installed packages on the test allowlist (`py_vision_free`, `py_vision_free.testing`), walked over their source |

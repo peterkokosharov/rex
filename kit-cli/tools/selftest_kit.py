@@ -610,7 +610,7 @@ def case_rules2(r: Repo) -> None:
         expect(f"rules: {name} -> {rule} RED", rc != 0 and f"RED: {rule}" in out, out)
 
 
-PY = Path(os.environ.get("REX_PY") or sys.executable)
+PY = Path(os.environ.get("REX_PY") or next((str(p) for p in (KIT / ".venv-test/bin/python", KIT / ".venv-test/Scripts/python.exe") if p.is_file()), sys.executable))
 
 
 def main(argv: list[str]) -> int:
