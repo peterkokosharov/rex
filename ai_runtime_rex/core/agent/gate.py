@@ -38,6 +38,7 @@ from pathlib import Path
 from typing import Any, Callable, Mapping, Optional, Protocol
 
 from ..hooks.commands import CommandHookRunner
+from .sandbox_auto import detect_sandbox, guard_hooks_protected
 from ..permissions.actions import PROFILE_BASH_ALLOW, SecurityManager, action_for
 from ..permissions.base import PermissionResult
 from ..permissions.rules import (
@@ -50,8 +51,6 @@ from ..permissions.rules import (
 from ..permissions.rules import buffer_target
 from ..tools.base import Tool, default_describe
 
-SANDBOX_MARKERS = ("/.dockerenv", "/run/.containerenv")
-OSRELEASE = "/proc/sys/kernel/osrelease"
 ALLOW_ONCE = "allow_once"
 ALLOW_ALWAYS = "allow_always"
 ALLOW_ALWAYS_FOLDER = "allow_always_folder"
@@ -105,30 +104,6 @@ class GateDecision:
     allowed: bool
     reason: str = ""
     source: str = ""  # rule / hook / user / default
-
-
-def detect_sandbox(platform: Optional[str] = None, exists: Callable[[str], bool] = os.path.exists,
-                   read_text: Optional[Callable[[str], str]] = None) -> tuple[bool, str]:
-    """(True, why) when rex runs in a Linux container or WSL; (False, why not) otherwise.
-
-    Looks only at the system itself (marker files, the kernel release); environment variables are never used,
-    so a process cannot switch it on by setting one. Always False off Linux. The probes are parameters so tests
-    can fake them.
-    """
-    platform = sys.platform if platform is None else platform
-    if not platform.startswith("linux"):
-        return False, f"not Linux ({platform})"
-    for marker in SANDBOX_MARKERS:
-        if exists(marker):
-            return True, f"container marker {marker}"
-    reader = read_text or (lambda path: Path(path).read_text(encoding="utf-8", errors="replace"))
-    try:
-        release = reader(OSRELEASE).lower()
-    except OSError:
-        release = ""
-    if "microsoft" in release or "wsl" in release:
-        return True, "WSL kernel"
-    return False, "no container marker and not WSL"
 
 
 def strip_internal(args: Mapping[str, Any] | None) -> dict[str, Any]:
@@ -215,6 +190,10 @@ class PermissionGate:
         # Request ids are "<prefix>:perm-<n>" when a prefix is set (one gate per agent,
         # e.g. "t-3"), so questions from several agents never share an id.
         self.id_prefix = id_prefix
+        for hook in (hooks.pre_tool if hooks is not None else []):  # the guard scripts are protected paths
+            rules.extra_protected += [a for a in hook.command if a and (os.sep in a or "/" in a or os.path.exists(a))]
+        # Sandbox auto bash is decided ONCE here and pinned: a marker file created later cannot switch it on.
+        self._auto_bash: tuple[bool, str] = self._pin_auto_bash()
 
     @property
     def mode(self) -> str:
@@ -257,20 +236,41 @@ class PermissionGate:
             emit_notice(notify, "info", gate.sandbox_auto_bash_status)
         return gate
 
-    def _sandbox_auto_bash(self) -> tuple[bool, str]:
-        """(active, why): the config key is true AND rex detects a sandbox itself. (The third condition, a
-        pre_tool hook that answered allow, is checked in ``check``.)"""
-        if self._config is None or self._config.get("permissions.sandbox_auto_bash") is not True:
-            return False, "permissions.sandbox_auto_bash is not true"
+    def _pin_auto_bash(self) -> tuple[bool, str]:
+        """(active, why) for sandbox auto bash, from the YAML config key, the hooks and the system (docs/HOOKS.md)."""
+        config = self._config
+        getter = getattr(config, "get_yaml", None) or getattr(config, "get", None)
+        if getter is None or getter("permissions.sandbox_auto_bash") is not True:
+            return False, "permissions.sandbox_auto_bash is not true in the config file"
+        hooks = self.hooks
+        if hooks is None or not hooks.pre_tool:
+            return False, "no pre_tool hook configured"
+        if hooks.on_error != "deny":
+            return False, "hooks.on_error is not deny (a failing guard must deny)"
+        if not any(h.matches("bash") for h in hooks.pre_tool):
+            return False, "no pre_tool hook matches bash (use match: \"*\")"
+        protected, why = guard_hooks_protected(hooks, self.rules.workspace)
+        if not protected:
+            return False, why
         return detect_sandbox()
+
+    def _sandbox_auto_bash(self) -> tuple[bool, str]:
+        """The pinned (active, why). A pinned mode (``gate.mode = ...`` detaches the config) turns it off."""
+        if self._config is None:
+            return False, "mode pinned: config detached"
+        return self._auto_bash
 
     @property
     def sandbox_auto_bash_status(self) -> str:
         """One line for the start log: whether sandbox auto bash is active and why / why not."""
-        if self.hooks is None or not self.hooks.pre_tool:
-            return "sandbox auto bash: off (no pre_tool hook configured)"
-        active, why = self._sandbox_auto_bash()
+        active, why = self._auto_bash
         return f"sandbox auto bash: {'on' if active else 'off'} ({why})"
+
+    def _plain_bash_ask(self, name: str, clean: dict[str, Any], mode: str) -> bool:
+        """True when the only reason to ask is rex's plain "bash always asks" default: no owner ask rule, no
+        "cannot be checked" signal (dynamic command word, too complex), no deny. Those keep asking."""
+        plain = SecurityManager(self.rules, bash_asks=False).check(action_for(name, clean, self.rules.workspace), mode)
+        return plain.source == "default"
 
     def _profile_bash(self) -> bool:
         """True for a role profile (``permissions.profile_bash_allow``): its allow rules for bash come from the
@@ -305,7 +305,7 @@ class PermissionGate:
                 if name != "bash":
                     return GateDecision(True, "", "hook")
                 # bash: a hook may tighten, never allow without a question - except in a detected sandbox
-                if self._sandbox_auto_bash()[0]:
+                if self._sandbox_auto_bash()[0] and self._plain_bash_ask(name, clean, mode):
                     return GateDecision(True, "allowed by hook in sandbox", "hook+sandbox")
 
         if decision != PermissionResult.ASK:
