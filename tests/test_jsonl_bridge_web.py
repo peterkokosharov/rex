@@ -311,3 +311,18 @@ def test_tool_start_and_permission_args_and_detail_are_masked():
     permission, _ = _ask(request, "deny")
     text = json.dumps(permission)
     assert "hunter2" not in text and "zz9" not in text and "t0p" not in text
+
+
+def test_error_events_are_masked():
+    """Recheck item 2: an exception text can carry a secret (e.g. a provider error echoing a header)."""
+    def broken(bridge):
+        loop = FakeLoop(bridge)
+
+        def run(prompt):
+            raise RuntimeError("401 for API_KEY=sk-oops-123 Authorization: Bearer abc.def")
+        loop.run = run
+        return loop
+    out = io.StringIO()
+    JsonlBridge(_config(), loop_factory=broken, stream=io.StringIO('{"type":"chat","text":"x"}\n'), out=out).run()
+    errors = [e for e in _events(out) if e["type"] == "error"]
+    assert errors and "sk-oops-123" not in errors[0]["message"] and "abc.def" not in errors[0]["message"]

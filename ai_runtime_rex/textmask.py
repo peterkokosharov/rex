@@ -8,8 +8,9 @@ What a UI shows (tool previews, arguments, diffs, history, child stderr) and wha
 through :func:`mask_text` / :func:`mask_deep`. Covered shapes: ``NAME=value`` / ``NAME: value`` (line start, diff
 marker, ``export``), ``NAME=value`` / ``NAME="..."`` inside a line, ``"name": "value"`` (also escaped JSON and
 single-quoted Python reprs), ``Authorization: <scheme> <value>``, ``--...key`` / ``--...token`` flags,
-``<password>...</password>``-style tags, PEM private-key blocks, well-known token prefixes (``sk-``, ``ghp_``,
-``xox?-``, ``AKIA``) and URL credentials. Names are judged by :func:`is_secret_key`. A guard rail, not a guarantee.
+``<password>...</password>``-style tags, ``curl -H "X-Api-Key: ..."`` / ``-u user:pass``, ``mysql -pPASS``, PEM
+private-key blocks, well-known token shapes (``sk-``, ``ghp_``, ``github_pat_``, ``xox?-``, ``AKIA``, ``sk_live_``,
+``AIza``, JWTs) and URL credentials. Names are judged by :func:`is_secret_key`. A guard rail, not a guarantee.
 """
 
 from __future__ import annotations
@@ -19,8 +20,10 @@ from typing import Any
 
 SECRET_WORDS = {
     "key", "apikey", "token", "secret", "password", "passwd", "credential", "credentials",
-    "secrets", "passwords", "authorization", "auth", "pat", "cookie", "cookies",
+    "secrets", "passwords", "authorization", "auth", "pat", "cookie", "cookies", "pass",
 }
+# One-word names that end in a secret word: PGPASSWORD, MYSQL_PWD-like glued names (checked by suffix).
+_SECRET_SUFFIXES = ("password", "passwd", "secret", "token", "apikey")
 MASK = "***"
 
 # scheme://user:pass@host or scheme://token@host -> scheme://***@host
@@ -39,8 +42,16 @@ _AUTH_HEADER_RE = re.compile(r"(?i)\b(authorization|proxy-authorization)(\s*[:=]
 _FLAG_RE = re.compile(r"(?i)(--[a-z0-9-]*(?:key|token|secret|password|passwd))(=|\s+)([^\s'\"]+)")
 _TAG_RE = re.compile(r"(?i)<([a-z_:-]*(?:password|passwd|secret|token|apikey|api_key))>([^<]*)</\1>")
 _PEM_RE = re.compile(r"(-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----)[\s\S]*?(-----END [A-Z0-9 ]*PRIVATE KEY-----)")
-_TOKEN_RE = re.compile(r"\b(?:sk-[A-Za-z0-9_-]{16,}|gh[opsur]_[A-Za-z0-9]{20,}|xox[abprs]-[A-Za-z0-9-]{10,}"
-                       r"|AKIA[0-9A-Z]{16})\b")
+_TOKEN_RE = re.compile(r"\b(?:sk-[A-Za-z0-9_-]{16,}|gh[opsur]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}"
+                       r"|xox[abprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|[sr]k_(?:live|test)_[A-Za-z0-9]{16,}"
+                       r"|AIza[0-9A-Za-z_-]{35}"
+                       r"|eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,})")
+# curl -H "Name: value" / --header 'Name: value' with a secret-looking header name.
+_HEADER_RE = re.compile(r"(?i)(-H|--header)(\s+|=)([\"']?)([A-Za-z0-9_-]+)(\s*:\s*)([^\"'\n]+)")
+# curl -u user:pass / --user user:pass
+_USERPASS_RE = re.compile(r"(?<!\S)(-u|--user)(\s+|=)([\"']?)([^\s:\"']+):([^\s\"']+)")
+# mysql / mysqldump / mysqladmin -pPASSWORD (the password glued to -p)
+_MYSQL_RE = re.compile(r"(?i)\b(mysql\w*\b[^\n]*?\s)-p(\S+)")
 
 
 def is_secret_key(name: str) -> bool:
@@ -54,7 +65,8 @@ def is_secret_key(name: str) -> bool:
     words = [w for w in snake.split("_") if w]
     if not words:
         return False
-    return words[-1] in SECRET_WORDS or "secret" in words or "password" in words
+    return (words[-1] in SECRET_WORDS or "secret" in words or "password" in words
+            or words[-1].endswith(_SECRET_SUFFIXES))
 
 
 def mask_url_credentials(text: str) -> str:
@@ -98,6 +110,10 @@ def mask_text(text: str) -> str:
     text = _pairs(text)
     text = _assignments(text)
     text = _FLAG_RE.sub(lambda m: m.group(1) + m.group(2) + MASK, text)
+    text = _HEADER_RE.sub(lambda m: "".join(m.group(i) for i in range(1, 6)) + MASK
+                          if is_secret_key(m.group(4)) else m.group(0), text)
+    text = _USERPASS_RE.sub(lambda m: f"{m.group(1)}{m.group(2)}{m.group(3)}{m.group(4)}:{MASK}", text)
+    text = _MYSQL_RE.sub(lambda m: m.group(1) + "-p" + MASK, text)
     text = _TAG_RE.sub(lambda m: f"<{m.group(1)}>{MASK}</{m.group(1)}>", text)
     text = _TOKEN_RE.sub(MASK, text)
     return mask_url_credentials(text)

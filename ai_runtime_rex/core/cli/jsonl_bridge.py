@@ -308,13 +308,13 @@ class JsonlBridge:
             response = loop.run(text)
         except Exception as exc:  # protocol must never die on one bad request
             self._pending_context = None
-            self.emit("error", message=str(exc))
+            self.emit("error", message=mask_text(str(exc)))  # provider errors can echo headers
             return
         finally:
             self._busy = False
             problem = self.sessions.save(loop)
             if problem:
-                self.emit("error", message=problem)
+                self.emit("error", message=mask_text(problem))
         self.emit("final", text=response or "".join(self.tokens))
         state = getattr(loop, "state", None)
         if state is not None and hasattr(state, "turn_tokens_in"):
@@ -336,7 +336,7 @@ class JsonlBridge:
         result = switch_model(loop, self.config, name)
         self.emit("model_ok", model=name)
         if result["error"]:
-            self.emit("error", message=result["error"])
+            self.emit("error", message=mask_text(result["error"]))
         elif self._pending_context is None and result["context"] is not None:
             self._pending_context = result["context"]
         self._flush_context()
