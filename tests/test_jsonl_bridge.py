@@ -365,6 +365,7 @@ def test_permission_round_trip_allow_once():
     assert permission == {
         "type": "permission", "id": "perm-1", "tool": "bash", "kind": "exec", "summary": "run ls",
         "detail": "ls -la", "args": {"command": "ls -la"}, "rule": None, "reason": "",
+        "remember": "", "remember_folder": "", "detail_format": "text",
     }
     assert bridge.loop.answer == "allow_once"
     assert {"type": "final", "text": "answer=allow_once"} in events

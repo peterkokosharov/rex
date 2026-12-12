@@ -12,15 +12,16 @@ Wire format, one JSON object per line:
                 {"type":"reset"}
                 {"type":"model","model":"..."}
                 {"type":"command","name":"model","value":"..."}
-                {"type":"permission_reply","id":"perm-1","decision":"allow_once|allow_always|deny"}
+                {"type":"permission_reply","id":"perm-1","decision":"allow_once|allow_always|allow_always_folder|deny"}
                 {"type":"stop"}
                 {"type":"bye"}
 
-    rex -> UI:  {"type":"permission","id":"perm-1","tool":"...","kind":"...","summary":"...","detail":"...","args":{...},"rule":null,"reason":""}
+    rex -> UI:  {"type":"permission","id":"perm-1","tool":"...","kind":"...","summary":"...","detail":"...","args":{...},"rule":null,"reason":"",
+                 "remember":"read src/a.py","remember_folder":"src","detail_format":"text|diff"}
                 {"type":"ready","model":"...","instructions":[paths]}  (instructions only when AGENTS.md files were loaded)
                 {"type":"token","text":"..."}
                 {"type":"tool_start","name":"...","args":{...}}
-                {"type":"tool_end","ok":true,"error":null}
+                {"type":"tool_end","ok":true,"error":null,"name":"...","ms":N,"preview":"..."[,"diff":"..."]}
                 {"type":"final","text":"..."}
                 {"type":"error","message":"..."}
                 {"type":"reset_ok"}
@@ -30,7 +31,9 @@ Wire format, one JSON object per line:
 
 ``context`` follows every ``final`` and every ``model_ok`` (recomputed against
 the new model's window); ``warning`` appears only once per arm, when the
-estimate first reaches ``context.warn_percent`` (default 80).
+estimate first reaches ``context.warn_percent`` (default 80). ``tool_end``: ``ms`` since the matching
+``tool_start`` (0 without one), ``preview`` the result text cut at 2000 characters ("" after an error), ``diff`` the
+unified diff of an edit (never inside ``preview``).
 
 Everything is written to stdout with an explicit flush, because the caller
 reads line by line from a pipe. Human-readable diagnostics stay on stderr.
@@ -39,8 +42,10 @@ across ``chat`` messages and is cleared only by ``reset``.
 
 Permissions: when the gate must ask, :class:`JsonlAsker` emits ``permission``
 and blocks the loop until the UI answers with ``permission_reply`` (same
-``id``). The reply is read by the reader thread, so it works while ``chat`` is
-running. Anything but ``allow_once`` / ``allow_always`` is a deny; a reply with an
+``id``). ``remember`` is what "always" stores in the allow buffer and ``remember_folder`` the folder offered
+for ``allow_always_folder`` (both "" without a buffer, e.g. ``--jsonl`` without ``--allow-buffer``; then
+"always" is an exact allow rule). The reply is read by the reader thread, so it works while ``chat`` is
+running. Anything but ``allow_once`` / ``allow_always`` / ``allow_always_folder`` is a deny; a reply with an
 unknown or already answered id gets ``error`` "unknown permission id: <id>". ``stop``,
 ``bye``, a closed stdin, or no answer within ``permissions.ask_timeout``
 seconds (default 300) deny every open question; ``stop`` (and ``bye`` during a
@@ -54,14 +59,17 @@ import json
 import queue
 import sys
 import threading
+import time
 from typing import Any, Callable, IO, Optional
 
 from ..agent import create_agent_loop
 from ..agent.context_status import switch_model
-from ..agent.gate import ALLOW_ALWAYS, ALLOW_ONCE, DENY, PermissionRequest
+from ..agent.gate import ALLOW_ALWAYS, ALLOW_ALWAYS_FOLDER, ALLOW_ONCE, DENY, MAX_DETAIL_CHARS, PermissionRequest
 
 Eof = object()
 DEFAULT_ASK_TIMEOUT = 300.0
+PREVIEW_CHARS = 2000
+ANSWERS = (ALLOW_ONCE, ALLOW_ALWAYS, ALLOW_ALWAYS_FOLDER)
 
 
 class JsonlAsker:
@@ -102,6 +110,9 @@ class JsonlAsker:
                 args=request.args,
                 rule=request.rule,
                 reason=request.reason,
+                remember=request.remember,
+                remember_folder=request.remember_folder,
+                detail_format=request.detail_format,
             )
             if not slot[0].wait(self.timeout):
                 return DENY
@@ -117,7 +128,7 @@ class JsonlAsker:
             slot = self._pending.get(request_id) if isinstance(request_id, str) else None
         if slot is None or slot[0].is_set():
             return False
-        slot[1] = decision if decision in (ALLOW_ONCE, ALLOW_ALWAYS) else DENY
+        slot[1] = decision if isinstance(decision, str) and decision in ANSWERS else DENY
         slot[0].set()
         return True
 
@@ -155,6 +166,7 @@ class JsonlBridge:
         self.loop: Any = None
         self.tokens: list[str] = []
         self._pending_context: Optional[dict] = None
+        self._tool_started: Optional[tuple[str, float]] = None  # (name, monotonic) of the running tool
         self._busy = False  # a chat request is running
         try:
             timeout = float(config.get("permissions.ask_timeout", DEFAULT_ASK_TIMEOUT))
@@ -179,6 +191,7 @@ class JsonlBridge:
         self.emit("token", text=token)
 
     def on_tool_start(self, name: str, args: dict) -> None:
+        self._tool_started = (name, time.monotonic())
         self.emit(
             "tool_start",
             name=name,
@@ -186,11 +199,14 @@ class JsonlBridge:
         )
 
     def on_tool_end(self, result: Any) -> None:
-        self.emit(
-            "tool_end",
-            ok=bool(getattr(result, "success", False)),
-            error=getattr(result, "error", None),
-        )
+        started, self._tool_started = self._tool_started, None
+        name = getattr(result, "tool_name", None) or (started[0] if started else "")
+        ms = int(round((time.monotonic() - started[1]) * 1000)) if started and started[0] == name else 0
+        error = getattr(result, "error", None)
+        ok = bool(getattr(result, "success", False))
+        preview, diff = tool_preview(getattr(result, "result", None) if ok else None)
+        extra = {"diff": diff} if diff else {}
+        self.emit("tool_end", ok=ok, error=error, name=name, ms=ms, preview=preview, **extra)
 
     def on_context(self, status: dict) -> None:
         """Keep the newest status; it is sent after ``final`` / ``model_ok``."""
@@ -366,6 +382,24 @@ class JsonlBridge:
             if not self._dispatch(item):
                 break
         return 0
+
+
+def tool_preview(value: Any) -> tuple[str, str]:
+    """(preview text cut at PREVIEW_CHARS, diff) for a tool result; a dict's ``diff`` is taken out of the preview."""
+    diff = ""
+    if isinstance(value, dict) and isinstance(value.get("diff"), str):
+        diff = value["diff"][:MAX_DETAIL_CHARS]
+        value = {k: v for k, v in value.items() if k != "diff"}
+    if value is None:
+        text = ""
+    elif isinstance(value, str):
+        text = value
+    else:
+        try:
+            text = json.dumps(value, ensure_ascii=False, default=str)
+        except (TypeError, ValueError):
+            text = str(value)
+    return text[:PREVIEW_CHARS], diff
 
 
 def force_utf8_stdio() -> None:
