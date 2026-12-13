@@ -47,6 +47,12 @@ MODES: dict[str, tuple[str, str, str, list[str]]] = {
     "web": ("rex web", "the browser UI",
             "The browser front-end of rex. It is not in this release: it is being built on branch feat/web. The "
             "command only reports its status and exits with 2.", [NONE]),
+    "llmproxy": ("rex llmproxy [--port N] [--host H]", "serve rex's models as an OpenAI-compatible endpoint",
+                 "Will make rex itself a provider: another rex, goose, opencode or a script connects to "
+                 "http://127.0.0.1:PORT/v1 and uses the models rex is configured for (kiko, direct providers, the "
+                 "Claude CLI gateway). Planned; the command only reports its status and exits with 2 (design: "
+                 "docs/design/2026-12-13-rex-llmproxy.md).",
+                 ["--port N           port to listen on", "--host H           address to bind (default 127.0.0.1)"]),
     "doctor": ("rex doctor", "which modes work on this machine and why",
                "Checks terminal, display, py-vision-free, rex.config and the backend (kiko on 127.0.0.1:4000) and "
                "prints a modes table. Never changes anything.", [NONE]),
@@ -55,7 +61,7 @@ MODES: dict[str, tuple[str, str, str, list[str]]] = {
                 "It will grow into an inventory view; the design is in progress.",
                 ["--json             machine-readable output"]),
     "help": ("rex help [MODE]", "this text, or the help of one mode",
-             "Without MODE: all modes with their status. With MODE (rt, cli, autodiscovery, wizard, ui, web, doctor, sysinfo, "
+             "Without MODE: all modes with their status. With MODE (rt, cli, autodiscovery, wizard, ui, web, llmproxy, doctor, sysinfo, "
              "help): one paragraph, the options and the status. \"rex MODE --help\" does the same; "
              "\"rex rt --help\" shows the ai-rex flags.", ["MODE               one of the words above"]),
 }

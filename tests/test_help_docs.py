@@ -13,7 +13,7 @@ from ai_runtime_rex.cli import helptext, launch
 
 ROOT = Path(__file__).resolve().parents[1]
 MODES = list(launch.STATUS)
-EXPECTED = ["rt", "cli", "autodiscovery", "wizard", "ui", "web", "doctor", "sysinfo", "help"]
+EXPECTED = ["rt", "cli", "autodiscovery", "wizard", "ui", "web", "llmproxy", "doctor", "sysinfo", "help"]
 M = launch.Machine(True, True, "test", True, "test")
 
 
@@ -27,14 +27,14 @@ def _flat(text: str) -> str:
 
 def test_the_mode_list_is_the_agreed_one():
     assert MODES == EXPECTED and list(helptext.MODES) == EXPECTED
-    assert set(launch.PLANNED) == {"autodiscovery", "wizard", "ui", "web"}
+    assert set(launch.PLANNED) == {"autodiscovery", "wizard", "ui", "web", "llmproxy"}
     assert [n for n, _, _ in launch.modes(M)] == EXPECTED
 
 
 def test_status_words():
     assert launch.STATUS["rt"] == "works" and launch.STATUS["doctor"] == "works"
     assert launch.STATUS["cli"] == "works: chat; menus partly not implemented yet"
-    for mode in ("autodiscovery", "wizard", "ui"):
+    for mode in ("autodiscovery", "wizard", "ui", "llmproxy"):
         assert launch.STATUS[mode] == launch.NOT_IMPLEMENTED
     assert launch.STATUS["web"].startswith(launch.NOT_IMPLEMENTED) and "feat/web" in launch.STATUS["web"]
 
@@ -63,6 +63,14 @@ def test_unknown_help_topic(capsys):
 def test_autodiscovery_is_planned(capsys):
     assert launch.main(["autodiscovery"]) == launch.EXIT_USAGE
     assert "rex autodiscovery: not implemented yet (planned: scans the machine" in capsys.readouterr().err
+
+
+def test_llmproxy_is_planned(capsys):
+    assert launch.main(["llmproxy"]) == launch.EXIT_USAGE
+    assert launch.main(["llmproxy", "--port", "8080"]) == launch.EXIT_USAGE
+    assert capsys.readouterr().err.strip().splitlines()[0] == (
+        "rex llmproxy: not implemented yet (planned: OpenAI-compatible proxy on --port using rex's models)")
+    assert "--port" in launch.USAGE
 
 
 def test_man_page_has_sections_every_mode_and_status():

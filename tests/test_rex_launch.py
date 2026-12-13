@@ -35,7 +35,7 @@ def test_ui_and_web_are_not_built_and_no_display_points_to_rt():
     assert got["web"] == (False, "not implemented yet in this install (being built on branch feat/web)")
     assert _modes(_m())["ui"] == (False, "not implemented yet")
     assert _modes(_m())["wizard"] == (False, "not implemented yet") and _modes(_m())["doctor"][0] is True
-    assert list(_modes(_m())) == ["rt", "cli", "autodiscovery", "wizard", "ui", "web", "doctor", "sysinfo", "help"]
+    assert list(_modes(_m())) == ["rt", "cli", "autodiscovery", "wizard", "ui", "web", "llmproxy", "doctor", "sysinfo", "help"]
 
 
 @pytest.mark.parametrize("env,platform,present", [
@@ -135,7 +135,7 @@ def test_wizard_message_is_exact(capsys):
 
 def test_doctor_and_help_list_the_same_modes_rows():
     rows = launch.mode_lines(_m(terminal=False))
-    assert [r.split()[1] for r in rows] == ["rt", "cli", "autodiscovery", "wizard", "ui", "web", "doctor", "sysinfo", "help"]
+    assert [r.split()[1] for r in rows] == ["rt", "cli", "autodiscovery", "wizard", "ui", "web", "llmproxy", "doctor", "sysinfo", "help"]
     text = "\n".join(launch.doctor_lines(_m(terminal=False), {}, "", lambda u: (True, "x")))
     assert all(r in text for r in rows)
     assert "rex wizard no: not implemented yet" in text and "rex doctor works" in text

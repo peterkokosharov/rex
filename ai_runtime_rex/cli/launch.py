@@ -4,7 +4,7 @@
 # Licensed under MIT License
 """The ``rex`` command: one name for every mode. ``rex rt`` = the rexlib prompt, ``rex rt ARGS`` = ai-rex,
 ``rex cli`` (the terminal UI; needs a terminal and py-vision-free, else a clear error), ``rex ui`` and ``rex web``
-(planned, "not implemented yet"), ``rex wizard`` (planned), ``rex doctor`` (which modes work here and why), ``rex sysinfo`` (where this rex runs: ``rexlib.container`` with sources; ``--json``), ``rex`` /
+(planned, "not implemented yet"), ``rex wizard`` and ``rex llmproxy`` (planned), ``rex doctor`` (which modes work here and why), ``rex sysinfo`` (where this rex runs: ``rexlib.container`` with sources; ``--json``), ``rex`` /
 ``rex help [MODE]`` / ``rex MODE --help`` (help for every mode, with its status).
 
 The launchers ``rex`` / ``rex.cmd`` send a bare ``rt`` to ``python -m ai_runtime_rex.rt``, ``rt ARGS`` straight to
@@ -23,20 +23,21 @@ from typing import Callable, Mapping, Optional, TextIO
 
 from . import paths
 
-USAGE = ("usage: rex [help [MODE] | rt [ARGS] | cli | autodiscovery | wizard | ui | web | doctor |"
+USAGE = ("usage: rex [help [MODE] | rt [ARGS] | cli | autodiscovery | wizard | ui | web | llmproxy [--port N] [--host H] | doctor |"
          " sysinfo [--json] | --version]")
 NOT_IMPLEMENTED = "not implemented yet"  # one text for every planned mode that is not built
 PLANNED = {"autodiscovery": "scans the machine (tools, Java/Python/IDE versions, databases, containers, kiko and its models), "
                          "saves the result, says what is missing; feeds rex wizard",
            "wizard": "first-run setup - backend, model, shell, keys", "ui": "the desktop window",
-           "web": "the browser UI; being built on branch feat/web, not in this install"}
+           "web": "the browser UI; being built on branch feat/web, not in this install",
+           "llmproxy": "OpenAI-compatible proxy on --port using rex's models"}
 # The honest status of every mode, one text each: rex help, the man page, README.md and docs/WINDOWS.md repeat it
 # (tests/test_help_docs.py keeps them equal to this table).
 STATUS = {"rt": "works",
           "cli": "works: chat; menus partly not implemented yet",
           "autodiscovery": NOT_IMPLEMENTED, "wizard": NOT_IMPLEMENTED, "ui": NOT_IMPLEMENTED,
           "web": NOT_IMPLEMENTED + " in this release; being built on branch feat/web",
-          "doctor": "works",
+          "llmproxy": NOT_IMPLEMENTED, "doctor": "works",
           "sysinfo": "works; will grow into an inventory view (design in progress)",
           "help": "works"}
 TUI_AVAILABLE = True  # the terminal UI (rex cli); hidden in 0.4.0, reopened 2026-12-13 (owner decision)
@@ -103,6 +104,7 @@ def modes(m: Machine) -> list[tuple[str, bool, str]]:
             ("autodiscovery", False, NOT_IMPLEMENTED), ("wizard", False, NOT_IMPLEMENTED),
             ("ui", False, ui_why),
             ("web", False, NOT_IMPLEMENTED + " in this install (being built on branch feat/web)"),
+            ("llmproxy", False, NOT_IMPLEMENTED),
             ("doctor", True, "this report"), ("sysinfo", True, "where this rex runs"),
             ("help", True, "this text")]
 
