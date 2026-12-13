@@ -77,11 +77,30 @@ class GatewayHandler(BaseHTTPRequestHandler):
 
     def _send_json(self, status: int, body: dict[str, Any]) -> None:
         data = json.dumps(body).encode("utf-8")
+        if status >= 400 and self.command == "POST" and not getattr(self, "_body_read", True):
+            self._discard_body()
         self.send_response(status)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(data)))
+        if self.close_connection:
+            self.send_header("Connection", "close")
         self.end_headers()
         self.wfile.write(data)
+
+    def _discard_body(self) -> None:
+        """An error answered before the body was read: read the body (at most MAX_BODY) and close afterwards. An
+        unread body makes the close reset the connection on Windows before the client reads the answer."""
+        self._body_read = True
+        self.close_connection = True
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            return
+        if 0 < length <= MAX_BODY:
+            try:
+                self.rfile.read(length)
+            except OSError:
+                pass
 
     def _check_request(self, started: float) -> bool:
         """Host and token checks for every request; sends the error itself."""
@@ -125,6 +144,7 @@ class GatewayHandler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:  # noqa: N802
         started = time.monotonic()
+        self._body_read = False  # per request: one handler serves every request of a keep-alive connection
         if not self._check_request(started):
             return
         path = self.path.split("?", 1)[0].rstrip("/")
@@ -168,6 +188,7 @@ class GatewayHandler(BaseHTTPRequestHandler):
             raise GatewayError(400, "invalid Content-Length", INVALID_REQUEST)
         if length <= 0 or length > MAX_BODY:
             raise GatewayError(400, "missing or too large request body", INVALID_REQUEST)
+        self._body_read = True
         try:
             req = json.loads(self.rfile.read(length).decode("utf-8"))
         except (UnicodeDecodeError, json.JSONDecodeError):

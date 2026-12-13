@@ -625,3 +625,19 @@ def test_resolve_token_new_env_name_wins_and_old_name_falls_back():
     assert gw.resolve_token(None, None, both) == "new"
     assert gw.resolve_token(None, None, {"REX_GATEWAY_TOKEN": "old"}) == "old"
     assert gw.resolve_token(None, None, {}) is None
+
+
+@pytest.mark.parametrize("ctype", ["text/plain", None])
+def test_early_errors_still_reach_the_client_with_a_large_body(server, ctype):
+    """An error sent before the body is read (415, 401, 403) used to leave the body unread; on Windows the
+    close then resets the connection and the client sees no answer (flaky test_post_requires_json_content_type).
+    The server reads the body (bounded) and closes after the answer."""
+    hdrs = {"Host": "127.0.0.1"}
+    if ctype:
+        hdrs["Content-Type"] = ctype
+    big = b"x" * (2 * 1024 * 1024)
+    for _ in range(5):
+        status, data = _raw(server, "POST", "/v1/chat/completions", hdrs, big)
+        assert status == 415 and b"application/json" in data
+    status, _ = _raw(server, "POST", "/v1/chat/completions", {"Host": "evil.example"}, big)
+    assert status == 403
