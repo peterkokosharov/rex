@@ -26,7 +26,10 @@ ALLOWED = {
 def _tracked() -> list[str]:
     out = subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True, timeout=60,
                          stdin=subprocess.DEVNULL, check=True).stdout
-    return [f for f in out.splitlines() if Path(f).suffix in SUFFIXES and not f.startswith(("tests/", "docs/"))]
+    # vendor/inventory: unmodified machine-inventory (pinned); its catalog lists well-known system folders such as
+    # /Library/Java/JavaVirtualMachines/<jdk>/Contents/Home and /home/linuxbrew, which are not user paths.
+    return [f for f in out.splitlines() if Path(f).suffix in SUFFIXES
+            and not f.startswith(("tests/", "docs/", "vendor/inventory/"))]
 
 
 def test_no_user_specific_paths_in_source():
