@@ -68,6 +68,8 @@ class _Job:
 class GatewayHandler(BaseHTTPRequestHandler):
     server_version = "claude-cli-gateway/1"
     timeout = 30  # seconds a client may stall while sending (also bounds an error drain)
+    # The timeout is per socket operation, so a slow client can still hold a thread longer; acceptable because the
+    # gateway binds 127.0.0.1 only (local clients).
     # Set on the server instance: default_model, claude_bin, timeout, runner.
 
     def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
