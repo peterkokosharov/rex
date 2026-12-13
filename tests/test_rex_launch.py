@@ -149,3 +149,10 @@ def test_repl_doctor_lists_the_modes(monkeypatch, capsys):
     assert repl_commands._cmd_doctor(Config({}), {}) == 0
     out = capsys.readouterr().out
     assert "modes:" in out and "rex wizard" in out and "rex doctor works" in out
+
+
+def test_show_config_has_a_short_timeout_and_no_orphan():
+    from ai_runtime_rex.appkit import backend
+    rows, error = backend.show_config(timeout=0.01)  # Python needs longer to start: the child is killed
+    assert rows == {} and error.startswith("timed out")
+    assert launch.show_config is backend.show_config and backend.show_config.__defaults__ == (10.0,)

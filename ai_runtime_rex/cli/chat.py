@@ -26,6 +26,9 @@ from .launch import KIKO_HINT
 ALLOW_ONCE, ALLOW_SESSION, DENY = "allow_once", "allow_always", "deny"
 PERMISSION_BUTTONS = [("~D~eny", PERMISSION_DENY), ("Allow ~o~nce", PERMISSION_ALLOW),
                       ("Allow for ~s~ession", Command.OK)]
+# "Allow for session" is the toolkit's Command.OK: the box has no button of its own for it. That is safe only because
+# the box is built with default_command=None (a msgbox): Enter / Space never fall through to OK, so a session-wide
+# allow needs a deliberate click or the hot key. Keep it so; anything not listed in ANSWERS is a deny.
 ANSWERS = {PERMISSION_ALLOW: ALLOW_ONCE, Command.OK: ALLOW_SESSION}  # everything else is a deny
 STATE_WIDTH = 14
 SUMMARY_KEYS = ("command", "path", "file_path", "pattern", "query", "url", "operation")

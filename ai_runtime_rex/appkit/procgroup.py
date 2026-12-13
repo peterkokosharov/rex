@@ -7,7 +7,9 @@
 Windows: no console window for the child (``CREATE_NO_WINDOW``), its own process group, and a job object with
 ``KILL_ON_JOB_CLOSE``: when the UI process ends for any reason (crash, closed window, kill) Windows closes the job
 handle and kills the child and everything it started. POSIX: the child is a new session; ``kill_group`` sends
-SIGKILL to the whole group. Any failure to build the job falls back to ``taskkill /T`` in ``kill_group``.
+SIGKILL to the whole group. POSIX has no job object, so a UI that is killed outright leaves no kill switch: the
+engine child ends by itself when its stdin reaches EOF (the pipe closes with the UI), and a ``--show-config`` child
+ends on its own within its timeout. Any failure to build the job falls back to ``taskkill /T`` in ``kill_group``.
 """
 
 from __future__ import annotations

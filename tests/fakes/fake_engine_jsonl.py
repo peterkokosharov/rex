@@ -33,7 +33,7 @@ def log(obj):
 
 
 def emit(type_, /, **fields):
-    sys.stdout.write(json.dumps({"type": type_, **fields}) + "\n")
+    sys.stdout.write(json.dumps({"type": type_, **fields}, ensure_ascii=False) + "\n")
     sys.stdout.flush()
 
 
@@ -95,6 +95,8 @@ def turn(text):
 
 
 def main():
+    for stream in (sys.stdin, sys.stdout, sys.stderr):  # as the real bridge: UTF-8, not the Windows ANSI code page
+        stream.reconfigure(encoding="utf-8", errors="replace")
     log({"pid": os.getpid(), "argv": sys.argv[1:]})
     if os.environ.get("FAKE_ENGINE_DIE") == "1":
         sys.stderr.write("ValueError: liteLLM.api_key is not set in the configuration\n")

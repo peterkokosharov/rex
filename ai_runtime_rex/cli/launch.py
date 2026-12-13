@@ -21,6 +21,8 @@ import sys
 from dataclasses import dataclass
 from typing import Callable, Mapping, Optional, TextIO
 
+from ai_runtime_rex.appkit.backend import display_url, probe, show_config  # UI-neutral; re-exported here
+
 from . import paths
 
 USAGE = ("usage: rex [help [MODE] | rt [ARGS] | cli | autodiscovery | wizard | ui | web | llmproxy [--port N] [--host H] |"
@@ -119,57 +121,6 @@ def version() -> str:
 def help_text(m: Machine) -> str:
     from . import helptext
     return helptext.overview(m, version())
-
-
-def show_config(timeout: float = 60.0) -> tuple[dict[str, str], str]:
-    """Rows of ``ai-rex --show-config`` (first word -> rest of the row) and an error text ('' when it ran)."""
-    try:
-        r = subprocess.run([sys.executable, "-P", "-m", "runtime", "--show-config"], stdin=subprocess.DEVNULL,
-                           capture_output=True, text=True, timeout=timeout)
-    except (OSError, subprocess.SubprocessError) as exc:
-        return {}, str(exc)
-    rows: dict[str, str] = {}
-    for line in r.stdout.splitlines():
-        parts = line.strip().split(None, 1)
-        if line.startswith("  ") and len(parts) == 2:
-            rows.setdefault(parts[0], parts[1])
-    return rows, ("" if r.returncode == 0 else (r.stderr.strip() or f"exit code {r.returncode}"))
-
-
-def display_url(url: str) -> str:
-    """URL for printing: scheme://host:port/path only (no user:password@, no query or fragment)."""
-    from urllib.parse import urlsplit
-    try:
-        u = urlsplit(url)
-        host = u.hostname or ""
-        port = u.port
-    except ValueError:
-        return url.rpartition("@")[2] if "@" in url else url
-    if not u.scheme or not host:
-        return url.rpartition("@")[2] if "@" in url else url
-    host = f"[{host}]" if ":" in host else host
-    return f"{u.scheme}://{host}{f':{port}' if port is not None else ''}{u.path}"
-
-
-def probe(base_url: str, timeout: float = 3.0) -> tuple[bool, str]:
-    """(reachable, detail) for ``<base_url without /v1>/health``. Any HTTP answer counts: a server is there."""
-    import urllib.error
-    import urllib.request
-    from urllib.parse import urlsplit
-    u = urlsplit(base_url)
-    if u.scheme not in ("http", "https") or not u.netloc:
-        return False, f"{display_url(base_url)!r} is not an http(s) URL"
-    path = u.path.rstrip("/").removesuffix("/v1")
-    url = display_url(f"{u.scheme}://{u.netloc}{path}/health")  # /health needs no credentials; never print them
-    local = (u.hostname or "") in ("localhost", "::1") or (u.hostname or "").startswith("127.")
-    opener = urllib.request.build_opener(*([urllib.request.ProxyHandler({})] if local else []))
-    try:
-        with opener.open(url, timeout=timeout) as resp:
-            return True, f"HTTP {resp.status} from {url}"
-    except urllib.error.HTTPError as exc:
-        return True, f"HTTP {exc.code} from {url}, the server answers"
-    except (OSError, ValueError) as exc:
-        return False, f"{url}: {getattr(exc, 'reason', exc)}"
 
 
 def _row(name: str, ok: bool, why: str) -> str:
