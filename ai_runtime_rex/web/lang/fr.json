@@ -28,6 +28,7 @@
  "permHidden": "contient des caractères cachés, des lettres de droite à gauche ou des lettres sosies (affichés comme badges)",
  "permLong": "la commande est plus longue que ce qui est affiché : elle ne peut qu'être refusée",
  "permCmdName": "le nom de la commande n'est pas de l'ASCII simple",
+ "permLongCmd": "commande longue : {lines} lignes, {chars} caractères, {parts} segments - la lire entièrement avant d'autoriser",
  "permMore": "{n} autres en attente",
  "diagramRendering": "dessin du diagramme...",
  "diagramFailed": "diagramme non dessiné : {error}",

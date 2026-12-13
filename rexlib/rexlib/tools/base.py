@@ -8,12 +8,34 @@
 from __future__ import annotations
 
 import json
+import re
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from typing import Any
 
 
 INTERNAL_ARGS = ("_role", "_agent_id")   # the only keys the app adds; every other key is the model's and is shown
+
+
+_BLANK_LINES_RE = re.compile(r"\n(?:[ \t\r]*\n){3,}")
+_BLANKS_RE = re.compile(r"[ \t]{40,}")
+
+
+def _lines_badge(m: re.Match[str]) -> str:
+    return f"\n⟦{m.group(0).count(chr(10)) - 1} blank lines⟧\n"
+
+
+def _blanks_badge(m: re.Match[str]) -> str:
+    run = m.group(0)
+    return f"⟦{len(run)} {'spaces' if set(run) == {' '} else 'blanks'}⟧"
+
+
+def collapse_padding(text: str) -> tuple[str, bool]:
+    """``text`` with every run of 3 or more blank lines and of 40 or more spaces / tabs replaced by a visible badge
+    (``⟦400 blank lines⟧``, ``⟦15000 spaces⟧``): padding must not push a command out of sight in a scrolling box.
+    True when something was replaced."""
+    out = _BLANKS_RE.sub(_blanks_badge, _BLANK_LINES_RE.sub(_lines_badge, text))
+    return out, out != text
 
 
 def _clip(text: Any, limit: int = 200) -> str:
@@ -47,7 +69,8 @@ def default_describe(name: str, args: dict[str, Any]) -> tuple[str, str]:
     args = {k: v for k, v in args.items() if k not in INTERNAL_ARGS}
     if name == "bash":
         command = str(args.get("command", ""))
-        summary = "bash: " + _clip(command.splitlines()[0] if command else "", 120)
+        first = collapse_padding(command.splitlines()[0] if command else "")[0]   # collapse BEFORE the clip: true sizes
+        summary = "bash: " + _clip(first, 120)
         detail = command
         cwd = args.get("cwd")
         if cwd not in (None, "", "."):

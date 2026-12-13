@@ -27,6 +27,8 @@ from __future__ import annotations
 import re
 import unicodedata
 
+from ..tools.base import collapse_padding  # noqa: F401  (re-exported: the one implementation lives in rexlib)
+
 BADGE = "⟦U+"
 # Invisible although not Cf: combining grapheme joiner, Hangul fillers, braille blank, variation selectors, tags.
 _INVISIBLE = frozenset({0x034F, 0x115F, 0x1160, 0x3164, 0x2800}) | set(range(0xFE00, 0xFE10)) | set(
@@ -200,24 +202,3 @@ def reveal(text: str, strict: bool = False) -> tuple[str, bool]:
         else:
             out.append(ch)
     return "".join(out), found
-
-
-_BLANK_LINES_RE = re.compile(r"\n(?:[ \t\r]*\n){3,}")
-_BLANKS_RE = re.compile(r"[ \t]{40,}")
-
-
-def _lines_badge(m: re.Match[str]) -> str:
-    return f"\n⟦{m.group(0).count(chr(10)) - 1} blank lines⟧\n"
-
-
-def _blanks_badge(m: re.Match[str]) -> str:
-    run = m.group(0)
-    return f"⟦{len(run)} {'spaces' if set(run) == {' '} else 'blanks'}⟧"
-
-
-def collapse_padding(text: str) -> tuple[str, bool]:
-    """``text`` with every run of 3 or more blank lines and of 40 or more spaces / tabs replaced by a visible badge
-    (``⟦400 blank lines⟧``, ``⟦15000 spaces⟧``): padding must not push a command out of sight in a scrolling box.
-    True when something was replaced."""
-    out = _BLANKS_RE.sub(_blanks_badge, _BLANK_LINES_RE.sub(_lines_badge, text))
-    return out, out != text

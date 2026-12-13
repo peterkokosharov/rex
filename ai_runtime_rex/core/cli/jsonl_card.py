@@ -19,6 +19,8 @@ detail and args as they are, with these flags (each only present when true):
   they are shown as visible badges such as ``⟦U+202E⟧`` in summary and detail (``\\n`` and ``\\t`` and a ``\\r``
   before ``\\n`` stay);
 * ``nonascii_command`` (soft): the command name (first word of a pipeline segment) of a raw card is not ASCII;
+* ``long_command`` (with ``command_lines`` / ``command_chars`` / ``command_segments``): the command has more than 20
+  lines, 2000 characters or 10 segments (pipes counted): the page shows the counts next to Allow;
 * ``truncated``: for EVERY tool, the card does not show all of the content: a cut marker of any kind in the
   detail (``... (truncated)``, ``... N more lines``, ...), ANY string argument (any key, any depth) that summary +
   detail do not show exactly, or a true boolean / non-zero number whose name and value are not shown; the page then offers Deny only, and the server refuses an allow answer.
@@ -34,6 +36,7 @@ from typing import Any
 
 from ai_runtime_rex.textmask import mask_deep, mask_text
 from .jsonl_reveal import BADGE, collapse_padding, nonascii_command_name, reveal
+from .jsonl_segments import Command, analyse, last_segment
 
 SHELL_TOOLS = frozenset({"bash", "git"})   # tools whose arguments are a command line that will run
 COMMAND_KEYS = ("command", "cmd", "script", "code", "input", "argv", "query", "sql", "shell", "exec")
@@ -135,21 +138,28 @@ def truncated(summary: str, detail: str, args: dict[str, Any]) -> bool:
     return any(k not in both or json.dumps(v) not in both for k, v in _scalars(args))
 
 
-_SEGMENT_SPLIT_RE = re.compile(r"\n|;|&&|\|\|")
+LONG_LINES, LONG_CHARS, LONG_PARTS = 20, 2000, 10     # a command above any of these is flagged ``long_command``
 
 
-def _last_command_note(summary: str, command: str) -> str:
-    """``summary`` plus the last command of a multi-command text when the summary does not show it."""
-    parts = [p.strip() for p in _SEGMENT_SPLIT_RE.split(command) if p.strip()]
-    if len(parts) < 2 or parts[-1] in summary:
+def _structure_note(summary: str, cmd: Command) -> str:
+    """``summary`` plus the structure of a multi-segment command: always the counts, and the last non-trivial
+    segment that differs from the first (never judged by what the summary already contains)."""
+    if len(cmd.segments) < 2:
         return summary
-    missing = sum(1 for p in parts if p not in summary)
-    return f"{summary} ... ⟦+{missing} more: {parts[-1][:100]}⟧"
+    note = f" ... ⟦+{cmd.parts - 1} more segments, {cmd.lines} lines, {cmd.chars} chars⟧"
+    last = collapse_padding(last_segment(cmd))[0]
+    if last:
+        note += " ... " + (last if len(last) <= 100 else last[:100] + "...")
+    return summary + note
+
+
+def _is_long(cmd: Command) -> bool:
+    return cmd.lines > LONG_LINES or cmd.chars > LONG_CHARS or cmd.parts > LONG_PARTS
 
 
 def approval_card(tool: str, summary: str, detail: str, args: dict[str, Any]) -> dict[str, Any]:
     """The text fields of a ``permission`` event (summary, detail, args and the flags of the module docstring)."""
-    flags: dict[str, bool] = {}
+    flags: dict[str, Any] = {}
     raw = runs_something(tool, args)
     if raw:
         secret = mask_text(summary) != summary or mask_text(detail) != detail or mask_deep(args) != args
@@ -165,8 +175,12 @@ def approval_card(tool: str, summary: str, detail: str, args: dict[str, Any]) ->
         flags["nonascii_command"] = True
     summary, pad_summary = collapse_padding(summary)
     detail, pad_detail = collapse_padding(detail)
-    if raw:
-        summary = _last_command_note(summary, collapse_padding(command_text(args))[0])
+    if raw and command_text(args):
+        cmd = analyse(command_text(args))
+        summary = _structure_note(summary, cmd)
+        if _is_long(cmd):
+            flags.update(long_command=True, command_lines=cmd.lines, command_chars=cmd.chars,
+                         command_segments=cmd.parts)
     summary, hid_summary = reveal(summary, raw)
     detail, hid_detail = reveal(detail, raw)
     if pad_summary or pad_detail or hid_summary or hid_detail or BADGE in summary or BADGE in detail:

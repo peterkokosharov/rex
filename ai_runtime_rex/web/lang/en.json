@@ -29,6 +29,7 @@
  "permHidden": "contains hidden characters, right-to-left letters or look-alike letters (shown as badges)",
  "permLong": "the command is longer than shown: it can only be denied",
  "permCmdName": "the command name is not plain ASCII",
+ "permLongCmd": "long command: {lines} lines, {chars} chars, {parts} segments - read it fully before allowing",
  "permMore": "{n} more waiting",
  "diagramRendering": "drawing the diagram...",
  "diagramFailed": "diagram not drawn: {error}",
