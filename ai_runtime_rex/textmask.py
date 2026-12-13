@@ -12,13 +12,13 @@ single-quoted Python reprs), ``Authorization: <scheme> <value>``, a bare ``Beare
 user:pass``, ``mysql -pPASS``, PEM private-key blocks, well-known token shapes and URL credentials. Names are judged
 by :func:`is_secret_key`. A guard rail, not a guarantee.
 
-One rule for shell text (an approval card must never hide what a command does): a masked span is one value - a
-single word of :data:`SHELL_VALUE` or one closed quoted string - and it never contains a shell metacharacter
-(``; & | < > ( ) ` $`` or a newline). When a candidate span contains one, it is NOT masked: a visible leak is better
-than a hidden command. An unclosed quote is not masked either.
+One rule for shell text (an approval card must never hide what a command does): a masked span is ONE word - a
+:data:`SHELL_VALUE` or the inside of a closed quoted string - with no shell metacharacter (``; & | < > ( ) ` $``),
+whitespace, quote, backslash or newline, and no ``/..``. When a candidate span breaks the rule it is NOT masked: a
+visible leak (e.g. a secret with a space) is better than a hidden command. An unclosed quote is not masked either.
 
 Cost: every pattern is linear in the input (no nested or unbounded lazy scans); the client checks of ``-u`` and
-``-p`` use sorted positions. Long text is masked in pieces of at most CHUNK characters, cut at a line end.
+``-p`` use sorted positions. Long text is masked in pieces of about CHUNK characters, never cut inside a word.
 """
 
 from __future__ import annotations
@@ -35,10 +35,10 @@ SECRET_WORDS = {
 _SECRET_SUFFIXES = ("password", "passwd", "secret", "token", "apikey")
 MASK = "***"
 CHUNK = 16 * 1024
-SHELL_META = frozenset(";&|<>()`$\n")
+SHELL_META = frozenset(";&|<>()`$\n \t'\"\\")  # also whitespace, quotes, backslash (round 5)
 
 # The shared value classes: one shell word, or one closed quoted string (escape-aware); an unclosed quote is no value.
-SHELL_VALUE = r"[^\s;&|<>()`$\"']+"
+SHELL_VALUE = r"[^\s;&|<>()`$\"'\\]+"
 _DQ = r"\"(?:[^\"\\\n]|\\.)*\""
 _SQ = r"'[^'\n]*'"
 _VALUE = f"(?:{_DQ}|{_SQ}|{SHELL_VALUE})"
@@ -48,7 +48,7 @@ _NAME = r"[A-Za-z_][A-Za-z0-9_.-]{0,100}"
 _URL_USERINFO_RE = re.compile(r"(?<![A-Za-z0-9+.-])([A-Za-z][A-Za-z0-9+.-]{0,30}://)([^/@\s;&|<>()`$\"']+)@")
 # NAME=value / NAME: value at a line start (also "export NAME=", a diff line's +/-/space marker): one value only.
 _ASSIGN_RE = re.compile(r"(?m)^([+\- ]?[ \t]*(?:export[ \t]+)?)(" + _NAME + r")([ \t]*[=:][ \t]*)(" + _VALUE + ")")
-_INLINE_RE = re.compile(r"(?<![A-Za-z0-9_.-])([A-Za-z_][A-Za-z0-9_]{0,100})=(" + _VALUE + ")")
+_INLINE_RE = re.compile(r"(?<![A-Za-z0-9_./-])([A-Za-z_][A-Za-z0-9_]{0,100})=(" + _VALUE + ")")
 # "name": "value" (JSON), \"name\": \"value\" (JSON inside a JSON string), 'name': 'value' (Python repr).
 _JSON_PAIR_RE = re.compile(r'"(' + _NAME + r')"([ \t]*:[ \t]*)"((?:[^"\\\n]|\\.)*)"')
 _ESCAPED_PAIR_RE = re.compile(r'\\"(' + _NAME + r')\\"([ \t]*:[ \t]*)\\"((?:[^"\\\n]|\\[^"\n])*)\\"')
@@ -68,7 +68,7 @@ _PEM_RE = re.compile(r"(-----BEGIN [A-Z0-9 ]{0,40}PRIVATE KEY-----)(\r?\n(?:[A-Z
 _TOKEN_RE = re.compile(r"\b(?:sk-[A-Za-z0-9_-]{16,}|gh[opsur]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}"
                        r"|xox[abprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|[sr]k_(?:live|test)_[A-Za-z0-9]{16,}"
                        r"|AIza[0-9A-Za-z_-]{35}|glpat-[A-Za-z0-9_-]{20,}|hf_[A-Za-z0-9]{30,}"
-                       r"|eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,})")
+                       r"|(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{8,4000}\.[A-Za-z0-9_-]{8,4000}\.[A-Za-z0-9_-]{8,4000})")
 # -u user:pass (HTTP clients only) and -pPASS (mysql only): the client word must be in the same command.
 _USERPASS_RE = re.compile(r"(?<!\S)(-u|--user)([ \t]+|=)?(?:([\"'])([^\"'\n:]{1,200}):([^\"'\n]*)\3"
                           r"|([^\s:;&|<>()`$\"']{1,200}):(" + SHELL_VALUE + "))")
@@ -76,6 +76,7 @@ _MYSQL_P_RE = re.compile(r"(?<!\S)-p(" + SHELL_VALUE + ")")
 _HTTP_CLIENT_RE = re.compile(r"(?i)\b(?:curl|wget|aria2c|https?)\b")
 _MYSQL_RE = re.compile(r"(?i)\bmysql\w{0,20}\b")
 _COMMAND_END_RE = re.compile(r"[\n;&|]")
+_BREAK_RE = re.compile(r"[\s;&|]")
 
 
 def is_secret_key(name: str) -> bool:
@@ -95,8 +96,10 @@ def is_secret_key(name: str) -> bool:
 
 
 def clean(span: str) -> bool:
-    """True when ``span`` may be masked: it holds no shell metacharacter (the one rule of this module)."""
-    return not any(c in SHELL_META for c in span)
+    """True when ``span`` may be masked (the one rule of this module): it is a single word without a shell
+    metacharacter, whitespace, quote or backslash (bash may split or join what a regex thinks is one quoted value),
+    and it holds no ``/..`` (a path, not a secret)."""
+    return not any(c in SHELL_META for c in span) and "/.." not in span
 
 
 def _value(value: str) -> str:
@@ -192,12 +195,25 @@ def _mask_piece(text: str) -> str:
     return mask_url_credentials(text)
 
 
+def _cut(text: str, start: int) -> int:
+    """Where the piece that starts at ``start`` ends: after a line end in its second half, else after the last
+    whitespace or ; & |, else at the end of the run of other characters (a cut never splits a word, so a secret
+    is never cut in two)."""
+    lo, hi = start + CHUNK // 2, start + CHUNK
+    cut = text.rfind("\n", lo, hi)
+    if cut == -1:
+        cut = max(text.rfind(c, lo, hi) for c in " \t;&|")
+    if cut == -1:
+        m = _BREAK_RE.search(text, hi)
+        cut = m.start() if m else len(text) - 1
+    return cut + 1
+
+
 def _pieces(text: str) -> list[str]:
-    """``text`` cut into pieces of at most CHUNK characters, each ending at a line end where one is near."""
+    """``text`` cut into pieces of about CHUNK characters (see :func:`_cut`)."""
     out, start = [], 0
     while len(text) - start > CHUNK:
-        cut = text.rfind("\n", start + CHUNK // 2, start + CHUNK)
-        cut = cut + 1 if cut != -1 else start + CHUNK
+        cut = _cut(text, start)
         out.append(text[start:cut])
         start = cut
     out.append(text[start:])
