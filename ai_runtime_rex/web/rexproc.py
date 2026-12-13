@@ -316,24 +316,51 @@ class RexProcess:
                                          stderr=subprocess.PIPE, **kw)
         except OSError as exc:
             raise RexError("rex could not be started: %s" % exc.strerror) from None
-        # Windows: one job per child (review M-c). Its grandchildren join it; stop() terminates the job, and when
-        # rex web itself dies the handle closes and KILL_ON_JOB_CLOSE ends the whole tree.
+        self._job: Any = None
         try:
-            self._job = new_job() if os.name == "nt" else None
+            if os.name == "nt":
+                self._join_job_and_resume()
+        except Exception:
+            self._abort_start()       # a suspended child never stays behind, whatever went wrong
+            raise
+        self._out = threading.Thread(target=self._read_stdout, daemon=True)
+        self._err = threading.Thread(target=self._read_stderr, daemon=True)
+        self._out.start()
+        self._err.start()
+
+    def _join_job_and_resume(self) -> None:
+        """Windows: one job per child (review M-c). Its grandchildren join it; stop() terminates the job, and when
+        rex web itself dies the handle closes and KILL_ON_JOB_CLOSE ends the whole tree. The child is still
+        suspended here: if it joins neither its own job nor the shared one it is never resumed (round 6: no silent
+        unjobbed child), and a child that will not resume is an error."""
+        try:
+            self._job = new_job()
         except (OSError, ValueError, AttributeError):
             self._job = None          # no own job: the shared one below still ends the tree with rex web
         if self._job is not None and not assign_job(self.proc, self._job):
             _close_job(self._job)     # nested jobs forbidden here: fall back to the shared job
             self._job = None
-        if self._job is None:
-            assign_job(self.proc)
-        if os.name == "nt" and not resume_process(self.proc):
-            _kill_tree(self.proc)
+        if self._job is None and not assign_job(self.proc):
+            raise RexError("rex could not be started: the child could not join a job object")
+        if not resume_process(self.proc):
             raise RexError("rex could not be started: the suspended process did not resume")
-        self._out = threading.Thread(target=self._read_stdout, daemon=True)
-        self._err = threading.Thread(target=self._read_stderr, daemon=True)
-        self._out.start()
-        self._err.start()
+
+    def _abort_start(self) -> None:
+        """Start failed after the process existed: kill it, close its job and its three pipes."""
+        _kill_tree(self.proc)
+        if self._job is not None:
+            _close_job(self._job, terminate=True)
+            self._job = None
+        for pipe in (self.proc.stdin, self.proc.stdout, self.proc.stderr):
+            try:
+                if pipe is not None:
+                    pipe.close()
+            except (OSError, ValueError):
+                pass
+        try:
+            self.proc.wait(timeout=5)
+        except (OSError, subprocess.SubprocessError):
+            pass
 
     @property
     def pid(self) -> int:

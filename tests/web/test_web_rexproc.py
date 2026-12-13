@@ -190,3 +190,60 @@ def test_child_stderr_and_stray_stdout_are_masked():
 def test_models_key_rule(endpoint, env, want):
     """Review L2: /api/models sends the key the child would use, and never over non-loopback http."""
     assert rexproc.models_key(endpoint, env) == want
+
+
+# ---------- round 6: a suspended child never stays behind, never runs unjobbed ----------
+
+def _start_sleeper(monkeypatch, tmp_path, **patches):
+    created = []
+    real_popen = subprocess.Popen
+
+    def spy(*args, **kwargs):
+        proc = real_popen(*args, **kwargs)
+        created.append(proc)
+        return proc
+    monkeypatch.setattr(rexproc.subprocess, "Popen", spy)
+    for name, value in patches.items():
+        monkeypatch.setattr(rexproc, name, value)
+    env = dict(os.environ)
+    argv = [sys.executable, "-c", "import time; time.sleep(60)"]
+    with pytest.raises(RexError) as info:
+        rexproc.RexProcess(argv, env, str(tmp_path), lambda event: None)
+    return created[0], info.value
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows job object")
+def test_a_child_that_joins_no_job_is_killed_and_never_resumed(monkeypatch, tmp_path):
+    resumed = []
+    proc, error = _start_sleeper(monkeypatch, tmp_path, assign_job=lambda *a, **k: False,
+                                 resume_process=lambda p: resumed.append(p) or True)
+    assert "job object" in str(error) and resumed == []
+    assert proc.wait(10) is not None
+    assert proc.stdin.closed and proc.stdout.closed and proc.stderr.closed
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows job object")
+def test_a_failed_resume_closes_the_job_and_the_pipes(monkeypatch, tmp_path):
+    closed = []
+    real_close = rexproc._close_job
+    monkeypatch.setattr(rexproc, "_close_job", lambda job, terminate=False: (closed.append(terminate),
+                                                                          real_close(job, terminate))[1])
+    proc, error = _start_sleeper(monkeypatch, tmp_path, resume_process=lambda p: False)
+    assert "did not resume" in str(error)
+    assert proc.wait(10) is not None
+    assert proc.stdin.closed and proc.stdout.closed and proc.stderr.closed
+    assert closed == [] or closed[-1] is True   # an own job is closed with terminate (none: nested jobs forbidden)
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows job object")
+def test_any_exception_before_resume_kills_the_child_and_is_raised(monkeypatch, tmp_path):
+    def boom(proc, job=None):
+        raise ZeroDivisionError("boom")
+    created = []
+    real_popen = subprocess.Popen
+    monkeypatch.setattr(rexproc.subprocess, "Popen", lambda *a, **k: created.append(real_popen(*a, **k)) or created[-1])
+    monkeypatch.setattr(rexproc, "assign_job", boom)
+    with pytest.raises(ZeroDivisionError):
+        rexproc.RexProcess([sys.executable, "-c", "import time; time.sleep(60)"], dict(os.environ), str(tmp_path),
+                           lambda event: None)
+    assert created[0].wait(10) is not None

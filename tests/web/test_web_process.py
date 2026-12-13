@@ -170,9 +170,14 @@ def test_a_failing_job_creation_falls_back_to_the_shared_job(monkeypatch):
         return
     calls = []
 
-    def broken():
-        raise OSError(5, "access denied")
-    real_assign = rexproc.assign_job
+    real_new, real_assign = rexproc.new_job, rexproc.assign_job
+    first = []
+
+    def broken():   # the child's own job fails; the shared job (created next) works
+        if not first:
+            first.append(1)
+            raise OSError(5, "access denied")
+        return real_new()
     monkeypatch.setattr(rexproc, "new_job", broken)
     monkeypatch.setattr(rexproc, "assign_job", lambda proc, job=None: calls.append(job) or real_assign(proc, job))
     rex = RexProcess([sys.executable, "-c", "import time; time.sleep(30)"], dict(os.environ), os.getcwd(), lambda e: 0)
