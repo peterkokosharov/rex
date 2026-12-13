@@ -197,3 +197,24 @@ def test_a_tool_row_shows_a_short_form_and_keeps_the_full_arguments():
 
 def test_manual_has_the_tool_row_order_step():
     assert "before the text that follows" in MANUAL and "fileops read notes.txt" in MANUAL
+
+
+# ---- 11. Enter sends, Shift+Enter is a new line ----
+def test_enter_sends_and_shift_enter_is_a_new_line():
+    fn = func_body(APP, "inputKey")
+    assert 'e.key !== "Enter"' in fn or 'e.key === "Enter"' in fn
+    assert "isComposing" in fn and "229" in fn and "shiftKey" in fn and "send()" in fn
+    assert "inputKey" in APP.split("function inputKey")[1] and 'addEventListener("keydown", inputKey)' in APP
+
+
+def test_an_empty_prompt_is_not_sent_and_enter_never_answers_a_card():
+    assert "!text.trim()" in func_body(APP, "send")
+    assert "denyOldest" not in func_body(APP, "inputKey") and "rexAnswer" not in func_body(APP, "inputKey")
+
+
+def test_the_hint_and_the_manual_say_enter_sends():
+    for lang in LANGS:
+        data = json.loads((WEB / "lang" / f"{lang}.json").read_text(encoding="utf-8"))
+        hint = data["placeholder"]
+        assert "Shift" in hint and "Ctrl+Enter" not in hint, lang
+    assert "Shift+Enter" in MANUAL
