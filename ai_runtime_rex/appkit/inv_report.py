@@ -113,7 +113,8 @@ def report_lines(snap: dict, section: Optional[str] = None) -> list[str]:
     lines: list[str] = []
     if want("machine"):
         lines += _machine_lines(snap)
-    found = [t for t in snap.get("tools", []) if t.get("found") and t.get("path")]
+    found = [t for t in snap.get("tools", []) if t.get("found") and t.get("path")
+             and not (t["name"] == "wsl-distro" and (snap.get("containers") or {}).get("wsl"))]  # shown as the wsl list
     for name, title, _ in GROUPS:
         if not want(name):
             continue

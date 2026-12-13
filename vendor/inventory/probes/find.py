@@ -125,8 +125,9 @@ def _from_tools_folder(spec: ToolSpec, env: Env, out: _Collector) -> None:
         if not env.is_dir(folder) or not any(
                 fnmatch.fnmatchcase(posixpath.basename(norm(folder)).lower(), p) for p in patterns):
             continue
-        for rel_path in spec.tools_rel:
-            hit = _existing(env, f"{norm(folder)}/{rel_path}")
+        word = {"windows": "windows", "linux": "linux", "darwin": "macosx"}.get(env.system, "")
+        for rel_path in spec.tools_rel:      # a portable server folder ships launchers for every OS: take ours
+            hit = _existing(env, f"{norm(folder)}/{rel_path}") if word in rel_path or not word else None
             if hit:
                 out.add(hit, "tools-folder")
         for rel in ("bin/", ""):
