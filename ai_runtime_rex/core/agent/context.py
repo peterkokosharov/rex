@@ -91,6 +91,9 @@ def overhead_tokens(system_prompt: str | None, tool_schemas: Optional[Sequence[A
 
 def _window_from_config(model: str, config: Any) -> int:
     """``models.<name>.context_window``, then ``agent.context_window``, then ``agent.context_windows``; 0 = none."""
+    flag = _positive_int(config.get("cli.context_window"))  # the --context flag wins over everything
+    if flag:
+        return flag
     models = config.get("models")
     if isinstance(models, dict) and model:
         for key in (model, str(model).lower()):

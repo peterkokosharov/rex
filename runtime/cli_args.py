@@ -13,6 +13,7 @@ import argparse
 from pathlib import Path
 
 import ai_runtime_rex.core as runtimelib
+from ai_runtime_rex.core.agent.cli_hints import positive_tokens
 
 
 def create_parser() -> argparse.ArgumentParser:
@@ -60,6 +61,8 @@ def _add_request_flags(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--profile", action="append", default=[], metavar="LAYERS",
                         help="Instruction layers, e.g. programming/java (repeatable or comma-separated; 'auto' = "
                              "detect from the workspace (default), 'base' = base layer only; env AI_REX_PROFILE)")
+    parser.add_argument("--context", type=positive_tokens, default=None, metavar="N",
+                        help="Context window of the model in tokens (beats endpoint, table and config)")
     parser.add_argument("--max-tokens", type=int, default=None, help="Maximum answer tokens")
     parser.add_argument("--temperature", type=float, default=None, help="Sampling temperature")
     parser.add_argument("--timeout", type=float, default=None, help="HTTP timeout in seconds (env AI_REX_TIMEOUT, default 600)")
