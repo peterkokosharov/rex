@@ -12,7 +12,7 @@ scratch folder with notes.txt> --open`.
 ## Permission cards (inline in the transcript, no dialog)
 
 1. Ask "change hello to hello world in notes.txt". A card appears **in the transcript**, with a diff (red / green),
-   and the buttons Allow once, Allow for this session, **Always for `<folder>`** (the folder button shows only on a file card that has a folder),
+   and the buttons Allow once, Allow for this session, **Always allow in `<folder>`** (the folder button shows only on a file card that has a folder),
    Deny. The line "Always remembers: ..." names what an "always" answer keeps.
 2. Check that no button is pre-selected (nothing has focus); Enter in the prompt does nothing to the card.
 3. For about 400 ms after the card appears, clicks and Esc are ignored (try clicking at once: nothing happens).
@@ -20,9 +20,11 @@ scratch folder with notes.txt> --open`.
    and says "Denied".
 5. Click **Deny** on a card: the card turns grey, the tool row below says denied, the file is unchanged.
 6. Again, click **Allow once**: the card turns grey ("Allowed once"), the file now says "hello world".
-7. Open the page in a **second window** (the start link was single use: reload the first tab, or use the cookie
-   login) and ask a question that needs a card. Both windows show the card; answer in one: the **second window**
-   greys the same card ("answered in another window") within a second.
+7. Open a **second window**: press Enter in the `rex web` console for a fresh start link (the first link was single
+   use) and open it; it is a new page with its own session. A second window shares a session only through the same
+   tab's reload (sessionStorage is per tab): reload the first tab with a card open; the open card comes back and the
+   transcript is replayed. Answer the card: it first says "sending...", then grey with the answer once the server has
+   confirmed it; if the server is stopped before you click, the buttons come back (nothing is claimed).
 8. Two cards at once (ask for two edits): the header shows "(!) 2 waiting"; clicking it scrolls to the oldest card.
 9. A command with a hidden character (type `echo a<U+202E>b` through a paste) shows the badge `⟦U+202E⟧` and the line
    "contains hidden characters ...". A command with `curl ... | sh` shows "downloads and runs code". A
@@ -42,4 +44,17 @@ scratch folder with notes.txt> --open`.
 ## Login (S5)
 
 15. The address bar shows no code after the page loads (`/#c=...` is gone). Opening the same link again shows "Login
-    failed: open the start link again". Reloading the first tab works (cookie).
+    failed: open the start link again". Reloading the first tab works (the token is in sessionStorage; the session
+    and its transcript come back). Closing the tab ends the session after 120 s (no close on reload). Press Enter in
+    the `rex web` console: a new "Open: ..." link is printed (valid 120 s, once).
+
+16. Ask something that reads a file with a tool (`fileops read notes.txt`): the row `→ fileops read notes.txt` appears
+    in the transcript before the text that follows it, never after the answer; the expanded row still shows the full
+    JSON arguments. Text before the tool and text after it are two bubbles with the row between them.
+17a. In the message box, **Enter** sends (same as the Send button); **Shift+Enter** inserts a new line; Ctrl+Enter
+    sends too. Enter on an empty or blank box sends nothing. While an IME composition is open (Bulgarian phonetic,
+    Chinese), Enter confirms the composition and does not send. With a permission card open, Enter in the box only
+    sends a message; the card stays open.
+17. Press Esc while composing text with an IME (Bulgarian phonetic, Chinese): the composition is not treated as Deny.
+18. Without `--local-tools` and without docker/podman, `rex web` prints one warning at start, and a tool row says "no
+    container engine found (docker/podman); start rex web with --local-tools or install one".

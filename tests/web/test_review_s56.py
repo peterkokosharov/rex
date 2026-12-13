@@ -218,3 +218,33 @@ def test_the_hint_and_the_manual_say_enter_sends():
         hint = data["placeholder"]
         assert "Shift" in hint and "Ctrl+Enter" not in hint, lang
     assert "Shift+Enter" in MANUAL
+
+
+# ---- 12. one round button inside the prompt box: Send, or Stop while busy ----
+HTML = (WEB / "static" / "index.html").read_text(encoding="utf-8")
+CSS = (WEB / "static" / "style.css").read_text(encoding="utf-8")
+
+
+def test_the_prompt_box_holds_one_round_button_and_no_separate_stop():
+    assert re.search(r'class="composer".*<textarea id="input".*<button id="send"', HTML, re.S)
+    assert 'id="stop"' not in HTML and "<svg" in HTML
+    assert ".composer" in CSS and "border-radius: 50%" in CSS and "position: absolute" in CSS
+
+
+def test_the_button_turns_into_stop_while_busy():
+    status = func_body(APP, "setStatus")
+    assert "busy" in status and "aria-label" in status and 't("stop")' in status and 't("send")' in status
+    assert re.search(r'\$\("send"\)\.addEventListener\("click", \(\) => \(busy \? stop\(\) : send\(\)\)\)', APP)
+    assert '$("stop")' not in APP
+
+
+def test_escape_stops_a_busy_run_only_when_no_card_is_open():
+    keys = func_body(APP, "keys")
+    assert keys.index("denyOldest") < keys.index("stop()") and "pendingCount()" in keys.split("stop()")[0]
+
+
+def test_aria_labels_exist_in_every_language_and_manual_has_the_step():
+    for lang in LANGS:
+        data = json.loads((WEB / "lang" / f"{lang}.json").read_text(encoding="utf-8"))
+        assert data["send"] and data["stop"] and "Alt-S" in data["keys"] and "Alt-T" in data["keys"], lang
+    assert "round button" in MANUAL
