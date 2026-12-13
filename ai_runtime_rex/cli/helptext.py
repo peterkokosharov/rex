@@ -52,13 +52,19 @@ MODES: dict[str, tuple[str, str, str, list[str]]] = {
                  "http://127.0.0.1:PORT/v1 and uses the models rex is configured for (kiko, direct providers, the "
                  "Claude CLI gateway). Planned; the command only reports its status and exits with 2 (design: "
                  "docs/design/2026-12-13-rex-llmproxy.md).",
-                 ["--port N           port to listen on", "--host H           address to bind (default 127.0.0.1)"]),
+                 ["--port N           port to listen on", "--host H           address to bind (default 127.0.0.1)",
+                  "--no-auth          no token; only with a loopback --host",
+                  "--show-token       print the token and exit (the only way to see it)"]),
     "mcp-server": ("rex mcp-server [--port N] [--stdio]", "serve rex's tools to any MCP client",
                    "Will expose the tools rex has (read, search, and with explicit flags write and shell, all inside "
                    "rex's guard) as an MCP server over stdio or on --port, for Claude Code, goose or another rex. "
                    "Planned; the command only reports its status and exits with 2 (design: "
                    "docs/design/2026-12-13-rex-mcp-server.md).",
-                   ["--port N           listen on 127.0.0.1:N (HTTP)", "--stdio            talk over standard input/output"]),
+                   ["--port N           listen on 127.0.0.1:N (HTTP)", "--stdio            talk over standard input/output",
+                    "--allow-network    also webfetch and websearch (default: read-only file tools)",
+                    "--allow-write      also write and edit (refused on a network address)",
+                    "--allow-shell      also bash and git (refused on a network address)",
+                    "--no-auth, --show-token   as in rex llmproxy"]),
     "doctor": ("rex doctor", "which modes work on this machine and why",
                "Checks terminal, display, py-vision-free, rex.config and the backend (kiko on 127.0.0.1:4000) and "
                "prints a modes table. Never changes anything.", [NONE]),

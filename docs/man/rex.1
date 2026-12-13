@@ -121,5 +121,18 @@ rex rt \-i "hello"    # one question, like: ai-rex \-i hello
 rex doctor            # which modes work here
 rex sysinfo \-\-json   # machine-readable
 .fi
+.SH SECURITY
+Planned for
+.B rex llmproxy
+and
+.BR "rex mcp\-server" :
+by default they listen on 127.0.0.1 and require a token, created on first start in the state/ folder (user-only
+permissions) and printed only by
+.BR \-\-show\-token .
+.B \-\-no\-auth
+is accepted only with a loopback address. A network address (\-\-host 0.0.0.0) always requires the token, sent as
+"Authorization: Bearer TOKEN"; rex has no TLS, so use an SSH tunnel or a TLS reverse proxy. mcp\-server offers read\-only
+file tools unless \-\-allow\-network, \-\-allow\-write or \-\-allow\-shell is given; write and shell are refused on a
+network address. Anyone with the token can use your keys (llmproxy) or your files (mcp\-server); it is not encrypted on the wire.
 .SH SEE ALSO
 ai-rex(1), docs/AI-REX.md, docs/WINDOWS.md, README.md in the ai-rex folder.

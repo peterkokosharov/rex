@@ -46,6 +46,24 @@ Windows, [docs/WINDOWS.md](docs/WINDOWS.md).
 | sysinfo | where this rex runs | works; will grow into an inventory view (design in progress) | `rex sysinfo [--json]` |
 | help | this text, or the help of one mode | works | `rex help [MODE]` |
 
+## Serving rex to other programs (planned: llmproxy and mcp-server)
+
+Both modes are not built yet; this is what they will do and what you must know. Designs:
+[llmproxy](docs/design/2026-12-13-rex-llmproxy.md), [mcp-server](docs/design/2026-12-13-rex-mcp-server.md).
+
+- **Local use (default).** `rex llmproxy --port 4500` serves your models on `http://127.0.0.1:4500/v1`; `rex mcp-server
+  --stdio` (or `--port N`) serves your tools. Both listen on this computer only and ask for a token. The token is made
+  on first start and kept in rex's `state/` folder (readable by you only); `rex llmproxy --show-token` is the one
+  command that prints it. `--no-auth` switches the token off, and is accepted ONLY with a local address.
+- **Use from another computer.** `--host 0.0.0.0` (or a network address) always needs the token; the client sends
+  `Authorization: Bearer <token>`. There is no encryption in rex itself: use an SSH tunnel
+  (`ssh -L 4500:127.0.0.1:4500 host`, and keep rex on 127.0.0.1) or a reverse proxy with TLS.
+- **Risks, in plain words.** Whoever has the token uses your model keys (llmproxy: your money and quota) or your files
+  (mcp-server). Over plain HTTP the token and your prompts can be read on the network. mcp-server offers read-only
+  file tools by default; writing and running commands need `--allow-write` / `--allow-shell`, are refused over a
+  network address, and still pass rex's own permission rules (a question that rex would ask you is answered "no").
+  Never share a token in chat or mail; delete the file in `state/` to change it.
+
 ## What works today
 
 - **`ai-rex` command:** interactive REPL, one-shot runs and unix pipes (`-i`, `-f`, stdin), configured by flags and
