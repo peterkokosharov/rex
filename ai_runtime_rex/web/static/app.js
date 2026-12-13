@@ -6,13 +6,14 @@
 // Input goes to the server by POST; everything rex says comes back over one event stream (SSE).
 
 import { renderMarkdown, codeBlock, setImageHook } from "./markdown.js";
-import { buildPermissionCard, markDone, pendingCards, denyOldest, buildToolRow, finishToolRow, fillDiff } from "./cards.js";
+import { buildPermissionCard, markDone, markSending, markFailed, pendingCards, denyOldest, buildToolRow, finishToolRow, fillDiff } from "./cards.js";
 
 let TOKEN = "";          // the API token, kept in memory only (login below)
 const $ = (id) => document.getElementById(id);
 const LANGS = ["en", "bg", "de", "fr", "ru", "zh"];
 
-let sid = null;          // this page's session (its own rex process)
+let sid = sessionStorage.getItem("rexweb.sid");   // this page's session (its own rex process); kept for a reload
+let split = false;       // a tool row ended the text bubble of this turn
 let es = null;           // EventSource
 let running = false;     // rex is up (after "ready")
 let busy = false;        // a chat request is running
@@ -156,15 +157,28 @@ function showCard(ev) {
 
 async function answerCard(id, decision) {
   const card = cards.get(id);
-  if (card) markDone(card, decision, t, true);     // one answer per card; the server refuses a second one anyway
+  if (card) markSending(card, t);                  // final text only from permission_done (the server's word)
+  const r = await post("permission", { sid, id, decision });
+  if (!r.ok && card) {
+    if (r.status === 409) closeCard(id, "ended");   // "no such question": nothing to retry
+    else markFailed(card);                         // not delivered: the buttons come back
+  }
   updateWaiting(); setStatus();
-  await post("permission", { sid, id, decision });
 }
 
 function closeCard(id, decision) {                 // answered in another window, or rex ended
   const card = cards.get(id);
   if (card) markDone(card, decision, t, false);
   updateWaiting();
+}
+
+// A tool row is next: the text so far is complete, later text starts a new bubble below the row.
+function endSegment() {
+  if (!current) return;
+  current.node.classList.remove("streaming");
+  current.node.classList.add("md");
+  renderAnswer(current.node, current.text);
+  current = null; split = true;
 }
 
 function endCards() { for (const c of pendingCards($("log"))) markDone(c, "ended", t, false); updateWaiting(); }
@@ -174,8 +188,10 @@ function setStatus() {
   const state = !running ? (starting ? "starting" : "off") : (busy || pendingCount() ? "busy" : "idle");
   $("dot").className = "dot " + (state === "starting" ? "busy" : state);
   $("status").textContent = sid ? t("status_" + state) : t("status_off");
-  $("send").disabled = busy;
-  $("stop").disabled = !busy;
+  const go = $("send");                       // one round button in the prompt box: Send, Stop while a run is busy
+  go.classList.toggle("busy", busy);
+  go.setAttribute("aria-label", busy ? t("stop") : t("send"));
+  go.title = busy ? t("stop") : t("send");
   $("reset").disabled = !running || busy;
   const changed = startedWith && (startedWith.endpoint !== $("endpoint").value.trim() || startedWith.workspace !== $("workspace").value.trim());
   $("start").textContent = startedWith ? t("restart") : t("start");
@@ -208,20 +224,26 @@ function onEvent(ev) {
       if (nearBottom()) current.node.scrollIntoView({ block: "end" });
       break;
     case "final": {
-      const node = current ? current.node : add(el("div", "block assistant"));
-      node.classList.remove("streaming");
-      node.classList.add("md");
-      renderAnswer(node, String(ev.text || (current && current.text) || ""));
-      current = null;
+      // After a tool row the earlier text is already shown in its own bubbles: show only the last piece.
+      const own = current ? current.text : "";
+      if (!(split && !current)) {
+        const node = current ? current.node : add(el("div", "block assistant"));
+        node.classList.remove("streaming");
+        node.classList.add("md");
+        renderAnswer(node, split ? own : String(ev.text || own));
+      }
+      current = null; split = false;
       busy = false;
       break;
     }
     case "error":
       if (current) { current.node.classList.remove("streaming"); current = null; }
+      split = false;
       sys(t("error", { message: ev.message || "" }), "err");
       busy = false;
       break;
     case "tool_start":
+      endSegment();
       toolRow = add(buildToolRow(ev, t));              // one collapsible row in the transcript
       break;
     case "tool_end":
@@ -242,7 +264,7 @@ function onEvent(ev) {
     case "bye":
     case "exit":
       if (running || ev.type === "exit") sys(ev.type === "exit" ? t("exit", { code: ev.code }) : t("bye"));
-      running = false; starting = false; busy = false; current = null; toolRow = null; endCards();
+      running = false; starting = false; busy = false; current = null; split = false; toolRow = null; endCards();
       if (ev.type === "exit" && ev.code) togglePane(true);   // why it ended is in the stderr lines
       break;
     case "web":
@@ -258,7 +280,11 @@ function openStream() {
   if (es) return;
   es = new EventSource("/api/events?sid=" + encodeURIComponent(sid));
   es.onmessage = (m) => { try { onEvent(JSON.parse(m.data)); } catch (e) { console.error("rex web: bad event", e); } };
-  es.onerror = () => { if (es && es.readyState === EventSource.CLOSED) { es = null; running = false; setStatus(); } };
+  es.onerror = () => {
+    if (es && es.readyState === EventSource.CLOSED) {      // the session is gone (closed or reaped): forget it
+      es = null; running = false; sid = null; sessionStorage.removeItem("rexweb.sid"); setStatus();
+    }
+  };
 }
 
 // ---- actions ---------------------------------------------------------------------------------------------
@@ -267,7 +293,7 @@ async function start() {
   const body = { sid, endpoint: $("endpoint").value.trim(), model: getModel(), workspace: $("workspace").value.trim() };
   running = false; starting = true; setStatus();
   const r = await post("start", body);
-  if (r.data && r.data.sid) { sid = r.data.sid; openStream(); }
+  if (r.data && r.data.sid) { sid = r.data.sid; sessionStorage.setItem("rexweb.sid", sid); openStream(); }
   if (!r.ok) {   // with a session the reason also arrives as an event: show it once
     starting = false; waitingText = null;
     if (!(r.data && r.data.sid)) sys(t("failed", { message: (r.data && r.data.error) || r.status }), "err");
@@ -331,23 +357,46 @@ async function loadModels() {
     data.error ? "err" : "");
 }
 
+// Enter sends (like the Send button), Shift+Enter is a new line, Ctrl+Enter sends too; nothing during an IME
+// composition. It never touches a permission card (cards answer only by their own buttons and Esc).
+function inputKey(e) {
+  if (e.key !== "Enter" || e.isComposing || e.keyCode === 229) return;
+  if (e.shiftKey && !e.ctrlKey) return;               // a new line
+  e.preventDefault();
+  send();                                             // send() ignores an empty or blank prompt
+}
+
 // ---- wiring ----------------------------------------------------------------------------------------------
 function keys(e) {
-  if (e.key === "Escape" && denyOldest($("log"))) { e.preventDefault(); setStatus(); return; }   // Esc = Deny (after the grace)
+  if (e.key === "Escape" && !e.isComposing && e.keyCode !== 229) {
+    if (denyOldest($("log"))) { e.preventDefault(); setStatus(); return; }   // Esc = Deny (after the grace)
+    if (busy && !pendingCount()) { e.preventDefault(); stop(); return; }        // no card open: Esc stops the run
+  }
   if (!e.altKey || e.ctrlKey || e.metaKey) return;
   const k = e.key.toLowerCase();
   const act = { s: send, t: stop, r: reset, e: () => $("endpoint").focus(), m: () => ($("model").value === "" ? $("modelcustom") : $("model")).focus(), w: () => $("workspace").focus() }[k];
   if (act) { e.preventDefault(); act(); }
 }
 
-// ---- login: the start link has a one-time code in the fragment (#c=...); a reload has only the cookie ------------
+// ---- login: the start link has a one-time code in the fragment (#c=...); a reload uses the token kept in
+// sessionStorage (per origin including the port; the cookie never gives the token back) ------------------------------
 async function login() {
   const m = /^#c=([A-Za-z0-9_-]+)$/.exec(location.hash);
   history.replaceState(null, "", "/");   // the code is single use: do not leave it in the address bar or the history
+  if (!m) {
+    TOKEN = sessionStorage.getItem("rexweb.token") || "";
+    if (TOKEN) { try { const r = await fetch("/api/state", { headers: { "X-Rex-Token": TOKEN } }); if (r.ok) return true; } catch (e) { /* gone */ } }
+    sessionStorage.removeItem("rexweb.token"); sessionStorage.removeItem("rexweb.sid"); sid = null; TOKEN = "";
+    return false;
+  }
   try {
     const r = await fetch("/api/login", { method: "POST", headers: { "Content-Type": "application/json" },
-                                          body: JSON.stringify(m ? { code: m[1] } : {}) });
-    if (r.ok) { TOKEN = (await r.json()).token || ""; return TOKEN !== ""; }
+                                          body: JSON.stringify({ code: m[1] }) });
+    if (r.ok) {
+      TOKEN = (await r.json()).token || "";
+      if (TOKEN) { sessionStorage.setItem("rexweb.token", TOKEN); sessionStorage.removeItem("rexweb.sid"); sid = null; }   // a new login = a new page
+      return TOKEN !== "";
+    }
   } catch (e) { /* server gone */ }
   return false;
 }
@@ -364,8 +413,7 @@ async function init() {
   fillModels([], state.model || "");
   $("workspace").value = state.workspace || "";
   await loadLang(pickLang(state.language));
-  $("send").addEventListener("click", send);
-  $("stop").addEventListener("click", stop);
+  $("send").addEventListener("click", () => (busy ? stop() : send()));
   $("reset").addEventListener("click", reset);
   $("start").addEventListener("click", start);
   $("getmodels").addEventListener("click", loadModels);
@@ -377,11 +425,10 @@ async function init() {
   $("model").addEventListener("change", () => { showCustom(); if ($("model").value !== "") modelChanged(); });
   $("modelcustom").addEventListener("change", modelChanged);
   for (const id of ["endpoint", "workspace"]) $(id).addEventListener("input", setStatus);
-  $("input").addEventListener("keydown", (e) => { if (e.key === "Enter" && e.ctrlKey) { e.preventDefault(); send(); } });
+  $("input").addEventListener("keydown", inputKey);
   document.addEventListener("keydown", keys);
-  window.addEventListener("pagehide", () => {
-    if (sid) fetch("/api/close", { method: "POST", keepalive: true, headers: { "Content-Type": "application/json", "X-Rex-Token": TOKEN }, body: JSON.stringify({ sid }) });
-  });
+  // No close when the page is hidden or left (that happens on a reload too): a page that is really gone is closed by the server after 120 s.
+  if (sid) { startedWith = { endpoint: $("endpoint").value.trim(), workspace: $("workspace").value.trim() }; openStream(); }   // a reload: replay
   setStatus();
   $("input").focus();
 }

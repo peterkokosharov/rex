@@ -9,13 +9,13 @@ Safety gates (every request):
 - Host must be exactly 127.0.0.1:<port> or localhost:<port> (no DNS rebinding);
 - an Origin header, when sent, must be this server's own;
 - login: the start link carries a ONE-TIME CODE in the URL fragment (`/#c=<code>`, 120 s, single use; a fragment is
-  never sent to a server or written to a log). The page posts it to `/api/login` and gets the token (kept in page
-  memory) plus an HttpOnly SameSite=Strict cookie that holds a separate random secret, not the token. A reload posts
-  to `/api/login` without a code: the cookie alone returns the token. The page itself holds no secret;
+  never sent to a server or written to a log). The page posts it to `/api/login` and gets the token (kept in
+  sessionStorage, per origin incl. port, so a reload survives) plus an HttpOnly SameSite=Strict cookie that holds a
+  separate random secret, not the token; the cookie never returns the token. The page itself holds no secret;
 - POST routes need the token in the X-Rex-Token header (a page on another local port cannot set it without a
   CORS preflight, which is never answered);
 - GET routes that a browser loads by itself (event stream, images) accept the cookie secret or the token header.
-  The cookie unlocks nothing else.
+  The cookie unlocks nothing else. A fresh start link: press Enter in the console of ``rex web``.
 
 One rex process per browser session: the page asks for a session id (POST /api/start) and gets its own rex.
 A session whose page has been gone for SESSION_IDLE seconds is closed.
@@ -25,6 +25,7 @@ import json
 import logging
 import os
 import secrets
+import shutil
 import socket
 import sys
 import threading
@@ -62,6 +63,7 @@ MAX_SESSIONS = 8
 CODE_TTL = 120               # seconds a one-time login code is valid
 MODELS_TIMEOUT = 8
 MODELS_MAX = 2 * 1024 * 1024
+NO_ENGINE = "no container engine found (docker/podman); start rex web with --local-tools or install one"
 DECISIONS = ("allow_once", "allow_always", "allow_always_folder", "deny")
 
 CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; "
@@ -70,6 +72,20 @@ CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'se
 
 def _eq(a: Any, b: Any) -> bool:
     return isinstance(a, str) and isinstance(b, str) and hmac.compare_digest(a.encode(), b.encode())
+
+
+def _has_engine() -> bool:
+    return any(shutil.which(n) for n in ("docker", "podman"))
+
+
+def _engine_missing(error: Any) -> bool:
+    """A tool error that comes from a container engine that is not installed (not a failing command)."""
+    return isinstance(error, str) and "container engine call failed" in error and not _has_engine()
+
+
+def engine_warning(cfg: Any) -> Optional[str]:
+    """A start-up warning when tools would need a container engine that is not on PATH."""
+    return None if cfg.local_tools or _has_engine() else "warning: " + NO_ENGINE
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -109,6 +125,8 @@ class Session:
     def push(self, event: dict[str, Any]) -> None:
         with self.cond:
             t = event.get("type")
+            if t == "tool_end" and _engine_missing(event.get("error")):
+                event = dict(event, error=NO_ENGINE)
             if t == "permission" and isinstance(event.get("id"), str):
                 self.pending.add(event["id"])
                 if event.get("truncated") or event.get("deny_only"):
@@ -209,6 +227,7 @@ class Session:
             self.pending.discard(pid)
             self.deny_only.discard(pid)
         if not self.send({"type": "permission_reply", "id": pid, "decision": decision}):
+            self.push({"type": "permission_done", "id": pid, "decision": "ended"})   # rex is gone: close the card
             return "not running"
         self.push({"type": "permission_done", "id": pid, "decision": decision})   # every window closes its card
         return None

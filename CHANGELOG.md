@@ -8,6 +8,13 @@ Licensed under MIT License
 
 ## Unreleased
 
+**rex web review fixes (S5/S6).** The login cookie no longer returns the API token (the page keeps it in sessionStorage);
+permission cards say "sending..." until the server confirms and come back on a failed send; a reload keeps the session
+(no close on page hide, 120 s idle reaper); Enter in the `rex web` console prints a fresh start link; Enter sends and
+Shift+Enter is a new line; one round Send/Stop button inside the prompt box (Esc also stops a busy run when no card is
+open); tool rows appear in event order and show `fileops read notes.txt`; a missing docker/podman gives one clear line
+and a start warning; the page icon is now our own T-rex (`scripts/make_web_icon.py`, stdlib only).
+
 **Security manager (SM design steps 1-4).** A tool call is an `Action` checked by `SecurityManager`; bash parts that
 run git outside a local allow-list (push, fetch, pull, send-pack, subtree, remote update, aliases, `git config`) are
 denied by default in every mode, and an opaque command word or script file is never auto-allowed. The opt-in is an

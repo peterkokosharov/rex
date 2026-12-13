@@ -24,11 +24,21 @@ from typing import Any, Callable, Mapping, Optional, TextIO
 
 from ai_runtime_rex.web import __version__, config
 from ai_runtime_rex.web.rexproc import RexError, check_endpoint
-from ai_runtime_rex.web.server import WebServer
+from ai_runtime_rex.web.server import WebServer, engine_warning
+
+
+EPILOG = "The start link works once for 120 s. Press Enter in this console for a fresh link."
+
+
+def watch_console(srv: WebServer, stdin: TextIO, out: TextIO) -> None:
+    """Every line (Enter) typed in the console prints a fresh start link; ends at end of input."""
+    for _ in stdin:
+        print("Open: %s" % srv.start_link(), file=out, flush=True)
 
 
 def parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
-    ap = argparse.ArgumentParser(prog="rex web", description="rex web: the browser UI of rex (127.0.0.1 only)")
+    ap = argparse.ArgumentParser(prog="rex web", description="rex web: the browser UI of rex (127.0.0.1 only)",
+                                 epilog=EPILOG)
     ap.add_argument("--port", help="port on 127.0.0.1 (default 4100; 0 = any free port)")
     ap.add_argument("--workspace", help="folder rex works in (absolute; default: the current folder)")
     ap.add_argument("--model", help="model for new chats (default: rex's own)")
@@ -92,6 +102,12 @@ def serve(cfg: config.Config, wanted_open: bool, out: TextIO,
     print("Open: %s" % link, file=out, flush=True)
     if not srv.merman:
         print("merman-cli not found: mermaid blocks stay as code (set MERMAN_HOME or PATH)", file=out)
+    warn = engine_warning(cfg)
+    if warn:
+        print("rex web: " + warn, file=out)
+    if sys.stdin is not None and sys.stdin.isatty():
+        print("(press Enter for a fresh link)", file=out, flush=True)
+        threading.Thread(target=watch_console, args=(srv, sys.stdin, out), daemon=True).start()
     open_browser(link, wanted_open)
     _on_signals(srv)
     if ready is not None:

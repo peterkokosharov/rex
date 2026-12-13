@@ -84,7 +84,7 @@ export function buildPermissionCard(ev, ctx) {
   setTimeout(() => { for (const b of made) if (!card.classList.contains("done")) b.disabled = false; }, GRACE_MS);
   card.appendChild(row);
   card.rexAnswer = (decision) => {
-    if (card.classList.contains("done") || ctx.now() - card.rexShownAt < GRACE_MS) return false;   // one answer, not early
+    if (card.classList.contains("done") || card.rexSending || ctx.now() - card.rexShownAt < GRACE_MS) return false;   // one answer, not early
     card.rexHere = true;
     ctx.answer(ev.id, decision);
     return true;
@@ -92,11 +92,29 @@ export function buildPermissionCard(ev, ctx) {
   return card;
 }
 
+// The answer is on its way: no second click, a grey "sending..." line. The final text comes only from the server
+// (``permission_done``), so a card never claims a decision rex has not got.
+export function markSending(card, t) {
+  if (card.classList.contains("done")) return;
+  card.rexSending = true;
+  for (const b of card.querySelectorAll("button")) b.disabled = true;
+  if (!card.querySelector(".sending")) card.appendChild(el("div", "answered sending", t("cardSending")));
+}
+
+// The POST failed: the card is open again (buttons back, the line gone).
+export function markFailed(card) {
+  if (card.classList.contains("done")) return;
+  card.rexSending = false;
+  card.rexHere = false;
+  for (const b of card.querySelectorAll("button")) b.disabled = false;
+  for (const n of card.querySelectorAll(".sending")) n.remove();
+}
+
 // The card is over: its buttons go, a grey line says how it ended. ``here`` = answered in this window.
 export function markDone(card, decision, t, here) {
   if (card.classList.contains("done")) return;
   card.classList.add("done");
-  for (const b of card.querySelectorAll("button")) b.remove();
+  for (const b of card.querySelectorAll("button, .sending")) b.remove();
   const answer = t(ANSWER_KEYS[decision] || "answeredDeny");
   const note = here || card.rexHere || decision === "ended" ? answer : t("answeredElsewhere", { answer });
   card.appendChild(el("div", "answered", note));
@@ -114,6 +132,10 @@ export function denyOldest(root) {
 function shortArgs(ev) {
   const a = ev.args || {};
   let s = typeof a.command === "string" ? a.command.split("\n")[0] : "";
+  if (!s && typeof a.operation === "string") {          // file tools: "read notes.txt"
+    const target = [a.path, a.file, a.file_path].find((v) => typeof v === "string");
+    s = [a.operation, target].filter(Boolean).join(" ");
+  }
   if (!s) { try { s = JSON.stringify(a); } catch (e) { s = ""; } }
   return s.length > 120 ? s.slice(0, 120) + "..." : (s === "{}" ? "" : s);
 }

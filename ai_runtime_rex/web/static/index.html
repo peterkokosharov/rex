@@ -37,10 +37,14 @@
 </section>
 <footer>
   <button id="plus" type="button" class="plus" aria-pressed="false" data-st="paneToggle" title="Tools">+</button>
-  <textarea id="input" rows="3" data-sp="placeholder" placeholder="Message"></textarea>
+  <div class="composer">
+    <textarea id="input" rows="3" data-sp="placeholder" placeholder="Message"></textarea>
+    <button id="send" type="button" class="go" aria-label="Send" title="Send">
+      <svg class="i-send" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 19V6M6 11l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <svg class="i-stop" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></svg>
+    </button>
+  </div>
   <div class="buttons">
-    <button id="send" type="button" data-s="send">Send</button>
-    <button id="stop" type="button" data-s="stop">Stop</button>
     <button id="reset" type="button" data-s="reset">Reset</button>
   </div>
 </footer>

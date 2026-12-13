@@ -10,8 +10,9 @@ Safety gates (every request):
 - ``Transfer-Encoding`` is refused (411); bodies are JSON objects of at most MAX_BODY bytes;
 - login (S5): the start link carries a one-time code in the URL fragment (`/#c=<code>`, 120 s, single use). The page
   (public, no secret in it) posts it to `/api/login` and gets the token for its memory plus an HttpOnly
-  SameSite=Strict cookie holding a separate random secret, not the token. A reload posts to `/api/login` without a
-  code: the cookie alone returns the token. Neither the code nor the token is ever logged;
+  SameSite=Strict cookie holding a separate random secret, not the token. The page keeps the token in sessionStorage
+  (per origin incl. port) so a reload survives; the cookie never returns the token (cookies ignore the port).
+  Neither the code nor the token is ever logged;
 - POST routes need the token in the X-Rex-Token header (a page on another local port cannot set it without a
   CORS preflight, which is never answered);
 - GET routes that a browser loads by itself (event stream, images) accept the cookie secret or the token header.
@@ -174,16 +175,13 @@ class Handler(BaseHTTPRequestHandler):
         return self._reply(200, page, "text/html; charset=utf-8")
 
     def _login(self) -> None:
-        """{code?} -> {token}: a live one-time code, or the cookie of an earlier login; sets the cookie."""
+        """{code} -> {token}: a live one-time code only; sets the cookie (events and images). The cookie never yields
+        the token: cookies ignore the port, so another local server could replay it."""
         data = self._body()
         if data is None:
             return
         srv = self.server
-        if "code" in data:
-            ok = srv.use_code(data["code"])
-        else:
-            ok = self._cookie_ok()
-        if not ok:
+        if not srv.use_code(data.get("code")):
             return self._reply(403, {"error": "login refused: open the start link again"}, close=True)
         cookie = "%s=%s; HttpOnly; SameSite=Strict; Path=/" % (srv.cookie, srv.cookie_secret)
         return self._reply(200, {"token": srv.token}, extra={"Set-Cookie": cookie})
