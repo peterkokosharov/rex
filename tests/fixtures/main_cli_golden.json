@@ -24,7 +24,7 @@
  "argerr [\"--nope\"]": [
   2,
   "",
-  "ai-rex: unknown option '--nope'; did you mean --no-mcp?\n"
+  "ai-rex: unknown option '--nope' (see --help)\n"
  ],
  "argerr [\"--port\", \"abc\"]": [
   2,

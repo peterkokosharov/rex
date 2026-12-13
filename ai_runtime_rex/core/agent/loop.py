@@ -375,8 +375,7 @@ class AgentLoop(ContextStatusMixin):
                     self.on_token("\n\n")  # a progress note is not glued to the next step's text
                 self._execute_tool_calls(response.tool_calls)
                 ran_tools = True
-                if prefix and not prefix.endswith("\n"):
-                    prefix += "\n\n"  # the cut-off text stays part of the result; the tool steps come after it
+                prefix += "\n\n" if prefix and not prefix.endswith("\n") else ""  # cut-off text stays in the result
                 continue
 
             # Safety net: a tool call written as text, or silence right after tool results, is not an answer.
