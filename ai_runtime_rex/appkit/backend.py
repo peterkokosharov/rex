@@ -74,3 +74,20 @@ def probe(base_url: str, timeout: float = 3.0) -> tuple[bool, str]:
         return True, f"HTTP {exc.code} from {url}, the server answers"
     except (OSError, ValueError) as exc:
         return False, f"{url}: {getattr(exc, 'reason', exc)}"
+
+
+def external_kiko(base_url: str, probe_fn=probe) -> bool:
+    """True when BASE_URL points at a RUNNING kiko on this machine (loopback and ``/health`` answers): the one
+    detection behind the kiko line of ``rex sysinfo``, the ``rex rt`` prompt and the banner label."""
+    from .engine_child import is_loopback
+    if not base_url or not is_loopback(base_url):
+        return False
+    try:
+        return bool(probe_fn(base_url)[0])
+    except Exception:  # noqa: BLE001 - a health probe never takes the prompt down
+        return False
+
+
+def product_name(base_url: str, probe_fn=probe) -> str:
+    """``ai-rex`` with an external kiko (the engine talks to a service), else ``rex`` (direct providers, embedded)."""
+    return "ai-rex" if external_kiko(base_url, probe_fn) else "rex"

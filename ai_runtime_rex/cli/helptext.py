@@ -20,7 +20,8 @@ NONE = "(none)             no options"
 # mode -> (command, one-line summary, paragraph, options)
 MODES: dict[str, tuple[str, str, str, list[str]]] = {
     "rt": ("rex rt [ARGS]", "the ai-rex engine and its interactive prompt",
-           "Without arguments: the interactive prompt (rexlib.cli) with the rex tools. With arguments: the ai-rex "
+           "Without arguments: the interactive prompt (rexlib.cli) with the rex tools; its label is \"ai-rex>\" when an external "
+           "kiko is running (the engine talks to that service) and \"rex>\" otherwise. With arguments: the ai-rex "
            "engine, exactly like \"ai-rex ARGS\" (same output, exit code and pipes). Works everywhere, also in "
            "scripts.", ["(none)             the prompt: /help /tools /cost /model /quit",
                         "ARGS               passed to ai-rex; see rex rt --help for every flag"]),
