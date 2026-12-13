@@ -211,6 +211,40 @@ function buildList(lines) {
   return make(items);
 }
 
+// The lines of one list starting at lines[i]: {group, next line index}.
+function readListGroup(lines, i) {
+  const group = [];
+  while (i < lines.length) {
+    const l = lines[i];
+    if (!l.trim()) {  // a blank line continues the list only when another item follows
+      let j = i; while (j < lines.length && !lines[j].trim()) j++;
+      if (j < lines.length && ITEM.test(lines[j])) { i = j; continue; }
+      break;
+    }
+    if (ITEM.test(l) || (/^\s{2,}\S/.test(l) && !FENCE.test(l))) group.push(l);
+    else break;
+    i++;
+  }
+  return { group, next: i };
+}
+
+// A table starting at lines[i] (header, separator, rows): {node, next line index}.
+function buildTable(lines, i) {
+  const aligns = splitRow(lines[i + 1]).map((c) => (c.startsWith(":") && c.endsWith(":") ? "center" : c.endsWith(":") ? "right" : ""));
+  const table = el("table"), thead = el("thead"), tbody = el("tbody"), hr = el("tr");
+  splitRow(lines[i]).forEach((c, k) => { const th = el("th", aligns[k] ? "al-" + aligns[k] : ""); inline(c, th); hr.appendChild(th); });
+  thead.appendChild(hr);
+  i += 2;
+  while (i < lines.length && lines[i].trim() && lines[i].includes("|")) {
+    const tr = el("tr"), cells = splitRow(lines[i++]);
+    for (let k = 0; k < aligns.length; k++) { const td = el("td", aligns[k] ? "al-" + aligns[k] : ""); inline(cells[k] || "", td); tr.appendChild(td); }
+    tbody.appendChild(tr);
+  }
+  table.append(thead, tbody);
+  const wrap = el("div", "tablewrap"); wrap.appendChild(table);
+  return { node: wrap, next: i };
+}
+
 // opts.special(lang, code, closed) may return a node for a fenced block (mermaid, svg), or null.
 // opts.labels = {copy, copied}.
 export function renderMarkdown(text, opts = {}, depth = 0) {
@@ -250,35 +284,15 @@ export function renderMarkdown(text, opts = {}, depth = 0) {
       continue;
     }
     if (isTableStart(lines, i)) {
-      const aligns = splitRow(lines[i + 1]).map((c) => (c.startsWith(":") && c.endsWith(":") ? "center" : c.endsWith(":") ? "right" : ""));
-      const table = el("table"), thead = el("thead"), tbody = el("tbody"), hr = el("tr");
-      splitRow(line).forEach((c, k) => { const th = el("th", aligns[k] ? "al-" + aligns[k] : ""); inline(c, th); hr.appendChild(th); });
-      thead.appendChild(hr);
-      i += 2;
-      while (i < lines.length && lines[i].trim() && lines[i].includes("|")) {
-        const tr = el("tr"), cells = splitRow(lines[i++]);
-        for (let k = 0; k < aligns.length; k++) { const td = el("td", aligns[k] ? "al-" + aligns[k] : ""); inline(cells[k] || "", td); tr.appendChild(td); }
-        tbody.appendChild(tr);
-      }
-      table.append(thead, tbody);
-      const wrap = el("div", "tablewrap"); wrap.appendChild(table);
-      frag.appendChild(wrap);
+      const t = buildTable(lines, i);
+      frag.appendChild(t.node);
+      i = t.next;
       continue;
     }
     if (ITEM.test(line)) {
-      const group = [];
-      while (i < lines.length) {
-        const l = lines[i];
-        if (!l.trim()) {  // a blank line continues the list only when another item follows
-          let j = i; while (j < lines.length && !lines[j].trim()) j++;
-          if (j < lines.length && ITEM.test(lines[j])) { i = j; continue; }
-          break;
-        }
-        if (ITEM.test(l) || (/^\s{2,}\S/.test(l) && !FENCE.test(l))) group.push(l);
-        else break;
-        i++;
-      }
-      frag.appendChild(buildList(group));
+      const g = readListGroup(lines, i);
+      frag.appendChild(buildList(g.group));
+      i = g.next;
       continue;
     }
     const para = [];

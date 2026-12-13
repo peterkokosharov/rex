@@ -45,20 +45,20 @@ scratch folder with notes.txt> --open`.
 
 15. The address bar shows no code after the page loads (`/#c=...` is gone). Opening the same link again shows "Login
     failed: open the start link again". Reloading the first tab works (the token is in sessionStorage; the session
-    and its transcript come back). Closing the tab ends the session after 120 s (no close on reload). Press Enter in
+    and its transcript come back). Closing the tab ends the session after 120 s (no close on reload). A duplicated tab copies sessionStorage and so shares the session of the original (both windows see the same run). Press Enter in
     the `rex web` console: a new "Open: ..." link is printed (valid 120 s, once).
 
 16. Ask something that reads a file with a tool (`fileops read notes.txt`): the row `→ fileops read notes.txt` appears
     in the transcript before the text that follows it, never after the answer; the expanded row still shows the full
     JSON arguments. Text before the tool and text after it are two bubbles with the row between them.
-17b. The message box has **one round button** in its bottom-right corner: an arrow (Send) while idle; while a run is
-    busy the same button is a square (Stop) and stops the run. Its tooltip and screen-reader name say Send / Stop in the
-    page language. Alt-S and Alt-T still work. Esc stops a busy run when no card is open; with a card open Esc is
-    Deny and stops nothing.
-17a. In the message box, **Enter** sends (same as the Send button); **Shift+Enter** inserts a new line; Ctrl+Enter
+17. In the message box, **Enter** sends (same as the Send button); **Shift+Enter** inserts a new line; Ctrl+Enter
     sends too. Enter on an empty or blank box sends nothing. While an IME composition is open (Bulgarian phonetic,
     Chinese), Enter confirms the composition and does not send. With a permission card open, Enter in the box only
     sends a message; the card stays open.
-17. Press Esc while composing text with an IME (Bulgarian phonetic, Chinese): the composition is not treated as Deny.
-18. Without `--local-tools` and without docker/podman, `rex web` prints one warning at start, and a tool row says "no
+18. The message box has **one round button** in its bottom-right corner: an arrow (Send) while idle; while a run is
+    busy the same button is a square (Stop) and stops the run. Its tooltip and screen-reader name say Send / Stop in the
+    page language. Alt-S and Alt-T still work. Esc stops a busy run when no card is open; with a card open Esc is
+    Deny and stops nothing.
+19. Press Esc while composing text with an IME (Bulgarian phonetic, Chinese): the composition is not treated as Deny.
+20. Without `--local-tools` and without docker/podman, `rex web` prints one warning at start, and a tool row says "no
     container engine found (docker/podman); start rex web with --local-tools or install one".

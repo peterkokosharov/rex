@@ -13,7 +13,7 @@ permission cards say "sending..." until the server confirms and come back on a f
 (no close on page hide, 120 s idle reaper); Enter in the `rex web` console prints a fresh start link; Enter sends and
 Shift+Enter is a new line; one round Send/Stop button inside the prompt box (Esc also stops a busy run when no card is
 open); tool rows appear in event order and show `fileops read notes.txt`; a missing docker/podman gives one clear line
-and a start warning; the page icon is now our own T-rex (`scripts/make_web_icon.py`, stdlib only).
+and a start warning; a reloaded page gets the live state (running / busy) from the server and the turns as events; the page icon is now our own T-rex (`scripts/make_web_icon.py`, stdlib only).
 
 **Security manager (SM design steps 1-4).** A tool call is an `Action` checked by `SecurityManager`; bash parts that
 run git outside a local allow-list (push, fetch, pull, send-pack, subtree, remote update, aliases, `git config`) are

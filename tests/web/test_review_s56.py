@@ -187,8 +187,8 @@ def test_a_tool_row_closes_the_text_bubble_so_later_text_goes_below_it():
 
 
 def test_final_does_not_repeat_text_already_shown_in_earlier_bubbles():
-    final = func_body(APP, "onEvent").split('case "final"')[1].split('case "error"')[0]
-    assert "split" in final
+    assert "finishAnswer" in func_body(APP, "onEvent").split('case "final"')[1].split('case "error"')[0]
+    assert "split" in func_body(APP, "finishAnswer")
 
 
 def test_a_tool_row_shows_a_short_form_and_keeps_the_full_arguments():

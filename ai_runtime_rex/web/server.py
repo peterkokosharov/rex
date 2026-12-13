@@ -122,11 +122,17 @@ class Session:
         self.life = threading.Lock()  # start / stop / close run one at a time
 
     # --- events -----------------------------------------------------------------------------------------
+    def state_event(self) -> dict[str, Any]:
+        """What a page that (re)connects must know even when the old events were dropped from the buffer."""
+        rex = self.rex
+        return {"type": "web", "kind": "state", "running": bool(rex and rex.running), "busy": self.busy,
+                "model": self.model, "workspace": self.workspace, "endpoint": self.endpoint}
+
     def push(self, event: dict[str, Any]) -> None:
+        if event.get("type") == "tool_end" and _engine_missing(event.get("error")):   # PATH lookup: not under the lock
+            event = dict(event, error=NO_ENGINE)
         with self.cond:
             t = event.get("type")
-            if t == "tool_end" and _engine_missing(event.get("error")):
-                event = dict(event, error=NO_ENGINE)
             if t == "permission" and isinstance(event.get("id"), str):
                 self.pending.add(event["id"])
                 if event.get("truncated") or event.get("deny_only"):
@@ -209,9 +215,11 @@ class Session:
             if not (self.rex and self.rex.running):
                 return "not running"
             self.busy = True
+        self.note("chat", text=text)       # before rex can answer: every window (and a reload) shows the turn and its busy state
         if not self.send({"type": "chat", "text": text}):
             with self.cond:
                 self.busy = False
+            self.push({"type": "error", "message": "rex is not running"})      # ends the turn in every window
             return "not running"
         return None
 

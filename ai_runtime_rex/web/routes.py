@@ -373,6 +373,9 @@ class Handler(BaseHTTPRequestHandler):
         with ses.cond:
             ses.clients += 1
         try:
+            # first the live state (no id: it is not part of the replay numbering), then the buffered events
+            self.wfile.write(b"data: %s\n\n" % json.dumps(ses.state_event(), ensure_ascii=False).encode("utf-8"))
+            self.wfile.flush()
             while not ses.closed and not srv.stopping:
                 batch = ses.since(since, HEARTBEAT)
                 if not batch:

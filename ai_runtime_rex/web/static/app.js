@@ -160,7 +160,7 @@ async function answerCard(id, decision) {
   if (card) markSending(card, t);                  // final text only from permission_done (the server's word)
   const r = await post("permission", { sid, id, decision });
   if (!r.ok && card) {
-    if (r.status === 409) closeCard(id, "ended");   // "no such question": nothing to retry
+    if (r.status === 409 || r.status === 404) closeCard(id, "ended");   // no such question / session: nothing to retry
     else markFailed(card);                         // not delivered: the buttons come back
   }
   updateWaiting(); setStatus();
@@ -208,6 +208,30 @@ function setCtx(ev) {
   c.title = (ev.used || "?") + " / " + (ev.limit || "?") + (ev.source ? " (" + ev.source + ")" : "");
 }
 
+// The answer is complete. After a tool row the earlier text is already shown in its own bubbles: show only the last piece.
+function finishAnswer(ev) {
+  const own = current ? current.text : "";
+  if (!(split && !current)) {
+    const node = current ? current.node : add(el("div", "block assistant"));
+    node.classList.remove("streaming");
+    node.classList.add("md");
+    renderAnswer(node, split ? own : String(ev.text || own));
+  }
+  current = null; split = false;
+  busy = false;
+}
+
+// Events of rex web itself (not from rex). "state" comes first on every connect: it is the truth even when the
+// buffered events are gone; "chat" is a turn (drawn from the server so a reload or a second window shows it too).
+function onWeb(ev) {
+  if (ev.kind === "starting") { running = false; sys(t("starting", { workspace: ev.workspace, model: ev.model })); }
+  else if (ev.kind === "failed") { starting = false; sys(t("failed", { message: ev.message || "" }), "err"); }
+  else if (ev.kind === "state") {
+    running = ev.running === true; busy = ev.running === true && ev.busy === true; starting = false;
+    if (running) startedWith = { endpoint: $("endpoint").value.trim() ? (ev.endpoint || "") : "", workspace: ev.workspace || "" };
+  } else if (ev.kind === "chat") { add(el("div", "block user", String(ev.text || ""))); busy = true; }
+}
+
 // ---- events from rex (and from rex web) -------------------------------------------------------------------
 function onEvent(ev) {
   switch (ev.type) {
@@ -223,19 +247,9 @@ function onEvent(ev) {
       current.node.textContent = current.text;
       if (nearBottom()) current.node.scrollIntoView({ block: "end" });
       break;
-    case "final": {
-      // After a tool row the earlier text is already shown in its own bubbles: show only the last piece.
-      const own = current ? current.text : "";
-      if (!(split && !current)) {
-        const node = current ? current.node : add(el("div", "block assistant"));
-        node.classList.remove("streaming");
-        node.classList.add("md");
-        renderAnswer(node, split ? own : String(ev.text || own));
-      }
-      current = null; split = false;
-      busy = false;
+    case "final":
+      finishAnswer(ev);
       break;
-    }
     case "error":
       if (current) { current.node.classList.remove("streaming"); current = null; }
       split = false;
@@ -268,8 +282,7 @@ function onEvent(ev) {
       if (ev.type === "exit" && ev.code) togglePane(true);   // why it ended is in the stderr lines
       break;
     case "web":
-      if (ev.kind === "starting") { running = false; sys(t("starting", { workspace: ev.workspace, model: ev.model })); }
-      else if (ev.kind === "failed") starting = false, sys(t("failed", { message: ev.message || "" }), "err");
+      onWeb(ev);
       break;
     default: break;
   }
@@ -306,11 +319,11 @@ async function start() {
 }
 
 async function sendText(text) {
-  add(el("div", "block user", text));
-  busy = true; setStatus();
+  busy = true; setStatus();                     // the user block is drawn from the server's "chat" event
   const r = await post("chat", { sid, text });
   if (!r.ok) {
     busy = false;
+    if (!$("input").value) $("input").value = text;   // nothing was sent: give the text back
     sys(r.data && r.data.error === "busy" ? t("busy") : t("failed", { message: (r.data && r.data.error) || r.status }), "err");
     setStatus();
   }
@@ -428,7 +441,7 @@ async function init() {
   $("input").addEventListener("keydown", inputKey);
   document.addEventListener("keydown", keys);
   // No close when the page is hidden or left (that happens on a reload too): a page that is really gone is closed by the server after 120 s.
-  if (sid) { startedWith = { endpoint: $("endpoint").value.trim(), workspace: $("workspace").value.trim() }; openStream(); }   // a reload: replay
+  if (sid) openStream();                          // a reload: the state event, then the replay
   setStatus();
   $("input").focus();
 }

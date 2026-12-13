@@ -69,19 +69,20 @@ def test_a_chat_pushes_a_web_chat_event_and_the_page_draws_the_user_block_from_i
     ses.rex = Rex()
     assert ses.chat("hello") is None
     assert [e for _, e in ses.since(0, 0)] == [{"type": "web", "kind": "chat", "text": "hello"}]
-    assert ses.chat("again") == "busy" and len(ses.events) == 1       # a refused turn leaves no event
+    assert ses.chat("again") == "busy" and len(ses.events) == 1       # a busy refusal leaves no event
     web = func_body(APP, "onWeb")
     assert '"chat"' in web and "block user" in web and "busy = true" in web
     assert "block user" not in func_body(APP, "sendText")
 
 
-def test_a_failed_send_leaves_no_chat_event():
+def test_a_failed_send_ends_the_turn_with_an_error_event():
     class Dead(Rex):
         def send(self, obj):
             return False
     ses = server_mod.Session("s")
     ses.rex = Dead()
-    assert ses.chat("hi") == "not running" and not ses.events
+    assert ses.chat("hi") == "not running" and not ses.busy
+    assert [e["type"] for _, e in ses.since(0, 0)] == ["web", "error"]
 
 
 # ---- MED-3: function length of the page scripts ----
