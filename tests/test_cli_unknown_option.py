@@ -17,7 +17,7 @@ def _err(*argv):
 
 def test_bare_dash_before_a_model_alias_hints_at_dash_m():
     assert _err("-", "nemotron-ultra") == "unknown option '-'; did you mean -m MODEL?"
-    assert _err("-i", "hello", "-") == "unknown option '-'; did you mean -m MODEL?"
+    assert _err("-q", "-", "x") == "unknown option '-'; did you mean -m MODEL?"
 
 
 def test_dash_is_fine_as_the_value_of_f_and_o_and_after_double_dash():
@@ -51,3 +51,14 @@ def test_main_exits_2_with_the_message_on_stderr(monkeypatch, capsys):
     monkeypatch.setattr("sys.argv", ["ai-rex", "--modle", "x"])
     assert rt_main.main() == 2
     assert "did you mean --model?" in capsys.readouterr().err
+
+
+def test_a_bare_dash_inside_the_prompt_is_a_word_as_argparse_has_it():
+    assert _err("a", "-", "b") is None
+    assert _err("-q", "write", "a", "-", "b") is None
+    assert create_parser().parse_args(["a", "-", "b"]).prompt == ["a", "-", "b"]
+    assert _err("a", "--modle", "x") == "unknown option '--modle'; did you mean --model?"  # real typos still caught
+
+
+def test_a_weak_guess_is_not_suggested():
+    assert _err("--prompt", "x") == "unknown option '--prompt' (see --help)"

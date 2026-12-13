@@ -60,20 +60,24 @@ def unknown_option_error(argv: list[str], parser: argparse.ArgumentParser) -> Op
     documented stdin / stdout markers), or an option the parser does not know, gets a one-line message with a
     suggestion (``difflib``); None when all is fine. Everything after ``--`` is data."""
     options = {opt: (0 if a.nargs == 0 else 1) for a in parser._actions for opt in a.option_strings}
-    i = 0
+    i, prompt_started = 0, False  # a bare ``-`` is a prompt word once the prompt began (``ai-rex a - b``)
     while i < len(argv):
         word = argv[i]
         if word == "--":
             return None
         name = word.split("=", 1)[0]
         if word == "-":
-            return "unknown option '-'; did you mean -m MODEL?"
+            if not prompt_started:
+                return "unknown option '-'; did you mean -m MODEL?"
+            i += 1
+            continue
         if name in options:
             i += 1 if "=" in word or options[name] == 0 else 2
             continue
         if _looks_unknown(word, name, options):
-            near = difflib.get_close_matches(name, list(options), n=1)
+            near = difflib.get_close_matches(name, list(options), n=1, cutoff=0.8)  # a weak guess is worse than none
             return f"unknown option '{name}'" + (f"; did you mean {near[0]}?" if near else " (see --help)")
+        prompt_started = prompt_started or not word.startswith("-")
         i += 1
     return None
 
