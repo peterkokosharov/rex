@@ -28,6 +28,12 @@ def _leftovers(args: dict[str, Any], used: set[str]) -> str:
     return "\n\nother arguments:" + lines
 
 
+def _flat(value: Any) -> str:
+    """``value`` as one line: a control character (a newline in a cwd or env value could fake extra lines in the
+    question) becomes a visible ``⟦U+XXXX⟧`` badge."""
+    return "".join(c if c >= " " and c != "\x7f" else f"⟦U+{ord(c):04X}⟧" for c in str(value))
+
+
 def default_describe(name: str, args: dict[str, Any]) -> tuple[str, str]:
     """Default (summary, detail) of a call for permission prompts.
 
@@ -42,13 +48,13 @@ def default_describe(name: str, args: dict[str, Any]) -> tuple[str, str]:
         detail = command
         cwd = args.get("cwd")
         if cwd not in (None, "", "."):
-            summary += f" (cwd: {_clip(cwd, 60)})"
-            detail += f"\n\ncwd: {cwd}"
+            summary += f" (cwd: {_clip(_flat(cwd), 60)})"
+            detail += f"\n\ncwd: {_flat(cwd)}"
         env = args.get("env")
         if env:
             items = list(env.items()) if isinstance(env, dict) else [("?", env)]
-            summary += " (env: " + _clip(", ".join(str(k) for k, _ in items), 60) + ")"
-            detail += "\n\nenv:" + "".join(f"\n  {k}={v}" for k, v in items)
+            summary += " (env: " + _clip(", ".join(_flat(k) for k, _ in items), 60) + ")"
+            detail += "\n\nenv:" + "".join(f"\n  {_flat(k)}={_flat(v)}" for k, v in items)
         return summary, detail + _leftovers(args, {"command", "cwd", "env"})
     if name == "fileops":
         op = str(args.get("operation") or args.get("op") or "read")

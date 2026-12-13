@@ -25,7 +25,7 @@
  "deny": "拒绝",
  "permRule": "规则：{rule}",
  "permSecret": "包含看起来像机密的值",
- "permHidden": "包含隐藏字符（以标记显示）",
+ "permHidden": "包含非 ASCII 或隐藏字符（以标记显示）",
  "permLong": "命令比显示的更长：只能拒绝",
  "permMore": "还有 {n} 个在等待",
  "diagramRendering": "正在绘制图表...",

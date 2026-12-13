@@ -35,6 +35,7 @@ SECRET_WORDS = {
 _SECRET_SUFFIXES = ("password", "passwd", "secret", "token", "apikey")
 MASK = "***"
 SHELL_META = frozenset(";&|<>()`$\n \t'\"\\")  # also whitespace, quotes, backslash (round 5)
+_SPAN_META = SHELL_META - {" "}   # a masked quoted value may hold spaces (round 8); the other characters still stop it
 
 # The shared value classes: one shell word, or one closed quoted string (escape-aware); an unclosed quote is no value.
 SHELL_VALUE = r"[^\s;&|<>()`$\"'\\]+"
@@ -45,9 +46,13 @@ _NAME = r"[A-Za-z_][A-Za-z0-9_.-]{0,100}"
 
 # scheme://user:pass@host or scheme://token@host -> scheme://***@host
 _URL_USERINFO_RE = re.compile(r"(?<![A-Za-z0-9+.-])([A-Za-z][A-Za-z0-9+.-]{0,30}://)([^/@\s;&|<>()`$\"']+)@")
+# PowerShell: $env:NAME = 'value' / $name = "value"
+_PS_ASSIGN_RE = re.compile(r"(\$(?:env:)?)(" + _NAME + r")([ \t]*=[ \t]*)(" + _VALUE + ")")
+# XML app settings: <add key="Password" value="X"/> (also name="...")
+_XML_SETTING_RE = re.compile(r"(?i)(\b(?:key|name)=([\"'])(" + _NAME + r")\2[ \t]+value=)([\"'])([^\"'\n]*)\4")
 # NAME=value / NAME: value at a line start (also "export NAME=", a diff line's +/-/space marker): one value only.
 _ASSIGN_RE = re.compile(r"(?m)^([+\- ]?[ \t]*(?:export[ \t]+)?)(" + _NAME + r")([ \t]*[=:][ \t]*)(" + _VALUE + ")")
-_INLINE_RE = re.compile(r"(?<![A-Za-z0-9_./-])([A-Za-z_][A-Za-z0-9_]{0,100})=(" + _VALUE + ")")
+_INLINE_RE = re.compile(r"(?<![A-Za-z0-9_./-])([A-Za-z_][A-Za-z0-9_]{0,100})=(" + _VALUE + r")(?![ \t]+value=)")
 # "name": "value" (JSON), \"name\": \"value\" (JSON inside a JSON string), 'name': 'value' (Python repr).
 _JSON_PAIR_RE = re.compile(r'"(' + _NAME + r')"([ \t]*:[ \t]*)"((?:[^"\\\n]|\\.)*)"')
 _ESCAPED_PAIR_RE = re.compile(r'\\"(' + _NAME + r')\\"([ \t]*:[ \t]*)\\"((?:[^"\\\n]|\\[^"\n])*)\\"')
@@ -63,7 +68,7 @@ _HEADER_WORD_RE = re.compile(r"(?i)(?<!\S)(-H|--header)([ \t]+|=)([A-Za-z0-9_-]{
 _TAG_RE = re.compile(r"(?i)<([a-z_:-]{0,40}(?:password|passwd|secret|token|apikey|api_key))>([^<\n]*)</\1>")
 # PEM: only base64 lines between the markers (anything else stays visible).
 _PEM_SEP = r"(?:\r?\n|\\n)"   # a line end, or the two characters backslash-n (a PEM block inside a JSON string)
-_PEM_RE = re.compile(r"(-----BEGIN [A-Z0-9 ]{0,40}PRIVATE KEY-----)(" + _PEM_SEP + r")(?:[A-Za-z0-9+/=]{1,200}"
+_PEM_RE = re.compile(r"(-----BEGIN [A-Z0-9 ]{0,40}PRIVATE KEY-----)(" + _PEM_SEP + r")(?:[ \t]{0,20}[A-Za-z0-9+/=]{1,200}[ \t]{0,20}"
                      + _PEM_SEP + r"){1,4000}(-----END [A-Z0-9 ]{0,40}PRIVATE KEY-----)")
 _TOKEN_RE = re.compile(r"\b(?:sk-[A-Za-z0-9_-]{16,}|gh[opsur]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}"
                        r"|xox[abprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|[sr]k_(?:live|test)_[A-Za-z0-9]{16,}"
@@ -74,6 +79,8 @@ _USERPASS_RE = re.compile(r"(?<!\S)(-u|--user)([ \t]+|=)?(?:([\"'])([^\"'\n:]{1,
                           r"|([^\s:;&|<>()`$\"']{1,200}):(" + SHELL_VALUE + "))")
 _MYSQL_P_RE = re.compile(r"(?<!\S)-p(" + SHELL_VALUE + ")")
 _HTTP_CLIENT_RE = re.compile(r"(?i)\b(?:curl|wget|aria2c|https?)\b")
+_SPACED_P_CLIENT_RE = re.compile(r"(?i)\bsshpass\b|\b(?:docker|podman|nerdctl|buildah|skopeo)[ \t]+login\b")
+_SPACED_P_RE = re.compile(r"(?<!\S)(-p)([ \t]*)(" + SHELL_VALUE + ")")
 _MYSQL_RE = re.compile(r"(?i)\bmysql\w{0,20}\b")
 _COMMAND_END_RE = re.compile(r"[\n;&|]")
 
@@ -98,7 +105,7 @@ def clean(span: str) -> bool:
     """True when ``span`` may be masked (the one rule of this module): it is a single word without a shell
     metacharacter, whitespace, quote or backslash (bash may split or join what a regex thinks is one quoted value),
     and it holds no ``/..`` (a path, not a secret)."""
-    return not any(c in SHELL_META for c in span) and "/.." not in span
+    return not any(c in _SPAN_META for c in span) and "/.." not in span
 
 
 def _value(value: str) -> str:
@@ -122,12 +129,17 @@ def _mask_all(value: Any) -> Any:
     return MASK if value not in (None, "") else value
 
 
+_JSON_ESCAPE_RE = re.compile(r"\\(?:[\"\\/bfnrt]|u[0-9a-fA-F]{4})")
+
+
 def _pairs(text: str) -> str:
-    def pair(quote: str) -> Callable[[re.Match[str]], str]:
+    def pair(quote: str, spaced: bool = True) -> Callable[[re.Match[str]], str]:
+        # JSON escapes (\n, \", \u00e9) inside the value are part of the value, not shell syntax
         return lambda m: (f"{quote}{m.group(1)}{quote}{m.group(2)}{quote}{MASK}{quote}"
-                          if is_secret_key(m.group(1)) and clean(m.group(3)) else m.group(0))
+                          if is_secret_key(m.group(1)) and clean(_JSON_ESCAPE_RE.sub("", m.group(3)))
+                          and (spaced or " " not in m.group(3)) else m.group(0))
     text = _JSON_PAIR_RE.sub(pair('"'), text)
-    text = _ESCAPED_PAIR_RE.sub(pair('\\"'), text)
+    text = _ESCAPED_PAIR_RE.sub(pair('\\"', spaced=False), text)
     return _REPR_PAIR_RE.sub(pair("'"), text)
 
 
@@ -185,15 +197,28 @@ def _mysql(text: str) -> str:
     return _MYSQL_P_RE.sub(lambda m: "-p" + MASK if in_mysql(m.start()) else m.group(0), text)
 
 
+def _spaced_p(text: str) -> str:
+    """``sshpass -p X`` / ``-pX`` and ``docker|podman|nerdctl login -p X`` (a password as the next word)."""
+    if "-p" not in text:
+        return text
+    in_client = _in_command_with(text, _SPACED_P_CLIENT_RE)
+    return _SPACED_P_RE.sub(lambda m: m.group(1) + m.group(2) + MASK if in_client(m.start()) else m.group(0), text)
+
+
 def _mask_piece(text: str) -> str:
     text = _AUTH_HEADER_RE.sub(lambda m: m.group(1) + m.group(2) + (m.group(3) or "") + MASK, text)
     text = _BEARER_RE.sub(lambda m: m.group(1) + MASK, text)
     text = _pairs(text)
+    text = _XML_SETTING_RE.sub(lambda m: m.group(1) + m.group(4) + MASK + m.group(4)
+                               if is_secret_key(m.group(3)) and clean(m.group(5)) else m.group(0), text)
+    text = _PS_ASSIGN_RE.sub(lambda m: m.group(1) + m.group(2) + m.group(3) + _value(m.group(4))
+                             if _assignable(m.group(2)) else m.group(0), text)
     text = _assignments(text)
     text = _FLAG_RE.sub(lambda m: m.group(1) + m.group(2) + _value(m.group(3)), text)
     text = _headers(text)
     text = _userpass(text)
     text = _mysql(text)
+    text = _spaced_p(text)
     text = _TAG_RE.sub(lambda m: f"<{m.group(1)}>{MASK}</{m.group(1)}>" if clean(m.group(2)) else m.group(0), text)
     text = _TOKEN_RE.sub(MASK, text)
     return mask_url_credentials(text)

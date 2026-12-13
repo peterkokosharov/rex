@@ -26,7 +26,7 @@
  "deny": "Deny",
  "permRule": "rule: {rule}",
  "permSecret": "contains a secret-looking value",
- "permHidden": "contains hidden characters (shown as badges)",
+ "permHidden": "contains non-ASCII or hidden characters (shown as badges)",
  "permLong": "the command is longer than shown: it can only be denied",
  "permMore": "{n} more waiting",
  "diagramRendering": "drawing the diagram...",

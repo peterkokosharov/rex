@@ -56,8 +56,9 @@ def _all_items(messages: list[Any]) -> list[dict[str, str]]:
             items.append({"role": "tool", "text": ", ".join(names)})
         text = getattr(msg, "content", None)
         if isinstance(text, str) and text:
-            text = mask_text(text)
-            if len(text) > HISTORY_TEXT:
+            long = len(text) > HISTORY_TEXT + 4096   # bounded work: only what is shown is masked
+            text = mask_text(text[:HISTORY_TEXT + 4096])
+            if long or len(text) > HISTORY_TEXT:
                 text = text[:HISTORY_TEXT] + "\n... (truncated)"
             items.append({"role": role, "text": text})
     return items
