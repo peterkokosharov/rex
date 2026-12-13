@@ -288,6 +288,40 @@ def test_an_error_event_is_shown_and_ends_the_turn(drv):
     d.until(lambda: "error: HTTP 502" in d.text() and "idle" in d.rows()[-1], "the error")
 
 
+def test_an_error_mid_turn_is_a_notice_and_only_final_ends_the_turn(drv):
+    d = drv()
+    d.ready()
+    d.say("lateerr")
+    d.until(lambda: "unknown permission id" in d.text(), "the error notice")
+    assert "idle" not in d.rows()[-1]  # still the same turn
+    d.say("second")
+    assert "you (queued)" in d.text()
+    d.until(lambda: "echo: second" in d.text() and "idle" in d.rows()[-1], "the queued message after final")
+    chats = [m["text"] for m in d.launcher.wire() if m.get("type") == "chat"]
+    assert chats == ["lateerr", "second"]
+    assert d.wire_types().count("chat") == 2
+
+
+def test_a_launcher_that_cannot_make_the_engine_shows_a_message_and_the_ui_runs(drv, monkeypatch):
+    def broken(self, settings, on_event, on_exit):
+        raise OSError("no such engine")
+    monkeypatch.setattr(FakeLauncher, "make", broken)
+    d = drv()
+    d.until(lambda: "could not start the engine" in d.flat(), "the start-failure message")
+    assert "OSError: no such engine" in d.flat() and "engine down" in d.rows()[-1]
+    d.say("hello")
+    d.pump(2)
+    assert "the engine is still starting" in d.flat() or "the engine is not running" in d.flat()
+
+
+def test_cyrillic_goes_in_and_out_as_utf8(drv):
+    d = drv()
+    d.ready()
+    d.say("здравей")
+    d.until(lambda: "echo: здравей" in d.text() and "idle" in d.rows()[-1], "the Cyrillic echo")
+    assert {"type": "chat", "text": "здравей"} in d.launcher.wire()
+
+
 def test_backend_down_is_a_message_not_a_crash(drv):
     d = drv(probe=(False, "http://127.0.0.1:4000/health: connection refused"))
     d.until(lambda: "not reachable" in d.flat(), "the backend message")

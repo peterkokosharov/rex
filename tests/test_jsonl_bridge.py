@@ -144,6 +144,7 @@ def test_loop_error_emits_error_and_keeps_bridge_alive():
         factory=broken,
     )
     assert {"type": "error", "message": "boom"} in events
+    assert [e["type"] for e in events if e["type"] in ("error", "final")] == ["error", "final"] * 2  # a failed chat still ends with final
     assert events[-1] == {"type": "bye"}
 
 

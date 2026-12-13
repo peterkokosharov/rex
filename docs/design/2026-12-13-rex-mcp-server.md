@@ -122,7 +122,7 @@ command line with arguments (they may carry secrets), never tokens, never header
 `rexlib.gateway.audit`: "never prompts, answers or keys". The log rotates at 5 MB (keeps one old file). Denied
 calls are logged too, they are the interesting ones.
 
-## 8. Relation to ACP, to `rex tool serve`, and to roni's guard
+## 8. Relation to ACP, to `rex tool serve`, and to a host's own guard
 
 - **ACP bridge** (`core/acp/server.py`): ACP is an editor talking to rex the AGENT (a conversation; rex plans and
   calls tools itself, driving its own model). MCP server is the opposite direction: an external agent is the brain and
@@ -132,12 +132,12 @@ calls are logged too, they are the interesting ones.
   once (`mcpserve.handle`) and let both commands construct it with a tool list; `rex mcp-server` is "tool source
   = rex's default tools + gate".
 - **Claude Code as the client:** Claude Code applies its OWN permission system to `mcp__rex__*` tools (ask or
-  allow per tool). When it runs under roni's guard, roni's hooks see the call to the MCP tool as one tool use
-  (name and arguments), not what rex does inside. So two policies stack: roni's guard (outer, on the MCP tool call)
-  and rex's gate (inner, on the real action). rex's gate does NOT know about roni's rules and roni's guard does not
-  see rex's file accesses; the inner confinement therefore matters. Recommendation: for a roni-guarded Claude Code
-  session, run `rex mcp-server --stdio` read-only; never give it `--allow-shell` there, because that is a second shell
-  that bypasses the outer guard's bash rules (rex's rules are not roni's). This is a documented limit, not something
+  allow per tool). When it runs under an outer hook guard, the guard's hooks see the call to the MCP tool as one tool use
+  (name and arguments), not what rex does inside. So two policies stack: the outer guard (on the MCP tool call)
+  and rex's gate (inner, on the real action). rex's gate does NOT know about the outer guard's rules and the outer guard does not
+  see rex's file accesses; the inner confinement therefore matters. Recommendation: for a Claude Code
+  session with a guard hook, run `rex mcp-server --stdio` read-only; never give it `--allow-shell` there, because that is a second shell
+  that bypasses the outer guard's bash rules (rex's rules are not the guard's). This is a documented limit, not something
   rex can solve (open question 5).
 - Not a model proxy: `rex llmproxy` serves models, `rex mcp-server` serves tools. They can run together with
   different tokens.
@@ -186,7 +186,7 @@ for relative paths, as the tools do now. Linux and macOS: no OS-specific call.
 2. Write and shell refused over any non-loopback host in v1 (tunnel instead), no override flag until TLS exists: yes/no?
 3. `git` counts as level 3 (shell) because it has no read-only subset today: yes/no? (Alternative: a read-only git subset.)
 4. Tools run locally behind the gate in v1 (as `rex rt` does today); Docker-guard routing later: yes/no?
-5. Under roni's guard, document "read-only only" for Claude Code sessions: yes/no?
+5. Under a host's own guard, document "read-only only" for Claude Code sessions: yes/no?
 6. One server loop shared with `rex tool serve` (plan stage 4): yes/no?
 
 Sources: `ai_runtime_rex/cli/launch.py`, `ai_runtime_rex/rt/parts.py`, `ai_runtime_rex/core/mcp/__init__.py`,

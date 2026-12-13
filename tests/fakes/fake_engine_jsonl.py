@@ -11,7 +11,8 @@
     ask     permission perm-1, waits for the reply; allow -> tool_start/tool_end, deny -> token "denied"; final
     pause   one token, 0.6 s later final
     slow    one token, then waits for ``stop`` (then final) or ``bye``
-    boom    error event
+    boom    error event, then final (as the real bridge does after a failed chat)
+    lateerr one token, error (a notice only), 0.6 s later final
     anything else   final "echo: <text>"
 
 Every line it receives is appended to the file in env FAKE_ENGINE_LOG, first a line {"pid": N, "argv": [...]}.
@@ -82,6 +83,12 @@ def turn(text):
                 return True
     elif text == "boom":
         emit("error", message="HTTP 502 from http://127.0.0.1:4000/v1/chat/completions: backend is down")
+        emit("final", text="")
+    elif text == "lateerr":
+        emit("token", text="partial")
+        emit("error", message="unknown permission id: perm-9")
+        time.sleep(0.6)
+        emit("final", text="partial")
     else:
         emit("final", text="echo: " + text)
     return True

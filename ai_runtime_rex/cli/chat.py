@@ -103,7 +103,8 @@ class ChatController:
             child = self.launcher.make(settings, self._on_event, self._on_exit)
             child.start()
         except Exception as exc:  # the UI must survive any start failure; the reason goes to the transcript
-            self.app.post(lambda: self._engine_gone(f"could not start the engine: {type(exc).__name__}: {exc}"))
+            msg = f"could not start the engine: {type(exc).__name__}: {exc}"  # ``exc`` is gone after this block
+            self.app.post(lambda: self._engine_gone(msg))
             return
         self.engine = child
         if self._closed:
@@ -170,9 +171,9 @@ class ChatController:
         self._end_turn()
 
     def _ev_error(self, ev: dict) -> None:
+        # only ``final`` (or the engine's death) ends a turn: the bridge also sends ``error`` for a late permission
+        # answer or bad input while a chat runs, and ends a failed chat with ``final`` itself
         self._notice("error: " + str(ev.get("message") or "unknown error"))
-        if self.busy:
-            self._end_turn()
 
     def _ev_context(self, ev: dict) -> None:
         percent = ev.get("percent")
