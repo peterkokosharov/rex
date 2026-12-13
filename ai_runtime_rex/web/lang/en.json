@@ -50,6 +50,7 @@
  "bye": "rex said bye",
  "exit": "rex ended (exit {code})",
  "starting": "starting rex in {workspace} with {model}",
+ "loginFailed": "Login failed: open the start link again (the one rex web printed in its console).",
  "failed": "failed: {message}",
  "busy": "busy: wait for the current request to finish",
  "modelsFound": "{n} models found (pick one in the Model list)",

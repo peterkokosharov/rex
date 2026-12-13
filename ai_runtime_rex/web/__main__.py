@@ -88,10 +88,11 @@ def serve(cfg: config.Config, wanted_open: bool, out: TextIO,
     srv.watch()
     where = (" (config %s)" % cfg.source) if cfg.source else ""
     print("rex web %s on 127.0.0.1:%d, workspace %s%s" % (__version__, srv.port, cfg.workspace, where), file=out)
-    print("Open: %s" % srv.url, file=out, flush=True)
+    link = srv.start_link()
+    print("Open: %s" % link, file=out, flush=True)
     if not srv.merman:
         print("merman-cli not found: mermaid blocks stay as code (set MERMAN_HOME or PATH)", file=out)
-    open_browser(srv.url, wanted_open)
+    open_browser(link, wanted_open)
     _on_signals(srv)
     if ready is not None:
         ready({"server": srv})

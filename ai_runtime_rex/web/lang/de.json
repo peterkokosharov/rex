@@ -49,6 +49,7 @@
  "bye": "rex hat sich verabschiedet",
  "exit": "rex beendet (Exit {code})",
  "starting": "starte rex in {workspace} mit {model}",
+ "loginFailed": "Anmeldung fehlgeschlagen: den Startlink erneut öffnen (den, den rex web in der Konsole ausgegeben hat).",
  "failed": "fehlgeschlagen: {message}",
  "busy": "beschäftigt: bitte warten, bis die aktuelle Anfrage fertig ist",
  "modelsFound": "{n} Modelle gefunden (in der Modellliste auswählen)",

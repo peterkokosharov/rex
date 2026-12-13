@@ -51,7 +51,7 @@ def test_serve_prints_the_link_and_stop_ends_every_child(tmp_path, monkeypatch):
     while "server" not in holder and time.monotonic() < end:
         time.sleep(0.05)
     srv = holder["server"]
-    assert "Open: http://127.0.0.1:%d/?t=" % srv.port in out.getvalue()
+    assert "Open: http://127.0.0.1:%d/#c=" % srv.port in out.getvalue()      # a one-time code in the fragment
     ses = srv.new_session()
     ses.start(srv.cfg, "", "m1", str(tmp_path), {"rex_root": srv.rex_root})
     rex = ses.rex
@@ -68,9 +68,9 @@ def test_serve_prints_the_link_and_stop_ends_every_child(tmp_path, monkeypatch):
 def test_open_flag_opens_the_link(monkeypatch):
     opened = []
     monkeypatch.setattr(web_main.webbrowser, "open", lambda url: opened.append(url))
-    web_main.open_browser("http://127.0.0.1:1/?t=x", True)
-    web_main.open_browser("http://127.0.0.1:1/?t=y", False)
-    assert opened == ["http://127.0.0.1:1/?t=x"]
+    web_main.open_browser("http://127.0.0.1:1/#c=x", True)
+    web_main.open_browser("http://127.0.0.1:1/#c=y", False)
+    assert opened == ["http://127.0.0.1:1/#c=x"]
 
 
 def test_a_signal_stops_serve_and_every_child_and_grandchild(tmp_path):

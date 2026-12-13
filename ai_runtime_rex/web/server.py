@@ -8,9 +8,10 @@ The request handler (routes, gates, API, event stream) is in :mod:`ai_runtime_re
 Safety gates (every request):
 - Host must be exactly 127.0.0.1:<port> or localhost:<port> (no DNS rebinding);
 - an Origin header, when sent, must be this server's own;
-- the page is served only with the start token: `/?t=<token>` answers with the page itself (the token is written
-  into a meta tag for the script) and sets an HttpOnly SameSite=Strict cookie holding a separate random secret,
-  not the token; the script then replaces the address with `/`; a plain `/` is never served;
+- login: the start link carries a ONE-TIME CODE in the URL fragment (`/#c=<code>`, 120 s, single use; a fragment is
+  never sent to a server or written to a log). The page posts it to `/api/login` and gets the token (kept in page
+  memory) plus an HttpOnly SameSite=Strict cookie that holds a separate random secret, not the token. A reload posts
+  to `/api/login` without a code: the cookie alone returns the token. The page itself holds no secret;
 - POST routes need the token in the X-Rex-Token header (a page on another local port cannot set it without a
   CORS preflight, which is never answered);
 - GET routes that a browser loads by itself (event stream, images) accept the cookie secret or the token header.
@@ -57,6 +58,7 @@ MAX_EVENT_BYTES = 32 * 1024 * 1024   # ... and at most this many bytes of them (
 HEARTBEAT = 15.0             # seconds between SSE keep-alive comments
 SESSION_IDLE = 120.0         # a session without a connected page for this long is closed
 MAX_SESSIONS = 8
+CODE_TTL = 120               # seconds a one-time login code is valid
 MODELS_TIMEOUT = 8
 MODELS_MAX = 2 * 1024 * 1024
 DECISIONS = ("allow_once", "allow_always", "allow_always_folder", "deny")
@@ -244,15 +246,34 @@ class WebServer(ThreadingHTTPServer):
         self.origins = {"http://" + h for h in self.hosts}
         self.cookie = "rexweb_%d" % self.port
         self.cookie_secret = secrets.token_urlsafe(32)   # what the cookie holds: opens events and images only
+        self.codes: dict[str, float] = {}                # one-time login codes -> expiry (time.monotonic)
         self.merman = find_merman() if merman == "auto" else merman
         self.renderer = Renderer(self.merman)
         self.sessions: dict[str, Session] = {}
         self.lock = threading.Lock()
         self.stopping = False
 
-    @property
-    def url(self) -> str:
-        return "http://127.0.0.1:%d/?t=%s" % (self.port, self.token)
+    def new_code(self) -> str:
+        """A fresh one-time login code, valid for CODE_TTL seconds."""
+        code = secrets.token_urlsafe(24)
+        with self.lock:
+            now = time.monotonic()
+            self.codes = {c: t for c, t in self.codes.items() if t > now}     # expired ones go
+            self.codes[code] = now + CODE_TTL
+        return code
+
+    def use_code(self, code: Any, now: Optional[float] = None) -> bool:
+        """True once for a live code (it is spent at once); False for anything else."""
+        if not isinstance(code, str) or not code:
+            return False
+        now = time.monotonic() if now is None else now
+        with self.lock:
+            expiry = self.codes.pop(code, None)
+        return expiry is not None and expiry > now
+
+    def start_link(self) -> str:
+        """The link to open: the page address with a new one-time code in the fragment."""
+        return "http://127.0.0.1:%d/#c=%s" % (self.port, self.new_code())
 
     def handle_error(self, request: Any, client_address: Any) -> None:
         exc = sys.exc_info()[1]

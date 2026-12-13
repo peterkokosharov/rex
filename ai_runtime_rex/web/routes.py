@@ -8,14 +8,15 @@ Safety gates (every request):
 - Host must be exactly 127.0.0.1:<port> or localhost:<port> (no DNS rebinding);
 - an Origin header, when sent, must be this server's own;
 - ``Transfer-Encoding`` is refused (411); bodies are JSON objects of at most MAX_BODY bytes;
-- the page is served only with the start token: `/?t=<token>` answers with the page itself (the token is written
-  into a meta tag for the script) and sets an HttpOnly SameSite=Strict cookie holding a separate random secret,
-  not the token; the script then replaces the address with `/`; a plain `/` is never served (S5 replaces this
-  with a one-time code in the URL fragment);
+- login (S5): the start link carries a one-time code in the URL fragment (`/#c=<code>`, 120 s, single use). The page
+  (public, no secret in it) posts it to `/api/login` and gets the token for its memory plus an HttpOnly
+  SameSite=Strict cookie holding a separate random secret, not the token. A reload posts to `/api/login` without a
+  code: the cookie alone returns the token. Neither the code nor the token is ever logged;
 - POST routes need the token in the X-Rex-Token header (a page on another local port cannot set it without a
   CORS preflight, which is never answered);
 - GET routes that a browser loads by itself (event stream, images) accept the cookie secret or the token header.
-  The cookie unlocks nothing else.
+  The cookie unlocks nothing else (and the login POST, which answers with the token only to a page of this origin:
+  Host and Origin are checked first)
 
 Nothing here decides a permission: a page's answer is passed to its rex once (``Session.reply``).
 """
@@ -139,7 +140,7 @@ class Handler(BaseHTTPRequestHandler):
         path = url.path
         self.query = parse_qs(url.query)
         if method == "GET" and path == "/":
-            return self._index()
+            return self._page()
         if method == "GET" and path.startswith("/static/"):
             name = path[len("/static/"):]
             if name in STATIC:
@@ -164,29 +165,33 @@ class Handler(BaseHTTPRequestHandler):
         except OSError:
             self._reply(404, "not found")
 
-    def _index(self) -> None:
-        srv = self.server
-        given = self._q("t")
-        if given is not None:
-            if not _eq(given, srv.token):
-                return self._reply(403, "forbidden: open the link rex web printed in its console")
-            cookie = "%s=%s; HttpOnly; SameSite=Strict; Path=/" % (srv.cookie, srv.cookie_secret)
-            return self._page({"Set-Cookie": cookie})
-        if self._cookie_ok():
-            return self._reply(403, "forbidden: open the start link again (the one rex web printed in its console)")
-        return self._reply(403, "forbidden: open the link rex web printed in its console")
-
-    def _page(self, extra: dict[str, str]) -> None:
-        srv = self.server
+    def _page(self) -> None:
+        """The page: public, it holds no secret (the login code is in the address fragment, never sent here)."""
         try:
-            page = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
+            page = (STATIC_DIR / "index.html").read_bytes()
         except OSError:
             return self._reply(500, "page missing")
-        page = page.replace("__REX_TOKEN__", srv.token)
-        return self._reply(200, page, "text/html; charset=utf-8", extra=extra)
+        return self._reply(200, page, "text/html; charset=utf-8")
+
+    def _login(self) -> None:
+        """{code?} -> {token}: a live one-time code, or the cookie of an earlier login; sets the cookie."""
+        data = self._body()
+        if data is None:
+            return
+        srv = self.server
+        if "code" in data:
+            ok = srv.use_code(data["code"])
+        else:
+            ok = self._cookie_ok()
+        if not ok:
+            return self._reply(403, {"error": "login refused: open the start link again"}, close=True)
+        cookie = "%s=%s; HttpOnly; SameSite=Strict; Path=/" % (srv.cookie, srv.cookie_secret)
+        return self._reply(200, {"token": srv.token}, extra={"Set-Cookie": cookie})
 
     # --- API -----------------------------------------------------------------------------------------------------
     def _api(self, method: str, route: str) -> None:
+        if method == "POST" and route == "login":
+            return self._login()
         if method == "GET" and route in ("events", "image"):
             if not (self._header_ok() or self._cookie_ok()):
                 return self._reply(403, "forbidden", close=True)

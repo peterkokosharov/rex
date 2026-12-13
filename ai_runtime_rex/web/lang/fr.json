@@ -49,6 +49,7 @@
  "bye": "rex a dit au revoir",
  "exit": "rex terminé (code {code})",
  "starting": "démarrage de rex dans {workspace} avec {model}",
+ "loginFailed": "Connexion refusée : rouvrez le lien de démarrage (celui qu'affiche rex web dans la console).",
  "failed": "échec : {message}",
  "busy": "occupé : attendez la fin de la requête en cours",
  "modelsFound": "{n} modèles trouvés (choisissez dans la liste Modèle)",

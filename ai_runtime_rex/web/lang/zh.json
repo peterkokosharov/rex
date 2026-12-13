@@ -49,6 +49,7 @@
  "bye": "rex 已退出",
  "exit": "rex 已结束（退出码 {code}）",
  "starting": "正在 {workspace} 中使用 {model} 启动 rex",
+ "loginFailed": "登录失败：请重新打开启动链接（rex web 在控制台中打印的那个）。",
  "failed": "失败：{message}",
  "busy": "忙碌：请等待当前请求完成",
  "modelsFound": "找到 {n} 个模型（请在模型列表中选择）",

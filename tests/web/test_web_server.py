@@ -66,20 +66,13 @@ def test_host_header_checked(srv):
     assert request(srv, "GET", "/static/app.js", host="localhost:%d" % srv.port)[0] == 200
 
 
-def test_page_needs_token_then_cookie(srv):
-    assert request(srv, "GET", "/")[0] == 403
-    assert request(srv, "GET", "/?t=wrong")[0] == 403
-    status, headers, page = request(srv, "GET", "/?t=" + TOKEN)          # the page itself, no redirect
-    assert status == 200
-    assert TOKEN.encode() in page and b"__REX_TOKEN__" not in page
+def test_the_page_is_public_and_login_gives_the_token(srv):
+    """S5: the page holds no secret; a one-time code (see test_auth.py) logs in. The old ?t= link is gone."""
+    status, headers, page = request(srv, "GET", "/")
+    assert status == 200 and TOKEN.encode() not in page and b"__REX_TOKEN__" not in page
     assert "script-src 'self'" in headers["Content-Security-Policy"]
-    cookie = headers["Set-Cookie"]
-    assert "HttpOnly" in cookie and "SameSite=Strict" in cookie
-    pair = cookie.split(";")[0]
-    assert TOKEN not in cookie and srv.cookie_secret in cookie            # the cookie is not the master token
-    status, _, body = request(srv, "GET", "/", headers={"Cookie": pair})  # a cookie alone does not show the page
-    assert status == 403 and b"start link again" in body and TOKEN.encode() not in body
-    assert request(srv, "GET", "/", headers={"Cookie": "rexweb_%d=nope" % srv.port})[0] == 403
+    status, headers, body = request(srv, "POST", "/api/login", {"code": srv.new_code()})
+    assert status == 200 and body == {"token": TOKEN} and TOKEN not in headers["Set-Cookie"]
 
 
 def test_api_needs_header_token(srv):

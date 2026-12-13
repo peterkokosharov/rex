@@ -7,8 +7,7 @@
 
 import { renderMarkdown, codeBlock, setImageHook } from "./markdown.js";
 
-history.replaceState(null, "", "/");   // the start link carried the token: do not leave it in the address bar
-const TOKEN = document.querySelector('meta[name="rex-token"]').content;
+let TOKEN = "";          // the API token, kept in memory only (login below)
 const $ = (id) => document.getElementById(id);
 const LANGS = ["en", "bg", "de", "fr", "ru", "zh"];
 
@@ -372,7 +371,24 @@ function keys(e) {
   if (act && !$("perm").open) { e.preventDefault(); act(); }
 }
 
+// ---- login: the start link has a one-time code in the fragment (#c=...); a reload has only the cookie ------------
+async function login() {
+  const m = /^#c=([A-Za-z0-9_-]+)$/.exec(location.hash);
+  history.replaceState(null, "", "/");   // the code is single use: do not leave it in the address bar or the history
+  try {
+    const r = await fetch("/api/login", { method: "POST", headers: { "Content-Type": "application/json" },
+                                          body: JSON.stringify(m ? { code: m[1] } : {}) });
+    if (r.ok) { TOKEN = (await r.json()).token || ""; return TOKEN !== ""; }
+  } catch (e) { /* server gone */ }
+  return false;
+}
+
 async function init() {
+  if (!(await login())) {
+    await loadLang(pickLang(""));
+    sys(t("loginFailed"), "err");        // no token: nothing else works, so nothing else is wired
+    return;
+  }
   let state = {};
   try { state = await get("state"); } catch (e) { /* server gone */ }
   $("endpoint").value = state.endpoint || "";
