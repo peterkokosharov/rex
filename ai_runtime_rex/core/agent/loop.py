@@ -42,7 +42,7 @@ from .sigint import sigint_scope
 # The code below moved out of this module in cleanup step 8; the names stay importable from here.
 from .llm_turn import (  # noqa: F401
     MAX_NUDGES, MAX_TRUNCATION_RETRIES, NUDGE_EMPTY, NUDGE_LEAKED, NUDGE_TRUNCATED_CALL, NUDGE_TRUNCATED_TEXT,
-    accumulate_tool_call, get_llm_response, record_usage, show_held_leak, truncation_retry,
+    accumulate_tool_call, get_llm_response, note_unfinished_truncation, record_usage, show_held_leak, truncation_retry,
 )
 from .markup import MarkupFilter, StreamGuard, leaked_tool_call, strip_call_markup  # noqa: F401
 from .tool_calls import (  # noqa: F401
@@ -368,8 +368,7 @@ class AgentLoop(ContextStatusMixin):
                     truncations += 1
                     prefix += kept
                     continue
-            if getattr(self, "_last_finish", None) == "length" and not response.tool_calls:
-                self._note("output truncated at the output token limit (continuation used up); the answer is incomplete")
+            note_unfinished_truncation(self, response)
 
             if response.tool_calls:
                 if response.content and response.content.strip() and not response.content.endswith("\n"):
