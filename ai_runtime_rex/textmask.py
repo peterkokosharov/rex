@@ -218,6 +218,10 @@ def _spaced_p(text: str) -> str:
                             else m.group(0), text)
 
 
+_MASK_TAIL_RE = re.compile(r"\*\*\*[A-Za-z0-9_-]{16,}")
+MAX_PASSES = 6
+
+
 def _mask_piece(text: str) -> str:
     text = _AUTH_HEADER_RE.sub(lambda m: m.group(1) + m.group(2) + (m.group(3) or "") + MASK, text)
     text = _BEARER_RE.sub(lambda m: m.group(1) + MASK, text)
@@ -236,6 +240,7 @@ def _mask_piece(text: str) -> str:
     text = _spaced_p(text)
     text = _TAG_RE.sub(lambda m: f"<{m.group(1)}>{MASK}</{m.group(1)}>" if clean(m.group(2)) else m.group(0), text)
     text = _TOKEN_RE.sub(MASK, text)
+    text = _MASK_TAIL_RE.sub(MASK, text)    # the rest of a token that was glued to the masked one
     return mask_url_credentials(text)
 
 
@@ -245,11 +250,18 @@ def _pem(m: re.Match[str]) -> str:
 
 def mask_text(text: str) -> str:
     """``text`` with secret-looking values replaced by ``***`` (see the module docstring for the shapes and the rule).
-    The whole text is masked in one pass (every pattern is linear), so no cut can leak a secret or change the text
-    around it: without a secret the output equals the input."""
+    The whole text is masked in one go (every pattern is linear, repeated until nothing changes, at most MAX_PASSES
+    times), so no cut can leak a secret or change the text around it: without a secret the output equals the input,
+    and ``mask_text(mask_text(x)) == mask_text(x)``."""
     if not isinstance(text, str) or not text:
         return text
-    return _mask_piece(_PEM_RE.sub(_pem, text))
+    text = _PEM_RE.sub(_pem, text)
+    for _ in range(MAX_PASSES):       # repeat until nothing changes: masking is idempotent, adjacent secrets go too
+        masked = _mask_piece(text)
+        if masked == text:
+            break
+        text = masked
+    return text
 
 
 def mask_bounded(text: str) -> str:

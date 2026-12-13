@@ -402,3 +402,31 @@ def test_round10_shapes_keep_their_frames():
     assert mask_text('<add value="pa55" key="Password"/>') == '<add value="***" key="Password"/>'
     assert mask_text("podman login -p=abc reg") == "podman login -p=*** reg"
     assert mask_text('<add value="v" key="Other"/>') == '<add value="v" key="Other"/>'
+
+
+# ---------- round 12: idempotent masking, adjacent secrets ----------
+
+def test_round12_adjacent_tokens_are_all_masked():
+    a, b = "AKIA" + "A" * 16, "AKIA" + "B" * 16
+    assert mask_text(a + b) == "***" and mask_text(a + " " + b) == "*** ***"
+    g1, g2 = "ghp_" + "a" * 36, "ghp_" + "b" * 36
+    assert "b" * 10 not in mask_text(g1 + g2) and "a" * 10 not in mask_text(g1 + g2)
+
+
+def test_round12_bearer_masks_the_token_not_the_word():
+    for text in ("Authorization: Bearer 90", "authorization: Bearer 90 more", "x\nAuthorization: Bearer 90\n"):
+        out = mask_text(text)
+        assert "Bearer ***" in out and "90" not in out.replace("90 more", "")
+
+
+def test_round12_masking_is_idempotent():
+    import random
+    rng = random.Random(12)
+    alpha = "abcXYZ019 =:;\"'\n-_/@.$`{}[]()"
+    frags = ["password=", "TOKEN=", "Authorization: Bearer ", "-----BEGIN PRIVATE KEY-----\n", "\n-----END PRIVATE KEY-----",
+             "https://u:p@h/", "api_key: ", "ghp_" + "a" * 36, "AKIA" + "B" * 16, "sshpass -p ", "-p=", "<password>",
+             "</password>", "secret", "Bearer ", "***"]
+    for _ in range(3000):
+        text = "".join(rng.choice(frags) if rng.random() < 0.15 else rng.choice(alpha) for _ in range(rng.randint(1, 80)))
+        once = mask_text(text)
+        assert mask_text(once) == once, repr(text)

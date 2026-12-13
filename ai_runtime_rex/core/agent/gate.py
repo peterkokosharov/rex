@@ -46,13 +46,12 @@ from ..permissions.rules import (
     _host,
 )
 from ..permissions.rules import buffer_target
-from ..tools.base import Tool, default_describe
+from ..tools.base import INTERNAL_ARGS, Tool, default_describe
 
 ALLOW_ONCE = "allow_once"
 ALLOW_ALWAYS = "allow_always"
 ALLOW_ALWAYS_FOLDER = "allow_always_folder"
 DENY = "deny"
-INTERNAL_ARGS = ("_role", "_agent_id")
 MAX_DETAIL_CHARS = 20000
 TRUNCATED_MARK = "... (truncated)"   # the one marker for text cut for a display (card, preview, history)
 

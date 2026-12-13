@@ -69,7 +69,7 @@ from typing import Any, Callable, IO, Optional
 
 from ..agent import create_agent_loop
 from ..agent.context_status import switch_model
-from ..agent.gate import (ALLOW_ALWAYS, ALLOW_ALWAYS_FOLDER, ALLOW_ONCE, DENY, MAX_DETAIL_CHARS, TRUNCATED_MARK,
+from ..agent.gate import (ALLOW_ALWAYS, INTERNAL_ARGS, ALLOW_ALWAYS_FOLDER, ALLOW_ONCE, DENY, MAX_DETAIL_CHARS, TRUNCATED_MARK,
                           PermissionRequest)
 from ai_runtime_rex.textmask import mask_bounded, mask_deep, mask_text
 from .jsonl_card import approval_card, start_args
@@ -202,7 +202,7 @@ class JsonlBridge:
 
     def on_tool_start(self, name: str, args: dict) -> None:
         self._tool_started = (name, time.monotonic())
-        shown = {k: v for k, v in (args or {}).items() if not k.startswith("_")}
+        shown = {k: v for k, v in (args or {}).items() if k not in INTERNAL_ARGS}
         self.emit("tool_start", name=name, **start_args(name, shown))
 
     def on_tool_end(self, result: Any) -> None:

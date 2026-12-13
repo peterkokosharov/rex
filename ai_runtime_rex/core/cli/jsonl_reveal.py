@@ -15,7 +15,9 @@ and, with ``strict`` (a raw card of a command):
 * a non-ASCII character in a URL host, an e-mail domain or a ``name.tld`` host with a well-known TLD;
 * a non-ASCII letter of a token (split on whitespace, shell metacharacters and ``. / : = , @`` ...) that mixes
   scripts, ASCII letters counting as Latin (``gіthub``, ``rм``);
-* every letter of a command name (first word of a pipeline segment, 2-12 letters) that is written only with Cyrillic
+* a combining mark (Mn / Me) and a non-ASCII digit (Nd), anywhere;
+* a non-ASCII Latin letter in a command name (``ꜱ``, ``ɡ``);
+* every letter of a command name (first word of a pipeline segment, 1-12 letters) that is written only with Cyrillic
   / Greek letters that read as a Latin one (``сор``, ``ѕудо``, ``ΑΒ``): its skeleton is pure ASCII.
 Other whole-script words (Bulgarian text, a Greek word) are shown as they are.
 """
@@ -108,7 +110,7 @@ def nonascii_command_name(text: str) -> bool:
 
 def _lookalike_name(word: str) -> bool:
     letters = [c for c in word if c.isalpha()]
-    return (2 <= len(letters) <= 12 and not word.isascii()
+    return (1 <= len(letters) <= 12 and not all(c.isascii() for c in letters)
             and all(c.isascii() or c in _LOOKALIKE for c in letters))
 
 
@@ -160,10 +162,16 @@ def _punct_marks(text: str, host: list[tuple[int, int]]) -> list[bool]:
     return marks
 
 
+def _odd_mark(ch: str) -> bool:
+    """A combining mark (it can change the letter before it) or a non-ASCII digit."""
+    cat = unicodedata.category(ch)
+    return cat in ("Mn", "Me") or cat == "Nd"
+
+
 def _strict_marks(text: str) -> list[bool]:
     """Which characters a raw card badges beyond the always-hidden ones (see the module docstring)."""
-    marks = [not ch.isascii() and ord(ch) not in _SLASH_LIKE | _DASH_LIKE and unicodedata.normalize("NFKC", ch) != ch
-             for ch in text]
+    marks = [not ch.isascii() and (_odd_mark(ch) or ord(ch) not in _SLASH_LIKE | _DASH_LIKE
+                                   and unicodedata.normalize("NFKC", ch) != ch) for ch in text]
     host = _host_spans(text)
     marks = [a or b for a, b in zip(marks, _punct_marks(text, host))]
     spans = _mixed_script_spans(text) + host + [
@@ -171,6 +179,9 @@ def _strict_marks(text: str) -> list[bool]:
     for a, b in spans:
         for i in range(a, b):
             marks[i] = marks[i] or not text[i].isascii()
+    for a, b in command_name_spans(text):          # a non-ASCII Latin letter in a command name (ꜱ, ɡ ...)
+        for i in range(a, b):
+            marks[i] = marks[i] or (not text[i].isascii() and _script(text[i]) == "LATIN")
     return marks
 
 
@@ -189,3 +200,24 @@ def reveal(text: str, strict: bool = False) -> tuple[str, bool]:
         else:
             out.append(ch)
     return "".join(out), found
+
+
+_BLANK_LINES_RE = re.compile(r"\n(?:[ \t\r]*\n){3,}")
+_BLANKS_RE = re.compile(r"[ \t]{40,}")
+
+
+def _lines_badge(m: re.Match[str]) -> str:
+    return f"\n⟦{m.group(0).count(chr(10)) - 1} blank lines⟧\n"
+
+
+def _blanks_badge(m: re.Match[str]) -> str:
+    run = m.group(0)
+    return f"⟦{len(run)} {'spaces' if set(run) == {' '} else 'blanks'}⟧"
+
+
+def collapse_padding(text: str) -> tuple[str, bool]:
+    """``text`` with every run of 3 or more blank lines and of 40 or more spaces / tabs replaced by a visible badge
+    (``⟦400 blank lines⟧``, ``⟦15000 spaces⟧``): padding must not push a command out of sight in a scrolling box.
+    True when something was replaced."""
+    out = _BLANKS_RE.sub(_blanks_badge, _BLANK_LINES_RE.sub(_lines_badge, text))
+    return out, out != text

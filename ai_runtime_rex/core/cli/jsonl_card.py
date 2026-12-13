@@ -20,8 +20,8 @@ detail and args as they are, with these flags (each only present when true):
   before ``\\n`` stay);
 * ``nonascii_command`` (soft): the command name (first word of a pipeline segment) of a raw card is not ASCII;
 * ``truncated``: for EVERY tool, the card does not show all of the content: a cut marker of any kind in the
-  detail (``... (truncated)``, ``... N more lines``, ...), or ANY string argument (any key, any depth) that is not
-  shown in full by summary + detail; the page then offers Deny only, and the server refuses an allow answer.
+  detail (``... (truncated)``, ``... N more lines``, ...), ANY string argument (any key, any depth) that summary +
+  detail do not show exactly, or a true boolean / non-zero number whose name and value are not shown; the page then offers Deny only, and the server refuses an allow answer.
 
 Other tools (file diffs) keep masked text.
 """
@@ -33,7 +33,7 @@ import re
 from typing import Any
 
 from ai_runtime_rex.textmask import mask_deep, mask_text
-from .jsonl_reveal import BADGE, nonascii_command_name, reveal
+from .jsonl_reveal import BADGE, collapse_padding, nonascii_command_name, reveal
 
 SHELL_TOOLS = frozenset({"bash", "git"})   # tools whose arguments are a command line that will run
 COMMAND_KEYS = ("command", "cmd", "script", "code", "input", "argv", "query", "sql", "shell", "exec")
@@ -92,26 +92,59 @@ def _strings(value: Any) -> list[str]:
     return []
 
 
+def _scalars(value: Any, key: str = "") -> list[tuple[str, Any]]:
+    """(key, value) of every non-string scalar that changes behaviour (true booleans, non-zero numbers) at any depth."""
+    if isinstance(value, dict):
+        return [x for k, v in value.items() for x in _scalars(v, str(k))]
+    if isinstance(value, (list, tuple)):
+        return [x for v in value for x in _scalars(v, key)]
+    if isinstance(value, (bool, int, float)) and value:
+        return [(key, value)]
+    return []
+
+
 def _shown(text: str, summary: str, detail: str) -> bool:
-    """True when the card shows ``text`` (ignoring surrounding whitespace): whole, JSON-escaped, or every line of it
-    (a diff prefixes its lines)."""
-    text = text.strip()
-    if text in detail or text in summary or json.dumps(text, ensure_ascii=False)[1:-1] in detail:
+    """True when the card shows ``text`` exactly: as a substring of the summary or detail (one trailing line end
+    may be missing), JSON-escaped in the detail, or - for a diff that prefixes its lines - every non-blank line in
+    order. No stripping, no line limit (the lengths are compared first)."""
+    trimmed = text[:-1] if text.endswith("\n") else text
+    if any(v in detail or v in summary for v in (text, trimmed)) or json.dumps(text, ensure_ascii=False)[1:-1] in detail:
         return True
-    if len(text) > len(detail):
+    lines = trimmed.split("\n")
+    if len(lines) < 2 or sum(len(ln) for ln in lines) > len(detail):
         return False
-    lines = [ln.strip() for ln in text.splitlines()[:5000] if ln.strip()]
-    if not lines:
-        return True
-    return len(lines) > 1 and all(ln in detail or ln in summary for ln in lines)
+    pos = 0
+    for ln in lines:
+        if ln.strip():
+            pos = detail.find(ln, pos)
+            if pos < 0:
+                return False
+            pos += len(ln)
+    return True
 
 
 def truncated(summary: str, detail: str, args: dict[str, Any]) -> bool:
-    """True when the card does not show everything: a cut marker, or any string argument (any key, any depth)
-    that summary + detail do not contain in full. Numbers and booleans are not strings and are exempt."""
+    """True when the card does not show everything: a cut marker, any string argument (any key, any depth) that
+    summary + detail do not contain exactly, or a behaviour-changing number / true boolean whose name and value
+    the card does not show."""
     if CUT_MARKER_RE.search(detail) or CUT_MARKER_RE.search(summary):
         return True
-    return any(t and not _shown(t, summary, detail) for t in _strings(args))
+    if any(t and not _shown(t, summary, detail) for t in _strings(args)):
+        return True
+    both = summary + "\n" + detail
+    return any(k not in both or json.dumps(v) not in both for k, v in _scalars(args))
+
+
+_SEGMENT_SPLIT_RE = re.compile(r"\n|;|&&|\|\|")
+
+
+def _last_command_note(summary: str, command: str) -> str:
+    """``summary`` plus the last command of a multi-command text when the summary does not show it."""
+    parts = [p.strip() for p in _SEGMENT_SPLIT_RE.split(command) if p.strip()]
+    if len(parts) < 2 or parts[-1] in summary:
+        return summary
+    missing = sum(1 for p in parts if p not in summary)
+    return f"{summary} ... ⟦+{missing} more: {parts[-1][:100]}⟧"
 
 
 def approval_card(tool: str, summary: str, detail: str, args: dict[str, Any]) -> dict[str, Any]:
@@ -119,17 +152,24 @@ def approval_card(tool: str, summary: str, detail: str, args: dict[str, Any]) ->
     flags: dict[str, bool] = {}
     raw = runs_something(tool, args)
     if raw:
-        if mask_text(summary) != summary or mask_text(detail) != detail or mask_deep(args) != args:
-            flags["has_secret"] = True
+        secret = mask_text(summary) != summary or mask_text(detail) != detail or mask_deep(args) != args
     else:
-        summary, detail, args = mask_text(summary), mask_text(detail), mask_deep(args)
+        masked = mask_text(summary), mask_text(detail), mask_deep(args)
+        secret = masked != (summary, detail, args)
+        summary, detail, args = masked
+    if secret:
+        flags["has_secret"] = True
     if truncated(summary, detail, args):
         flags["truncated"] = True
     if raw and nonascii_command_name(command_text(args)):
         flags["nonascii_command"] = True
+    summary, pad_summary = collapse_padding(summary)
+    detail, pad_detail = collapse_padding(detail)
+    if raw:
+        summary = _last_command_note(summary, collapse_padding(command_text(args))[0])
     summary, hid_summary = reveal(summary, raw)
     detail, hid_detail = reveal(detail, raw)
-    if hid_summary or hid_detail or BADGE in summary or BADGE in detail:
+    if pad_summary or pad_detail or hid_summary or hid_detail or BADGE in summary or BADGE in detail:
         flags["has_hidden"] = True
     return {"summary": summary, "detail": detail, "args": args, **flags}
 

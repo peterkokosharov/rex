@@ -101,8 +101,10 @@ def test_tool_schema_and_describe():
                                                 "function": {"name": "n", "description": "d", "parameters": {}}}
     tool = Echo()
     assert tool.to_openai() == tool.schema.to_openai()
-    summary, detail = tool.describe({"q": 1, "_internal": 2})
+    summary, detail = tool.describe({"q": 1, "_role": "r", "_agent_id": "a"})   # only the app's keys are left out
     assert summary == 'echo: {"q": 1}' and detail == '{\n  "q": 1\n}'
+    summary, detail = tool.describe({"q": 1, "_internal": 2})                  # a model-supplied "_" key is shown (round 12)
+    assert summary == 'echo: {"q": 1, "_internal": 2}'
     with pytest.raises(TypeError):
         Tool("x", "y", ToolSchema("x", "y"))  # abstract
 

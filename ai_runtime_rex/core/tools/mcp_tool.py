@@ -21,12 +21,11 @@ import re
 import sys
 from typing import Any
 
-from .base import Tool, ToolSchema
+from .base import INTERNAL_ARGS, Tool, ToolSchema
 from ..mcp import MCPClient, MCPClientManager, MCPServerConfig, tool_result_text
 from ..mcp.cliconfig import valid_server_name
 
 MAX_NAME = 64
-INTERNAL_ARGS = ("_role", "_agent_id")
 MAX_OUTPUT = 100_000  # characters of one MCP result handed to the model
 MAX_DESCRIPTION = 2000  # characters of one tool description (it goes into the system prompt)
 _CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]")

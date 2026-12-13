@@ -13,6 +13,9 @@ from dataclasses import dataclass, field
 from typing import Any
 
 
+INTERNAL_ARGS = ("_role", "_agent_id")   # the only keys the app adds; every other key is the model's and is shown
+
+
 def _clip(text: Any, limit: int = 200) -> str:
     s = str(text)
     return s if len(s) <= limit else s[:limit] + "..."
@@ -39,9 +42,9 @@ def default_describe(name: str, args: dict[str, Any]) -> tuple[str, str]:
 
     bash shows the command, fileops ``op path`` with the text to write or the
     replacement, other tools their arguments as JSON; for bash and fileops every other
-    argument is listed under "other arguments". Internal ``_`` keys (set by the app) are left out.
+    argument is listed under "other arguments". Only the ``INTERNAL_ARGS`` keys (set by the app) are left out; a model-supplied ``_overwrite`` is shown.
     """
-    args = {k: v for k, v in args.items() if not str(k).startswith("_")}
+    args = {k: v for k, v in args.items() if k not in INTERNAL_ARGS}
     if name == "bash":
         command = str(args.get("command", ""))
         summary = "bash: " + _clip(command.splitlines()[0] if command else "", 120)
