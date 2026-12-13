@@ -641,3 +641,43 @@ def test_early_errors_still_reach_the_client_with_a_large_body(server, ctype):
         assert status == 415 and b"application/json" in data
     status, _ = _raw(server, "POST", "/v1/chat/completions", {"Host": "evil.example"}, big)
     assert status == 403
+    status, _ = _raw(server, "POST", "/v1/nope", {"Host": "127.0.0.1", "Content-Type": "application/json"}, big)
+    assert status == 404
+
+
+def test_401_with_a_large_body_reaches_the_client():
+    srv = gw.make_server(port=0, claude_bin="claude", token="s3cret", runner=lambda *a: {"text": "ok", "usage": {}})
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    try:
+        big = b"x" * (2 * 1024 * 1024)
+        for _ in range(3):
+            assert _raw(srv, "POST", "/v1/chat/completions", {"Host": "127.0.0.1", "Content-Type": "application/json"},
+                        big)[0] == 401
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_handler_has_a_read_timeout():
+    assert gw.GatewayHandler.timeout == 30
+
+
+def test_a_body_above_the_drain_limit_is_not_read_and_does_not_hang(server):
+    """Beyond ERROR_DRAIN_MAX an error closes without reading: the client gets the answer or a closed connection,
+    quickly, never a hang."""
+    import time
+    big = b"x" * (gw_server_module().ERROR_DRAIN_MAX + 1024 * 1024)
+    t0 = time.monotonic()
+    try:
+        status, _ = _raw(server, "POST", "/v1/chat/completions", {"Host": "127.0.0.1", "Content-Type": "text/plain"},
+                         big)
+        assert status == 415
+    except OSError:
+        pass
+    assert time.monotonic() - t0 < 10
+
+
+def gw_server_module():
+    import sys
+    return sys.modules[gw.GatewayHandler.__module__]

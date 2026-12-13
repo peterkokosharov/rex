@@ -31,6 +31,8 @@ DEFAULT_MODEL = "haiku"
 DEFAULT_TIMEOUT = 300.0
 DEFAULT_MAX_CONCURRENT = 4
 MAX_BODY = 32 * 1024 * 1024
+ERROR_DRAIN_MAX = 4 * 1024 * 1024  # an error answer reads at most this much of an unread body (2 MB tested)
+DRAIN_CHUNK = 64 * 1024
 _LOCAL_HOSTS = ("127.0.0.1", "localhost")
 _CHAT_PATHS = ("/v1/chat/completions", "/chat/completions")
 _SERVER_OPTIONS = frozenset({"token", "flags", "max_concurrent", "json_schema"})
@@ -65,6 +67,7 @@ class _Job:
 
 class GatewayHandler(BaseHTTPRequestHandler):
     server_version = "claude-cli-gateway/1"
+    timeout = 30  # seconds a client may stall while sending (also bounds an error drain)
     # Set on the server instance: default_model, claude_bin, timeout, runner.
 
     def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
@@ -88,19 +91,25 @@ class GatewayHandler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def _discard_body(self) -> None:
-        """An error answered before the body was read: read the body (at most MAX_BODY) and close afterwards. An
-        unread body makes the close reset the connection on Windows before the client reads the answer."""
+        """An error answered before the body was read: read and discard the body (64 KB pieces, at most
+        ERROR_DRAIN_MAX) and close afterwards. An unread body makes the close reset the connection on Windows before
+        the client reads the answer."""
         self._body_read = True
         self.close_connection = True
         try:
             length = int(self.headers.get("Content-Length") or 0)
         except ValueError:
             return
-        if 0 < length <= MAX_BODY:
-            try:
-                self.rfile.read(length)
-            except OSError:
-                pass
+        if not 0 < length <= ERROR_DRAIN_MAX:
+            return                    # too big to read for an error: close without reading
+        try:
+            while length > 0:
+                chunk = self.rfile.read(min(length, DRAIN_CHUNK))
+                if not chunk:
+                    break
+                length -= len(chunk)
+        except OSError:
+            pass
 
     def _check_request(self, started: float) -> bool:
         """Host and token checks for every request; sends the error itself."""
