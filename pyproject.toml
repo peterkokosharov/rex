@@ -29,7 +29,7 @@ version = {attr = "ai_runtime_rex.__version__"}
 # rexlib: the library project in rexlib/ (own pyproject and version), carried as the top-level package `rexlib`.
 # runtime has no __init__.py (namespace package); listing it here still ships it.
 packages = [
-    "ai_runtime_rex", "ai_runtime_rex.cli", "ai_runtime_rex.core", "ai_runtime_rex.core.acp",
+    "ai_runtime_rex", "ai_runtime_rex.appkit", "ai_runtime_rex.cli", "ai_runtime_rex.core", "ai_runtime_rex.core.acp",
     "ai_runtime_rex.core.agent", "ai_runtime_rex.core.cli", "ai_runtime_rex.core.config",
     "ai_runtime_rex.core.guard", "ai_runtime_rex.core.hooks", "ai_runtime_rex.core.llm",
     "ai_runtime_rex.core.logging", "ai_runtime_rex.core.mcp", "ai_runtime_rex.core.native",

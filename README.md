@@ -19,7 +19,7 @@ container by default.
 3. **Set it up:** `rex wizard` lets you choose the AI server and the model and installs what is missing.
    Status: not implemented yet.
 4. **Work.** Use `rex cli` (text window), `rex ui` (desktop window) or `rex web` (in the browser). `rex rt` is the
-   plain prompt, also for scripts. Status: `rex rt` works; `rex cli` not fully implemented: menus show "not implemented yet", no chat yet; `rex ui` not implemented yet; `rex web`
+   plain prompt, also for scripts. Status: `rex rt` works; `rex cli` works: chat; menus partly not implemented yet; `rex ui` not implemented yet; `rex web`
    not implemented yet in this release; being built on branch feat/web.
 
 > **Renamed to `ai-rex`.** The command, package, config dir (`~/.config/ai-rex`) and env prefix (`AI_REX_`) changed
@@ -35,7 +35,7 @@ Windows, [docs/WINDOWS.md](docs/WINDOWS.md).
 | Mode | What it is | Status | Command |
 |---|---|---|---|
 | rt | the ai-rex engine and its interactive prompt | works | `rex rt [ARGS]` |
-| cli | the terminal UI (menus, panels) | not fully implemented: menus show "not implemented yet", no chat yet | `rex cli` |
+| cli | the terminal UI (chat, menus, panels) | works: chat; menus partly not implemented yet | `rex cli` |
 | autodiscovery | find out what is on this machine | not implemented yet | `rex autodiscovery` |
 | wizard | first-run setup - backend, model, shell, keys | not implemented yet | `rex wizard` |
 | ui | the desktop window | not implemented yet | `rex ui` |

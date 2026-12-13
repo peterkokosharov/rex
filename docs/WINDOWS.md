@@ -17,7 +17,7 @@ Short steps for Windows 10 and 11. Linux and macOS: see the README and `man rex`
 3. **Set it up:** `rex wizard` lets you choose the AI server and the model and installs what is missing.
    Status: not implemented yet.
 4. **Work.** Use `rex cli` (text window), `rex ui` (desktop window) or `rex web` (in the browser). `rex rt` is the
-   plain prompt, also for scripts. Status: `rex rt` works; `rex cli` not fully implemented: menus show "not implemented yet", no chat yet; `rex ui` not implemented yet; `rex web`
+   plain prompt, also for scripts. Status: `rex rt` works; `rex cli` works: chat; menus partly not implemented yet; `rex ui` not implemented yet; `rex web`
    not implemented yet in this release; being built on branch feat/web.
 
 ## Install (portable, one folder)
@@ -38,6 +38,8 @@ Short steps for Windows 10 and 11. Linux and macOS: see the README and `man rex`
   `rex doctor` tells you whether it answers.
 - cmd or Git Bash: both work. Inside Git Bash type `rex` too (it finds `rex.cmd`).
 - `rex cli` needs a real terminal: use Windows Terminal (not an IDE "run" window, not a pipe).
+  In the chat: Enter sends, Alt+Enter starts a new line, Esc or Ctrl+C stops the running answer, `/exit` or Alt-X
+  leaves (the engine child stops with the window). A permission question opens a box (Esc = Deny).
 - Key names only: set `KIKO_API_KEY` in your environment; never write a key into `rex.config`.
 
 ## All modes and their status
@@ -45,7 +47,7 @@ Short steps for Windows 10 and 11. Linux and macOS: see the README and `man rex`
 | Mode | What it is | Status | Command |
 |---|---|---|---|
 | rt | the ai-rex engine and its interactive prompt | works | `rex rt [ARGS]` |
-| cli | the terminal UI (menus, panels) | not fully implemented: menus show "not implemented yet", no chat yet | `rex cli` |
+| cli | the terminal UI (chat, menus, panels) | works: chat; menus partly not implemented yet | `rex cli` |
 | autodiscovery | find out what is on this machine | not implemented yet | `rex autodiscovery` |
 | wizard | first-run setup - backend, model, shell, keys | not implemented yet | `rex wizard` |
 | ui | the desktop window | not implemented yet | `rex ui` |

@@ -33,7 +33,7 @@ def test_the_mode_list_is_the_agreed_one():
 
 def test_status_words():
     assert launch.STATUS["rt"] == "works" and launch.STATUS["doctor"] == "works"
-    assert launch.STATUS["cli"].startswith("not fully implemented:")
+    assert launch.STATUS["cli"] == "works: chat; menus partly not implemented yet"
     for mode in ("autodiscovery", "wizard", "ui"):
         assert launch.STATUS[mode] == launch.NOT_IMPLEMENTED
     assert launch.STATUS["web"].startswith(launch.NOT_IMPLEMENTED) and "feat/web" in launch.STATUS["web"]

@@ -33,7 +33,7 @@ PLANNED = {"autodiscovery": "scans the machine (tools, Java/Python/IDE versions,
 # The honest status of every mode, one text each: rex help, the man page, README.md and docs/WINDOWS.md repeat it
 # (tests/test_help_docs.py keeps them equal to this table).
 STATUS = {"rt": "works",
-          "cli": f'not fully implemented: menus show "{NOT_IMPLEMENTED}", no chat yet',
+          "cli": "works: chat; menus partly not implemented yet",
           "autodiscovery": NOT_IMPLEMENTED, "wizard": NOT_IMPLEMENTED, "ui": NOT_IMPLEMENTED,
           "web": NOT_IMPLEMENTED + " in this release; being built on branch feat/web",
           "doctor": "works",
@@ -99,7 +99,7 @@ def modes(m: Machine) -> list[tuple[str, bool, str]]:
         cli = (True, "terminal present, py-vision-free found")
     ui_why = NOT_IMPLEMENTED + ("" if m.display else "; and no display here: use rex rt")
     return [("rt", True, "the ai-rex engine; works everywhere, also in pipes and scripts"),
-            ("cli", *cli[:1], cli[1] + ("; the TUI has no chat yet" if cli[0] else "")),
+            ("cli", *cli[:1], cli[1] + ("; chat works, some menus are not implemented yet" if cli[0] else "")),
             ("autodiscovery", False, NOT_IMPLEMENTED), ("wizard", False, NOT_IMPLEMENTED),
             ("ui", False, ui_why),
             ("web", False, NOT_IMPLEMENTED + " in this install (being built on branch feat/web)"),
@@ -233,7 +233,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         return sysinfo.main(args[1:])
     if word == "cli":
         from . import main as tui  # a missing terminal or py-vision-free is reported there, with exit 2 / 3
-        return tui.main()
+        return tui.main(args[1:])
     if word in PLANNED:
         print(f"rex {word}: {NOT_IMPLEMENTED} (planned: {PLANNED[word]})", file=sys.stderr)
         return EXIT_USAGE

@@ -11,7 +11,8 @@ Licensed under MIT License
 **`rex rt` fixes and `rex cli` back.** `-o FILE` keeps the text of an answer cut off at the output limit and says
 "output truncated" on stderr; the context windows of the nemotron and mistral-large-4 models are built in, `--context N`
 overrides any window, and a one-shot run notes an unknown window before compacting; a bare `-` or an unknown option
-fails with exit 2 and a did-you-mean hint. `rex cli` (the terminal UI, no chat yet) starts again (reopened 2026-12-13);
+fails with exit 2 and a did-you-mean hint. `rex cli` (the terminal UI) starts again (reopened 2026-12-13) and now has a chat (step C1: the engine runs as a
+`--jsonl` child that dies with the window; transcript, prompt, status line, permission box, Esc / Ctrl+C stop);
 it reports a missing terminal or py_vision_free clearly. The whole concept is visible: `rex doctor`, `rex help` and the
 `/doctor` of the ai-rex prompt list rt, cli, wizard, ui, web and doctor; planned modes (`rex wizard`, `ui`, `web`) say
 "not implemented yet" and exit 2; TUI menu items without a function stay selectable and say so in a message box.

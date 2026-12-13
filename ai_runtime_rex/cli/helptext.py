@@ -24,10 +24,16 @@ MODES: dict[str, tuple[str, str, str, list[str]]] = {
            "engine, exactly like \"ai-rex ARGS\" (same output, exit code and pipes). Works everywhere, also in "
            "scripts.", ["(none)             the prompt: /help /tools /cost /model /quit",
                         "ARGS               passed to ai-rex; see rex rt --help for every flag"]),
-    "cli": ("rex cli", "the terminal UI (menus, panels)",
-            "A text user interface built on py-vision-free. It needs a real terminal (on Windows use Windows "
-            "Terminal). Menu entries that are not built show \"" + launch.NOT_IMPLEMENTED + "\"; there is no chat "
-            "yet, use rex rt for that.", [NONE]),
+    "cli": ("rex cli", "the terminal UI (chat, menus, panels)",
+            "A text user interface built on py-vision-free: a chat with the ai-rex engine (the engine runs as a "
+            "child process and stops with the window). Enter sends, Alt+Enter breaks the line, Esc or Ctrl+C stops "
+            "the running answer, /exit or Alt-X leaves. A permission question opens a box: Deny (default for Esc), "
+            "Allow once, Allow for session. It needs a real terminal (on Windows use Windows Terminal). Menu "
+            "entries that are not built show \"" + launch.NOT_IMPLEMENTED + "\".",
+            ["-m, --model NAME   model (default: rex.config, AI_REX_MODEL, sonnet)",
+             "--base-url URL     backend (default: rex.config, AI_REX_BASE_URL, http://127.0.0.1:4000)",
+             "--workspace DIR    folder the agent works in (default: the current folder)",
+             "--local-tools      DEV ONLY: run the tools on this machine, not in the Docker guard"]),
     "autodiscovery": ("rex autodiscovery", "find out what is on this machine",
                       "Will look at your computer: the tools you have, the Java, Python and IDE versions, databases, "
                       "containers, and kiko with its models. It saves the result and tells you what is missing. "
