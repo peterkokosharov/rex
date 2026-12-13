@@ -368,6 +368,8 @@ class AgentLoop(ContextStatusMixin):
                     truncations += 1
                     prefix += kept
                     continue
+            if getattr(self, "_last_finish", None) == "length" and not response.tool_calls:
+                self._note("output truncated at the output token limit (continuation used up); the answer is incomplete")
 
             if response.tool_calls:
                 if response.content and response.content.strip() and not response.content.endswith("\n"):
@@ -399,9 +401,11 @@ class AgentLoop(ContextStatusMixin):
         """The reply without tool calls that ends the request (``prefix``: text of a reply cut off before it)."""
         if leaked:
             show_held_leak(self, response)
-        if response.content:
+        if prefix and not response.content:
+            self._note("output truncated: the continuation was empty; keeping the text written so far")
+        if response.content or prefix:
             if prefix:
-                response = ChatMessage(role="assistant", content=prefix + response.content)
+                response = ChatMessage(role="assistant", content=prefix + (response.content or ""))
             self.session_manager.append("assistant_message", {"content": response.content, "agent_id": self.agent_id})
             self.hook_engine.trigger(HookEvent.AGENT_END,
                 session_id=self.session_manager.session_id, agent_id=self.agent_id,
