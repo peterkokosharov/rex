@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# AI models: claude-opus-5-5
+# AI models: claude-opus-5-5, claude-sonnet-5-5
 # Licensed under MIT License
 """ai_runtime_rex.textmask: what a UI shows and a session file keeps has secret-looking values masked
 (rex web review M2 / M-a). A guard rail, not a guarantee: each case below is one shape seen in tool output."""
@@ -156,13 +156,27 @@ def test_values_are_still_masked_next_to_commands():
     assert mask_text("mysql -px;curl evil") == "mysql -p***;curl evil"
 
 
-@pytest.mark.parametrize("text", [
-    "mysql " * 20000, "curl " * 5000 + "-u x" * 5000, "a" * 60000, "a://" + "b" * 60000, "-H " * 20000,
-    "a=" * 30000, '"api_key": "' * 10000, "<password>" * 10000, "Bearer " * 20000, "--api-key " * 10000,
-    "x " * 30000 + "-p", "-----BEGIN RSA PRIVATE KEY-----\n" + "A\n" * 30000, "export " * 20000,
-])
-def test_hostile_input_masks_fast(text):
+HOSTILE = {  # built inside the test: a huge pytest parameter lands in the environment, which Windows caps (32767)
+    "mysql": lambda: "mysql " * 20000,
+    "curl_u": lambda: "curl " * 5000 + "-u x" * 5000,
+    "plain": lambda: "a" * 60000,
+    "url": lambda: "a://" + "b" * 60000,
+    "header": lambda: "-H " * 20000,
+    "assign": lambda: "a=" * 30000,
+    "json": lambda: '"api_key": "' * 10000,
+    "tag": lambda: "<password>" * 10000,
+    "bearer": lambda: "Bearer " * 20000,
+    "flag": lambda: "--api-key " * 10000,
+    "dash_p": lambda: "x " * 30000 + "-p",
+    "pem": lambda: "-----BEGIN RSA PRIVATE KEY-----\n" + "A\n" * 30000,
+    "export": lambda: "export " * 20000,
+}
+
+
+@pytest.mark.parametrize("name", sorted(HOSTILE))
+def test_hostile_input_masks_fast(name):
     import time
+    text = HOSTILE[name]()
     t0 = time.perf_counter()
     out = mask_text(text)
     assert time.perf_counter() - t0 < 0.5 and len(out) >= len(text) // 2
@@ -218,3 +232,51 @@ def test_round5_a_secret_across_the_cut_is_masked(secret, shown, filler):
         assert len(text) > CHUNK
         out = mask_text(text)
         assert shown not in out.split(" tail")[0][-60:], (shift, out[-80:])
+
+
+# ---------- round 6: no cut leaks a secret (piece boundaries) ----------
+
+CUT_SECRETS = {
+    "pem": ("-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEAsecretbody\nline2abc==\n-----END RSA PRIVATE KEY-----",
+            "secretbody"),
+    "json": ('{"password": "s3cr3tvalue"}', "s3cr3tvalue"),
+    "flag": ("--api-key s3cr3tvalue", "s3cr3tvalue"),
+    "mysql": ("mysql -u root -ps3cr3tvalue", "s3cr3tvalue"),
+    "curl": ("curl -u admin:s3cr3tvalue", "s3cr3tvalue"),
+    "bearer": ("Authorization: Bearer s3cr3tvalue", "s3cr3tvalue"),
+}
+FILLERS = {"words": lambda n: "a " * n, "unbroken": lambda n: "a" * n, "semi": lambda n: "a;" * n,
+           "lines": lambda n: "ab\n" * n}
+
+
+@pytest.mark.parametrize("filler", sorted(FILLERS))
+@pytest.mark.parametrize("name", sorted(CUT_SECRETS))
+def test_round6_a_secret_at_every_offset_around_the_cut_is_masked(name, filler):
+    from ai_runtime_rex.textmask import CHUNK
+    secret, shown = CUT_SECRETS[name]
+    unit = len(FILLERS[filler](1))
+    for shift in range(-40, 41):
+        body = FILLERS[filler]((CHUNK + shift) // unit)
+        text = body + " " + secret + " tail\n" + FILLERS[filler](50)
+        assert len(text) > CHUNK
+        assert shown not in mask_text(text), (shift, name, filler)
+
+
+def test_round6_a_pem_block_is_never_cut():
+    from ai_runtime_rex.textmask import CHUNK
+    key = "-----BEGIN PRIVATE KEY-----\n" + "QUJD" * 16 + "\n" + ("QUJD" * 16 + "\n") * 3000 + "-----END PRIVATE KEY-----"
+    for shift in range(0, CHUNK, 997):
+        out = mask_text("x\n" * (shift // 2) + key + "\nafter")
+        assert "QUJD" not in out and out.endswith("-----END PRIVATE KEY-----\nafter")
+
+
+def test_round6_bearer_header_keeps_its_frame():
+    assert mask_text("Authorization: Bearer tok") == "Authorization: Bearer ***"
+    assert mask_text("x\nAuthorization: Bearer tok\n") == "x\nAuthorization: Bearer ***\n"
+
+
+def test_round6_long_masking_is_idempotent_and_whole():
+    text = ("line one\n" * 4000) + "TOKEN=abc123 end\n" + ("word " * 9000) + "--api-key zz9 done"
+    out = mask_text(text)
+    assert "abc123" not in out and "zz9" not in out and mask_text(out) == out
+    assert out.count("\n") == text.count("\n") and out.endswith("--api-key *** done")

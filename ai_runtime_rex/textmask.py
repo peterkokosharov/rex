@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# AI models: claude-opus-5-5
+# AI models: claude-opus-5-5, claude-sonnet-5-5
 # Licensed under MIT License
 """Masking of secret-looking values in text and data (standard library only; used by the engine and by rex web).
 
@@ -18,7 +18,8 @@ whitespace, quote, backslash or newline, and no ``/..``. When a candidate span b
 visible leak (e.g. a secret with a space) is better than a hidden command. An unclosed quote is not masked either.
 
 Cost: every pattern is linear in the input (no nested or unbounded lazy scans); the client checks of ``-u`` and
-``-p`` use sorted positions. Long text is masked in pieces of about CHUNK characters, never cut inside a word.
+``-p`` use sorted positions. Long text is masked in pieces of about CHUNK characters (cut after a newline, never inside a word or a PEM
+block; each piece is masked with OVERLAP characters of context on both sides).
 """
 
 from __future__ import annotations
@@ -35,6 +36,7 @@ SECRET_WORDS = {
 _SECRET_SUFFIXES = ("password", "passwd", "secret", "token", "apikey")
 MASK = "***"
 CHUNK = 16 * 1024
+OVERLAP = 512   # characters of a masked piece that are masked again with the next piece
 SHELL_META = frozenset(";&|<>()`$\n \t'\"\\")  # also whitespace, quotes, backslash (round 5)
 
 # The shared value classes: one shell word, or one closed quoted string (escape-aware); an unclosed quote is no value.
@@ -77,6 +79,7 @@ _HTTP_CLIENT_RE = re.compile(r"(?i)\b(?:curl|wget|aria2c|https?)\b")
 _MYSQL_RE = re.compile(r"(?i)\bmysql\w{0,20}\b")
 _COMMAND_END_RE = re.compile(r"[\n;&|]")
 _BREAK_RE = re.compile(r"[\s;&|]")
+_META_RE = re.compile("[" + re.escape("".join(sorted(SHELL_META))) + "]")
 
 
 def is_secret_key(name: str) -> bool:
@@ -132,11 +135,17 @@ def _pairs(text: str) -> str:
     return _REPR_PAIR_RE.sub(pair("'"), text)
 
 
+def _assignable(name: str) -> bool:
+    """A secret name whose value is one word (an Authorization header is handled by ``_AUTH_HEADER_RE``, which
+    keeps the scheme: ``Authorization: Bearer ***``)."""
+    return is_secret_key(name) and name.lower() not in ("authorization", "proxy-authorization")
+
+
 def _assignments(text: str) -> str:
     text = _ASSIGN_RE.sub(lambda m: m.group(1) + m.group(2) + m.group(3) + _value(m.group(4))
-                          if is_secret_key(m.group(2)) else m.group(0), text)
+                          if _assignable(m.group(2)) else m.group(0), text)
     return _INLINE_RE.sub(lambda m: m.group(1) + "=" + _value(m.group(2))
-                          if is_secret_key(m.group(1)) else m.group(0), text)
+                          if _assignable(m.group(1)) else m.group(0), text)
 
 
 def _headers(text: str) -> str:
@@ -181,7 +190,6 @@ def _mysql(text: str) -> str:
 
 
 def _mask_piece(text: str) -> str:
-    text = _PEM_RE.sub(lambda m: m.group(1) + "\n" + MASK + "\n" + m.group(3), text)
     text = _AUTH_HEADER_RE.sub(lambda m: m.group(1) + m.group(2) + (m.group(3) or "") + MASK, text)
     text = _BEARER_RE.sub(lambda m: m.group(1) + MASK, text)
     text = _pairs(text)
@@ -197,8 +205,7 @@ def _mask_piece(text: str) -> str:
 
 def _cut(text: str, start: int) -> int:
     """Where the piece that starts at ``start`` ends: after a line end in its second half, else after the last
-    whitespace or ; & |, else at the end of the run of other characters (a cut never splits a word, so a secret
-    is never cut in two)."""
+    whitespace or ; & |, else at the end of the run of other characters (a cut never splits a word)."""
     lo, hi = start + CHUNK // 2, start + CHUNK
     cut = text.rfind("\n", lo, hi)
     if cut == -1:
@@ -209,23 +216,64 @@ def _cut(text: str, start: int) -> int:
     return cut + 1
 
 
-def _pieces(text: str) -> list[str]:
-    """``text`` cut into pieces of about CHUNK characters (see :func:`_cut`)."""
-    out, start = [], 0
-    while len(text) - start > CHUNK:
-        cut = _cut(text, start)
-        out.append(text[start:cut])
-        start = cut
-    out.append(text[start:])
-    return out
+def _mask_pem(text: str) -> str:
+    """PEM blocks are masked on the WHOLE text first, so no piece cut can fall inside BEGIN..END."""
+    return _PEM_RE.sub(lambda m: m.group(1) + "\n" + MASK + "\n" + m.group(3), text)
+
+
+def _after_nth(text: str, n: int) -> int:
+    """The index just after the ``n``-th SHELL_META character of ``text`` (0 for n = 0; -1 when there are fewer)."""
+    if n == 0:
+        return 0
+    for i, m in enumerate(_META_RE.finditer(text), 1):
+        if i == n:
+            return m.end()
+    return -1
+
+
+def _window_start(text: str, start: int) -> int:
+    """Where the left context of a piece begins: OVERLAP characters back, moved on to just after a SHELL_META."""
+    w0 = max(0, start - OVERLAP)
+    m = _META_RE.search(text, w0, start)
+    return m.end() if m else start
+
+
+def _masked_piece(text: str, start: int, cut: int) -> str | None:
+    """The masked form of ``text[start:cut]``, masked with OVERLAP characters of raw text on each side so a secret
+    that spans a cut is seen whole. Masking replaces only spans without SHELL_META characters, so the k-th
+    SHELL_META character is the same character before and after; that maps the piece into the masked window.
+    ``None`` when that invariant does not hold (the caller then masks the text in one piece)."""
+    w0, w1 = _window_start(text, start), min(len(text), cut + OVERLAP)
+    window = text[w0:w1]
+    out = _mask_piece(window)
+    n0 = len(_META_RE.findall(text, w0, start))
+    n1 = n0 + len(_META_RE.findall(text, start, cut))
+    if len(_META_RE.findall(out)) != len(_META_RE.findall(window)):
+        return None
+    i0, i1 = _after_nth(out, n0), (_after_nth(out, n1) if cut < len(text) else len(out))
+    return None if i0 < 0 or i1 < 0 else out[i0:i1]
 
 
 def mask_text(text: str) -> str:
     """``text`` with secret-looking values replaced by ``***`` (see the module docstring for the shapes and the rule).
-    Nothing is cut off: long text is masked piece by piece."""
+    Nothing is cut off: long text is masked piece by piece. A piece ends just after a newline (else after a space or
+    ``; & |``); each piece is masked together with OVERLAP characters of the text on each side and only its own part
+    is kept, so a secret that spans a cut (``--api-key`` | ``value``, a header and its token) is still masked."""
     if not isinstance(text, str) or not text:
         return text
-    return "".join(_mask_piece(piece) for piece in _pieces(text))
+    text = _mask_pem(text)
+    if len(text) <= CHUNK:
+        return _mask_piece(text)
+    out: list[str] = []
+    start = 0
+    while start < len(text):
+        cut = _cut(text, start) if len(text) - start > CHUNK else len(text)
+        piece = _masked_piece(text, start, cut)
+        if piece is None:
+            return _mask_piece(text)
+        out.append(piece)
+        start = cut
+    return "".join(out)
 
 
 def mask_deep(data: Any) -> Any:
