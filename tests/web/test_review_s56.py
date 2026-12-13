@@ -175,3 +175,25 @@ def test_the_start_warns_once_when_no_engine_and_no_local_tools(monkeypatch):
     assert server_mod.engine_warning(Config(local_tools=True)) is None
     monkeypatch.setattr(server_mod.shutil, "which", lambda name: "/x/" + name)
     assert server_mod.engine_warning(Config(local_tools=False)) is None
+
+
+# ---- 10. tool rows keep the event order; short args ----
+def test_a_tool_row_closes_the_text_bubble_so_later_text_goes_below_it():
+    on_event = func_body(APP, "onEvent")
+    start = on_event.split('case "tool_start":')[1].split("break;")[0]
+    assert "endSegment" in start and "endSegment" in APP
+    seg = func_body(APP, "endSegment")
+    assert "current = null" in seg and "streaming" in seg and "split = true" in seg
+
+
+def test_final_does_not_repeat_text_already_shown_in_earlier_bubbles():
+    final = func_body(APP, "onEvent").split('case "final"')[1].split('case "error"')[0]
+    assert "split" in final
+
+
+def test_a_tool_row_shows_a_short_form_and_keeps_the_full_arguments():
+    assert re.search(r"a\.operation", CARDS) and "JSON.stringify(ev.args || {}, null, 2)" in CARDS
+
+
+def test_manual_has_the_tool_row_order_step():
+    assert "before the text that follows" in MANUAL and "fileops read notes.txt" in MANUAL
