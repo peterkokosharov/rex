@@ -29,6 +29,8 @@
  "permLong": "der Befehl ist länger als gezeigt: er kann nur abgelehnt werden",
  "permCmdName": "der Befehlsname ist kein reines ASCII",
  "permLongCmd": "langer Befehl: {lines} Zeilen, {chars} Zeichen, {parts} Teile - vor dem Erlauben ganz lesen",
+ "permInner": "startet eine verschachtelte Shell: den ganzen Befehl lesen",
+ "permEncoded": "kodierter Befehl: kann nicht angezeigt werden, nur Ablehnen ist möglich",
  "permMore": "{n} weitere warten",
  "diagramRendering": "Diagramm wird gezeichnet...",
  "diagramFailed": "Diagramm nicht gezeichnet: {error}",

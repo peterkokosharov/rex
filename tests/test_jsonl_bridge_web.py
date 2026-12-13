@@ -861,13 +861,13 @@ PAD = "\n\n\n#" * 200
 ])
 def test_a_multi_segment_summary_always_has_counts_and_the_last_real_segment(command, last):
     card = _bash_card(command)
-    assert "more segments" in card["summary"] and f"{len(command)} chars" in card["summary"]
+    assert "more lines/segments" in card["summary"] and f"{len(command)} chars" in card["summary"]
     assert card["summary"].rstrip().endswith(last)
 
 
 def test_a_single_segment_and_a_plain_pipeline_get_no_note():
     for command in ("ls -la", "cat a | sort | uniq", "git commit -m 'a; b; c'", "echo x 2>&1", "ls &> out"):
-        assert "more segments" not in _bash_card(command)["summary"], command
+        assert "more lines/segments" not in _bash_card(command)["summary"], command
 
 
 def test_a_here_doc_is_one_segment_and_the_counts_are_structural():
@@ -911,3 +911,80 @@ def test_the_summary_is_built_from_collapsed_text_so_the_badge_has_the_true_size
 def test_a_long_last_segment_is_cut_with_an_ellipsis():
     card = _bash_card("git status\n" + "curl " + "a" * 300)
     assert card["summary"].endswith("a" * 95 + "...") and "a" * 101 not in card["summary"]
+
+
+# ---------- round 14: lines are counted by the text, comments / arithmetic / here-doc fed to a shell, nested shells ----------
+
+@pytest.mark.parametrize("command", [
+    "echo hi # it's fine\nrm -rf ~/x\necho 'done'",
+    "echo $((1<<X))\nrm -rf ~/x\nX",
+    "ls # see <<EOF\nrm -rf ~/x\nEOF",
+    "echo $'\\''; rm -rf ~/x; echo 'ok'",
+    "ls \\\n; rm -rf ~/x",
+    "sh <<EOF\nrm -rf ~/x\nEOF",
+])
+def test_two_or_more_lines_always_get_the_counts(command):
+    card = _bash_card(command)
+    assert "more lines/segments" in card["summary"] and f"{command.count(chr(10)) + 1} lines" in card["summary"]
+
+
+def test_the_parser_handles_comments_arithmetic_and_ansi_quotes():
+    from ai_runtime_rex.core.cli.jsonl_segments import analyse
+    assert analyse("echo hi # it's fine\nrm -rf ~/x\necho 'done'").segments == ["echo hi", "rm -rf ~/x", "echo 'done'"]
+    assert analyse("echo $((1<<X))\nrm -rf ~/x\nX").segments == ["echo $((1<<X))", "rm -rf ~/x", "X"]
+    assert analyse("ls # see <<EOF\nrm -rf ~/x\nEOF").segments == ["ls", "rm -rf ~/x", "EOF"]
+    assert analyse("echo $'\\''; rm -rf ~/x; echo 'ok'").segments == ["echo $'\\''", "rm -rf ~/x", "echo 'ok'"]
+    assert analyse("echo a#b; ls").segments == ["echo a#b", "ls"]          # # inside a word is not a comment
+    assert analyse("echo 'a # b'; ls").segments == ["echo 'a # b'", "ls"]
+
+
+def test_a_here_doc_fed_to_an_interpreter_counts_its_body_lines():
+    from ai_runtime_rex.core.cli.jsonl_segments import analyse
+    cmd = analyse("sh <<EOF\nrm -rf ~/x\nls\nEOF")
+    assert cmd.fed_lines == 2 and cmd.fed_to == "sh" and len(cmd.segments) == 1
+    assert analyse("cat <<EOF | bash\na\nb\nc\nEOF").fed_lines == 3
+    assert analyse("sudo python3 - <<'PY'\nprint(1)\nPY").fed_to == "python3"
+    assert analyse("cat <<EOF\na\nb\nEOF").fed_lines == 0              # not an interpreter: just data
+    card = _bash_card("sh <<EOF\n" + "echo x\n" * 12 + "EOF")
+    assert "+12 lines fed to sh" in card["summary"] and card["long_command"] is True
+    card = _bash_card("cat <<EOF\n" + "echo x\n" * 12 + "EOF")
+    assert "fed to" not in card["summary"] and "long_command" not in card
+
+
+@pytest.mark.parametrize("command", [
+    "bash -c 'ls; rm -rf ~/x'", "sh -c \"ls\"", "eval \"$X\"", "ls | xargs sh -c 'rm {}'", "cmd /c del x", "cmd.exe /k dir",
+    "%COMSPEC% /c dir", "powershell -Command Get-Date", "pwsh -c ls", "/bin/bash -lc 'x'",
+])
+def test_a_nested_shell_is_flagged(command):
+    card = _bash_card(command)
+    assert card["inner_shell"] is True and "deny_only" not in card
+
+
+@pytest.mark.parametrize("command", ["bash script.sh", "ls -la", "echo shell", "git commit -m 'fix bash'", "cmd.sh x"])
+def test_an_ordinary_command_is_not_a_nested_shell(command):
+    assert "inner_shell" not in _bash_card(command)
+
+
+@pytest.mark.parametrize("command", [
+    "powershell -EncodedCommand AAAAAA==", "powershell.exe -enc AAAA", "pwsh -NoProfile -e AAAA", "PowerShell -ENC AAA",
+])
+def test_an_encoded_command_is_deny_only(command):
+    card = _bash_card(command)
+    assert card["inner_shell"] is True and card["encoded_command"] is True and card["deny_only"] is True
+
+
+def test_the_server_refuses_allow_for_a_deny_only_card():
+    from ai_runtime_rex.web import server as server_mod
+    ses = server_mod.Session("s")
+
+    class Rex:
+        running = True
+        sent: list = []
+
+        def send(self, obj):
+            self.sent.append(obj)
+            return True
+    ses.rex = Rex()
+    ses.push({"type": "permission", "id": "p9", "tool": "bash", "deny_only": True})
+    assert "only Deny" in ses.reply("p9", "allow_once")
+    assert ses.reply("p9", "deny") is None

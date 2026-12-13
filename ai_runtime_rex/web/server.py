@@ -108,7 +108,7 @@ class Session:
             t = event.get("type")
             if t == "permission" and isinstance(event.get("id"), str):
                 self.pending.add(event["id"])
-                if event.get("truncated"):
+                if event.get("truncated") or event.get("deny_only"):
                     self.deny_only.add(event["id"])
             elif t in ("final", "error", "bye", "exit"):
                 self.busy = False

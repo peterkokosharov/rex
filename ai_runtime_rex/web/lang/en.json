@@ -30,6 +30,8 @@
  "permLong": "the command is longer than shown: it can only be denied",
  "permCmdName": "the command name is not plain ASCII",
  "permLongCmd": "long command: {lines} lines, {chars} chars, {parts} segments - read it fully before allowing",
+ "permInner": "runs a nested shell: read the whole command",
+ "permEncoded": "encoded command: cannot be shown, only Deny is possible",
  "permMore": "{n} more waiting",
  "diagramRendering": "drawing the diagram...",
  "diagramFailed": "diagram not drawn: {error}",

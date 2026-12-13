@@ -21,6 +21,8 @@ detail and args as they are, with these flags (each only present when true):
 * ``nonascii_command`` (soft): the command name (first word of a pipeline segment) of a raw card is not ASCII;
 * ``long_command`` (with ``command_lines`` / ``command_chars`` / ``command_segments``): the command has more than 20
   lines, 2000 characters or 10 segments (pipes counted): the page shows the counts next to Allow;
+* ``inner_shell``: the command starts another shell (``bash -c``, ``eval``, ``xargs sh``, ``cmd /c``, ...);
+  ``encoded_command`` (``powershell -EncodedCommand``: unreadable) also sets ``deny_only``;
 * ``truncated``: for EVERY tool, the card does not show all of the content: a cut marker of any kind in the
   detail (``... (truncated)``, ``... N more lines``, ...), ANY string argument (any key, any depth) that summary +
   detail do not show exactly, or a true boolean / non-zero number whose name and value are not shown; the page then offers Deny only, and the server refuses an allow answer.
@@ -36,7 +38,7 @@ from typing import Any
 
 from ai_runtime_rex.textmask import mask_deep, mask_text
 from .jsonl_reveal import BADGE, collapse_padding, nonascii_command_name, reveal
-from .jsonl_segments import Command, analyse, last_segment
+from .jsonl_segments import Command, analyse, inner_shell, last_line, last_segment
 
 SHELL_TOOLS = frozenset({"bash", "git"})   # tools whose arguments are a command line that will run
 COMMAND_KEYS = ("command", "cmd", "script", "code", "input", "argv", "query", "sql", "shell", "exec")
@@ -141,20 +143,37 @@ def truncated(summary: str, detail: str, args: dict[str, Any]) -> bool:
 LONG_LINES, LONG_CHARS, LONG_PARTS = 20, 2000, 10     # a command above any of these is flagged ``long_command``
 
 
-def _structure_note(summary: str, cmd: Command) -> str:
-    """``summary`` plus the structure of a multi-segment command: always the counts, and the last non-trivial
-    segment that differs from the first (never judged by what the summary already contains)."""
-    if len(cmd.segments) < 2:
+def _structure_note(summary: str, cmd: Command, text: str) -> str:
+    """``summary`` plus the structure of a command of 2 or more LINES or segments: always the counts (the line count
+    comes from the text itself, whatever the parser decided) and the last non-trivial line (or segment) that differs
+    from the first (never judged by what the summary already contains)."""
+    if cmd.lines < 2 and len(cmd.segments) < 2:
         return summary
-    note = f" ... ⟦+{cmd.parts - 1} more segments, {cmd.lines} lines, {cmd.chars} chars⟧"
-    last = collapse_padding(last_segment(cmd))[0]
+    fed = f", +{cmd.fed_lines} lines fed to {cmd.fed_to}" if cmd.fed_lines else ""
+    note = f" ... ⟦+{max(cmd.parts, cmd.lines) - 1} more lines/segments, {cmd.lines} lines, {cmd.chars} chars{fed}⟧"
+    last = collapse_padding(last_line(text) if cmd.lines >= 2 else last_segment(cmd))[0]
     if last:
         note += " ... " + (last if len(last) <= 100 else last[:100] + "...")
     return summary + note
 
 
 def _is_long(cmd: Command) -> bool:
-    return cmd.lines > LONG_LINES or cmd.chars > LONG_CHARS or cmd.parts > LONG_PARTS
+    return cmd.lines > LONG_LINES or cmd.chars > LONG_CHARS or cmd.parts + cmd.fed_lines > LONG_PARTS
+
+
+def _command_flags(text: str, summary: str) -> tuple[str, dict[str, Any]]:
+    """The summary with the structure note, and the flags that come from the command text."""
+    cmd = analyse(text)
+    flags: dict[str, Any] = {}
+    if _is_long(cmd):
+        flags.update(long_command=True, command_lines=cmd.lines, command_chars=cmd.chars,
+                     command_segments=cmd.parts + cmd.fed_lines)
+    kind = inner_shell(text)
+    if kind:
+        flags["inner_shell"] = True
+    if kind == "encoded":
+        flags.update(encoded_command=True, deny_only=True)     # unreadable: Deny is the only answer
+    return _structure_note(summary, cmd, text), flags
 
 
 def approval_card(tool: str, summary: str, detail: str, args: dict[str, Any]) -> dict[str, Any]:
@@ -176,11 +195,8 @@ def approval_card(tool: str, summary: str, detail: str, args: dict[str, Any]) ->
     summary, pad_summary = collapse_padding(summary)
     detail, pad_detail = collapse_padding(detail)
     if raw and command_text(args):
-        cmd = analyse(command_text(args))
-        summary = _structure_note(summary, cmd)
-        if _is_long(cmd):
-            flags.update(long_command=True, command_lines=cmd.lines, command_chars=cmd.chars,
-                         command_segments=cmd.parts)
+        summary, more = _command_flags(command_text(args), summary)
+        flags.update(more)
     summary, hid_summary = reveal(summary, raw)
     detail, hid_detail = reveal(detail, raw)
     if pad_summary or pad_detail or hid_summary or hid_detail or BADGE in summary or BADGE in detail:

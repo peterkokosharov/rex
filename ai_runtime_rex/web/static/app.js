@@ -176,7 +176,9 @@ function showPerm() {
   fillDiff($("perm-detail"), String(ev.detail || ""));
   $("perm-more").textContent = perms.length > 1 ? t("permMore", { n: perms.length - 1 }) : "";
   for (const b of dlg.querySelectorAll("button")) b.disabled = false;
-  if (ev.truncated) { $("perm-once").disabled = true; $("perm-always").disabled = true; }   // only Deny is offered
+  $("perm-inner").textContent = ev.inner_shell ? t("permInner") : "";
+  $("perm-encoded").textContent = ev.encoded_command ? t("permEncoded") : "";
+  if (ev.truncated || ev.deny_only) { $("perm-once").disabled = true; $("perm-always").disabled = true; }   // only Deny is offered
   if (!dlg.open) dlg.showModal();
   $("perm-deny").focus();          // the default answer is Deny
 }
