@@ -25,6 +25,8 @@
  "deny": "Ablehnen",
  "permRule": "Regel: {rule}",
  "permSecret": "enthält einen Wert, der wie ein Geheimnis aussieht",
+ "permHidden": "enthält versteckte Zeichen (als Marken angezeigt)",
+ "permLong": "der Befehl ist länger als gezeigt: er kann nur abgelehnt werden",
  "permMore": "{n} weitere warten",
  "diagramRendering": "Diagramm wird gezeichnet...",
  "diagramFailed": "Diagramm nicht gezeichnet: {error}",

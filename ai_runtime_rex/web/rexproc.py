@@ -320,7 +320,7 @@ class RexProcess:
         try:
             if os.name == "nt":
                 self._join_job_and_resume()
-        except Exception:
+        except BaseException:   # also KeyboardInterrupt: a suspended child never stays behind
             self._abort_start()       # a suspended child never stays behind, whatever went wrong
             raise
         self._out = threading.Thread(target=self._read_stdout, daemon=True)

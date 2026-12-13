@@ -91,6 +91,7 @@ class Session:
         self.endpoint = ""
         self.busy = False
         self.pending: set[str] = set()          # permission ids rex asked and nobody answered yet
+        self.deny_only: set[str] = set()        # pending ids whose command is longer than the card shows
         self.events: deque[tuple[int, dict[str, Any], int]] = deque()         # (seq, event, size in bytes)
         self.event_bytes = 0
         self.seq = 0
@@ -107,10 +108,13 @@ class Session:
             t = event.get("type")
             if t == "permission" and isinstance(event.get("id"), str):
                 self.pending.add(event["id"])
+                if event.get("truncated"):
+                    self.deny_only.add(event["id"])
             elif t in ("final", "error", "bye", "exit"):
                 self.busy = False
             if t in ("bye", "exit"):
                 self.pending.clear()
+                self.deny_only.clear()
             self.seq += 1
             size = len(json.dumps(event, ensure_ascii=False)) + 32
             self.events.append((self.seq, event, size))
@@ -127,6 +131,8 @@ class Session:
             for s, e, _ in reversed(self.events):     # newest first: stop at the first one already seen
                 if s <= seq:
                     break
+                if e.get("type") == "permission" and e.get("id") not in self.pending:
+                    continue                          # answered or gone: never replayed (a reload shows no dead card)
                 out.append((s, e))
             out.reverse()
             return out
@@ -154,6 +160,7 @@ class Session:
             with self.cond:
                 self.busy = False
                 self.pending.clear()
+                self.deny_only.clear()
             flag = argv.index("--base-url") + 1 if "--base-url" in argv else 0
             self.endpoint, self.model, self.workspace = (argv[flag] if flag else ""), model.strip(), cwd
             log.info("session %s: rex start in %s", self.sid[:6], cwd)
@@ -188,7 +195,10 @@ class Session:
         with self.cond:
             if not isinstance(pid, str) or pid not in self.pending:
                 return "no such question"
+            if pid in self.deny_only and decision != "deny":
+                return "the command is longer than the card shows: only Deny is possible"
             self.pending.discard(pid)
+            self.deny_only.discard(pid)
         if not self.send({"type": "permission_reply", "id": pid, "decision": decision}):
             return "not running"
         self.push({"type": "web", "kind": "answered", "id": pid, "decision": decision})

@@ -169,9 +169,12 @@ function showPerm() {
   $("perm-rule").textContent = ev.rule ? t("permRule", { rule: ev.rule }) : "";
   $("perm-reason").textContent = ev.reason || "";
   $("perm-secret").textContent = ev.has_secret ? t("permSecret") : "";   // the command above is shown raw
+  $("perm-hidden").textContent = ev.has_hidden ? t("permHidden") : "";    // hidden characters are shown as badges
+  $("perm-long").textContent = ev.truncated ? t("permLong") : "";
   fillDiff($("perm-detail"), String(ev.detail || ""));
   $("perm-more").textContent = perms.length > 1 ? t("permMore", { n: perms.length - 1 }) : "";
   for (const b of dlg.querySelectorAll("button")) b.disabled = false;
+  if (ev.truncated) { $("perm-once").disabled = true; $("perm-always").disabled = true; }   // only Deny is offered
   if (!dlg.open) dlg.showModal();
   $("perm-deny").focus();          // the default answer is Deny
 }

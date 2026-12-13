@@ -25,6 +25,8 @@
  "deny": "Refuser",
  "permRule": "règle : {rule}",
  "permSecret": "contient une valeur qui ressemble à un secret",
+ "permHidden": "contient des caractères cachés (affichés comme badges)",
+ "permLong": "la commande est plus longue que ce qui est affiché : elle ne peut qu'être refusée",
  "permMore": "{n} autres en attente",
  "diagramRendering": "dessin du diagramme...",
  "diagramFailed": "diagramme non dessiné : {error}",

@@ -247,3 +247,18 @@ def test_any_exception_before_resume_kills_the_child_and_is_raised(monkeypatch, 
         rexproc.RexProcess([sys.executable, "-c", "import time; time.sleep(60)"], dict(os.environ), str(tmp_path),
                            lambda event: None)
     assert created[0].wait(10) is not None
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows job object")
+def test_a_keyboard_interrupt_before_resume_kills_the_child_and_is_raised(monkeypatch, tmp_path):
+    def interrupt(proc, job=None):
+        raise KeyboardInterrupt
+    created = []
+    real_popen = subprocess.Popen
+    monkeypatch.setattr(rexproc.subprocess, "Popen", lambda *a, **k: created.append(real_popen(*a, **k)) or created[-1])
+    monkeypatch.setattr(rexproc, "assign_job", interrupt)
+    with pytest.raises(KeyboardInterrupt):
+        rexproc.RexProcess([sys.executable, "-c", "import time; time.sleep(60)"], dict(os.environ), str(tmp_path),
+                           lambda event: None)
+    assert created[0].wait(10) is not None
+    assert created[0].stdin.closed and created[0].stdout.closed and created[0].stderr.closed

@@ -37,9 +37,8 @@ the new model's window); ``warning`` appears only once per arm, when the
 estimate first reaches ``context.warn_percent`` (default 80). ``tool_end``: ``ms`` since the matching
 ``tool_start`` (0 without one), ``preview`` the result text cut at 2000 characters ("" after an error), ``error`` cut at 2000 too; secret-looking
 values are masked in ``preview``, ``error`` and ``diff`` (``mask_text``), ``diff`` the
-unified diff of an edit (never inside ``preview``). Exception: ``permission`` and ``tool_start`` of a shell tool
-(``bash``, ``git``) carry the command RAW (the approver must see what will run); ``has_secret: true`` is added when masking
-would have changed it (see ``approval_card``).
+unified diff of an edit (never inside ``preview``). Exception: ``permission`` and ``tool_start`` of a tool that runs something carry the command RAW
+(the approver must see what will run); flags ``has_secret`` / ``has_hidden`` / ``truncated`` (see ``jsonl_card``).
 
 Everything is written to stdout with an explicit flush, because the caller
 reads line by line from a pipe. Human-readable diagnostics stay on stderr.
@@ -72,27 +71,13 @@ from ..agent import create_agent_loop
 from ..agent.context_status import switch_model
 from ..agent.gate import ALLOW_ALWAYS, ALLOW_ALWAYS_FOLDER, ALLOW_ONCE, DENY, MAX_DETAIL_CHARS, PermissionRequest
 from ai_runtime_rex.textmask import mask_deep, mask_text
+from .jsonl_card import approval_card, start_args
 from .jsonl_sessions import JsonlSessions
 
 Eof = object()
 DEFAULT_ASK_TIMEOUT = 300.0
 PREVIEW_CHARS = 2000
 ANSWERS = (ALLOW_ONCE, ALLOW_ALWAYS, ALLOW_ALWAYS_FOLDER)
-
-
-SHELL_TOOLS = frozenset({"bash", "git"})   # tools whose arguments are a command line that will run
-
-
-def approval_card(request: PermissionRequest) -> dict[str, Any]:
-    """The text fields of a ``permission`` event. A shell command is shown RAW, exactly as it will run: a masker
-    cannot follow every shell's parsing (brace expansion, quoting rules), and an approver must see what he
-    approves. When masking would have changed something, ``has_secret`` is true and the page adds one line "contains
-    a secret-looking value". Other tools (file diffs) keep masked text. Masking protects stored text, not this card."""
-    summary, detail, args = request.summary, request.detail, request.args
-    if request.tool in SHELL_TOOLS:
-        looks = mask_text(summary) != summary or mask_text(detail) != detail or mask_deep(args) != args
-        return {"summary": summary, "detail": detail, "args": args, **({"has_secret": True} if looks else {})}
-    return {"summary": mask_text(summary), "detail": mask_text(detail), "args": mask_deep(args)}
 
 
 class JsonlAsker:
@@ -123,7 +108,7 @@ class JsonlAsker:
             # check is seen here, one that lands after it denies the slot.
             if self._interrupted():
                 return DENY
-            card = approval_card(request)
+            card = approval_card(request.tool, request.summary, request.detail, request.args)
             self.bridge.emit(
                 "permission",
                 id=request.id,
@@ -217,10 +202,7 @@ class JsonlBridge:
     def on_tool_start(self, name: str, args: dict) -> None:
         self._tool_started = (name, time.monotonic())
         shown = {k: v for k, v in (args or {}).items() if not k.startswith("_")}
-        if name in SHELL_TOOLS:   # a command is shown exactly as it will run (see approval_card)
-            self.emit("tool_start", name=name, args=shown, **({"has_secret": True} if mask_deep(shown) != shown else {}))
-        else:
-            self.emit("tool_start", name=name, args=mask_deep(shown))
+        self.emit("tool_start", name=name, **start_args(name, shown))
 
     def on_tool_end(self, result: Any) -> None:
         started, self._tool_started = self._tool_started, None

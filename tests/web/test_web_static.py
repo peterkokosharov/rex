@@ -65,3 +65,17 @@ def test_every_string_key_used_in_the_page_exists():
     keys |= {"status_" + s for s in ("off", "starting", "busy", "idle")}
     missing = keys - set(en)
     assert not missing, missing
+
+
+def test_round7_card_lines_exist_in_the_page_and_every_language():
+    import json
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[2] / "ai_runtime_rex" / "web"
+    html = (root / "static" / "index.html").read_text(encoding="utf-8")
+    js = (root / "static" / "app.js").read_text(encoding="utf-8")
+    for el, key, flag in (("perm-secret", "permSecret", "has_secret"), ("perm-hidden", "permHidden", "has_hidden"),
+                          ("perm-long", "permLong", "truncated")):
+        assert f'id="{el}"' in html and key in js and flag in js
+        for lang in root.joinpath("lang").glob("*.json"):
+            assert json.loads(lang.read_text(encoding="utf-8"))[key], (lang.name, key)
+    assert 'ev.truncated' in js and '"perm-once").disabled = true' in js     # only Deny is offered

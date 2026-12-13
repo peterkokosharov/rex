@@ -439,3 +439,39 @@ def test_a_failed_first_start_leaves_no_session(srv, tmp_path):
     sid = start(srv, tmp_path)                                  # a running session keeps its slot on a bad restart
     status, _, _ = api(srv, "start", {"sid": sid, "endpoint": "ftp://x", "workspace": str(tmp_path)})
     assert status == 400 and srv.session(sid) is not None
+
+
+# --- round 7: answered permissions are not replayed; a command longer than the card offers only Deny ------------------
+class _FakeRex:
+    running = True
+
+    def __init__(self):
+        self.sent = []
+
+    def send(self, obj):
+        self.sent.append(obj)
+        return True
+
+
+def test_an_answered_permission_is_not_replayed():
+    ses = server_mod.Session("s")
+    ses.rex = _FakeRex()
+    ses.push({"type": "permission", "id": "p1", "tool": "bash"})
+    ses.push({"type": "permission", "id": "p2", "tool": "bash"})
+    assert [e["id"] for _, e in ses.since(0, 0) if e["type"] == "permission"] == ["p1", "p2"]
+    assert ses.reply("p1", "allow_once") is None
+    replay = ses.since(0, 0)                            # a reloaded page asks again from the start
+    assert [e["id"] for _, e in replay if e["type"] == "permission"] == ["p2"]
+    assert any(e.get("kind") == "answered" for _, e in replay)      # other windows still hear the answer
+
+
+def test_a_truncated_command_can_only_be_denied():
+    ses = server_mod.Session("s")
+    ses.rex = _FakeRex()
+    ses.push({"type": "permission", "id": "p1", "tool": "bash", "truncated": True})
+    assert "only Deny" in ses.reply("p1", "allow_once")
+    assert "only Deny" in ses.reply("p1", "allow_always")
+    assert "p1" in ses.pending and ses.rex.sent == []
+    assert ses.reply("p1", "deny") is None
+    assert ses.rex.sent == [{"type": "permission_reply", "id": "p1", "decision": "deny"}]
+    assert "p1" not in ses.deny_only

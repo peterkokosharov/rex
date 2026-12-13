@@ -330,6 +330,7 @@ def test_error_events_are_masked():
 
 # ---------- round 6: an approval card shows the raw command ----------
 
+from ai_runtime_rex.core.cli.jsonl_card import reveal  # noqa: E402
 import test_textmask as _tm  # noqa: E402  (the attack strings of rounds 3-5 are fixtures here)
 
 OPUS_PROBES = [  # found by the round-5 Opus review
@@ -368,8 +369,11 @@ def test_the_attack_fixtures_are_all_there():
 def test_a_shell_card_shows_the_command_verbatim(index):
     command = ATTACKS[index]
     permission, _ = _ask(_shell_request(command), "deny")
-    assert permission["summary"] == command and permission["detail"] == command
+    shown, hidden = reveal(command)
+    assert permission["summary"] == shown and permission["detail"] == shown
     assert permission["args"] == {"command": command}
+    if not hidden:                       # the text itself, character for character
+        assert permission["summary"] == command and "has_hidden" not in permission
 
 
 def test_a_shell_card_says_when_the_command_looks_secret():
@@ -399,3 +403,65 @@ def test_tool_start_of_a_shell_tool_is_raw_and_others_are_masked():
     starts = [e for e in out.lines if e["type"] == "tool_start"]
     assert starts[0]["args"] == {"command": "rm {TOKEN=x,-rf,/}"} and starts[0]["has_secret"] is True
     assert "abc123" not in json.dumps(starts[1]["args"])
+
+
+# ---------- round 7: hidden characters, long commands, other tools that run something ----------
+
+def test_hidden_characters_are_shown_as_badges_and_flagged():
+    command = "echo a\u202eb\u200bc\u00a0d\ref\x07g\ufeff"
+    permission, _ = _ask(_shell_request(command), "deny")
+    # (U+2028 is covered by test_reveal_helper: this harness splits lines with str.splitlines)
+    for badge in ("⟦U+202E⟧", "⟦U+200B⟧", "⟦U+00A0⟧", "⟦U+000D⟧", "⟦U+0007⟧", "⟦U+FEFF⟧"):
+        assert badge in permission["summary"] and badge in permission["detail"], badge
+    assert permission["has_hidden"] is True
+    assert permission["args"] == {"command": command}
+
+
+def test_newline_tab_and_crlf_are_not_hidden():
+    permission, _ = _ask(_shell_request("echo a\tb\r\nls\n"), "deny")
+    assert "has_hidden" not in permission and permission["detail"] == "echo a\tb\r\nls\n"
+
+
+def test_reveal_helper():
+    assert reveal("plain text\n\t") == ("plain text\n\t", False)
+    assert reveal("a\rb") == ("a⟦U+000D⟧b", True)
+    assert reveal("\u202e") == ("⟦U+202E⟧", True)
+    assert reveal("\u2028\u2029") == ("⟦U+2028⟧⟦U+2029⟧", True)
+
+
+def test_a_command_longer_than_the_card_is_marked_truncated():
+    command = "echo " + "x" * 30000
+    request = PermissionRequest(id="perm-l", tool="bash", kind="exec", summary="bash: " + command[:120],
+                                detail=command[:20000] + "\n... (truncated)", args={"command": command})
+    permission, _ = _ask(request, "deny")
+    assert permission["truncated"] is True
+    permission, _ = _ask(_shell_request("echo short"), "deny")
+    assert "truncated" not in permission
+
+
+def test_a_command_missing_from_the_detail_is_truncated_even_without_the_marker():
+    request = PermissionRequest(id="perm-m", tool="bash", kind="exec", summary="bash: echo",
+                                detail="echo", args={"command": "echo; rm -rf /"})
+    permission, _ = _ask(request, "deny")
+    assert permission["truncated"] is True
+
+
+@pytest.mark.parametrize("tool, args", [
+    ("mcp__srv__run", {"anything": "TOKEN=abc123 rm -rf /"}),
+    ("custom", {"cmd": "curl -u a:hunter2 x"}),
+    ("custom", {"script": "API_KEY=zz9 ./go"}),
+    ("custom", {"code": "print('PASSWORD=pw1')"}),
+])
+def test_other_tools_that_run_something_get_raw_cards(tool, args):
+    text = json.dumps(args)
+    request = PermissionRequest(id="perm-o", tool=tool, kind="exec", summary=text, detail=text, args=args)
+    permission, _ = _ask(request, "deny")
+    assert permission["summary"] == text and permission["args"] == args and permission["has_secret"] is True
+
+
+def test_tool_start_of_an_mcp_tool_is_raw():
+    stream, out = PipeStream(), WaitOut()
+    bridge = JsonlBridge(_config(), loop_factory=lambda b: FakeLoop(b), stream=stream, out=out)
+    bridge.on_tool_start("mcp__srv__run", {"x": "TOKEN=abc123"})
+    start = [e for e in out.lines if e["type"] == "tool_start"][0]
+    assert start["args"] == {"x": "TOKEN=abc123"} and start["has_secret"] is True

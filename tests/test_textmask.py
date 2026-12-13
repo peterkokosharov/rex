@@ -8,6 +8,7 @@ import pytest
 
 from ai_runtime_rex.textmask import MASK, mask_deep, mask_text
 
+CHUNK = 16 * 1024   # the old piece size: long text is still tested around it, now masked in one pass
 PEM = ("-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEAsecretbody\nline2abc==\n-----END RSA PRIVATE KEY-----")
 
 
@@ -226,7 +227,6 @@ def test_round5_jwt_shape_is_fast():
 ])
 @pytest.mark.parametrize("filler", ["a " * 8190, "a" * 16370 + " ", "a;" * 8190])
 def test_round5_a_secret_across_the_cut_is_masked(secret, shown, filler):
-    from ai_runtime_rex.textmask import CHUNK
     for shift in range(-12, 12, 3):
         text = filler[: len(filler) + shift] + " " + secret + " tail"
         assert len(text) > CHUNK
@@ -252,7 +252,6 @@ FILLERS = {"words": lambda n: "a " * n, "unbroken": lambda n: "a" * n, "semi": l
 @pytest.mark.parametrize("filler", sorted(FILLERS))
 @pytest.mark.parametrize("name", sorted(CUT_SECRETS))
 def test_round6_a_secret_at_every_offset_around_the_cut_is_masked(name, filler):
-    from ai_runtime_rex.textmask import CHUNK
     secret, shown = CUT_SECRETS[name]
     unit = len(FILLERS[filler](1))
     for shift in range(-40, 41):
@@ -262,8 +261,7 @@ def test_round6_a_secret_at_every_offset_around_the_cut_is_masked(name, filler):
         assert shown not in mask_text(text), (shift, name, filler)
 
 
-def test_round6_a_pem_block_is_never_cut():
-    from ai_runtime_rex.textmask import CHUNK
+def test_round6_a_pem_block_is_masked_at_any_offset():
     key = "-----BEGIN PRIVATE KEY-----\n" + "QUJD" * 16 + "\n" + ("QUJD" * 16 + "\n") * 3000 + "-----END PRIVATE KEY-----"
     for shift in range(0, CHUNK, 997):
         out = mask_text("x\n" * (shift // 2) + key + "\nafter")
@@ -280,3 +278,50 @@ def test_round6_long_masking_is_idempotent_and_whole():
     out = mask_text(text)
     assert "abc123" not in out and "zz9" not in out and mask_text(out) == out
     assert out.count("\n") == text.count("\n") and out.endswith("--api-key *** done")
+
+
+# ---------- round 7: one pass, no pieces ----------
+
+def test_round7_crlf_base64_text_is_not_lost():
+    text = "C:\\> type data.b64\r\n" + "QUJD" * 5000 + "\r\ndone\r\n"
+    assert mask_text(text) == text
+
+
+def test_round7_lone_cr_keeps_both_sides():
+    text = "A" * 20000 + "\r" + "B" * 20000
+    assert mask_text(text) == text
+
+
+def test_round7_no_secret_text_is_unchanged_whatever_the_breaks():
+    import random
+    rng = random.Random(7)
+    pieces = ["\r", "\f", "\u00a0", "\u2028", "\u2029", "\x0b", "\n", " ", "\t", "word", "A" * 300, "x=1", "-p", "ls",
+              "\u200b", "/tmp/a", ";", "|"]
+    for _ in range(300):
+        text = "".join(rng.choice(pieces) for _ in range(rng.randrange(1, 400)))
+        assert mask_text(text) == text, repr(text)
+
+
+def test_round7_secrets_far_from_other_context_are_masked():
+    pad = "y" * (CHUNK - 30)
+    assert "SEC" not in mask_text(pad + '"password": "SEC"')
+    assert "SEC" not in mask_text(pad + '\\"api_key\\": \\"SEC\\"')
+    far = "curl " + "z" * 2000 + " -u bob:SEC"
+    assert "SEC" not in mask_text(far) and "SEC" not in mask_text(pad + " " + far)
+    far = "mysql " + "z" * 2000 + " -pSEC"
+    assert "SEC" not in mask_text(far) and "SEC" not in mask_text(pad + " " + far)
+
+
+def test_round7_a_pem_block_inside_a_json_string_is_masked():
+    block = "-----BEGIN PRIVATE KEY-----\\nQUJDREVGR0g=\\nSElKS0xNTg==\\n-----END PRIVATE KEY-----"
+    out = mask_text('{"note": "' + block + '"}')
+    assert "QUJDREVGR0g" not in out and "SElKS0xNTg" not in out and out.startswith('{"note": "-----BEGIN PRIVATE KEY-----')
+    assert mask_text("-----BEGIN RSA PRIVATE KEY-----\r\nQUJD\r\n-----END RSA PRIVATE KEY-----").count("QUJD") == 0
+
+
+def test_round7_five_megabytes_are_masked_in_seconds():
+    import time
+    text = ("line of text with API_KEY=abc and more words\n" * 120000)[:5_000_000]
+    t0 = time.perf_counter()
+    out = mask_text(text)
+    assert time.perf_counter() - t0 < 10 and "abc" not in out
