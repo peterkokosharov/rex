@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# AI models: claude-opus-5-5
+# AI models: claude-opus-5-5, opencode/iceman-free
 # Licensed under MIT License
 """TUI plan step T1: the ``rex`` skeleton. Headless open and quit at 100 x 30, 80 x 25 and under the Linux console
 profile; the menu bar has the MVP shape with later items selectable ("not implemented yet"); ``rex`` without a terminal prints one line and
@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
-MENU_TITLES = ["Rex", "Edit", "Chat", "Model", "Kiko", "Tools", "Options", "Window", "Help"]
+MENU_TITLES = ["▟▛", "Rex", "Edit", "Chat", "Model", "Kiko", "Tools", "Options", "Window", "Help"]
 
 
 def _env():

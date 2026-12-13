@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# AI models: claude-opus-5-5, claude-sonnet-5-5
+# AI models: claude-opus-5-5, claude-sonnet-5-5, opencode/iceman-free
 # Licensed under MIT License
 """The ``rex`` command: one name for every mode. ``rex rt`` = the rexlib prompt, ``rex rt ARGS`` = ai-rex,
 ``rex cli`` (the terminal UI; needs a terminal and py-vision-free, else a clear error), ``rex ui`` and ``rex web``
@@ -123,6 +123,18 @@ def help_text(m: Machine) -> str:
     return helptext.overview(m, version())
 
 
+def _banner(rows: dict[str, str] | None = None) -> str:
+    """The rex start banner (like ``rex rt``), best-effort when config rows are missing."""
+    from pathlib import Path
+    from ai_runtime_rex.appkit.engine_child import backend_label
+    from runtime.repl_helpers import needs_ascii, startup_banner
+    rows = rows or {}
+    model = (rows.get("model") or "sonnet").split()[0]
+    base = (rows.get("base_url") or "").split()[0]
+    backend = backend_label(base) if base else "kiko"
+    return startup_banner(version(), model, backend, Path.cwd(), ascii_only=needs_ascii(sys.stdout))
+
+
 def _row(name: str, ok: bool, why: str) -> str:
     return f"  {name:<15} {'yes' if ok else 'no '}  {why}"
 
@@ -173,6 +185,8 @@ def main(argv: Optional[list[str]] = None) -> int:
     word = args[0] if args else "help"
     if word in ("help", "-h", "--help"):
         from . import helptext
+        rows, _ = show_config(timeout=3.0)
+        print(_banner(rows))
         return helptext.main(args[1:], look(), version())
     if len(args) == 2 and args[1] in ("-h", "--help") and word != "rt" and word in STATUS:
         return main(["help", word])
@@ -181,10 +195,14 @@ def main(argv: Optional[list[str]] = None) -> int:
         return 0
     if word == "doctor":
         rows, error = show_config()
+        print(_banner(rows))
         print("\n".join(doctor_lines(look(), rows, error)))
         return 0
     if word == "sysinfo":
         from . import sysinfo
+        if "--json" not in args[1:]:
+            rows, _ = show_config(timeout=3.0)
+            print(_banner(rows))
         return sysinfo.main(args[1:])
     if word == "cli":
         from . import main as tui  # a missing terminal or py-vision-free is reported there, with exit 2 / 3

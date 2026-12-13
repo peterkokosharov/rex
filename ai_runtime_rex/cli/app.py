@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# AI models: claude-opus-5-5, claude-sonnet-5-5
+# AI models: claude-opus-5-5, claude-sonnet-5-5, opencode/iceman-free
 # Licensed under MIT License
 """``RexApp``: menu bar (unbuilt items say "<item>: not implemented yet"), status line, Alt-X, and with a ``launcher``
 the chat window (``chat.py``; the engine runs as a ``--jsonl`` child). Rex > Sysinfo shows ``rex sysinfo``.
@@ -47,8 +47,8 @@ SYSINFO_FOOTER = "Hints only: never use them for a security decision."
 # (menu title, [(item text, command, shortcut reminder)]); "-" is a separator. Order and hotkeys of design 3.x:
 # Alt-R Rex, Alt-E Edit, Alt-C Chat, Alt-M Model, Alt-K Kiko, Alt-T Tools, Alt-O Options, Alt-W Window, Alt-H Help.
 MENUS: list[tuple[str, list[tuple[str, int, str]]]] = [
-    ("~R~ex", [("~A~bout", CM_ABOUT, ""), ("~D~octor", CM_DOCTOR, ""), ("~S~ysinfo", CM_SYSINFO, ""), ("-", 0, ""),
-               ("E~x~it", Command.QUIT, "Alt-X")]),
+    ("▟▛", [("~A~bout", CM_ABOUT, ""), ("-", 0, ""), ("E~x~it", Command.QUIT, "Alt-X")]),
+    ("~R~ex", [("~D~octor", CM_DOCTOR, ""), ("~S~ysinfo", CM_SYSINFO, "")]),
     ("~E~dit", [("~C~opy", CM_COPY, ""), ("~F~ind", CM_FIND, "")]),
     ("~C~hat", [("~R~eset", CM_RESET, ""), ("C~o~ntext", CM_CONTEXT, ""), ("~S~top", CM_STOP, "Esc")]),
     ("~M~odel", [("~S~witch model...", CM_MODEL, "F2"), ("~L~ist models", CM_MODELS, "")]),

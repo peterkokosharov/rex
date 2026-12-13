@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# AI models: claude-sonnet-5-5
+# AI models: claude-sonnet-5-5, opencode/iceman-free
 # Licensed under MIT License
 """TUI step C1: the chat of ``rex cli``. A fake engine child (``tests/fakes/fake_engine_jsonl.py``, scripted JSONL)
 drives the real ``RexApp`` on a headless terminal: a prompt is answered, tool rows appear, the permission dialog's
@@ -180,7 +180,7 @@ def test_the_layout_does_not_move(drv):
         return rows[0].split(), rows[-6].count("─"), rows[-2][:2], rows[-1].index("│"), rows[-1].rindex("│")
 
     before = skeleton()
-    assert "Enter send" in d.rows()[-6] and before[0][0] == "Rex"
+    assert "Enter send" in d.rows()[-6] and before[0][0] == "▟▛"
     d.say("hello")
     d.until(lambda: "Hello world" in d.text(), "the reply")
     d.say("tool")
@@ -189,7 +189,7 @@ def test_the_layout_does_not_move(drv):
     d.term.resize(80, 25)
     d.pump(3)
     rows = d.rows()
-    assert len(rows) == 25 and "Enter send" in rows[-6] and rows[0].split()[0] == "Rex"
+    assert len(rows) == 25 and "Enter send" in rows[-6] and rows[0].split()[0] == "▟▛"
     assert "Hello world" in d.text() and "idle" in rows[-1]
 
 
