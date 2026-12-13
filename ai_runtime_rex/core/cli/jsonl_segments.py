@@ -126,10 +126,32 @@ class _Scanner:
             self.fed += body
             self.fed_to = self.fed_to or interp
 
+    def substitution(self) -> bool:
+        """``$( )``, a backtick pair, ``<( )`` and ``>( )`` (also inside double quotes): the inner text is a segment of
+        its own; the outer text stays whole. True when one was taken."""
+        text, i = self.text, self.i
+        if text.startswith(("$(", "<(", ">("), i) and not text.startswith("$((", i):
+            end = _matching(text, i + 1, "(", ")")
+            inner = text[i + 2:end - 1]
+        elif text[i] == "`":
+            j = text.find("`", i + 1)
+            end = self.n if j < 0 else j + 1
+            inner = text[i + 1:end - 1]
+        else:
+            return False
+        if inner.strip():
+            self.segs.append(inner.strip())
+        self.take(end)
+        return True
+
     def step(self) -> None:
         text, i, ch = self.text, self.i, self.text[self.i]
+        if self.quote == '"' and ch in "$`" and self.substitution():
+            return
         if self.quote:
             self.in_quote()
+        elif ch in "$`<>" and self.substitution():
+            return
         elif ch == "$" and text.startswith("$'", i):
             self.take(_ansi_end(text, i))
         elif ch == "$" and text.startswith("$((", i):
@@ -187,24 +209,13 @@ def last_segment(cmd: Command) -> str:
     return next((s for s in reversed(cmd.segments) if _non_trivial(s, first)), "")
 
 
+# Every separator a display (or ``str.splitlines``) breaks a line at; bash itself breaks only at \n.
+LINE_BREAKS_RE = re.compile("[\n\r\x0b\x0c\x1c-\x1e\x85\u2028\u2029]")
+
+
 def last_line(text: str) -> str:
-    """The last non-trivial LINE of ``text`` that differs from its first non-empty line ("" when there is none):
-    independent of the segment parser."""
-    lines = [ln.strip() for ln in text.split("\n")]
+    """The last non-trivial LINE of ``text`` that differs from its first non-empty line ("" when there is none),
+    breaking at every separator in ``LINE_BREAKS_RE``: independent of the segment parser."""
+    lines = [ln.strip() for ln in LINE_BREAKS_RE.split(text)]
     first = next((ln for ln in lines if ln), "")
     return next((ln for ln in reversed(lines) if _non_trivial(ln, first)), "")
-
-
-_NESTED_RE = re.compile(
-    r"(?i)(?<![\w-])(?:(?:ba|z|da|k|fi)?sh|pwsh|powershell)(?:\.exe)?[ \t]+(?:-[A-Za-z]*c\b|-command\b)"
-    r"|(?<![\w-])eval\b|(?<![\w-])xargs\b[^\n;|&]*?\b(?:ba|z|da|k)?sh\b"
-    r"|%COMSPEC%[ \t]*/[ck]\b|(?<![\w-])cmd(?:\.exe)?[ \t]+/[ck]\b")
-_ENCODED_RE = re.compile(r"(?i)(?<![\w-])(?:pwsh|powershell)(?:\.exe)?\b[^\n;|&]*?[ \t]-e(?:nc(?:odedcommand)?)?\b")
-
-
-def inner_shell(text: str) -> str:
-    """"" for none, ``nested`` for a command that starts another shell (``bash -c``, ``eval``, ``xargs sh``,
-    ``cmd /c`` ...), ``encoded`` for ``powershell -EncodedCommand`` (its text cannot be read on the card)."""
-    if _ENCODED_RE.search(text):
-        return "encoded"
-    return "nested" if _NESTED_RE.search(text) else ""

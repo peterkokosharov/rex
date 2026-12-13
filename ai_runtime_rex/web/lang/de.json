@@ -31,6 +31,8 @@
  "permLongCmd": "langer Befehl: {lines} Zeilen, {chars} Zeichen, {parts} Teile - vor dem Erlauben ganz lesen",
  "permInner": "startet eine verschachtelte Shell: den ganzen Befehl lesen",
  "permEncoded": "kodierter Befehl: kann nicht angezeigt werden, nur Ablehnen ist möglich",
+ "permDecode": "dekodiert Daten und führt sie aus: nicht lesbar, nur Ablehnen ist möglich",
+ "permDownload": "lädt Code herunter und führt ihn aus",
  "permMore": "{n} weitere warten",
  "diagramRendering": "Diagramm wird gezeichnet...",
  "diagramFailed": "Diagramm nicht gezeichnet: {error}",

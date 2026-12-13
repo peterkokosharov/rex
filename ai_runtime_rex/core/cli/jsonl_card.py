@@ -22,7 +22,9 @@ detail and args as they are, with these flags (each only present when true):
 * ``long_command`` (with ``command_lines`` / ``command_chars`` / ``command_segments``): the command has more than 20
   lines, 2000 characters or 10 segments (pipes counted): the page shows the counts next to Allow;
 * ``inner_shell``: the command starts another shell (``bash -c``, ``eval``, ``xargs sh``, ``cmd /c``, ...);
-  ``encoded_command`` (``powershell -EncodedCommand``: unreadable) also sets ``deny_only``;
+  ``encoded_command`` (``powershell -EncodedCommand`` under any prefix) and ``decoded_exec`` (a decoder whose output is
+  executed) are unreadable and set ``deny_only``; ``downloads_code``: a downloader whose output is executed
+  (see ``jsonl_inner``);
 * ``truncated``: for EVERY tool, the card does not show all of the content: a cut marker of any kind in the
   detail (``... (truncated)``, ``... N more lines``, ...), ANY string argument (any key, any depth) that summary +
   detail do not show exactly, or a true boolean / non-zero number whose name and value are not shown; the page then offers Deny only, and the server refuses an allow answer.
@@ -38,7 +40,8 @@ from typing import Any
 
 from ai_runtime_rex.textmask import mask_deep, mask_text
 from .jsonl_reveal import BADGE, collapse_padding, nonascii_command_name, reveal
-from .jsonl_segments import Command, analyse, inner_shell, last_line, last_segment
+from .jsonl_inner import shell_risks
+from .jsonl_segments import LINE_BREAKS_RE, Command, analyse, last_line, last_segment
 
 SHELL_TOOLS = frozenset({"bash", "git"})   # tools whose arguments are a command line that will run
 COMMAND_KEYS = ("command", "cmd", "script", "code", "input", "argv", "query", "sql", "shell", "exec")
@@ -146,12 +149,15 @@ LONG_LINES, LONG_CHARS, LONG_PARTS = 20, 2000, 10     # a command above any of t
 def _structure_note(summary: str, cmd: Command, text: str) -> str:
     """``summary`` plus the structure of a command of 2 or more LINES or segments: always the counts (the line count
     comes from the text itself, whatever the parser decided) and the last non-trivial line (or segment) that differs
-    from the first (never judged by what the summary already contains)."""
-    if cmd.lines < 2 and len(cmd.segments) < 2:
+    from the first (never judged by what the summary already contains). Separators other than ``\\n`` (``\\v``,
+    U+2028, a lone ``\\r`` ...) count as lines here too, though bash does not break at them."""
+    shown_lines = max(cmd.lines, len(LINE_BREAKS_RE.split(text)))
+    if shown_lines < 2 and len(cmd.segments) < 2:
         return summary
     fed = f", +{cmd.fed_lines} lines fed to {cmd.fed_to}" if cmd.fed_lines else ""
-    note = f" ... ⟦+{max(cmd.parts, cmd.lines) - 1} more lines/segments, {cmd.lines} lines, {cmd.chars} chars{fed}⟧"
-    last = collapse_padding(last_line(text) if cmd.lines >= 2 else last_segment(cmd))[0]
+    note = (f" ... ⟦+{max(cmd.parts, shown_lines) - 1} more lines/segments, {shown_lines} lines, "
+            f"{cmd.chars} chars{fed}⟧")
+    last = collapse_padding(last_line(text) if shown_lines >= 2 else last_segment(cmd))[0]
     if last:
         note += " ... " + (last if len(last) <= 100 else last[:100] + "...")
     return summary + note
@@ -168,11 +174,15 @@ def _command_flags(text: str, summary: str) -> tuple[str, dict[str, Any]]:
     if _is_long(cmd):
         flags.update(long_command=True, command_lines=cmd.lines, command_chars=cmd.chars,
                      command_segments=cmd.parts + cmd.fed_lines)
-    kind = inner_shell(text)
-    if kind:
+    risks = shell_risks(text)
+    if risks.inner:
         flags["inner_shell"] = True
-    if kind == "encoded":
+    if risks.encoded:
         flags.update(encoded_command=True, deny_only=True)     # unreadable: Deny is the only answer
+    if risks.decoded_exec:
+        flags.update(decoded_exec=True, deny_only=True)
+    if risks.downloads:
+        flags["downloads_code"] = True
     return _structure_note(summary, cmd, text), flags
 
 

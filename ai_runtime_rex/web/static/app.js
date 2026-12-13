@@ -178,6 +178,8 @@ function showPerm() {
   for (const b of dlg.querySelectorAll("button")) b.disabled = false;
   $("perm-inner").textContent = ev.inner_shell ? t("permInner") : "";
   $("perm-encoded").textContent = ev.encoded_command ? t("permEncoded") : "";
+  $("perm-decode").textContent = ev.decoded_exec ? t("permDecode") : "";
+  $("perm-download").textContent = ev.downloads_code ? t("permDownload") : "";
   if (ev.truncated || ev.deny_only) { $("perm-once").disabled = true; $("perm-always").disabled = true; }   // only Deny is offered
   if (!dlg.open) dlg.showModal();
   $("perm-deny").focus();          // the default answer is Deny

@@ -69,7 +69,7 @@ def default_describe(name: str, args: dict[str, Any]) -> tuple[str, str]:
     args = {k: v for k, v in args.items() if k not in INTERNAL_ARGS}
     if name == "bash":
         command = str(args.get("command", ""))
-        first = collapse_padding(command.splitlines()[0] if command else "")[0]   # collapse BEFORE the clip: true sizes
+        first = collapse_padding(command.split("\n")[0])[0]   # collapse BEFORE the clip: true sizes
         summary = "bash: " + _clip(first, 120)
         detail = command
         cwd = args.get("cwd")

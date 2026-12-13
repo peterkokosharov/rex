@@ -32,6 +32,8 @@
  "permLongCmd": "long command: {lines} lines, {chars} chars, {parts} segments - read it fully before allowing",
  "permInner": "runs a nested shell: read the whole command",
  "permEncoded": "encoded command: cannot be shown, only Deny is possible",
+ "permDecode": "decodes data and runs it: cannot be read, only Deny is possible",
+ "permDownload": "downloads and runs code",
  "permMore": "{n} more waiting",
  "diagramRendering": "drawing the diagram...",
  "diagramFailed": "diagram not drawn: {error}",

@@ -31,6 +31,8 @@
  "permLongCmd": "长命令：{lines} 行，{chars} 个字符，{parts} 段 - 允许前请完整阅读",
  "permInner": "运行嵌套的 shell：请阅读完整命令",
  "permEncoded": "编码命令：无法显示，只能拒绝",
+ "permDecode": "解码数据并执行：无法阅读，只能拒绝",
+ "permDownload": "下载并运行代码",
  "permMore": "还有 {n} 个在等待",
  "diagramRendering": "正在绘制图表...",
  "diagramFailed": "图表未绘制：{error}",

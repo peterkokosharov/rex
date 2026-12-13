@@ -31,6 +31,8 @@
  "permLongCmd": "commande longue : {lines} lignes, {chars} caractères, {parts} segments - la lire entièrement avant d'autoriser",
  "permInner": "lance un shell imbriqué : lire toute la commande",
  "permEncoded": "commande encodée : impossible à afficher, seul Refuser est possible",
+ "permDecode": "décode des données et les exécute : illisible, seul Refuser est possible",
+ "permDownload": "télécharge et exécute du code",
  "permMore": "{n} autres en attente",
  "diagramRendering": "dessin du diagramme...",
  "diagramFailed": "diagramme non dessiné : {error}",
