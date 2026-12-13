@@ -82,11 +82,10 @@ def test_wrong_and_odd_codes_are_refused(srv):
         assert status == 403, body
 
 
-def test_the_cookie_alone_logs_in_again_after_a_reload(srv):
+def test_the_cookie_alone_does_not_log_in(srv):
     _, headers, _ = login(srv, srv.new_code())
     pair = headers["Set-Cookie"].split(";")[0]
-    status, _, body = login(srv, None, headers={"Cookie": pair})
-    assert status == 200 and body == {"token": TOKEN}
+    assert login(srv, None, headers={"Cookie": pair})[0] == 403        # review: cookies ignore the port
     assert login(srv, None, headers={"Cookie": "rexweb_%d=nope" % srv.port})[0] == 403
     assert login(srv)[0] == 403                                        # no code, no cookie
 
