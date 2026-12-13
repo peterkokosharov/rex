@@ -8,13 +8,15 @@
 * invisible, format, bidi, filler, private-use, surrogate, a line / paragraph separator or a non-ASCII space, or a
   right-to-left letter (bidi class R / AL) - on every card;
 and, with ``strict`` (a raw card of a command):
-* a character that NFKC changes (full-width ``ｒｍ``, U+2024 one-dot leader, ...) or a slash / hyphen look-alike
-  that NFKC keeps (U+2215, U+2044, U+2010-2013, U+2212);
+* a character that NFKC changes (full-width ``ｒｍ``, U+2024 one-dot leader, ...);
+* a slash look-alike (U+2215, U+2044, U+2216, U+29F8) outside quotes or in a path / URL / host token, and a hyphen
+  look-alike (U+2010-2013, U+2212) at the start of a token outside quotes (``–rf``, ``−−force``) or in a path / URL
+  / host token; inside quotes and in ordinary words (``поправка – бъг``, ``2010–2012``) they are plain;
 * a non-ASCII character in a URL host, an e-mail domain or a ``name.tld`` host with a well-known TLD;
 * a non-ASCII letter of a token (split on whitespace, shell metacharacters and ``. / : = , @`` ...) that mixes
   scripts, ASCII letters counting as Latin (``gіthub``, ``rм``);
-* every letter of a command name (first word of a pipeline segment) that is written only with Cyrillic / Greek
-  letters that have a Latin look-alike (``сор``, ``ΑΒ``): its skeleton is pure ASCII.
+* every letter of a command name (first word of a pipeline segment, 2-12 letters) that is written only with Cyrillic
+  / Greek letters that read as a Latin one (``сор``, ``ѕудо``, ``ΑΒ``): its skeleton is pure ASCII.
 Other whole-script words (Bulgarian text, a Greek word) are shown as they are.
 """
 
@@ -28,12 +30,16 @@ BADGE = "⟦U+"
 _INVISIBLE = frozenset({0x034F, 0x115F, 0x1160, 0x3164, 0x2800}) | set(range(0xFE00, 0xFE10)) | set(
     range(0xE0000, 0xE0080))
 # Cyrillic and Greek letters that look like a Latin one (a confusables skeleton, kept short on purpose).
+# Exact twins (а с е о р х у і ј ѕ ԁ ԛ ԝ һ ӏ ϲ ϳ ѡ) plus the letters that read as a Latin letter in a command name
+# (к=k м=m н=h т=t в=b д=d). Wide on purpose: a command name written only with such letters is shown as
+# look-alike; a Bulgarian word with any other letter (з, й, г, ц, ч ...) is not.
 _LOOKALIKE = frozenset(
-    "асеорхуіјѕԁԛԝһӏкмнтв" "АВСЕНІЈКМОРЅТХУ"
+    "асеорхуіјѕԁԛԝһӏϲϳѡкмнтвд" "АВСЕНІЈКМОРЅТХУ"
     "αβεικνορτυχ" "ΑΒΕΖΗΙΚΜΝΟΡΤΥΧ")
-# Look-alikes that NFKC leaves alone: slashes (U+2215 division, U+2044 fraction, U+2216, U+29F8) and hyphens
-# (U+2010-2013, U+2212 minus).
-_PUNCT_LOOKALIKE = frozenset({0x2215, 0x2044, 0x2216, 0x29F8, 0x2010, 0x2011, 0x2012, 0x2013, 0x2212})
+# Look-alikes that matter by position (also the ones NFKC would change, U+2011): slashes (U+2215 division, U+2044
+# fraction, U+2216, U+29F8) and hyphens (U+2010-2013, U+2212 minus).
+_SLASH_LIKE = frozenset({0x2215, 0x2044, 0x2216, 0x29F8})
+_DASH_LIKE = frozenset({0x2010, 0x2011, 0x2012, 0x2013, 0x2212})
 _HOST_CHARS = r"[^\s;&|<>()'\"`$\\/@:=,]"
 _TLDS = ("com|net|org|io|co|app|dev|info|biz|xyz|online|site|top|me|us|uk|de|fr|ru|cn|eu|ai|cloud|tech|shop|store|"
          "bank|pay|mail|live|tv|cc|ws|to|ly|gg|sh|su|ua|bg|at|ch|nl|it|es|jp|kr|in|br")
@@ -102,14 +108,65 @@ def nonascii_command_name(text: str) -> bool:
 
 def _lookalike_name(word: str) -> bool:
     letters = [c for c in word if c.isalpha()]
-    return bool(letters) and not word.isascii() and all(c.isascii() or c in _LOOKALIKE for c in letters)
+    return (2 <= len(letters) <= 12 and not word.isascii()
+            and all(c.isascii() or c in _LOOKALIKE for c in letters))
+
+
+def _quoted(text: str) -> list[bool]:
+    """For every character: is it inside a quoted string (a simple scan of ' and ", with backslash in double quotes)?"""
+    inside, quote, skip = [], "", False
+    for ch in text:
+        if skip:
+            skip = False
+            inside.append(bool(quote))
+        elif quote:
+            inside.append(True)
+            if ch == "\\" and quote == '"':
+                skip = True
+            elif ch == quote:
+                quote = ""
+        else:
+            inside.append(False)
+            if ch in "'\"":
+                quote = ch
+    return inside
+
+
+def _punct_marks(text: str, host: list[tuple[int, int]]) -> list[bool]:
+    """Slash and hyphen look-alikes, only where they can change meaning: a slash look-alike outside quotes or in
+    a path / URL / host token; a hyphen look-alike at the start of a token outside quotes (an option) or in a path /
+    URL / host token. In quoted text and ordinary words (``поправка – бъг``, ``2010–2012``) they stay plain."""
+    marks = [False] * len(text)
+    if not any(ord(c) in _SLASH_LIKE or ord(c) in _DASH_LIKE for c in text):
+        return marks
+    inside = _quoted(text)
+    in_host = [False] * len(text)
+    for a, b in host:
+        for i in range(a, b):
+            in_host[i] = True
+    for m in re.finditer(r"\S+", text):
+        word = m.group(0)
+        pathlike = ("/" in word or "\\" in word or "://" in word
+                    or any(ord(c) in _SLASH_LIKE for c in word))
+        start = True                                  # still in the run of dash look-alikes at the token start
+        for i in range(m.start(), m.end()):
+            code = ord(text[i])
+            if code in _SLASH_LIKE:
+                marks[i] = pathlike or in_host[i] or not inside[i]
+            elif code in _DASH_LIKE:
+                marks[i] = pathlike or in_host[i] or (start and not inside[i])
+            if code not in _DASH_LIKE and text[i] not in "-":
+                start = False
+    return marks
 
 
 def _strict_marks(text: str) -> list[bool]:
     """Which characters a raw card badges beyond the always-hidden ones (see the module docstring)."""
-    marks = [not ch.isascii() and (unicodedata.normalize("NFKC", ch) != ch or ord(ch) in _PUNCT_LOOKALIKE)
+    marks = [not ch.isascii() and ord(ch) not in _SLASH_LIKE | _DASH_LIKE and unicodedata.normalize("NFKC", ch) != ch
              for ch in text]
-    spans = _mixed_script_spans(text) + _host_spans(text) + [
+    host = _host_spans(text)
+    marks = [a or b for a, b in zip(marks, _punct_marks(text, host))]
+    spans = _mixed_script_spans(text) + host + [
         (a, b) for a, b in command_name_spans(text) if _lookalike_name(text[a:b])]
     for a, b in spans:
         for i in range(a, b):

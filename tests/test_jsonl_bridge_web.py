@@ -693,3 +693,45 @@ def test_bulgarian_words_stay_plain_in_arguments_and_names():
         assert permission["summary"] == command and "has_hidden" not in permission, command
     permission, _ = _ask(_shell_request("ls | здрасти"), "deny")       # a plain Cyrillic name: soft flag only
     assert permission["nonascii_command"] is True and "has_hidden" not in permission
+
+
+# ---------- round 11: dashes and slashes by position; wider look-alike command names ----------
+
+@pytest.mark.parametrize("command, badge", [
+    ("rm \u2013rf /tmp/x", "⟦U+2013⟧"),                         # en dash starting an option
+    ("rm \u2212\u2212force x", "⟦U+2212⟧⟦U+2212⟧force"),        # minus signs starting a long option
+    ("rm \u2010rf x", "⟦U+2010⟧"),
+    ("cp /tmp/a\u2013b /tmp/c", "a⟦U+2013⟧b"),                  # inside a path token
+    ("curl https://exa\u2010mple.com/x", "exa⟦U+2010⟧mple"),    # inside a URL
+    ("cat /etc\u2215passwd", "⟦U+2215⟧"),                       # slash look-alike outside quotes
+    ("cat /etc\u2044passwd", "⟦U+2044⟧"),
+    ("echo \"/etc\u2215passwd\"", "⟦U+2215⟧"),                  # ... and inside a quoted path
+])
+def test_dashes_and_slashes_are_badged_where_they_change_meaning(command, badge):
+    permission, _ = _ask(_shell_request(command), "deny")
+    assert badge in permission["summary"] and permission["has_hidden"] is True
+
+
+@pytest.mark.parametrize("command", [
+    'git commit -m "поправка – бъг"', "echo 2010\u20132012", "echo a\u2013b", 'echo "\u2013rf"',
+    "git log -m 'a \u2010 b'", 'git commit -m "версия 2.0 \u2014 готово"',
+])
+def test_dashes_in_quotes_and_ordinary_words_stay_plain(command):
+    command = command.replace("–", "\u2013")
+    permission, _ = _ask(_shell_request(command), "deny")
+    assert permission["summary"] == command and "has_hidden" not in permission
+
+
+@pytest.mark.parametrize("name", ["\u0455\u0443\u0434\u043e", "\u0441\u043e\u0440", "\u0391\u0392", "\u0435\u0445\u0435\u0441",
+                                  "\u0440\u0430\u0443\u0440\u0430\u04cf"])
+def test_look_alike_command_names_are_badged(name):
+    permission, _ = _ask(_shell_request(name + " -i x"), "deny")
+    assert permission["has_hidden"] is True and permission["nonascii_command"] is True
+    assert name[0] not in permission["summary"]
+
+
+@pytest.mark.parametrize("name", ["здравей", "поправка", "сега", "довиждане", "юнак"])
+def test_a_real_bulgarian_word_as_a_command_name_is_only_flagged_softly(name):
+    permission, _ = _ask(_shell_request(name + " x"), "deny")
+    assert permission["nonascii_command"] is True and "has_hidden" not in permission
+    assert permission["summary"] == name + " x"
