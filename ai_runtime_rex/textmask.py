@@ -34,6 +34,8 @@ SECRET_WORDS = {
 # One-word names that end in a secret word: PGPASSWORD, MYSQLPASSWD (checked by suffix).
 _SECRET_SUFFIXES = ("password", "passwd", "secret", "token", "apikey")
 MASK = "***"
+MAX_MASK_CHARS = 8 * 1024 * 1024   # display masking works on at most this much text (bounded work)
+CUT_MARK = "... (truncated)"
 SHELL_META = frozenset(";&|<>()`$\n \t'\"\\")  # also whitespace, quotes, backslash (round 5)
 _SPAN_META = SHELL_META - {" "}   # a masked quoted value may hold spaces (round 8); the other characters still stop it
 
@@ -50,6 +52,7 @@ _URL_USERINFO_RE = re.compile(r"(?<![A-Za-z0-9+.-])([A-Za-z][A-Za-z0-9+.-]{0,30}
 _PS_ASSIGN_RE = re.compile(r"(\$(?:env:)?)(" + _NAME + r")([ \t]*=[ \t]*)(" + _VALUE + ")")
 # XML app settings: <add key="Password" value="X"/> (also name="...")
 _XML_SETTING_RE = re.compile(r"(?i)(\b(?:key|name)=([\"'])(" + _NAME + r")\2[ \t]+value=)([\"'])([^\"'\n]*)\4")
+_XML_SETTING_REV_RE = re.compile(r"(?i)(\bvalue=)([\"'])([^\"'\n]*)\2([ \t]+(?:key|name)=([\"'])(" + _NAME + r")\5)")
 # NAME=value / NAME: value at a line start (also "export NAME=", a diff line's +/-/space marker): one value only.
 _ASSIGN_RE = re.compile(r"(?m)^([+\- ]?[ \t]*(?:export[ \t]+)?)(" + _NAME + r")([ \t]*[=:][ \t]*)(" + _VALUE + ")")
 _INLINE_RE = re.compile(r"(?<![A-Za-z0-9_./-])([A-Za-z_][A-Za-z0-9_]{0,100})=(" + _VALUE + r")(?![ \t]+value=)")
@@ -69,7 +72,7 @@ _TAG_RE = re.compile(r"(?i)<([a-z_:-]{0,40}(?:password|passwd|secret|token|apike
 # PEM: only base64 lines between the markers (anything else stays visible).
 _PEM_SEP = r"(?:\r?\n|\\n)"   # a line end, or the two characters backslash-n (a PEM block inside a JSON string)
 _PEM_RE = re.compile(r"(-----BEGIN [A-Z0-9 ]{0,40}PRIVATE KEY-----)(" + _PEM_SEP + r")(?:[ \t]{0,20}[A-Za-z0-9+/=]{1,200}[ \t]{0,20}"
-                     + _PEM_SEP + r"){1,4000}(-----END [A-Z0-9 ]{0,40}PRIVATE KEY-----)")
+                     + _PEM_SEP + r"){1,4000}[ \t]{0,20}(-----END [A-Z0-9 ]{0,40}PRIVATE KEY-----)")
 _TOKEN_RE = re.compile(r"\b(?:sk-[A-Za-z0-9_-]{16,}|gh[opsur]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}"
                        r"|xox[abprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|[sr]k_(?:live|test)_[A-Za-z0-9]{16,}"
                        r"|AIza[0-9A-Za-z_-]{35}|glpat-[A-Za-z0-9_-]{20,}|hf_[A-Za-z0-9]{30,}"
@@ -80,7 +83,7 @@ _USERPASS_RE = re.compile(r"(?<!\S)(-u|--user)([ \t]+|=)?(?:([\"'])([^\"'\n:]{1,
 _MYSQL_P_RE = re.compile(r"(?<!\S)-p(" + SHELL_VALUE + ")")
 _HTTP_CLIENT_RE = re.compile(r"(?i)\b(?:curl|wget|aria2c|https?)\b")
 _SPACED_P_CLIENT_RE = re.compile(r"(?i)\bsshpass\b|\b(?:docker|podman|nerdctl|buildah|skopeo)[ \t]+login\b")
-_SPACED_P_RE = re.compile(r"(?<!\S)(-p)([ \t]*)(" + SHELL_VALUE + ")")
+_SPACED_P_RE = re.compile(r"(?<!\S)(-p)([ \t]*=?[ \t]*)(" + _VALUE + ")")
 _MYSQL_RE = re.compile(r"(?i)\bmysql\w{0,20}\b")
 _COMMAND_END_RE = re.compile(r"[\n;&|]")
 
@@ -153,7 +156,16 @@ def _assignments(text: str) -> str:
     text = _ASSIGN_RE.sub(lambda m: m.group(1) + m.group(2) + m.group(3) + _value(m.group(4))
                           if _assignable(m.group(2)) else m.group(0), text)
     return _INLINE_RE.sub(lambda m: m.group(1) + "=" + _value(m.group(2))
-                          if _assignable(m.group(1)) else m.group(0), text)
+                          if _assignable(m.group(1)) and not _xml_attribute(m) else m.group(0), text)
+
+
+def _xml_attribute(m: re.Match[str]) -> bool:
+    """``key="Name"`` / ``name="Name"`` inside an XML tag names a setting; its value is not a secret (the setting's
+    ``value`` is masked by the XML rules)."""
+    if m.group(1).lower() not in ("key", "name"):
+        return False
+    head = m.string[max(0, m.start() - 300):m.start()]
+    return head.rfind("<") > head.rfind(">")
 
 
 def _headers(text: str) -> str:
@@ -202,7 +214,8 @@ def _spaced_p(text: str) -> str:
     if "-p" not in text:
         return text
     in_client = _in_command_with(text, _SPACED_P_CLIENT_RE)
-    return _SPACED_P_RE.sub(lambda m: m.group(1) + m.group(2) + MASK if in_client(m.start()) else m.group(0), text)
+    return _SPACED_P_RE.sub(lambda m: m.group(1) + m.group(2) + _value(m.group(3)) if in_client(m.start())
+                            else m.group(0), text)
 
 
 def _mask_piece(text: str) -> str:
@@ -211,6 +224,8 @@ def _mask_piece(text: str) -> str:
     text = _pairs(text)
     text = _XML_SETTING_RE.sub(lambda m: m.group(1) + m.group(4) + MASK + m.group(4)
                                if is_secret_key(m.group(3)) and clean(m.group(5)) else m.group(0), text)
+    text = _XML_SETTING_REV_RE.sub(lambda m: m.group(1) + m.group(2) + MASK + m.group(2) + m.group(4)
+                                   if is_secret_key(m.group(6)) and clean(m.group(3)) else m.group(0), text)
     text = _PS_ASSIGN_RE.sub(lambda m: m.group(1) + m.group(2) + m.group(3) + _value(m.group(4))
                              if _assignable(m.group(2)) else m.group(0), text)
     text = _assignments(text)
@@ -237,13 +252,22 @@ def mask_text(text: str) -> str:
     return _mask_piece(_PEM_RE.sub(_pem, text))
 
 
-def mask_deep(data: Any) -> Any:
+def mask_bounded(text: str) -> str:
+    """For text that will be CUT for a display: mask the FULL text first (so a secret that straddles the later cut
+    is masked), then the caller cuts. Over MAX_MASK_CHARS only the first MAX_MASK_CHARS are masked and the rest is
+    dropped with a cut marker."""
+    if not isinstance(text, str) or len(text) <= MAX_MASK_CHARS:
+        return mask_text(text)
+    return mask_text(text[:MAX_MASK_CHARS]) + "\n" + CUT_MARK
+
+
+def mask_deep(data: Any, bound: bool = False) -> Any:
     """A copy of ``data`` (dicts, lists, strings) with values under secret keys masked and every string through
-    :func:`mask_text`."""
+    :func:`mask_text` (``bound``: :func:`mask_bounded`, for values that are cut for a display)."""
     if isinstance(data, dict):
-        return {k: _mask_all(v) if is_secret_key(str(k)) else mask_deep(v) for k, v in data.items()}
+        return {k: _mask_all(v) if is_secret_key(str(k)) else mask_deep(v, bound) for k, v in data.items()}
     if isinstance(data, list):
-        return [mask_deep(v) for v in data]
+        return [mask_deep(v, bound) for v in data]
     if isinstance(data, str):
-        return mask_text(data)
+        return mask_bounded(data) if bound else mask_text(data)
     return data

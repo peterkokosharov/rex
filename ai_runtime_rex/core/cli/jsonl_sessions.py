@@ -27,7 +27,8 @@ from __future__ import annotations
 import os
 from typing import Any, Optional
 
-from ai_runtime_rex.textmask import mask_text
+from ai_runtime_rex.textmask import mask_bounded
+from ..agent.gate import TRUNCATED_MARK
 from ..session import SessionStore, open_session, save_session, sessions_dir
 
 HISTORY_ITEMS = 200        # the newest items a ``history`` event carries
@@ -56,10 +57,9 @@ def _all_items(messages: list[Any]) -> list[dict[str, str]]:
             items.append({"role": "tool", "text": ", ".join(names)})
         text = getattr(msg, "content", None)
         if isinstance(text, str) and text:
-            long = len(text) > HISTORY_TEXT + 4096   # bounded work: only what is shown is masked
-            text = mask_text(text[:HISTORY_TEXT + 4096])
-            if long or len(text) > HISTORY_TEXT:
-                text = text[:HISTORY_TEXT] + "\n... (truncated)"
+            text = mask_bounded(text)    # the full text first (a secret may straddle the cut), then the cut
+            if len(text) > HISTORY_TEXT:
+                text = text[:HISTORY_TEXT] + "\n" + TRUNCATED_MARK
             items.append({"role": role, "text": text})
     return items
 

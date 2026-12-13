@@ -54,6 +54,7 @@ ALLOW_ALWAYS_FOLDER = "allow_always_folder"
 DENY = "deny"
 INTERNAL_ARGS = ("_role", "_agent_id")
 MAX_DETAIL_CHARS = 20000
+TRUNCATED_MARK = "... (truncated)"   # the one marker for text cut for a display (card, preview, history)
 
 
 @dataclass
@@ -332,7 +333,7 @@ class PermissionGate:
             summary, detail = default_describe(name, clean)
         detail = str(detail)
         if len(detail) > MAX_DETAIL_CHARS:
-            detail = detail[:MAX_DETAIL_CHARS] + "\n... (truncated)"
+            detail = detail[:MAX_DETAIL_CHARS] + "\n" + TRUNCATED_MARK
         return str(summary), detail
 
     # -- during the call

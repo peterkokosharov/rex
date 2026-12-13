@@ -75,7 +75,7 @@ ENGINE = {
     *_files("ai_runtime_rex/core/agent", "__init__", "callbacks", "context", "context_status", "gate",
              "instructions", "llm_turn", "loop", "markup", "policy", "prompt", "sigint", "state",
              "tool_calls"),
-    *_files("ai_runtime_rex/core/cli", "jsonl_bridge", "jsonl_sessions", "jsonl_card"),
+    *_files("ai_runtime_rex/core/cli", "jsonl_bridge", "jsonl_sessions", "jsonl_card", "jsonl_reveal"),
     *_files("ai_runtime_rex/core/guard", "__init__", "engine", "methods", "sandbox",
              "changeset", "copyapply", "copyclean", "copyclient", "copyhooks", "copyin", "copynames", "copyprompt", "copyreview",
              "copyvol", "sync"),

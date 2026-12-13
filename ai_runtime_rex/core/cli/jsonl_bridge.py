@@ -69,8 +69,9 @@ from typing import Any, Callable, IO, Optional
 
 from ..agent import create_agent_loop
 from ..agent.context_status import switch_model
-from ..agent.gate import ALLOW_ALWAYS, ALLOW_ALWAYS_FOLDER, ALLOW_ONCE, DENY, MAX_DETAIL_CHARS, PermissionRequest
-from ai_runtime_rex.textmask import mask_deep, mask_text
+from ..agent.gate import (ALLOW_ALWAYS, ALLOW_ALWAYS_FOLDER, ALLOW_ONCE, DENY, MAX_DETAIL_CHARS, TRUNCATED_MARK,
+                          PermissionRequest)
+from ai_runtime_rex.textmask import mask_bounded, mask_deep, mask_text
 from .jsonl_card import approval_card, start_args
 from .jsonl_sessions import JsonlSessions
 
@@ -209,7 +210,7 @@ class JsonlBridge:
         name = getattr(result, "tool_name", None) or (started[0] if started else "")
         ms = int(round((time.monotonic() - started[1]) * 1000)) if started and started[0] == name else 0
         error = getattr(result, "error", None)
-        error = clip(mask_text(error[:PREVIEW_CHARS + 4096]), PREVIEW_CHARS) if isinstance(error, str) else error
+        error = clip(mask_bounded(error), PREVIEW_CHARS) if isinstance(error, str) else error
         ok = bool(getattr(result, "success", False))
         preview, diff = tool_preview(getattr(result, "result", None) if ok else None)
         extra = {"diff": diff} if diff else {}
@@ -407,25 +408,14 @@ class JsonlBridge:
 
 def clip(text: str, limit: int) -> str:
     """``text`` cut at ``limit`` characters with a "... (truncated)" line when it was longer."""
-    return text if len(text) <= limit else text[:limit] + "\n... (truncated)"
-
-
-def _cap_deep(value: Any, limit: int) -> Any:
-    """``value`` with every string cut at ``limit`` characters (what is shown is cut far below that anyway)."""
-    if isinstance(value, str):
-        return value[:limit]
-    if isinstance(value, dict):
-        return {k: _cap_deep(v, limit) for k, v in value.items()}
-    if isinstance(value, list):
-        return [_cap_deep(v, limit) for v in value]
-    return value
+    return text if len(text) <= limit else text[:limit] + "\n" + TRUNCATED_MARK
 
 
 def tool_preview(value: Any) -> tuple[str, str]:
     """(preview text cut at PREVIEW_CHARS, diff) for a tool result; a dict's ``diff`` is taken out of the preview.
     Secret-looking values are masked in both (``mask_deep``), before cutting."""
     diff = ""
-    value = mask_deep(_cap_deep(value, MAX_DETAIL_CHARS + 4096))   # no mask run over a 20 MB output (bounded work)
+    value = mask_deep(value, bound=True)   # mask the full text, then cut (bounded at 8 MB)
     if isinstance(value, dict) and isinstance(value.get("diff"), str):
         diff = clip(value["diff"], MAX_DETAIL_CHARS)
         value = {k: v for k, v in value.items() if k != "diff"}

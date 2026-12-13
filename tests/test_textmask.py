@@ -356,3 +356,49 @@ def test_round8_xml_keeps_the_name_and_other_settings():
 def test_round8_ordinary_text_with_p_flags_is_kept():
     for text in ("echo hi -p 8080", "docker run -p 80:80 img", "ssh -p 22 host", "docker login reg"):
         assert mask_text(text) == text
+
+
+# ---------- round 10: mask the full text, then cut; more shapes ----------
+
+def test_round10_a_long_pem_key_that_straddles_the_history_cut_is_masked():
+    from types import SimpleNamespace
+    from ai_runtime_rex.core.cli.jsonl_sessions import HISTORY_TEXT, history_items
+    key = "-----BEGIN PRIVATE KEY-----\n" + ("QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo=\n" * 200) + "-----END PRIVATE KEY-----"
+    assert len(key) > 7000
+    text = "x\n" * ((HISTORY_TEXT - 2000) // 2) + key + "\nafter"
+    item = history_items([SimpleNamespace(role="user", content=text, tool_calls=None)])[0]["text"]
+    assert "QUJD" not in item and "BEGIN PRIVATE KEY" in item
+
+
+def test_round10_the_other_display_cuts_mask_first_too():
+    from ai_runtime_rex.core.cli.jsonl_bridge import PREVIEW_CHARS, tool_preview
+    key = "-----BEGIN PRIVATE KEY-----\n" + ("QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo=\n" * 200) + "-----END PRIVATE KEY-----"
+    preview, diff = tool_preview({"stdout": "y" * (PREVIEW_CHARS - 2000 - 20) + key, "diff": "d\n" * 9000 + key})
+    assert "QUJD" not in preview and "QUJD" not in diff
+
+
+def test_round10_huge_text_is_masked_to_8_mb_and_cut_with_a_marker():
+    from ai_runtime_rex.textmask import CUT_MARK, MAX_MASK_CHARS, mask_bounded
+    text = "API_KEY=abc " * (MAX_MASK_CHARS // 12 + 50000)
+    out = mask_bounded(text)
+    assert out.endswith(CUT_MARK) and "abc" not in out and len(out) < len(text)
+    assert mask_bounded("API_KEY=abc") == "API_KEY=***"
+
+
+@pytest.mark.parametrize("text, secret", [
+    ("    -----BEGIN PRIVATE KEY-----\n    QUJDREVG\n    SElKS0xN\n    -----END PRIVATE KEY-----", "QUJDREVG"),
+    ("key: |\n  -----BEGIN RSA PRIVATE KEY-----\n  QUJDREVG\n  -----END RSA PRIVATE KEY-----", "QUJDREVG"),
+    ('<add value="pa55word" key="Password"/>', "pa55word"),
+    ("<add value='pa55word' name='ApiKey' />", "pa55word"),
+    ('sshpass -p "hunter 2" ssh host', "hunter 2"),
+    ("sshpass -p 'hunter 2' ssh host", "hunter 2"),
+    ("podman login -p=abc12345 reg.example", "abc12345"),
+])
+def test_round10_shapes(text, secret):
+    assert secret not in mask_text(text)
+
+
+def test_round10_shapes_keep_their_frames():
+    assert mask_text('<add value="pa55" key="Password"/>') == '<add value="***" key="Password"/>'
+    assert mask_text("podman login -p=abc reg") == "podman login -p=*** reg"
+    assert mask_text('<add value="v" key="Other"/>') == '<add value="v" key="Other"/>'

@@ -12,15 +12,16 @@ detail and args as they are, with these flags (each only present when true):
 
 * ``has_secret``: masking would have changed something (the page adds "contains a secret-looking value");
 * ``has_hidden``: the text holds control / format / bidi / odd-space / invisible characters (and, on a raw card,
-  a right-to-left letter, and the non-ASCII letters of a token that mixes scripts such as Latin + Cyrillic: a
-  look-alike in ``gіthub.com`` or ``rм`` is not what it seems; a token that is wholly Cyrillic, Greek ... is plain
-  text, so ``git commit -m "поправка"`` stays readable);
+  a right-to-left letter, a character that NFKC changes (full-width ``ｒｍ``, U+2215, U+2024), any non-ASCII
+  character in a URL host / e-mail domain / well-known ``name.tld`` host, the non-ASCII letters of a token that
+  mixes scripts (``gіthub.com``, ``rм``), and a command name written only with Latin look-alike letters (``ѕуѕ``);
+  other whole-script words stay plain, so ``git commit -m "поправка"`` is readable);
   they are shown as visible badges such as ``⟦U+202E⟧`` in summary and detail (``\\n`` and ``\\t`` and a ``\\r``
   before ``\\n`` stay);
 * ``nonascii_command`` (soft): the command name (first word of a pipeline segment) of a raw card is not ASCII;
-* ``truncated``: for EVERY tool, the card does not show all of the content (the detail ends in the truncated
-  marker, or a content / command argument is longer than what is shown); the page then offers Deny only, and the
-  server refuses an allow answer.
+* ``truncated``: for EVERY tool, the card does not show all of the content: a cut marker of any kind in the
+  detail (``... (truncated)``, ``... N more lines``, ...), or ANY string argument (any key, any depth) that is not
+  shown in full by summary + detail; the page then offers Deny only, and the server refuses an allow answer.
 
 Other tools (file diffs) keep masked text.
 """
@@ -29,21 +30,16 @@ from __future__ import annotations
 
 import json
 import re
-import unicodedata
 from typing import Any
 
 from ai_runtime_rex.textmask import mask_deep, mask_text
+from .jsonl_reveal import BADGE, nonascii_command_name, reveal
 
 SHELL_TOOLS = frozenset({"bash", "git"})   # tools whose arguments are a command line that will run
 COMMAND_KEYS = ("command", "cmd", "script", "code", "input", "argv", "query", "sql", "shell", "exec")
-# Arguments whose full text an approver must see (a note like ``description`` is not one of them).
-CONTENT_KEYS = frozenset(COMMAND_KEYS) | {"content", "old_str", "new_str", "text", "data", "body", "patch", "diff",
-                                          "url"}
-TRUNCATED_MARK = "... (truncated)"
-BADGE = "⟦U+"
-# Invisible although not Cf: combining grapheme joiner, Hangul fillers, braille blank, variation selectors, tags.
-_INVISIBLE = frozenset({0x034F, 0x115F, 0x1160, 0x3164, 0x2800}) | set(range(0xFE00, 0xFE10)) | set(
-    range(0xE0000, 0xE0080))
+# Every cut marker the tools and the gate write (gate: "... (truncated)"; edit diff: "... N more lines"; ...).
+CUT_MARKER_RE = re.compile(r"(?m)^(?:\.\.\. \((?:description )?truncated[^)\n]*\)|\.\.\. \d+ more lines?"
+                           r"|\[\.\.\. truncated[^\]\n]*\]|\[truncated\])[ \t]*$")
 
 
 def _command_value(value: Any) -> str:
@@ -58,76 +54,6 @@ def runs_something(tool: str, args: dict[str, Any]) -> bool:
     """True for a tool whose card must show the raw text (see the module docstring)."""
     return (tool in SHELL_TOOLS or tool.startswith("mcp__")
             or any(_command_value(args.get(k)) for k in COMMAND_KEYS))
-
-
-def _hidden(ch: str) -> bool:
-    """Invisible, format, bidi, filler and odd-space characters (every card), and right-to-left letters."""
-    if ch in "\n\t" or " " <= ch < "\x7f":
-        return False
-    cat = unicodedata.category(ch)
-    return (cat in ("Cc", "Cf", "Zl", "Zp", "Co", "Cs") or (cat == "Zs" and ch != " ") or ord(ch) in _INVISIBLE
-            or unicodedata.bidirectional(ch) in ("R", "AL"))
-
-
-_TOKEN_RE = re.compile(r"[^\s;&|<>()`$'\"\\=,:/@.{}\[\]!*?~+-]+")
-
-
-def _script(ch: str) -> str:
-    """The script of a letter: ``LATIN`` for ASCII letters, else the first word of its Unicode name."""
-    if ch.isascii():
-        return "LATIN"
-    try:
-        return unicodedata.name(ch).split()[0]
-    except ValueError:
-        return "UNKNOWN"
-
-
-def _mixed_script_spans(text: str) -> list[tuple[int, int]]:
-    """Spans of the tokens (split on whitespace, shell metacharacters and URL / path punctuation) whose letters
-    come from more than one script (ASCII letters count as Latin)."""
-    spans = []
-    for m in _TOKEN_RE.finditer(text):
-        word = m.group(0)
-        if not word.isascii() and len({_script(c) for c in word if c.isalpha()}) > 1:
-            spans.append((m.start(), m.end()))
-    return spans
-
-
-def reveal(text: str, strict: bool = False) -> tuple[str, bool]:
-    """``text`` with every hidden character replaced by a badge ``⟦U+XXXX⟧``; True when something was replaced.
-    A ``\\r`` that ends a ``\\r\\n`` stays; a lone ``\\r`` becomes a badge. ``strict`` (a raw card) also badges the
-    non-ASCII characters of a token that mixes scripts; a wholly Cyrillic or Greek word stays plain text."""
-    mixed = [False] * len(text)
-    if strict and not text.isascii():
-        for a, b in _mixed_script_spans(text):
-            for i in range(a, b):
-                mixed[i] = not text[i].isascii()
-    out: list[str] = []
-    found = False
-    for i, ch in enumerate(text):
-        if ch == "\r" and text[i + 1:i + 2] == "\n":
-            out.append(ch)
-        elif _hidden(ch) or mixed[i]:
-            out.append(f"{BADGE}{ord(ch):04X}⟧")
-            found = True
-        else:
-            out.append(ch)
-    return "".join(out), found
-
-
-def nonascii_command_name(text: str) -> bool:
-    """True when the first word of a pipeline segment of ``text`` holds a non-ASCII character."""
-    if text.isascii():
-        return False
-    at_start = True
-    for m in re.finditer(r"([;&|\n(`]+)|(\s+)|([^\s;&|(`]+)", text):
-        if m.group(1):
-            at_start = True
-        elif m.group(3):
-            if at_start and not m.group(3).isascii():
-                return True
-            at_start = False
-    return False
 
 
 def reveal_deep(value: Any, strict: bool = False) -> tuple[Any, bool]:
@@ -155,26 +81,37 @@ def command_text(args: dict[str, Any]) -> str:
     return ""
 
 
+def _strings(value: Any) -> list[str]:
+    """Every string inside ``value`` (dict values, list items, any depth)."""
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, dict):
+        return [t for v in value.values() for t in _strings(v)]
+    if isinstance(value, (list, tuple)):
+        return [t for v in value for t in _strings(v)]
+    return []
+
+
 def _shown(text: str, summary: str, detail: str) -> bool:
-    """True when the card shows ``text``: whole, JSON-escaped, or every line of it (a diff prefixes its lines)."""
+    """True when the card shows ``text`` (ignoring surrounding whitespace): whole, JSON-escaped, or every line of it
+    (a diff prefixes its lines)."""
+    text = text.strip()
     if text in detail or text in summary or json.dumps(text, ensure_ascii=False)[1:-1] in detail:
         return True
     if len(text) > len(detail):
         return False
     lines = [ln.strip() for ln in text.splitlines()[:5000] if ln.strip()]
-    return all(ln in detail or ln in summary for ln in lines)
+    if not lines:
+        return True
+    return len(lines) > 1 and all(ln in detail or ln in summary for ln in lines)
 
 
 def truncated(summary: str, detail: str, args: dict[str, Any]) -> bool:
-    """True when the card does not show everything: the marker, or a content / command argument not shown."""
-    if detail.endswith(TRUNCATED_MARK):
+    """True when the card does not show everything: a cut marker, or any string argument (any key, any depth)
+    that summary + detail do not contain in full. Numbers and booleans are not strings and are exempt."""
+    if CUT_MARKER_RE.search(detail) or CUT_MARKER_RE.search(summary):
         return True
-    for key, value in args.items():
-        if key in CONTENT_KEYS:
-            text = _command_value(value)
-            if text and not _shown(text, summary, detail):
-                return True
-    return False
+    return any(t and not _shown(t, summary, detail) for t in _strings(args))
 
 
 def approval_card(tool: str, summary: str, detail: str, args: dict[str, Any]) -> dict[str, Any]:

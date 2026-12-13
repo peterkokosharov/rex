@@ -20,11 +20,11 @@ def _clip(text: Any, limit: int = 200) -> str:
 
 def _leftovers(args: dict[str, Any], used: set[str]) -> str:
     """The arguments a summary did not show, one ``name=value`` line each (values clipped), so nothing the tool
-    receives is invisible in the question."""
+    receives is invisible in the question (values are shown in full: a card that cuts an argument is Deny-only)."""
     rest = [(k, v) for k, v in args.items() if k not in used]
     if not rest:
         return ""
-    lines = "".join(f"\n  {k}={_clip(json.dumps(v, ensure_ascii=False, default=str), 80)}" for k, v in rest)
+    lines = "".join(f"\n  {k}={json.dumps(v, ensure_ascii=False, default=str)}" for k, v in rest)
     return "\n\nother arguments:" + lines
 
 
