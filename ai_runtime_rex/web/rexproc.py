@@ -39,6 +39,7 @@ log = logging.getLogger("rex.web")
 MAX_LINE = 4 * 1024 * 1024     # one JSON line from rex (a long final answer fits)
 STOP_GRACE = 3.0               # seconds rex gets to answer "bye" before the process tree is killed
 ALLOW_BUFFER = 1024            # --allow-buffer for the child (R8)
+CREATE_SUSPENDED = 0x00000004    # Windows creation flag: the child runs only after resume_process()
 BYE_WAIT = 1.0                 # seconds stop() gives the "bye" writer before it goes on to the kill
 LOCAL_KEY = "local-no-key"     # placeholder key for a loopback endpoint (D5, F2)
 SESSION_ID = re.compile(r"[A-Za-z0-9_-]{1,80}")
@@ -228,6 +229,17 @@ def new_job() -> Any:
     return job
 
 
+def resume_process(proc: Any) -> bool:
+    """Resume a process started with CREATE_SUSPENDED (Windows, ntdll NtResumeProcess). True on success."""
+    try:
+        import ctypes
+        ntdll = ctypes.WinDLL("ntdll")
+        ntdll.NtResumeProcess.argtypes = [ctypes.c_void_p]
+        return int(ntdll.NtResumeProcess(ctypes.c_void_p(int(proc._handle)))) == 0
+    except (OSError, AttributeError, TypeError, ValueError):
+        return False
+
+
 def _close_job(job: Any, terminate: bool = False) -> None:
     """Close a job handle; ``terminate`` first ends every process still in it (grandchildren included)."""
     try:
@@ -293,7 +305,10 @@ class RexProcess:
         self._closed = False
         kw: dict[str, Any] = {}
         if os.name == "nt":
-            kw["creationflags"] = subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP
+            # Suspended until it is in its job: a child that starts a process at once (a venv python.exe
+            # launcher does) must not let that process escape the job (round 5).
+            kw["creationflags"] = (subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP
+                                   | CREATE_SUSPENDED)
         else:
             kw["start_new_session"] = True
         try:
@@ -312,6 +327,9 @@ class RexProcess:
             self._job = None
         if self._job is None:
             assign_job(self.proc)
+        if os.name == "nt" and not resume_process(self.proc):
+            _kill_tree(self.proc)
+            raise RexError("rex could not be started: the suspended process did not resume")
         self._out = threading.Thread(target=self._read_stdout, daemon=True)
         self._err = threading.Thread(target=self._read_stderr, daemon=True)
         self._out.start()

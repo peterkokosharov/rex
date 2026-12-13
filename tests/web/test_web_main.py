@@ -80,7 +80,7 @@ def test_a_signal_stops_serve_and_every_child_and_grandchild(tmp_path):
     import os
     import signal
     import subprocess
-    from test_web_process import alive
+    from test_web_process import Watch, alive
     root = str(Path(__file__).resolve().parents[2])
     driver = str(Path(__file__).resolve().parent / "serve_driver.py")
     kw = {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt" else {"start_new_session": True}
@@ -88,13 +88,12 @@ def test_a_signal_stops_serve_and_every_child_and_grandchild(tmp_path):
                          stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, text=True, **kw)
     try:
         pids = json.loads(p.stdout.readline())
+        watches = {name: Watch(pid) for name, pid in pids.items()}   # handles: a reused pid cannot fool the check
         assert alive(pids["child"]) and alive(pids["grandchild"])
         os.kill(p.pid, signal.CTRL_BREAK_EVENT if os.name == "nt" else signal.SIGTERM)
         assert p.wait(30) == 0
     finally:
         if p.poll() is None:
             p.kill()
-    end = time.monotonic() + 15
-    while (alive(pids["child"]) or alive(pids["grandchild"])) and time.monotonic() < end:
-        time.sleep(0.1)
-    assert not alive(pids["child"]) and not alive(pids["grandchild"])
+    survivors = [name for name, watch in watches.items() if not watch.gone(15)]
+    assert survivors == []

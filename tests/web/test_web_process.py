@@ -50,6 +50,31 @@ def alive(pid: int) -> bool:
         return True
 
 
+class Watch:
+    """Watches one process by a handle taken while it runs (Windows), so a reused pid cannot look alive later;
+    POSIX: by pid (alive() above)."""
+
+    def __init__(self, pid: int) -> None:
+        self.pid, self.handle = pid, None
+        if os.name == "nt":
+            import ctypes
+            k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+            k32.OpenProcess.restype = ctypes.c_void_p
+            self.handle = k32.OpenProcess(0x00100000 | 0x1000, False, pid)  # SYNCHRONIZE | QUERY_LIMITED_INFO
+
+    def gone(self, timeout: float) -> bool:
+        if self.handle is None:
+            return _wait_gone(self.pid, timeout)
+        import ctypes
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        k32.WaitForSingleObject.restype = ctypes.c_ulong
+        try:
+            return k32.WaitForSingleObject(ctypes.c_void_p(self.handle), int(timeout * 1000)) == 0
+        finally:
+            k32.CloseHandle(ctypes.c_void_p(self.handle))
+            self.handle = None
+
+
 def _wait_gone(pid: int, timeout: float = 10.0) -> bool:
     end = time.monotonic() + timeout
     while alive(pid) and time.monotonic() < end:
@@ -67,10 +92,11 @@ def test_stop_ends_the_grandchild_too():
             ready.set()
     rex = RexProcess([sys.executable, "-c", SPAWNER], dict(os.environ), os.getcwd(), on_event)
     assert ready.wait(30)
+    grandchild = Watch(got["pid"])
     assert alive(got["pid"])
     rex.stop(grace=1.0)
     assert not rex.running
-    assert _wait_gone(got["pid"]), "the grandchild survived stop()"
+    assert grandchild.gone(10), "the grandchild survived stop()"
 
 
 def test_stop_never_hangs_on_a_child_that_never_reads_stdin():
@@ -155,3 +181,28 @@ def test_a_failing_job_creation_falls_back_to_the_shared_job(monkeypatch):
     finally:
         rex.stop(grace=0.1)
     assert not rex.running
+
+
+def test_the_child_joins_its_job_before_it_runs(monkeypatch):
+    """Round 5 (full-run failure): a child that starts its own child at once (a venv python.exe launcher does)
+    could do so before AssignProcessToJobObject, and that process escaped the job. The child now starts suspended
+    and is resumed only after it joined its job."""
+    if os.name != "nt":
+        return
+    order = []
+    real_popen, real_assign, real_resume = rexproc.subprocess.Popen, rexproc.assign_job, rexproc.resume_process
+
+    def popen(argv, **kw):
+        order.append(("popen", bool(kw.get("creationflags", 0) & 0x4)))
+        return real_popen(argv, **kw)
+    monkeypatch.setattr(rexproc.subprocess, "Popen", popen)
+    monkeypatch.setattr(rexproc, "assign_job", lambda proc, job=None: order.append(("assign",)) or real_assign(proc, job))
+    monkeypatch.setattr(rexproc, "resume_process", lambda proc: order.append(("resume",)) or real_resume(proc))
+    got = threading.Event()
+    rex = RexProcess([sys.executable, "-c", "print('{\"type\": \"up\"}', flush=True); import time; time.sleep(30)"],
+                     dict(os.environ), os.getcwd(), lambda e: e.get("type") == "up" and got.set())
+    try:
+        assert got.wait(30)                                    # it really runs after the resume
+        assert order[0] == ("popen", True) and order.index(("assign",)) < order.index(("resume",))
+    finally:
+        rex.stop(grace=0.1)
