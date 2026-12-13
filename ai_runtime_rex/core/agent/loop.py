@@ -375,7 +375,8 @@ class AgentLoop(ContextStatusMixin):
                     self.on_token("\n\n")  # a progress note is not glued to the next step's text
                 self._execute_tool_calls(response.tool_calls)
                 ran_tools = True
-                prefix = ""
+                if prefix and not prefix.endswith("\n"):
+                    prefix += "\n\n"  # the cut-off text stays part of the result; the tool steps come after it
                 continue
 
             # Safety net: a tool call written as text, or silence right after tool results, is not an answer.
@@ -385,7 +386,7 @@ class AgentLoop(ContextStatusMixin):
                 self.state.messages.append(ChatMessage(role="user", content=NUDGE_LEAKED if leaked else NUDGE_EMPTY))
                 continue
             return self._finish_reply(response, prefix, leaked)
-        return self._end_request()
+        return self._end_request(prefix)
 
     def _begin_step(self) -> None:
         """Count the step, emit AGENT_STEP and checkpoint when due."""
@@ -421,7 +422,7 @@ class AgentLoop(ContextStatusMixin):
         # After tool steps a silent finish is fine (its empty message is already in the history).
         return ""
 
-    def _end_request(self) -> str:
+    def _end_request(self, prefix: str = "") -> str:
         """The step loop stopped without a final reply: interrupted, or out of steps."""
         # Whatever stopped the loop, no tool call may stay without a result.
         self.state.messages = ensure_tool_results(self.state.messages)
@@ -434,6 +435,7 @@ class AgentLoop(ContextStatusMixin):
         if self.state.step >= self.state.max_steps:
             text = f"[Reached the maximum of {self.state.max_steps} steps]"
             self.state.messages.append(ChatMessage(role="assistant", content=text))
+            text = prefix + text  # text cut off at the output limit before the last step is not lost
             self.hook_engine.trigger(HookEvent.AGENT_END,
                 session_id=self.session_manager.session_id, agent_id=self.agent_id,
                 role=self.role, metadata={"output": text})

@@ -65,3 +65,25 @@ def test_loop_returns_the_partial_text_when_the_continuation_is_empty(capsys):
     loop.llm = _Script([[_text("partial", "length")], [_text("")]])
     assert loop.run("go") == "partial"
     assert "output truncated" in capsys.readouterr().err
+
+
+def _tool_chunk(name="bash", args='{"command": "echo hi"}'):
+    return ChatCompletionChunk(choices=[{"delta": {"tool_calls": [
+        {"index": 0, "id": "c1", "function": {"name": name, "arguments": args}}]}, "finish_reason": "tool_calls"}])
+
+
+def test_cut_off_reply_on_the_last_step_keeps_the_text_in_the_result(capsys):
+    from runtimelib.agent import create_agent_loop
+    loop = create_agent_loop(CFG)
+    loop.state.max_steps = 1
+    loop.llm = _Script([[_text("half an answer", "length")]])
+    result = loop.run("go")
+    assert result.startswith("half an answer") and "Reached the maximum of 1 steps" in result
+
+
+def test_cut_off_text_survives_a_continuation_that_turns_into_tool_calls(capsys):
+    from runtimelib.agent import create_agent_loop
+    loop = create_agent_loop(CFG)
+    loop.llm = _Script([[_text("first part ", "length")], [_tool_chunk()], [_text("the end")]])
+    result = loop.run("go")
+    assert result.startswith("first part") and result.endswith("the end")
