@@ -12,7 +12,9 @@ Licensed under MIT License
 "output truncated" on stderr; the context windows of the nemotron and mistral-large-4 models are built in, `--context N`
 overrides any window, and a one-shot run notes an unknown window before compacting; a bare `-` or an unknown option
 fails with exit 2 and a did-you-mean hint. `rex cli` (the terminal UI, no chat yet) starts again (reopened 2026-12-13);
-it reports a missing terminal or py_vision_free clearly.
+it reports a missing terminal or py_vision_free clearly. The whole concept is visible: `rex doctor`, `rex help` and the
+`/doctor` of the ai-rex prompt list rt, cli, wizard, ui, web and doctor; planned modes (`rex wizard`, `ui`, `web`) say
+"not implemented yet" and exit 2; TUI menu items without a function stay selectable and say so in a message box.
 
 **Security manager (SM design steps 1-4).** A tool call is an `Action` checked by `SecurityManager`; bash parts that
 run git outside a local allow-list (push, fetch, pull, send-pack, subtree, remote update, aliases, `git config`) are

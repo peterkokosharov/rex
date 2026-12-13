@@ -31,9 +31,11 @@ def test_missing_toolkit_names_py_vision_free():
 
 def test_ui_and_web_are_not_built_and_no_display_points_to_rt():
     got = _modes(_m(display=False))
-    assert got["ui"] == (False, "not built yet; and no display here: use rex rt")
-    assert got["web"] == (False, "not built yet")
-    assert _modes(_m())["ui"] == (False, "not built yet")
+    assert got["ui"] == (False, "not implemented yet; and no display here: use rex rt")
+    assert got["web"] == (False, "not implemented yet in this install (being built on branch feat/web)")
+    assert _modes(_m())["ui"] == (False, "not implemented yet")
+    assert _modes(_m())["wizard"] == (False, "not implemented yet") and _modes(_m())["doctor"][0] is True
+    assert list(_modes(_m())) == ["rt", "cli", "wizard", "ui", "web", "doctor"]
 
 
 @pytest.mark.parametrize("env,platform,present", [
@@ -46,17 +48,17 @@ def test_display_rules(env, platform, present):
 def test_help_lists_every_mode(capsys):
     assert launch.main(["help"]) == 0
     out = capsys.readouterr().out
-    for word in ("rex rt", "rex cli", "rex ui", "rex web", "rex doctor", "modes here:"):
+    for word in ("rex rt", "rex cli", "rex wizard", "rex ui", "rex web", "rex doctor", "modes here:"):
         assert word in out
     assert "cli" in launch.USAGE  # the TUI is back (reopened 2026-12-13)
     assert launch.main([]) == 0 and capsys.readouterr().out == out
 
 
-@pytest.mark.parametrize("mode", ["ui", "web"])
-def test_ui_and_web_say_one_line_and_exit_2(capsys, mode):
+@pytest.mark.parametrize("mode", ["ui", "web", "wizard"])
+def test_planned_modes_say_one_line_and_exit_2(capsys, mode):
     assert launch.main([mode]) == 2
     err = capsys.readouterr().err
-    assert err.count("\n") == 1 and f"rex {mode}: not built yet" in err
+    assert err.count("\n") == 1 and f"rex {mode}: not implemented yet (planned: " in err
 
 
 def test_rex_cli_starts_the_tui_and_passes_its_exit_code(monkeypatch):
@@ -96,7 +98,7 @@ def test_doctor_lines_report_config_and_backend():
     assert seen == ["http://127.0.0.1:9/v1"]
     assert "config          yes  C:\\x\\rex.config (install folder)" in text
     assert "backend         no   refused; start your backend (kiko" in text
-    assert "rex cli  no: no terminal" in text and "rex rt   works" in text
+    assert "rex cli    no: no terminal" in text and "rex rt     works" in text
 
 
 def test_doctor_without_config_says_no():
@@ -123,3 +125,27 @@ def test_doctor_never_prints_userinfo_of_base_url(monkeypatch):
 
 def test_probe_rejects_non_http():
     assert launch.probe("ftp://x")[0] is False
+
+
+def test_wizard_message_is_exact(capsys):
+    assert launch.main(["wizard"]) == 2
+    assert capsys.readouterr().err.strip() == (
+        "rex wizard: not implemented yet (planned: first-run setup - backend, model, shell, keys)")
+
+
+def test_doctor_and_help_list_the_same_modes_rows():
+    rows = launch.mode_lines(_m(terminal=False))
+    assert [r.split()[1] for r in rows] == ["rt", "cli", "wizard", "ui", "web", "doctor"]
+    text = "\n".join(launch.doctor_lines(_m(terminal=False), {}, "", lambda u: (True, "x")))
+    assert all(r in text for r in rows)
+    assert "rex wizard no: not implemented yet" in text and "rex doctor works" in text
+
+
+def test_repl_doctor_lists_the_modes(monkeypatch, capsys):
+    from ai_runtime_rex.core import Config
+    from runtime import repl_commands
+    monkeypatch.setattr("ai_runtime_rex.core.llm.LiteLLMClient.from_config",
+                        classmethod(lambda cls, config: (_ for _ in ()).throw(RuntimeError("no backend"))))
+    assert repl_commands._cmd_doctor(Config({}), {}) == 0
+    out = capsys.readouterr().out
+    assert "modes:" in out and "rex wizard" in out and "rex doctor works" in out

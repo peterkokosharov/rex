@@ -2,8 +2,8 @@
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
 # AI models: claude-opus-5-5
 # Licensed under MIT License
-"""``RexApp``: the empty application of plan step T1. A menu bar with the MVP shape (items of later steps are
-greyed, so the shape is visible from day one), a status line and Alt-X to quit. No engine yet. Rex > Sysinfo shows
+"""``RexApp``: the empty application of plan step T1. A menu bar with the MVP shape (items of later steps stay
+selectable and say "<item>: not implemented yet" in a message box, so the whole concept is visible), a status line and Alt-X to quit. No engine yet. Rex > Sysinfo shows
 ``rex sysinfo`` (``rexlib.container``, channel ``tui``) in a message box.
 
 The menu is a plain table here; step T12 replaces it with the ``CommandSpec`` table of ``cli/commands.py``.
@@ -16,7 +16,7 @@ from py_vision_free.events import Event
 from py_vision_free.widgets import MenuBar, MenuItem, StatusItem, StatusLine, SubMenu
 from py_vision_free.widgets.msgbox import message_box
 
-# Commands of later steps; all disabled (greyed) in T1.
+# Commands of later steps; selectable, they answer "not implemented yet" (never greyed out without a reason).
 CM_ABOUT = CMD_USER + 1
 CM_DOCTOR = CMD_USER + 2
 CM_COPY = CMD_USER + 3
@@ -55,6 +55,15 @@ MENUS: list[tuple[str, list[tuple[str, int, str]]]] = [
 ]
 
 
+def item_name(command: int) -> str:
+    """Menu text of COMMAND without the ~ hotkey marks and ``...`` (for "<item>: not implemented yet")."""
+    for _, items in MENUS:
+        for text, cmd, _ in items:
+            if cmd == command:
+                return text.replace("~", "").rstrip(".")
+    return f"command {command}"
+
+
 def menu_bar(width: int) -> MenuBar:
     """The menu bar built from ``MENUS``."""
     menus: list[SubMenu | MenuItem] = []
@@ -79,7 +88,6 @@ class RexApp(Application):
         w, h = self.screen.width, self.screen.height
         self.set_menu_bar(menu_bar(w))
         self.set_status_line(status_line(w, h))
-        self.disable_commands(LATER)
 
     def show_sysinfo(self) -> None:
         """Rex > Sysinfo: the ``rex sysinfo`` rows (channel ``tui``) in a message box."""
@@ -95,6 +103,9 @@ class RexApp(Application):
         if ev.command == CM_SYSINFO:
             ev.clear()
             self.show_sysinfo()
+        elif ev.command in LATER:
+            ev.clear()
+            message_box(self, f"{item_name(ev.command)}: not implemented yet", "Not implemented")
         else:
             super().handle_own_command(ev)
 

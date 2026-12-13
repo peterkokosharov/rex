@@ -4,7 +4,7 @@
 # Licensed under MIT License
 """The ``rex`` command: one name for every mode. ``rex rt`` = the rexlib prompt, ``rex rt ARGS`` = ai-rex,
 ``rex cli`` (the terminal UI; needs a terminal and py-vision-free, else a clear error), ``rex ui`` and ``rex web``
-(not built yet), ``rex doctor`` (which modes work here and why), ``rex sysinfo`` (where this rex runs: ``rexlib.container`` with sources; ``--json``), ``rex`` /
+(planned, "not implemented yet"), ``rex wizard`` (planned), ``rex doctor`` (which modes work here and why), ``rex sysinfo`` (where this rex runs: ``rexlib.container`` with sources; ``--json``), ``rex`` /
 ``rex help`` (short help).
 
 The launchers ``rex`` / ``rex.cmd`` send a bare ``rt`` to ``python -m ai_runtime_rex.rt``, ``rt ARGS`` straight to
@@ -23,8 +23,10 @@ from typing import Callable, Mapping, Optional, TextIO
 
 from . import paths
 
-USAGE = "usage: rex [help | cli | doctor | sysinfo [--json] | rt ARGS | --version]"
-NOT_BUILT = "rex {mode}: not built yet; use rex rt"
+USAGE = "usage: rex [help | cli | wizard | doctor | sysinfo [--json] | rt ARGS | --version]"
+NOT_IMPLEMENTED = "not implemented yet"  # one text for every planned mode that is not built
+PLANNED = {"wizard": "first-run setup - backend, model, shell, keys", "ui": "the desktop window",
+           "web": "the browser UI; being built on branch feat/web, not in this install"}
 TUI_AVAILABLE = True  # the terminal UI (rex cli); hidden in 0.4.0, reopened 2026-12-13 (owner decision)
 EXIT_USAGE = 2
 KIKO_HINT = "start your backend (kiko listens on 127.0.0.1:4000) or set [backend] in rex.config"
@@ -83,11 +85,12 @@ def modes(m: Machine) -> list[tuple[str, bool, str]]:
         cli = (False, "needs py-vision-free: " + m.toolkit_why)
     else:
         cli = (True, "terminal present, py-vision-free found")
-    ui_why = "not built yet" + ("" if m.display else "; and no display here: use rex rt")
-    shown = [("rt", True, "the ai-rex engine; works everywhere, also in pipes and scripts")]
-    if TUI_AVAILABLE:
-        shown.append(("cli", *cli))
-    return shown + [("ui", False, ui_why), ("web", False, "not built yet")]
+    ui_why = NOT_IMPLEMENTED + ("" if m.display else "; and no display here: use rex rt")
+    return [("rt", True, "the ai-rex engine; works everywhere, also in pipes and scripts"),
+            ("cli", *cli[:1], cli[1] + ("; the TUI has no chat yet" if cli[0] else "")),
+            ("wizard", False, NOT_IMPLEMENTED), ("ui", False, ui_why),
+            ("web", False, NOT_IMPLEMENTED + " in this install (being built on branch feat/web)"),
+            ("doctor", True, "this report")]
 
 
 def version() -> str:
@@ -100,12 +103,13 @@ def help_text(m: Machine) -> str:
              "  rex rt        the interactive prompt (rexlib.cli: /help /tools /cost /model /quit)",
              "  rex rt ARGS   the ai-rex engine, exactly like \"ai-rex ARGS\" (rex rt --help for its options)",
              "  rex cli       the terminal UI (needs a terminal and py-vision-free; no chat yet)",
-             "  rex ui        the desktop window (not built yet)",
-             "  rex web       the browser UI (not built yet)",
+             "  rex wizard    the first-run setup (not implemented yet)",
+             "  rex ui        the desktop window (not implemented yet)",
+             "  rex web       the browser UI (not implemented yet in this install; being built on branch feat/web)",
              "  rex doctor    which modes work on this machine and why",
              "  rex sysinfo   where this rex runs (OS, host app, container, channel) and why; --json",
              "  rex help      this text", "", "modes here:"]
-    lines += [f"  {name:<4} {'yes' if ok else 'no '}  {why}" for name, ok, why in modes(m)]
+    lines += [f"  {name:<6} {'yes' if ok else 'no '}  {why}" for name, ok, why in modes(m)]
     return "\n".join(lines)
 
 
@@ -185,8 +189,13 @@ def doctor_lines(m: Machine, rows: dict[str, str], error: str,
     else:
         lines.append(_row("backend", False, "no base_url known; " + KIKO_HINT))
     lines.append("modes:")
-    lines += [f"  rex {name:<4} {'works' if ok else 'no: ' + why}" for name, ok, why in modes(m)]
+    lines += mode_lines(m)
     return lines
+
+
+def mode_lines(m: Machine) -> list[str]:
+    """The ``modes:`` rows shared by ``rex doctor``, ``rex help`` and the ``/doctor`` of rex rt."""
+    return [f"  rex {name:<6} {'works' if ok else 'no: ' + why}" for name, ok, why in modes(m)]
 
 
 def _run_rt(args: list[str]) -> int:
@@ -219,8 +228,8 @@ def main(argv: Optional[list[str]] = None) -> int:
     if word == "cli":
         from . import main as tui  # a missing terminal or py-vision-free is reported there, with exit 2 / 3
         return tui.main()
-    if word in ("ui", "web"):
-        print(NOT_BUILT.format(mode=word), file=sys.stderr)
+    if word in PLANNED:
+        print(f"rex {word}: {NOT_IMPLEMENTED} (planned: {PLANNED[word]})", file=sys.stderr)
         return EXIT_USAGE
     if word == "rt":
         return _run_rt(args[1:])

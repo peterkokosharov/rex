@@ -3,7 +3,7 @@
 # AI models: claude-opus-5-5
 # Licensed under MIT License
 """TUI plan step T1: the ``rex`` skeleton. Headless open and quit at 100 x 30, 80 x 25 and under the Linux console
-profile; the menu bar has the MVP shape with later items greyed; ``rex`` without a terminal prints one line and
+profile; the menu bar has the MVP shape with later items selectable ("not implemented yet"); ``rex`` without a terminal prints one line and
 exits 2; ``import ai_runtime_rex.cli`` imports no engine module and no toolkit; the vendored toolkit goes first on
 ``sys.path`` (D6). The toolkit (``py_vision_free``) is vendored in step T0; until then the headless tests use an
 installed copy and skip without one."""
@@ -58,16 +58,22 @@ def test_opens_and_quits_with_alt_x(width, height, environ):
     assert "Alt-X Exit" in rows[-1] and "F10 Menu" in rows[-1]
 
 
-def test_later_items_are_greyed_and_exit_is_not():
+def test_later_items_stay_enabled_and_say_not_implemented_yet(monkeypatch):
     pytest.importorskip("py_vision_free")
     from py_vision_free import Command
+    from py_vision_free.events import command_event
 
     from ai_runtime_rex.cli import app as rex_app
     app, _ = _open_and_quit(80, 25)
-    assert all(not app.command_enabled(c) for c in rex_app.LATER)
+    assert all(app.command_enabled(c) for c in rex_app.LATER)  # nothing is greyed out without a reason
     assert app.command_enabled(Command.QUIT)
     used = {cmd for _, items in rex_app.MENUS for _, cmd, _ in items if cmd}
     assert set(rex_app.LATER) <= used  # every later command already has its place in the menu
+    shown = []
+    monkeypatch.setattr(rex_app, "message_box", lambda program, text, title: shown.append((title, text)))
+    app.handle_own_command(command_event(rex_app.CM_FIND))
+    app.handle_own_command(command_event(rex_app.CM_SETTINGS))
+    assert [t for _, t in shown] == ["Find: not implemented yet", "Settings: not implemented yet"]
 
 
 def test_rex_without_a_terminal_prints_one_line_and_exits_2():
