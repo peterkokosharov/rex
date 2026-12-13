@@ -13,7 +13,7 @@ from ai_runtime_rex.cli import helptext, launch
 
 ROOT = Path(__file__).resolve().parents[1]
 MODES = list(launch.STATUS)
-EXPECTED = ["rt", "cli", "autodiscovery", "wizard", "ui", "web", "llmproxy", "doctor", "sysinfo", "help"]
+EXPECTED = ["rt", "cli", "autodiscovery", "wizard", "ui", "web", "llmproxy", "mcp-server", "doctor", "sysinfo", "help"]
 M = launch.Machine(True, True, "test", True, "test")
 
 
@@ -27,14 +27,14 @@ def _flat(text: str) -> str:
 
 def test_the_mode_list_is_the_agreed_one():
     assert MODES == EXPECTED and list(helptext.MODES) == EXPECTED
-    assert set(launch.PLANNED) == {"autodiscovery", "wizard", "ui", "web", "llmproxy"}
+    assert set(launch.PLANNED) == {"autodiscovery", "wizard", "ui", "web", "llmproxy", "mcp-server"}
     assert [n for n, _, _ in launch.modes(M)] == EXPECTED
 
 
 def test_status_words():
     assert launch.STATUS["rt"] == "works" and launch.STATUS["doctor"] == "works"
     assert launch.STATUS["cli"] == "works: chat; menus partly not implemented yet"
-    for mode in ("autodiscovery", "wizard", "ui", "llmproxy"):
+    for mode in ("autodiscovery", "wizard", "ui", "llmproxy", "mcp-server"):
         assert launch.STATUS[mode] == launch.NOT_IMPLEMENTED
     assert launch.STATUS["web"].startswith(launch.NOT_IMPLEMENTED) and "feat/web" in launch.STATUS["web"]
 
@@ -71,6 +71,13 @@ def test_llmproxy_is_planned(capsys):
     assert capsys.readouterr().err.strip().splitlines()[0] == (
         "rex llmproxy: not implemented yet (planned: OpenAI-compatible proxy on --port using rex's models)")
     assert "--port" in launch.USAGE
+
+
+def test_mcp_server_is_planned(capsys):
+    assert launch.main(["mcp-server", "--stdio"]) == launch.EXIT_USAGE
+    assert capsys.readouterr().err.strip() == (
+        "rex mcp-server: not implemented yet (planned: serves rex's tools over MCP, stdio or --port)")
+    assert "--stdio" in launch.USAGE
 
 
 def test_man_page_has_sections_every_mode_and_status():

@@ -15,6 +15,9 @@ rex \- one command for every ai-rex mode
 .B rex
 .RB { cli | autodiscovery | wizard | ui | web | doctor }
 .br
+.B rex mcp-server
+[\fB\-\-port\fR \fIN\fR] [\fB\-\-stdio\fR]
+.br
 .B rex llmproxy
 [\fB\-\-port\fR \fIN\fR] [\fB\-\-host\fR \fIHOST\fR]
 .br
@@ -56,6 +59,9 @@ the browser UI. Status: not implemented yet in this release; being built on bran
 .B rex llmproxy
 serve the models rex is configured for as an OpenAI-compatible endpoint on http://127.0.0.1:PORT/v1, so another rex, goose,
 opencode or a script can use rex as a provider. Status: not implemented yet.
+.TP
+.B rex mcp-server
+serve the tools rex has to any MCP client (Claude Code, goose, another rex) over stdio or on --port. Status: not implemented yet.
 .TP
 .B rex doctor
 which modes work on this machine and why (terminal, display, toolkit, rex.config, backend). Status: works.

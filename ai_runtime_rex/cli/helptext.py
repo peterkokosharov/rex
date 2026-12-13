@@ -53,6 +53,12 @@ MODES: dict[str, tuple[str, str, str, list[str]]] = {
                  "Claude CLI gateway). Planned; the command only reports its status and exits with 2 (design: "
                  "docs/design/2026-12-13-rex-llmproxy.md).",
                  ["--port N           port to listen on", "--host H           address to bind (default 127.0.0.1)"]),
+    "mcp-server": ("rex mcp-server [--port N] [--stdio]", "serve rex's tools to any MCP client",
+                   "Will expose the tools rex has (read, search, and with explicit flags write and shell, all inside "
+                   "rex's guard) as an MCP server over stdio or on --port, for Claude Code, goose or another rex. "
+                   "Planned; the command only reports its status and exits with 2 (design: "
+                   "docs/design/2026-12-13-rex-mcp-server.md).",
+                   ["--port N           listen on 127.0.0.1:N (HTTP)", "--stdio            talk over standard input/output"]),
     "doctor": ("rex doctor", "which modes work on this machine and why",
                "Checks terminal, display, py-vision-free, rex.config and the backend (kiko on 127.0.0.1:4000) and "
                "prints a modes table. Never changes anything.", [NONE]),
@@ -61,7 +67,7 @@ MODES: dict[str, tuple[str, str, str, list[str]]] = {
                 "It will grow into an inventory view; the design is in progress.",
                 ["--json             machine-readable output"]),
     "help": ("rex help [MODE]", "this text, or the help of one mode",
-             "Without MODE: all modes with their status. With MODE (rt, cli, autodiscovery, wizard, ui, web, llmproxy, doctor, sysinfo, "
+             "Without MODE: all modes with their status. With MODE (rt, cli, autodiscovery, wizard, ui, web, llmproxy, mcp-server, doctor, sysinfo, "
              "help): one paragraph, the options and the status. \"rex MODE --help\" does the same; "
              "\"rex rt --help\" shows the ai-rex flags.", ["MODE               one of the words above"]),
 }

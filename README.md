@@ -41,6 +41,7 @@ Windows, [docs/WINDOWS.md](docs/WINDOWS.md).
 | ui | the desktop window | not implemented yet | `rex ui` |
 | web | the browser UI | not implemented yet in this release; being built on branch feat/web | `rex web` |
 | llmproxy | serve rex's models as an OpenAI-compatible endpoint | not implemented yet | `rex llmproxy [--port N] [--host H]` |
+| mcp-server | serve rex's tools to any MCP client | not implemented yet | `rex mcp-server [--port N] [--stdio]` |
 | doctor | which modes work on this machine and why | works | `rex doctor` |
 | sysinfo | where this rex runs | works; will grow into an inventory view (design in progress) | `rex sysinfo [--json]` |
 | help | this text, or the help of one mode | works | `rex help [MODE]` |
