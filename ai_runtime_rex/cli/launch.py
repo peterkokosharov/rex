@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# AI models: claude-opus-5-5
+# AI models: claude-opus-5-5, claude-sonnet-5-5
 # Licensed under MIT License
 """The ``rex`` command: one name for every mode. ``rex rt`` = the rexlib prompt, ``rex rt ARGS`` = ai-rex,
 ``rex cli`` (the terminal UI; needs a terminal and py-vision-free, else a clear error), ``rex ui`` and ``rex web``
 (planned, "not implemented yet"), ``rex wizard`` (planned), ``rex doctor`` (which modes work here and why), ``rex sysinfo`` (where this rex runs: ``rexlib.container`` with sources; ``--json``), ``rex`` /
-``rex help`` (short help).
+``rex help [MODE]`` / ``rex MODE --help`` (help for every mode, with its status).
 
 The launchers ``rex`` / ``rex.cmd`` send a bare ``rt`` to ``python -m ai_runtime_rex.rt``, ``rt ARGS`` straight to
 ``python -m runtime`` (so the output is exactly ai-rex's) and every other word here. Nothing is imported at module load except the standard library; the TUI is
@@ -23,10 +23,22 @@ from typing import Callable, Mapping, Optional, TextIO
 
 from . import paths
 
-USAGE = "usage: rex [help | cli | wizard | doctor | sysinfo [--json] | rt ARGS | --version]"
+USAGE = ("usage: rex [help [MODE] | rt [ARGS] | cli | autodiscovery | wizard | ui | web | doctor |"
+         " sysinfo [--json] | --version]")
 NOT_IMPLEMENTED = "not implemented yet"  # one text for every planned mode that is not built
-PLANNED = {"wizard": "first-run setup - backend, model, shell, keys", "ui": "the desktop window",
+PLANNED = {"autodiscovery": "scans the machine (tools, Java/Python/IDE versions, databases, containers, kiko and its models), "
+                         "saves the result, says what is missing; feeds rex wizard",
+           "wizard": "first-run setup - backend, model, shell, keys", "ui": "the desktop window",
            "web": "the browser UI; being built on branch feat/web, not in this install"}
+# The honest status of every mode, one text each: rex help, the man page, README.md and docs/WINDOWS.md repeat it
+# (tests/test_help_docs.py keeps them equal to this table).
+STATUS = {"rt": "works",
+          "cli": f'not fully implemented: menus show "{NOT_IMPLEMENTED}", no chat yet',
+          "autodiscovery": NOT_IMPLEMENTED, "wizard": NOT_IMPLEMENTED, "ui": NOT_IMPLEMENTED,
+          "web": NOT_IMPLEMENTED + " in this release; being built on branch feat/web",
+          "doctor": "works",
+          "sysinfo": "works; will grow into an inventory view (design in progress)",
+          "help": "works"}
 TUI_AVAILABLE = True  # the terminal UI (rex cli); hidden in 0.4.0, reopened 2026-12-13 (owner decision)
 EXIT_USAGE = 2
 KIKO_HINT = "start your backend (kiko listens on 127.0.0.1:4000) or set [backend] in rex.config"
@@ -88,9 +100,11 @@ def modes(m: Machine) -> list[tuple[str, bool, str]]:
     ui_why = NOT_IMPLEMENTED + ("" if m.display else "; and no display here: use rex rt")
     return [("rt", True, "the ai-rex engine; works everywhere, also in pipes and scripts"),
             ("cli", *cli[:1], cli[1] + ("; the TUI has no chat yet" if cli[0] else "")),
-            ("wizard", False, NOT_IMPLEMENTED), ("ui", False, ui_why),
+            ("autodiscovery", False, NOT_IMPLEMENTED), ("wizard", False, NOT_IMPLEMENTED),
+            ("ui", False, ui_why),
             ("web", False, NOT_IMPLEMENTED + " in this install (being built on branch feat/web)"),
-            ("doctor", True, "this report")]
+            ("doctor", True, "this report"), ("sysinfo", True, "where this rex runs"),
+            ("help", True, "this text")]
 
 
 def version() -> str:
@@ -99,18 +113,8 @@ def version() -> str:
 
 
 def help_text(m: Machine) -> str:
-    lines = [f"rex {version()}: one command for every ai-rex mode", USAGE, "",
-             "  rex rt        the interactive prompt (rexlib.cli: /help /tools /cost /model /quit)",
-             "  rex rt ARGS   the ai-rex engine, exactly like \"ai-rex ARGS\" (rex rt --help for its options)",
-             "  rex cli       the terminal UI (needs a terminal and py-vision-free; no chat yet)",
-             "  rex wizard    the first-run setup (not implemented yet)",
-             "  rex ui        the desktop window (not implemented yet)",
-             "  rex web       the browser UI (not implemented yet in this install; being built on branch feat/web)",
-             "  rex doctor    which modes work on this machine and why",
-             "  rex sysinfo   where this rex runs (OS, host app, container, channel) and why; --json",
-             "  rex help      this text", "", "modes here:"]
-    lines += [f"  {name:<6} {'yes' if ok else 'no '}  {why}" for name, ok, why in modes(m)]
-    return "\n".join(lines)
+    from . import helptext
+    return helptext.overview(m, version())
 
 
 def show_config(timeout: float = 60.0) -> tuple[dict[str, str], str]:
@@ -213,8 +217,10 @@ def main(argv: Optional[list[str]] = None) -> int:
     args = sys.argv[1:] if argv is None else argv
     word = args[0] if args else "help"
     if word in ("help", "-h", "--help"):
-        print(help_text(look()))
-        return 0
+        from . import helptext
+        return helptext.main(args[1:], look(), version())
+    if len(args) == 2 and args[1] in ("-h", "--help") and word != "rt" and word in STATUS:
+        return main(["help", word])
     if word in ("--version", "-V", "version"):
         print(f"rex {version()}")
         return 0

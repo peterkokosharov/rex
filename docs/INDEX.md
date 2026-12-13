@@ -27,6 +27,8 @@ document named here exists.
 | `AGENTS.md` | Rules for agents working on rex | current |
 | `docs/AI-REX.md` | The `ai-rex` command: modes, flags, environment, exit codes, files, MCP, providers | current |
 | `docs/REX-USER-GUIDE.md` | Plain-language user guide: install, the `rex` command, prompt commands, tools and permissions, pipes, config, troubleshooting | current |
+| `docs/WINDOWS.md` | rex on Windows: portable install, PATH, all modes with status, uninstall | current |
+| `docs/man/rex.1` | The man page of `rex` (roff): modes with status, files, environment, exit status | current |
 | `docs/USAGE.md` | Install details, REPL, one-shot, guard, diagrams, skills, `AGENTS.md`, config file, permission rules | current (moved from README) |
 | `docs/PROTOCOLS.md` | JSON-lines bridge (`--jsonl`) and ACP (`ai-rex acp`) | current (moved from README) |
 | `docs/CLAUDE-CLI-GATEWAY.md` | `scripts/claude_cli_gateway.py` + `scripts/cgw/`: the `claude` CLI as an OpenAI-compatible endpoint; layout and deploy contract | current (moved from README) |

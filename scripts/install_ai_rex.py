@@ -52,9 +52,8 @@ IGNORE = shutil.ignore_patterns("__pycache__", "*.pyc", "*.egg-info")
 
 
 def _load(name: str) -> Any:
-    """install_templates.py (launcher and uninstall texts), kikolib_wheel.py (the pinned kikolib wheel), winpath.py
-    (Windows user PATH), install_check.py and pyvision_local.py (rex cli toolkit) live next to this file, loaded by
-    path ("python -I" leaves it off sys.path)."""
+    """Helper modules next to this file (install_templates, kikolib_wheel, winpath, install_check, pyvision_local,
+    install_man), loaded by path ("python -I" leaves it off sys.path)."""
     spec = importlib.util.spec_from_file_location(name, Path(__file__).with_name(name + ".py"))
     module = importlib.util.module_from_spec(spec)  # type: ignore[arg-type]
     spec.loader.exec_module(module)  # type: ignore[union-attr]
@@ -62,7 +61,7 @@ def _load(name: str) -> Any:
 
 
 _templates, kikolib_wheel, winpath = _load("install_templates"), _load("kikolib_wheel"), _load("winpath")
-_check, pyvision_local = _load("install_check"), _load("pyvision_local")  # --check step; rex cli toolkit
+_check, pyvision_local, install_man = _load("install_check"), _load("pyvision_local"), _load("install_man")
 GUARD_IMAGE, OLD_GUARD_IMAGES = _check.GUARD_IMAGE, _check.OLD_GUARD_IMAGES
 health_url, probe, guard_status, post_check = _check.health_url, _check.probe, _check.guard_status, _check.post_check
 CMD, SH, INSTALL_CMD = _templates.CMD, _templates.SH, _templates.INSTALL_CMD
@@ -130,7 +129,7 @@ def uninstall(dest: Path, bin_dir: Optional[Path] = None, env: Any = None) -> li
         gone = winpath.remove(dest, env or winpath.UserEnvironment())
         if gone:
             print(f"removed {gone} from the user PATH")
-    removed = remove_wrapper(dest, bin_dir)
+    removed = remove_wrapper(dest, bin_dir) + install_man.remove(dest)
     shutil.rmtree(dest)
     return removed
 
@@ -494,6 +493,7 @@ def _main_install(args: argparse.Namespace) -> None:
     wrapper = install_wrapper(args.dest, args.bin_dir) if args.bin_dir is not None else None
     if args.bin_dir is not None:
         install_wrapper(args.dest, args.bin_dir, name="rex")
+    install_man.install(ROOT, args.dest.resolve(), args.bin_dir)
     _print_run_hints(args, launcher, wrapper)
     if sys.platform == "win32":
         winpath.setup_or_report(args.dest.resolve(), args.path)

@@ -10,9 +10,39 @@ A Claude Code-like coding agent for any OpenAI-compatible model endpoint (kiko, 
 Python standard library only (plus `kikolib` and `py-vision-free` from PyPI, which every install carries), with tool execution in a Docker guard
 container by default.
 
+## The way you use rex (four steps)
+
+1. **Get rex.** Download it and unpack it into the folder `~/rex` (Windows: `%USERPROFILE%\rex`). Status: works.
+2. **Look at your machine:** `rex autodiscovery` finds out what is on your computer (your tools, Java, Python and
+   editor versions, databases, containers, and the AI server kiko with its models) and tells you what is missing.
+   Status: not implemented yet.
+3. **Set it up:** `rex wizard` lets you choose the AI server and the model and installs what is missing.
+   Status: not implemented yet.
+4. **Work.** Use `rex cli` (text window), `rex ui` (desktop window) or `rex web` (in the browser). `rex rt` is the
+   plain prompt, also for scripts. Status: `rex rt` works; `rex cli` not fully implemented: menus show "not implemented yet", no chat yet; `rex ui` not implemented yet; `rex web`
+   not implemented yet in this release; being built on branch feat/web.
+
 > **Renamed to `ai-rex`.** The command, package, config dir (`~/.config/ai-rex`) and env prefix (`AI_REX_`) changed
 > to avoid a clash with the Perl tool Rex on Linux. Old names still work as fallbacks. See
 > [docs/RENAME-AI-REX.md](docs/RENAME-AI-REX.md).
+
+## Modes
+
+Every way to get help lists all modes with the same honest status: `rex help` (all modes), `rex help MODE` (one
+mode), the man page [docs/man/rex.1](docs/man/rex.1) (`man rex` on Linux and macOS after `./install.sh`) and, on
+Windows, [docs/WINDOWS.md](docs/WINDOWS.md).
+
+| Mode | What it is | Status | Command |
+|---|---|---|---|
+| rt | the ai-rex engine and its interactive prompt | works | `rex rt [ARGS]` |
+| cli | the terminal UI (menus, panels) | not fully implemented: menus show "not implemented yet", no chat yet | `rex cli` |
+| autodiscovery | find out what is on this machine | not implemented yet | `rex autodiscovery` |
+| wizard | first-run setup - backend, model, shell, keys | not implemented yet | `rex wizard` |
+| ui | the desktop window | not implemented yet | `rex ui` |
+| web | the browser UI | not implemented yet in this release; being built on branch feat/web | `rex web` |
+| doctor | which modes work on this machine and why | works | `rex doctor` |
+| sysinfo | where this rex runs | works; will grow into an inventory view (design in progress) | `rex sysinfo [--json]` |
+| help | this text, or the help of one mode | works | `rex help [MODE]` |
 
 ## What works today
 
@@ -128,6 +158,8 @@ starting with `!` runs in the local shell and is never sent to the model.
 | Page | What |
 |---|---|
 | [docs/AI-REX.md](docs/AI-REX.md) | The `ai-rex` command: modes, every flag and variable, exit codes, files it touches, MCP, providers |
+| [docs/WINDOWS.md](docs/WINDOWS.md) | rex on Windows: install, PATH, all modes with status, uninstall |
+| [docs/man/rex.1](docs/man/rex.1) | The man page of `rex` (modes with status, files, environment, exit status) |
 | [docs/CONNECTING-MODELS.md](docs/CONNECTING-MODELS.md) | kiko, LiteLLM, direct providers, `rex.config` |
 | [docs/USAGE.md](docs/USAGE.md) | Install details, REPL, one-shot, guard, diagrams, skills, `AGENTS.md`, config file and permission rules |
 | [docs/PROTOCOLS.md](docs/PROTOCOLS.md) | JSON-lines bridge (`--jsonl`) and ACP (`ai-rex acp`) |

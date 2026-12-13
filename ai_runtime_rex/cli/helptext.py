@@ -1,0 +1,87 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
+# AI models: claude-sonnet-5-5
+# Licensed under MIT License
+"""``rex help`` and ``rex help MODE``: every mode with one paragraph, its options and its honest status.
+
+The status texts are NOT here: they live in ``launch.STATUS`` (built on ``launch.NOT_IMPLEMENTED``) and the row
+format of ``launch.mode_lines``; this module only adds the prose. ``tests/test_help_docs.py`` keeps the man page,
+README.md and docs/WINDOWS.md equal to both.
+"""
+
+from __future__ import annotations
+
+import sys
+import textwrap
+
+from . import launch
+
+NONE = "(none)             no options"
+# mode -> (command, one-line summary, paragraph, options)
+MODES: dict[str, tuple[str, str, str, list[str]]] = {
+    "rt": ("rex rt [ARGS]", "the ai-rex engine and its interactive prompt",
+           "Without arguments: the interactive prompt (rexlib.cli) with the rex tools. With arguments: the ai-rex "
+           "engine, exactly like \"ai-rex ARGS\" (same output, exit code and pipes). Works everywhere, also in "
+           "scripts.", ["(none)             the prompt: /help /tools /cost /model /quit",
+                        "ARGS               passed to ai-rex; see rex rt --help for every flag"]),
+    "cli": ("rex cli", "the terminal UI (menus, panels)",
+            "A text user interface built on py-vision-free. It needs a real terminal (on Windows use Windows "
+            "Terminal). Menu entries that are not built show \"" + launch.NOT_IMPLEMENTED + "\"; there is no chat "
+            "yet, use rex rt for that.", [NONE]),
+    "autodiscovery": ("rex autodiscovery", "find out what is on this machine",
+                      "Will look at your computer: the tools you have, the Java, Python and IDE versions, databases, "
+                      "containers, and kiko with its models. It saves the result and tells you what is missing. "
+                      "rex wizard then uses it. It uses the probes of rex sysinfo (design: "
+                      "docs/design/2026-12-13-rex-sysinfo-inventory.md).", [NONE]),
+    "wizard": ("rex wizard", launch.PLANNED["wizard"],
+               "Will ask for the backend, the model, the shell and the keys and write rex.config. Until then edit "
+               "rex.config by hand (see rex.config.example).", [NONE]),
+    "ui": ("rex ui", "the desktop window",
+           "A desktop window for rex. Planned; the command only reports its status and exits with 2.", [NONE]),
+    "web": ("rex web", "the browser UI",
+            "The browser front-end of rex. It is not in this release: it is being built on branch feat/web. The "
+            "command only reports its status and exits with 2.", [NONE]),
+    "doctor": ("rex doctor", "which modes work on this machine and why",
+               "Checks terminal, display, py-vision-free, rex.config and the backend (kiko on 127.0.0.1:4000) and "
+               "prints a modes table. Never changes anything.", [NONE]),
+    "sysinfo": ("rex sysinfo [--json]", "where this rex runs",
+                "Prints OS, host application, container and channel, each value with the source it came from. "
+                "It will grow into an inventory view; the design is in progress.",
+                ["--json             machine-readable output"]),
+    "help": ("rex help [MODE]", "this text, or the help of one mode",
+             "Without MODE: all modes with their status. With MODE (rt, cli, autodiscovery, wizard, ui, web, doctor, sysinfo, "
+             "help): one paragraph, the options and the status. \"rex MODE --help\" does the same; "
+             "\"rex rt --help\" shows the ai-rex flags.", ["MODE               one of the words above"]),
+}
+assert tuple(MODES) == tuple(launch.STATUS)  # one list of modes, here and in launch.STATUS
+
+
+def overview(m: launch.Machine, version: str) -> str:
+    """``rex help``: every mode with its status, then what works on this machine."""
+    lines = [f"rex {version}: one command for every ai-rex mode", launch.USAGE, ""]
+    for name, (command, summary, _para, _opts) in MODES.items():
+        lines.append(f"  {command:<22} {summary}")
+        lines.append(f"  {'':<22} status: {launch.STATUS[name]}")
+    lines += ["", "More: rex help MODE, the man page (man rex; Linux and macOS) and docs/WINDOWS.md (Windows).",
+              "", "modes here:"]
+    lines += [f"  {name:<6} {'yes' if ok else 'no '}  {why}" for name, ok, why in launch.modes(m)]
+    return "\n".join(lines)
+
+
+def mode_help(name: str) -> str:
+    """``rex help MODE``: usage, one paragraph, options and the status."""
+    command, summary, paragraph, options = MODES[name]
+    return "\n".join([f"{command}: {summary}", "", textwrap.fill(paragraph, 78), "", "options:",
+                      *[f"  {o}" for o in options], "", f"status: {launch.STATUS[name]}"])
+
+
+def main(words: list[str], m: launch.Machine, version: str) -> int:
+    """``rex help [MODE]``; returns the exit code (2 for an unknown MODE)."""
+    if not words:
+        print(overview(m, version))
+        return 0
+    if words[0] in MODES or words[0] in ("-h", "--help"):
+        print(mode_help(words[0] if words[0] in MODES else "help"))
+        return 0
+    print(f"rex help: unknown mode '{words[0]}' (modes: {', '.join(MODES)})", file=sys.stderr)
+    return launch.EXIT_USAGE

@@ -1,0 +1,112 @@
+.\" SPDX-License-Identifier: MIT
+.\" Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
+.\" AI models: claude-sonnet-5-5
+.\" Status texts must equal ai_runtime_rex/cli/launch.py STATUS (tests/test_help_docs.py checks it).
+.TH REX 1 "2026-12-13" "ai-rex 0.4.0" "ai-rex manual"
+.SH NAME
+rex \- one command for every ai-rex mode
+.SH SYNOPSIS
+.B rex
+[\fBhelp\fR [\fIMODE\fR]]
+.br
+.B rex rt
+[\fIARGS\fR]
+.br
+.B rex
+.RB { cli | autodiscovery | wizard | ui | web | doctor }
+.br
+.B rex sysinfo
+[\fB\-\-json\fR]
+.br
+.B rex \-\-version
+.SH DESCRIPTION
+.B rex
+is the front door of ai-rex, a coding agent for any OpenAI-compatible endpoint (kiko, LiteLLM, a provider).
+Each mode is a word after
+.BR rex .
+Not every mode is built yet; the list below gives the honest status of each one.
+.B rex
+without arguments is the same as
+.BR "rex help" .
+.SH MODES
+.TP
+.B rex rt
+the ai-rex engine. Status: works. Without arguments it is the interactive prompt (/help /tools /cost /model /quit);
+with arguments it is exactly "ai-rex ARGS". "rex rt \-\-help" lists the engine flags.
+.TP
+.B rex cli
+the terminal UI (needs a real terminal and py-vision-free). Status: not fully implemented: menus show "not implemented yet", no chat yet.
+.TP
+.B rex autodiscovery
+find out what is on this machine: tools, Java/Python/IDE versions, databases, containers, kiko and its models;
+saves the result and says what is missing; feeds rex wizard. Status: not implemented yet.
+.TP
+.B rex wizard
+first-run setup (backend, model, shell, keys). Status: not implemented yet.
+.TP
+.B rex ui
+the desktop window. Status: not implemented yet.
+.TP
+.B rex web
+the browser UI. Status: not implemented yet in this release; being built on branch feat/web.
+.TP
+.B rex doctor
+which modes work on this machine and why (terminal, display, toolkit, rex.config, backend). Status: works.
+.TP
+.B rex sysinfo
+where this rex runs (OS, host application, container, channel; each value with its source);
+.B \-\-json
+for tools. Status: works; will grow into an inventory view (design in progress).
+.TP
+.B rex help
+this overview;
+.B rex help \fIMODE\fR
+(or
+.BI "rex " MODE " \-\-help" )
+gives one paragraph, the options and the status of one mode. Status: works.
+.PP
+Modes that are not built print "rex MODE: not implemented yet (planned: ...)" on standard error and exit with 2.
+.SH FILES
+.TP
+.I <install folder>/rex.config
+Settings (INI format). Created from rex.config.example by the installer and never overwritten. Read from
+.BR \-\-config " PATH, else " AI_REX_CONFIG ", else this file."
+.TP
+.I <install folder>/state/
+History, sessions, saved permission rules and the allow buffer of a portable install; moved by
+.BR AI_REX_STATE_DIR .
+.TP
+.I <install folder>/share/man/man1/rex.1
+This page. The Linux/macOS installer also copies it to share/man/man1 next to the bin folder
+(~/.local/share/man/man1), where man(1) finds it.
+.SH ENVIRONMENT
+.TP
+.B KIKO_API_KEY
+name of the variable that holds the key for the kiko backend (the value is never written to a file).
+.TP
+.B AI_REX_*
+override rex.config: for example AI_REX_BASE_URL, AI_REX_API_KEY, AI_REX_MODEL, AI_REX_BACKEND, AI_REX_CONFIG,
+AI_REX_STATE_DIR, AI_REX_PROFILE, AI_REX_PERMISSIONS_FILE. A command-line flag beats the variable, the variable beats
+rex.config. See docs/AI-REX.md for the full list.
+.SH EXIT STATUS
+.TP
+.B 0
+success.
+.TP
+.B 2
+usage error, or a mode that is not implemented yet.
+.TP
+.B 3
+rex cli: py-vision-free is missing.
+.PP
+rex rt ARGS returns the exit code of ai-rex.
+.SH EXAMPLES
+.nf
+rex help cli          # what the terminal UI is and its status
+rex rt                # the prompt
+rex rt \-i "hello"    # one question, like: ai-rex \-i hello
+rex doctor            # which modes work here
+rex sysinfo \-\-json   # machine-readable
+.fi
+.SH SEE ALSO
+ai-rex(1), docs/AI-REX.md, docs/WINDOWS.md, README.md in the ai-rex folder.

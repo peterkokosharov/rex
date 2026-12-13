@@ -1,0 +1,64 @@
+<!--
+SPDX-License-Identifier: MIT
+Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
+AI models: claude-sonnet-5-5
+-->
+
+# rex on Windows
+
+Short steps for Windows 10 and 11. Linux and macOS: see the README and `man rex`.
+
+## The way you use rex
+
+1. **Get rex.** Download it and unpack it into the folder `~/rex` (Windows: `%USERPROFILE%\rex`). Status: works.
+2. **Look at your machine:** `rex autodiscovery` finds out what is on your computer (your tools, Java, Python and
+   editor versions, databases, containers, and the AI server kiko with its models) and tells you what is missing.
+   Status: not implemented yet.
+3. **Set it up:** `rex wizard` lets you choose the AI server and the model and installs what is missing.
+   Status: not implemented yet.
+4. **Work.** Use `rex cli` (text window), `rex ui` (desktop window) or `rex web` (in the browser). `rex rt` is the
+   plain prompt, also for scripts. Status: `rex rt` works; `rex cli` not fully implemented: menus show "not implemented yet", no chat yet; `rex ui` not implemented yet; `rex web`
+   not implemented yet in this release; being built on branch feat/web.
+
+## Install (portable, one folder)
+
+1. Install Python 3.12 or newer and Git for Windows (Git Bash; the tools of rex run commands through it).
+2. Open a command window (cmd) in the downloaded rex folder and run:
+   `python scripts\install_ai_rex.py %USERPROFILE%\apps\rex --path`
+3. rex now lives in `%USERPROFILE%\apps\rex`. Nothing else is written (no registry, no installer); `--path` adds that
+   folder to your user PATH. Without `--path`, call `%USERPROFILE%\apps\rex\rex.cmd` by its full path.
+4. Open a NEW command window and check: `rex --version`, then `rex help`.
+
+## The commands
+
+- `rex.cmd` is the `rex` command. `ai-rex.cmd` is the engine alone (`rex rt ARGS` is the same as `ai-rex ARGS`).
+- `rex.config` in the install folder holds your settings (created once, never overwritten). `state\` holds history
+  and sessions.
+- The AI server kiko normally listens on `127.0.0.1:4000`. Start it first, or set `[backend]` in `rex.config`.
+  `rex doctor` tells you whether it answers.
+- cmd or Git Bash: both work. Inside Git Bash type `rex` too (it finds `rex.cmd`).
+- `rex cli` needs a real terminal: use Windows Terminal (not an IDE "run" window, not a pipe).
+- Key names only: set `KIKO_API_KEY` in your environment; never write a key into `rex.config`.
+
+## All modes and their status
+
+| Mode | What it is | Status | Command |
+|---|---|---|---|
+| rt | the ai-rex engine and its interactive prompt | works | `rex rt [ARGS]` |
+| cli | the terminal UI (menus, panels) | not fully implemented: menus show "not implemented yet", no chat yet | `rex cli` |
+| autodiscovery | find out what is on this machine | not implemented yet | `rex autodiscovery` |
+| wizard | first-run setup - backend, model, shell, keys | not implemented yet | `rex wizard` |
+| ui | the desktop window | not implemented yet | `rex ui` |
+| web | the browser UI | not implemented yet in this release; being built on branch feat/web | `rex web` |
+| doctor | which modes work on this machine and why | works | `rex doctor` |
+| sysinfo | where this rex runs | works; will grow into an inventory view (design in progress) | `rex sysinfo [--json]` |
+| help | this text, or the help of one mode | works | `rex help [MODE]` |
+
+`rex help` and `rex help MODE` show the same list. On Windows `rex help` is the man page.
+
+## Uninstall
+
+Run `%USERPROFILE%\apps\rex\uninstall.cmd`. It deletes the folder and the PATH entry it added.
+
+Sources: `ai_runtime_rex/cli/launch.py` (STATUS, PLANNED), `ai_runtime_rex/cli/helptext.py`, `scripts/install_ai_rex.py`,
+`rex.cmd`, `uninstall.cmd` in this repository, 2026-12-13.
