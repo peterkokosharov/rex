@@ -43,7 +43,10 @@ def test_the_pngs_and_the_favicon_have_the_right_sizes():
 def test_the_script_reproduces_the_committed_files_exactly(tmp_path):
     load().write_all(tmp_path)
     for name in ("rex-web.svg", "rex-web-32.png", "rex-web-128.png", "favicon.ico"):
-        assert (tmp_path / name).read_bytes() == (STATIC / name).read_bytes(), name
+        want, have = (tmp_path / name).read_bytes(), (STATIC / name).read_bytes()
+        if name.endswith(".svg"):                       # a checkout may have changed the line endings
+            want, have = want.replace(b"\r\n", b"\n"), have.replace(b"\r\n", b"\n")
+        assert want == have, name
 
 
 def test_the_icon_has_transparent_corners_and_a_filled_body():
