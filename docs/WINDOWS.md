@@ -58,25 +58,25 @@ Short steps for Windows 10 and 11. Linux and macOS: see the README and `man rex`
 | sysinfo | where this rex runs | works; will grow into an inventory view (design in progress) | `rex sysinfo [--json]` |
 | help | this text, or the help of one mode | works | `rex help [MODE]` |
 
-`rex help` and `rex help MODE` show the same list. On Windows `rex help` is the man page.
+`rex help` and `rex help MODE` show the same list. There is no man page on Windows: `rex help` shows the same text, and this file is the long form.
 
 ## Serving rex to other programs (planned: llmproxy and mcp-server)
 
 Both modes are not built yet; this is what they will do and what you must know. Designs:
-[llmproxy](docs/design/2026-12-13-rex-llmproxy.md), [mcp-server](docs/design/2026-12-13-rex-mcp-server.md).
+[llmproxy](design/2026-12-13-rex-llmproxy.md), [mcp-server](design/2026-12-13-rex-mcp-server.md).
 
-- **Local use (default).** `rex llmproxy --port 4500` serves your models on `http://127.0.0.1:4500/v1`; `rex mcp-server
-  --stdio` (or `--port N`) serves your tools. Both listen on this computer only and ask for a token. The token is made
-  on first start and kept in rex's `state\\` folder (readable by you only); `rex llmproxy --show-token` is the one
-  command that prints it. `--no-auth` switches the token off, and is accepted ONLY with a local address.
-- **Use from another computer.** `--host 0.0.0.0` (or a network address) always needs the token; the client sends
-  `Authorization: Bearer <token>`. There is no encryption in rex itself: use an SSH tunnel
+- **Local use (default).** `rex llmproxy --port 4500` will serve your models on `http://127.0.0.1:4500/v1`; `rex mcp-server
+  --stdio` (or `--port N`) will serve your tools. Both will listen on this computer only and ask for a token. The token will be made
+  on first start and kept in rex's `state\` folder (readable by you only); `rex llmproxy --show-token` will be the one
+  command that prints it. `--no-auth` will switch the token off, and will be accepted ONLY with a local address.
+- **Use from another computer.** `--host 0.0.0.0` (or a network address) will always need the token; the client will send
+  `Authorization: Bearer <token>`. There will be no encryption in rex itself: use an SSH tunnel
   (`ssh -L 4500:127.0.0.1:4500 host`, and keep rex on 127.0.0.1) or a reverse proxy with TLS.
-- **Risks, in plain words.** Whoever has the token uses your model keys (llmproxy: your money and quota) or your files
-  (mcp-server). Over plain HTTP the token and your prompts can be read on the network. mcp-server offers read-only
-  file tools by default; writing and running commands need `--allow-write` / `--allow-shell`, are refused over a
-  network address, and still pass rex's own permission rules (a question that rex would ask you is answered "no").
-  Never share a token in chat or mail; delete the file in `state\\` to change it.
+- **Risks, in plain words.** Whoever has the token will use your model keys (llmproxy: your money and quota) or your files
+  (mcp-server). Over plain HTTP the token and your prompts can be read on the network. mcp-server will offer read-only
+  file tools by default; writing and running commands will need `--allow-write` / `--allow-shell`, will be refused over a
+  network address, and will still pass rex's own permission rules (a question that rex would ask you will be answered "no").
+  Never share a token in chat or mail; delete the file in `state\` to change it.
 
 ## Uninstall
 

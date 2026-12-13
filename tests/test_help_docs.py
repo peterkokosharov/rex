@@ -126,3 +126,23 @@ def test_installer_places_and_removes_the_man_page(tmp_path):
     r = run("--uninstall", str(dest), "--bin-dir", str(bin_dir))
     assert r.returncode == 0, r.stderr
     assert not dest.exists() and not outside.exists()
+
+
+def test_windows_md_links_resolve_and_code_spans_have_single_backslashes():
+    import re
+    from pathlib import Path
+    root = Path(__file__).resolve().parent.parent
+    text = (root / "docs" / "WINDOWS.md").read_text(encoding="utf-8")
+    for target in re.findall(r"\]\(([^)#\s]+)", text):
+        if "://" not in target:
+            assert (root / "docs" / target).exists(), f"broken link in docs/WINDOWS.md: {target}"
+    assert "\\\\`" not in text, "double backslash in a code span"
+
+
+def test_unbuilt_serving_modes_are_described_in_the_future_tense():
+    from pathlib import Path
+    root = Path(__file__).resolve().parent.parent
+    for name in ("README.md", "docs/WINDOWS.md"):
+        text = (root / name).read_text(encoding="utf-8")
+        section = text.split("## Serving rex to other programs", 1)[1].split("\n## ", 1)[0]
+        assert section.count(" will ") >= 8 and "serves your models" not in section, name
