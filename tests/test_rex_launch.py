@@ -17,19 +17,13 @@ def _modes(m):
     return {name: (ok, why) for name, ok, why in launch.modes(m)}
 
 
-@pytest.fixture
-def tui_on(monkeypatch):
-    """The TUI is hidden in 0.4.0 (launch.TUI_AVAILABLE is False); its availability rules stay tested for later."""
-    monkeypatch.setattr(launch, "TUI_AVAILABLE", True)
-
-
-def test_no_tty_means_no_cli_but_rt_works(tui_on):
+def test_no_tty_means_no_cli_but_rt_works():
     got = _modes(_m(terminal=False))
     assert got["rt"][0] is True
     assert got["cli"][0] is False and "no terminal" in got["cli"][1]
 
 
-def test_missing_toolkit_names_py_vision_free(tui_on):
+def test_missing_toolkit_names_py_vision_free():
     got = _modes(_m(toolkit=False))
     assert got["cli"][0] is False and "py-vision-free" in got["cli"][1]
     assert _modes(_m())["cli"][0] is True
@@ -52,9 +46,9 @@ def test_display_rules(env, platform, present):
 def test_help_lists_every_mode(capsys):
     assert launch.main(["help"]) == 0
     out = capsys.readouterr().out
-    for word in ("rex rt", "rex ui", "rex web", "rex doctor", "modes here:"):
+    for word in ("rex rt", "rex cli", "rex ui", "rex web", "rex doctor", "modes here:"):
         assert word in out
-    assert "rex cli" not in out and "cli" not in launch.USAGE  # the TUI is not shipped in 0.4.0
+    assert "cli" in launch.USAGE  # the TUI is back (reopened 2026-12-13)
     assert launch.main([]) == 0 and capsys.readouterr().out == out
 
 
@@ -65,17 +59,25 @@ def test_ui_and_web_say_one_line_and_exit_2(capsys, mode):
     assert err.count("\n") == 1 and f"rex {mode}: not built yet" in err
 
 
-def test_rex_cli_says_it_is_not_available_and_never_loads_the_tui(capsys):
-    import sys
-    assert launch.main(["cli"]) == 2
-    captured = capsys.readouterr()
-    assert captured.err.strip() == "rex cli: not available in this release, use `rex rt`" and captured.out == ""
-    assert "ai_runtime_rex.cli.app" not in sys.modules
-    assert launch.TUI_AVAILABLE is False
+def test_rex_cli_starts_the_tui_and_passes_its_exit_code(monkeypatch):
+    from ai_runtime_rex.cli import main as tui
+    monkeypatch.setattr(tui, "main", lambda *a, **k: 7)
+    assert launch.TUI_AVAILABLE is True
+    assert launch.main(["cli"]) == 7
 
 
-def test_doctor_does_not_list_cli():
-    assert "cli" not in _modes(_m())
+def test_rex_cli_without_terminal_or_toolkit_gives_a_clear_error(monkeypatch, capsys):
+    from ai_runtime_rex.cli import main as tui
+    assert launch.main(["cli"]) == 2  # pytest has no terminal on stdin/stdout
+    assert "needs a terminal" in capsys.readouterr().err
+    monkeypatch.setattr(tui, "has_terminal", lambda *a, **k: True)
+    monkeypatch.setattr(tui, "use_vendored_toolkit", lambda: False)
+    assert launch.main(["cli"]) == 3
+    assert "py_vision_free" in capsys.readouterr().err
+
+
+def test_doctor_lists_cli():
+    assert "cli" in _modes(_m())
 
 
 def test_unknown_word_is_usage_exit_2(capsys):
@@ -94,7 +96,7 @@ def test_doctor_lines_report_config_and_backend():
     assert seen == ["http://127.0.0.1:9/v1"]
     assert "config          yes  C:\\x\\rex.config (install folder)" in text
     assert "backend         no   refused; start your backend (kiko" in text
-    assert "rex cli" not in text and "rex rt   works" in text
+    assert "rex cli  no: no terminal" in text and "rex rt   works" in text
 
 
 def test_doctor_without_config_says_no():

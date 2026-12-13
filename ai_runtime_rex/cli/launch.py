@@ -3,8 +3,8 @@
 # AI models: claude-opus-5-5
 # Licensed under MIT License
 """The ``rex`` command: one name for every mode. ``rex rt`` = the rexlib prompt, ``rex rt ARGS`` = ai-rex,
-``rex cli`` (the terminal UI: hidden in 0.4.0, prints "not available"), ``rex ui`` and ``rex web`` (not built yet), ``rex doctor`` (which modes work here
-and why), ``rex sysinfo`` (where this rex runs: ``rexlib.container`` with sources; ``--json``), ``rex`` /
+``rex cli`` (the terminal UI; needs a terminal and py-vision-free, else a clear error), ``rex ui`` and ``rex web``
+(not built yet), ``rex doctor`` (which modes work here and why), ``rex sysinfo`` (where this rex runs: ``rexlib.container`` with sources; ``--json``), ``rex`` /
 ``rex help`` (short help).
 
 The launchers ``rex`` / ``rex.cmd`` send a bare ``rt`` to ``python -m ai_runtime_rex.rt``, ``rt ARGS`` straight to
@@ -23,10 +23,9 @@ from typing import Callable, Mapping, Optional, TextIO
 
 from . import paths
 
-USAGE = "usage: rex [help | doctor | sysinfo [--json] | rt ARGS | --version]"
+USAGE = "usage: rex [help | cli | doctor | sysinfo [--json] | rt ARGS | --version]"
 NOT_BUILT = "rex {mode}: not built yet; use rex rt"
-TUI_AVAILABLE = False  # the terminal UI (rex cli) is a mockup (dialogs do not work, no chat): not shipped in 0.4.0
-TUI_HIDDEN = "rex cli: not available in this release, use `rex rt`"
+TUI_AVAILABLE = True  # the terminal UI (rex cli); hidden in 0.4.0, reopened 2026-12-13 (owner decision)
 EXIT_USAGE = 2
 KIKO_HINT = "start your backend (kiko listens on 127.0.0.1:4000) or set [backend] in rex.config"
 
@@ -100,6 +99,7 @@ def help_text(m: Machine) -> str:
     lines = [f"rex {version()}: one command for every ai-rex mode", USAGE, "",
              "  rex rt        the interactive prompt (rexlib.cli: /help /tools /cost /model /quit)",
              "  rex rt ARGS   the ai-rex engine, exactly like \"ai-rex ARGS\" (rex rt --help for its options)",
+             "  rex cli       the terminal UI (needs a terminal and py-vision-free; no chat yet)",
              "  rex ui        the desktop window (not built yet)",
              "  rex web       the browser UI (not built yet)",
              "  rex doctor    which modes work on this machine and why",
@@ -217,10 +217,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         from . import sysinfo
         return sysinfo.main(args[1:])
     if word == "cli":
-        if not TUI_AVAILABLE:
-            print(TUI_HIDDEN, file=sys.stderr)
-            return EXIT_USAGE
-        from . import main as tui
+        from . import main as tui  # a missing terminal or py-vision-free is reported there, with exit 2 / 3
         return tui.main()
     if word in ("ui", "web"):
         print(NOT_BUILT.format(mode=word), file=sys.stderr)
