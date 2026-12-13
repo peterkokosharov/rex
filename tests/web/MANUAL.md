@@ -12,9 +12,9 @@ scratch folder with notes.txt> --open`.
 ## Permission cards (inline in the transcript, no dialog)
 
 1. Ask "change hello to hello world in notes.txt". A card appears **in the transcript**, with a diff (red / green),
-   and the buttons Allow once, Allow for this session, **Always for `<folder>`** (only on a file card that has a folder),
+   and the buttons Allow once, Allow for this session, **Always for `<folder>`** (the folder button shows only on a file card that has a folder),
    Deny. The line "Always remembers: ..." names what an "always" answer keeps.
-2. **No button is pre-selected**: nothing has focus, Enter in the prompt does nothing to the card.
+2. Check that no button is pre-selected (nothing has focus); Enter in the prompt does nothing to the card.
 3. For about 400 ms after the card appears, clicks and Esc are ignored (try clicking at once: nothing happens).
 4. **Esc** on the page denies the oldest open card (after the 400 ms). The file stays unchanged; the card turns grey
    and says "Denied".

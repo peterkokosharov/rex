@@ -67,19 +67,16 @@ def test_every_string_key_used_in_the_page_exists():
     assert not missing, missing
 
 
-def test_round7_card_lines_exist_in_the_page_and_every_language():
+def test_round7_card_lines_exist_in_the_cards_script_and_every_language():
+    """The card lines are built by cards.js (S6) from the flags the server sets; every language has each text."""
     import json
     from pathlib import Path
     root = Path(__file__).resolve().parents[2] / "ai_runtime_rex" / "web"
-    html = (root / "static" / "index.html").read_text(encoding="utf-8")
-    js = (root / "static" / "app.js").read_text(encoding="utf-8")
-    for el, key, flag in (("perm-secret", "permSecret", "has_secret"), ("perm-hidden", "permHidden", "has_hidden"),
-                          ("perm-long", "permLong", "truncated"),
-                          ("perm-cmdname", "permCmdName", "nonascii_command"),
-                          ("perm-longcmd", "permLongCmd", "long_command"),
-                          ("perm-inner", "permInner", "inner_shell"), ("perm-encoded", "permEncoded", "encoded_command"),
-                          ("perm-decode", "permDecode", "decoded_exec"), ("perm-download", "permDownload", "downloads_code")):
-        assert f'id="{el}"' in html and key in js and flag in js
+    js = (root / "static" / "cards.js").read_text(encoding="utf-8")
+    for key, flag in (("permSecret", "has_secret"), ("permHidden", "has_hidden"), ("permLong", "truncated"),
+                      ("permCmdName", "nonascii_command"), ("permLongCmd", "long_command"), ("permInner", "inner_shell"),
+                      ("permEncoded", "encoded_command"), ("permDecode", "decoded_exec"), ("permDownload", "downloads_code")):
+        assert f'"{key}"' in js and f'"{flag}"' in js, (key, flag)
         for lang in root.joinpath("lang").glob("*.json"):
             assert json.loads(lang.read_text(encoding="utf-8"))[key], (lang.name, key)
-    assert 'ev.truncated' in js and '"perm-once").disabled = true' in js     # only Deny is offered
+    assert "ev.deny_only || ev.truncated" in js          # only Deny is offered

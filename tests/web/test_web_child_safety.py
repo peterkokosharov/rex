@@ -101,7 +101,8 @@ def test_the_card_says_always_lasts_for_this_session():
     from pathlib import Path
     web = Path(__file__).resolve().parents[2] / "ai_runtime_rex" / "web"
     assert "session" in json.loads((web / "lang" / "en.json").read_text(encoding="utf-8"))["allowAlways"]
-    assert "Allow for this session" in (web / "static" / "index.html").read_text(encoding="utf-8")
+    assert "Allow for this session" == json.loads((web / "lang" / "en.json").read_text(encoding="utf-8"))["allowAlways"]
+    assert "allowAlways" in (web / "static" / "cards.js").read_text(encoding="utf-8") or "t(\"allowAlways\")" in (web / "static" / "cards.js").read_text(encoding="utf-8")
 
 
 def test_the_child_keeps_no_engine_history_file(child):

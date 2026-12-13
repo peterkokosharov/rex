@@ -21,6 +21,7 @@
   <label class="wide"><span data-s="workspace">Workspace</span> <input id="workspace" size="30" spellcheck="false"></label>
   <button id="start" type="button" data-s="start">Start</button>
   <span class="grow"></span>
+  <button id="waiting" type="button" class="waiting" hidden></button>
   <span id="dot" class="dot off" title=""></span>
   <span id="status" class="meta"></span>
   <span id="ctx" class="ctx" hidden></span>
@@ -44,28 +45,6 @@
   </div>
 </footer>
 <div id="keys" class="keys meta" data-s="keys">Alt-S Send  Alt-T Stop  Alt-R Reset</div>
-<dialog id="perm">
-  <h2 data-s="permTitle">Permission</h2>
-  <p id="perm-summary" class="summary"></p>
-  <p class="meta"><span id="perm-tool"></span> <span id="perm-kind"></span> <span id="perm-rule"></span></p>
-  <p id="perm-reason" class="meta"></p>
-  <p id="perm-secret" class="meta"></p>
-  <p id="perm-hidden" class="meta"></p>
-  <p id="perm-long" class="meta"></p>
-  <p id="perm-cmdname" class="meta"></p>
-  <pre id="perm-detail" class="detail"></pre>
-  <p id="perm-longcmd" class="meta"></p>
-  <p id="perm-inner" class="meta"></p>
-  <p id="perm-encoded" class="meta"></p>
-  <p id="perm-decode" class="meta"></p>
-  <p id="perm-download" class="meta"></p>
-  <p id="perm-more" class="meta"></p>
-  <div class="buttons">
-    <button id="perm-once" type="button" data-s="allowOnce">Allow once</button>
-    <button id="perm-always" type="button" data-s="allowAlways">Allow for this session</button>
-    <button id="perm-deny" type="button" class="deny" data-s="deny">Deny</button>
-  </div>
-</dialog>
 <script type="module" src="/static/app.js"></script>
 </body>
 </html>

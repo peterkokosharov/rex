@@ -455,7 +455,7 @@ def test_an_answered_permission_is_not_replayed():
     assert ses.reply("p1", "allow_once") is None
     replay = ses.since(0, 0)                            # a reloaded page asks again from the start
     assert [e["id"] for _, e in replay if e["type"] == "permission"] == ["p2"]
-    assert any(e.get("kind") == "answered" for _, e in replay)      # other windows still hear the answer
+    assert any(e["type"] == "permission_done" for _, e in replay)      # other windows still hear the answer
 
 
 def test_a_truncated_command_can_only_be_denied():

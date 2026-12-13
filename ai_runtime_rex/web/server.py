@@ -45,6 +45,7 @@ LANG_DIR = Path(__file__).resolve().parent / "lang"
 STATIC = {
     "app.js": "text/javascript; charset=utf-8",
     "markdown.js": "text/javascript; charset=utf-8",
+    "cards.js": "text/javascript; charset=utf-8",
     "style.css": "text/css; charset=utf-8",
     "rex-web.svg": "image/svg+xml",
     "rex-web-32.png": "image/png",
@@ -115,8 +116,7 @@ class Session:
             elif t in ("final", "error", "bye", "exit"):
                 self.busy = False
             if t in ("bye", "exit"):
-                self.pending.clear()
-                self.deny_only.clear()
+                self.close_questions("ended")       # every window greys its open cards
             self.seq += 1
             size = len(json.dumps(event, ensure_ascii=False)) + 32
             self.events.append((self.seq, event, size))
@@ -124,6 +124,14 @@ class Session:
             while len(self.events) > 1 and (len(self.events) > MAX_EVENTS or self.event_bytes > MAX_EVENT_BYTES):
                 self.event_bytes -= self.events.popleft()[2]
             self.cond.notify_all()
+
+    def close_questions(self, decision: str = "ended") -> None:
+        """Every open question is over (rex ended or restarted): tell every window with ``permission_done``."""
+        with self.cond:
+            ids, self.pending = sorted(self.pending), set()
+            self.deny_only.clear()
+            for pid in ids:
+                self.push({"type": "permission_done", "id": pid, "decision": decision})
 
     def since(self, seq: int, timeout: float) -> list[tuple[int, dict[str, Any]]]:
         with self.cond:
@@ -161,8 +169,7 @@ class Session:
             self._stop()
             with self.cond:
                 self.busy = False
-                self.pending.clear()
-                self.deny_only.clear()
+                self.close_questions("ended")
             flag = argv.index("--base-url") + 1 if "--base-url" in argv else 0
             self.endpoint, self.model, self.workspace = (argv[flag] if flag else ""), model.strip(), cwd
             log.info("session %s: rex start in %s", self.sid[:6], cwd)
@@ -203,7 +210,7 @@ class Session:
             self.deny_only.discard(pid)
         if not self.send({"type": "permission_reply", "id": pid, "decision": decision}):
             return "not running"
-        self.push({"type": "web", "kind": "answered", "id": pid, "decision": decision})
+        self.push({"type": "permission_done", "id": pid, "decision": decision})   # every window closes its card
         return None
 
     def stop(self) -> None:

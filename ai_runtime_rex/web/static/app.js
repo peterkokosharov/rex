@@ -6,6 +6,7 @@
 // Input goes to the server by POST; everything rex says comes back over one event stream (SSE).
 
 import { renderMarkdown, codeBlock, setImageHook } from "./markdown.js";
+import { buildPermissionCard, markDone, pendingCards, denyOldest, buildToolRow, finishToolRow, fillDiff } from "./cards.js";
 
 let TOKEN = "";          // the API token, kept in memory only (login below)
 const $ = (id) => document.getElementById(id);
@@ -19,7 +20,8 @@ let starting = false;    // a start was asked, "ready" not seen yet
 let startedWith = null;  // {endpoint, workspace} rex was started with
 let waitingText = null;  // a message typed before rex was ready
 let current = null;      // the assistant bubble being streamed: {node, text}
-const perms = [];        // queued permission events; perms[0] is on screen
+const cards = new Map();  // permission id -> its inline card
+let toolRow = null;      // the inline row of the tool that is running
 let strings = {}, english = {};
 
 // ---- strings ---------------------------------------------------------------------------------------------
@@ -117,19 +119,6 @@ function renderAnswer(node, text) {
   node.replaceChildren(renderMarkdown(text, { special, labels: labels() }));
 }
 
-// ---- diff colouring (permission details, tool results) ---------------------------------------------------
-function looksLikeDiff(text) { return /^(@@|\+\+\+ |--- )/m.test(text); }
-
-function fillDiff(pre, text) {
-  pre.replaceChildren();
-  if (!looksLikeDiff(text)) { pre.textContent = text; return; }
-  for (const line of text.split("\n")) {
-    const cls = line.startsWith("@@") ? "hunk" : line.startsWith("+++") || line.startsWith("---") ? "file"
-      : line.startsWith("+") ? "add" : line.startsWith("-") ? "del" : null;
-    pre.appendChild(el("span", cls ? "d-" + cls : null, line + "\n"));
-  }
-}
-
 // ---- the "+" tools pane ----------------------------------------------------------------------------------
 function paneLine(text, cls) {
   const log = $("panelog");
@@ -140,15 +129,6 @@ function paneLine(text, cls) {
   if ($("pane").hidden) $("plus").classList.add("news");
 }
 
-function toolLine(ev) {
-  const a = ev.args || {};
-  if (typeof a.command === "string") return "$ " + a.command;
-  let s = "";
-  try { s = JSON.stringify(a); } catch (e) { s = ""; }
-  if (s.length > 400) s = s.slice(0, 400) + "...";
-  return "$ " + ev.name + (s && s !== "{}" ? " " + s : "");
-}
-
 function togglePane(open) {
   const pane = $("pane");
   pane.hidden = open === undefined ? !pane.hidden : !open;
@@ -157,47 +137,41 @@ function togglePane(open) {
   if (!pane.hidden) $("plus").classList.remove("news");
 }
 
-// ---- permission modal ------------------------------------------------------------------------------------
-function showPerm() {
-  const dlg = $("perm");
-  const ev = perms[0];
-  if (!ev) { if (dlg.open) dlg.close(); return; }
-  $("perm-summary").textContent = ev.summary || ev.tool || "";
-  $("perm-tool").textContent = ev.tool || "";
-  $("perm-kind").textContent = ev.kind ? "(" + ev.kind + ")" : "";
-  $("perm-rule").textContent = ev.rule ? t("permRule", { rule: ev.rule }) : "";
-  $("perm-reason").textContent = ev.reason || "";
-  $("perm-secret").textContent = ev.has_secret ? t("permSecret") : "";   // the command above is shown raw
-  $("perm-hidden").textContent = ev.has_hidden ? t("permHidden") : "";    // hidden characters are shown as badges
-  $("perm-long").textContent = ev.truncated ? t("permLong") : "";
-  $("perm-cmdname").textContent = ev.nonascii_command ? t("permCmdName") : "";
-  $("perm-longcmd").textContent = ev.long_command ? t("permLongCmd", { lines: ev.command_lines, chars: ev.command_chars, parts: ev.command_segments }) : "";
-  fillDiff($("perm-detail"), String(ev.detail || ""));
-  $("perm-more").textContent = perms.length > 1 ? t("permMore", { n: perms.length - 1 }) : "";
-  for (const b of dlg.querySelectorAll("button")) b.disabled = false;
-  $("perm-inner").textContent = ev.inner_shell ? t("permInner") : "";
-  $("perm-encoded").textContent = ev.encoded_command ? t("permEncoded") : "";
-  $("perm-decode").textContent = ev.decoded_exec ? t("permDecode") : "";
-  $("perm-download").textContent = ev.downloads_code ? t("permDownload") : "";
-  if (ev.truncated || ev.deny_only) { $("perm-once").disabled = true; $("perm-always").disabled = true; }   // only Deny is offered
-  if (!dlg.open) dlg.showModal();
-  $("perm-deny").focus();          // the default answer is Deny
+// ---- permission cards (inline, see cards.js) -------------------------------------------------------------
+function pendingCount() { return pendingCards($("log")).length; }
+
+function updateWaiting() {
+  const n = pendingCount();
+  const b = $("waiting");
+  b.hidden = n === 0;
+  b.textContent = t("waiting", { n });
 }
 
-async function answerPerm(decision) {
-  const ev = perms[0];
-  if (!ev) return;
-  for (const b of $("perm").querySelectorAll("button")) b.disabled = true;   // one answer per question
-  perms.shift();
-  await post("permission", { sid, id: ev.id, decision });
-  showPerm();
+function showCard(ev) {
+  const card = buildPermissionCard(ev, { t, now: () => performance.now(), answer: answerCard });
+  cards.set(ev.id, card);
+  add(card);
+  updateWaiting();
 }
 
-function dropPerms() { perms.length = 0; showPerm(); }
+async function answerCard(id, decision) {
+  const card = cards.get(id);
+  if (card) markDone(card, decision, t, true);     // one answer per card; the server refuses a second one anyway
+  updateWaiting(); setStatus();
+  await post("permission", { sid, id, decision });
+}
+
+function closeCard(id, decision) {                 // answered in another window, or rex ended
+  const card = cards.get(id);
+  if (card) markDone(card, decision, t, false);
+  updateWaiting();
+}
+
+function endCards() { for (const c of pendingCards($("log"))) markDone(c, "ended", t, false); updateWaiting(); }
 
 // ---- status ----------------------------------------------------------------------------------------------
 function setStatus() {
-  const state = !running ? (starting ? "starting" : "off") : (busy || perms.length ? "busy" : "idle");
+  const state = !running ? (starting ? "starting" : "off") : (busy || pendingCount() ? "busy" : "idle");
   $("dot").className = "dot " + (state === "starting" ? "busy" : state);
   $("status").textContent = sid ? t("status_" + state) : t("status_off");
   $("send").disabled = busy;
@@ -248,20 +222,18 @@ function onEvent(ev) {
       busy = false;
       break;
     case "tool_start":
-      paneLine(toolLine(ev), "cmd");
-      sys("→ " + (ev.name || "tool"), "tool");
+      toolRow = add(buildToolRow(ev, t));              // one collapsible row in the transcript
       break;
     case "tool_end":
-      paneLine(ev.ok ? "  " + t("toolOk") : "  " + t("toolFailed", { error: ev.error || "" }), ev.ok ? "ok" : "bad");
-      if (typeof ev.diff === "string" && ev.diff) {
-        const pre = el("pre");
-        fillDiff(pre, ev.diff);
-        for (const n of [...pre.childNodes]) $("panelog").appendChild(n);
-      }
+      if (!toolRow) toolRow = add(buildToolRow({ name: ev.name, args: {} }, t));
+      finishToolRow(toolRow, ev, t);
+      toolRow = null;
       break;
     case "permission":
-      perms.push(ev);
-      showPerm();
+      showCard(ev);
+      break;
+    case "permission_done":
+      closeCard(ev.id, ev.decision);
       break;
     case "context": setCtx(ev); break;
     case "reset_ok": sys(t("resetOk")); $("ctx").hidden = true; break;
@@ -270,16 +242,12 @@ function onEvent(ev) {
     case "bye":
     case "exit":
       if (running || ev.type === "exit") sys(ev.type === "exit" ? t("exit", { code: ev.code }) : t("bye"));
-      running = false; starting = false; busy = false; current = null; dropPerms();
+      running = false; starting = false; busy = false; current = null; toolRow = null; endCards();
       if (ev.type === "exit" && ev.code) togglePane(true);   // why it ended is in the stderr lines
       break;
     case "web":
       if (ev.kind === "starting") { running = false; sys(t("starting", { workspace: ev.workspace, model: ev.model })); }
       else if (ev.kind === "failed") starting = false, sys(t("failed", { message: ev.message || "" }), "err");
-      else if (ev.kind === "answered") {   // answered here or in another tab: take it off the queue
-        const i = perms.findIndex((p) => p.id === ev.id);
-        if (i >= 0) { perms.splice(i, 1); showPerm(); }
-      }
       break;
     default: break;
   }
@@ -365,10 +333,11 @@ async function loadModels() {
 
 // ---- wiring ----------------------------------------------------------------------------------------------
 function keys(e) {
+  if (e.key === "Escape" && denyOldest($("log"))) { e.preventDefault(); setStatus(); return; }   // Esc = Deny (after the grace)
   if (!e.altKey || e.ctrlKey || e.metaKey) return;
   const k = e.key.toLowerCase();
   const act = { s: send, t: stop, r: reset, e: () => $("endpoint").focus(), m: () => ($("model").value === "" ? $("modelcustom") : $("model")).focus(), w: () => $("workspace").focus() }[k];
-  if (act && !$("perm").open) { e.preventDefault(); act(); }
+  if (act) { e.preventDefault(); act(); }
 }
 
 // ---- login: the start link has a one-time code in the fragment (#c=...); a reload has only the cookie ------------
@@ -402,10 +371,7 @@ async function init() {
   $("getmodels").addEventListener("click", loadModels);
   $("plus").addEventListener("click", () => togglePane());
   $("paneclear").addEventListener("click", () => $("panelog").replaceChildren());
-  $("perm-once").addEventListener("click", () => answerPerm("allow_once"));
-  $("perm-always").addEventListener("click", () => answerPerm("allow_always"));
-  $("perm-deny").addEventListener("click", () => answerPerm("deny"));
-  $("perm").addEventListener("cancel", (e) => { e.preventDefault(); answerPerm("deny"); });   // Esc = Deny
+  $("waiting").addEventListener("click", () => { const c = pendingCards($("log"))[0]; if (c) c.scrollIntoView({ block: "center" }); });
   $("lang").addEventListener("change", () => { localStorage.setItem("rexweb.lang", $("lang").value); loadLang($("lang").value); });
   const modelChanged = () => { const m = getModel(); if (sid && running && m) post("model", { sid, model: m }); };   // rex switches live
   $("model").addEventListener("change", () => { showCustom(); if ($("model").value !== "") modelChanged(); });
