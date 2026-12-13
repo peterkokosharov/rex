@@ -12,9 +12,12 @@ detail and args as they are, with these flags (each only present when true):
 
 * ``has_secret``: masking would have changed something (the page adds "contains a secret-looking value");
 * ``has_hidden``: the text holds control / format / bidi / odd-space / invisible characters (and, on a raw card,
-  any non-ASCII character: a look-alike letter in ``gіthub.com`` or a right-to-left letter is not what it seems);
+  a right-to-left letter, and the non-ASCII letters of a token that mixes scripts such as Latin + Cyrillic: a
+  look-alike in ``gіthub.com`` or ``rм`` is not what it seems; a token that is wholly Cyrillic, Greek ... is plain
+  text, so ``git commit -m "поправка"`` stays readable);
   they are shown as visible badges such as ``⟦U+202E⟧`` in summary and detail (``\\n`` and ``\\t`` and a ``\\r``
   before ``\\n`` stay);
+* ``nonascii_command`` (soft): the command name (first word of a pipeline segment) of a raw card is not ASCII;
 * ``truncated``: for EVERY tool, the card does not show all of the content (the detail ends in the truncated
   marker, or a content / command argument is longer than what is shown); the page then offers Deny only, and the
   server refuses an allow answer.
@@ -25,6 +28,7 @@ Other tools (file diffs) keep masked text.
 from __future__ import annotations
 
 import json
+import re
 import unicodedata
 from typing import Any
 
@@ -56,28 +60,74 @@ def runs_something(tool: str, args: dict[str, Any]) -> bool:
             or any(_command_value(args.get(k)) for k in COMMAND_KEYS))
 
 
-def _hidden(ch: str, strict: bool) -> bool:
+def _hidden(ch: str) -> bool:
+    """Invisible, format, bidi, filler and odd-space characters (every card), and right-to-left letters."""
     if ch in "\n\t" or " " <= ch < "\x7f":
         return False
     cat = unicodedata.category(ch)
-    return ((strict and ord(ch) > 0x7F) or cat in ("Cc", "Cf", "Zl", "Zp", "Co", "Cs")
-            or (cat == "Zs" and ch != " ") or ord(ch) in _INVISIBLE)
+    return (cat in ("Cc", "Cf", "Zl", "Zp", "Co", "Cs") or (cat == "Zs" and ch != " ") or ord(ch) in _INVISIBLE
+            or unicodedata.bidirectional(ch) in ("R", "AL"))
+
+
+_TOKEN_RE = re.compile(r"[^\s;&|<>()`$'\"\\=,:/@.{}\[\]!*?~+-]+")
+
+
+def _script(ch: str) -> str:
+    """The script of a letter: ``LATIN`` for ASCII letters, else the first word of its Unicode name."""
+    if ch.isascii():
+        return "LATIN"
+    try:
+        return unicodedata.name(ch).split()[0]
+    except ValueError:
+        return "UNKNOWN"
+
+
+def _mixed_script_spans(text: str) -> list[tuple[int, int]]:
+    """Spans of the tokens (split on whitespace, shell metacharacters and URL / path punctuation) whose letters
+    come from more than one script (ASCII letters count as Latin)."""
+    spans = []
+    for m in _TOKEN_RE.finditer(text):
+        word = m.group(0)
+        if not word.isascii() and len({_script(c) for c in word if c.isalpha()}) > 1:
+            spans.append((m.start(), m.end()))
+    return spans
 
 
 def reveal(text: str, strict: bool = False) -> tuple[str, bool]:
     """``text`` with every hidden character replaced by a badge ``⟦U+XXXX⟧``; True when something was replaced.
-    A ``\\r`` that ends a ``\\r\\n`` stays; a lone ``\\r`` becomes a badge. ``strict``: every non-ASCII character."""
+    A ``\\r`` that ends a ``\\r\\n`` stays; a lone ``\\r`` becomes a badge. ``strict`` (a raw card) also badges the
+    non-ASCII characters of a token that mixes scripts; a wholly Cyrillic or Greek word stays plain text."""
+    mixed = [False] * len(text)
+    if strict and not text.isascii():
+        for a, b in _mixed_script_spans(text):
+            for i in range(a, b):
+                mixed[i] = not text[i].isascii()
     out: list[str] = []
     found = False
     for i, ch in enumerate(text):
         if ch == "\r" and text[i + 1:i + 2] == "\n":
             out.append(ch)
-        elif _hidden(ch, strict):
+        elif _hidden(ch) or mixed[i]:
             out.append(f"{BADGE}{ord(ch):04X}⟧")
             found = True
         else:
             out.append(ch)
     return "".join(out), found
+
+
+def nonascii_command_name(text: str) -> bool:
+    """True when the first word of a pipeline segment of ``text`` holds a non-ASCII character."""
+    if text.isascii():
+        return False
+    at_start = True
+    for m in re.finditer(r"([;&|\n(`]+)|(\s+)|([^\s;&|(`]+)", text):
+        if m.group(1):
+            at_start = True
+        elif m.group(3):
+            if at_start and not m.group(3).isascii():
+                return True
+            at_start = False
+    return False
 
 
 def reveal_deep(value: Any, strict: bool = False) -> tuple[Any, bool]:
@@ -138,6 +188,8 @@ def approval_card(tool: str, summary: str, detail: str, args: dict[str, Any]) ->
         summary, detail, args = mask_text(summary), mask_text(detail), mask_deep(args)
     if truncated(summary, detail, args):
         flags["truncated"] = True
+    if raw and nonascii_command_name(command_text(args)):
+        flags["nonascii_command"] = True
     summary, hid_summary = reveal(summary, raw)
     detail, hid_detail = reveal(detail, raw)
     if hid_summary or hid_detail or BADGE in summary or BADGE in detail:

@@ -171,6 +171,7 @@ function showPerm() {
   $("perm-secret").textContent = ev.has_secret ? t("permSecret") : "";   // the command above is shown raw
   $("perm-hidden").textContent = ev.has_hidden ? t("permHidden") : "";    // hidden characters are shown as badges
   $("perm-long").textContent = ev.truncated ? t("permLong") : "";
+  $("perm-cmdname").textContent = ev.nonascii_command ? t("permCmdName") : "";
   fillDiff($("perm-detail"), String(ev.detail || ""));
   $("perm-more").textContent = perms.length > 1 ? t("permMore", { n: perms.length - 1 }) : "";
   for (const b of dlg.querySelectorAll("button")) b.disabled = false;

@@ -74,7 +74,8 @@ def test_round7_card_lines_exist_in_the_page_and_every_language():
     html = (root / "static" / "index.html").read_text(encoding="utf-8")
     js = (root / "static" / "app.js").read_text(encoding="utf-8")
     for el, key, flag in (("perm-secret", "permSecret", "has_secret"), ("perm-hidden", "permHidden", "has_hidden"),
-                          ("perm-long", "permLong", "truncated")):
+                          ("perm-long", "permLong", "truncated"),
+                          ("perm-cmdname", "permCmdName", "nonascii_command")):
         assert f'id="{el}"' in html and key in js and flag in js
         for lang in root.joinpath("lang").glob("*.json"):
             assert json.loads(lang.read_text(encoding="utf-8"))[key], (lang.name, key)

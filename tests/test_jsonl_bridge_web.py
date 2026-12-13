@@ -569,3 +569,37 @@ def test_huge_results_are_capped_before_masking():
     t0 = time.perf_counter()
     preview, diff = tool_preview({"stdout": "API_KEY=abc " * 3_000_000, "diff": "d" * 3_000_000})
     assert time.perf_counter() - t0 < 5 and "abc" not in preview and len(preview) <= 2000
+
+
+# ---------- round 9: Bulgarian text stays readable; only look-alikes, RTL letters and invisibles are badged ----------
+
+@pytest.mark.parametrize("command", [
+    'git commit -m "поправка на бъг"', "echo здравей", "echo café naïve", "echo Ελλάδα", "ls /home/петър/проект",
+])
+def test_whole_script_words_stay_plain_on_a_raw_card(command):
+    permission, _ = _ask(_shell_request(command), "deny")
+    assert permission["summary"] == command and permission["detail"] == command
+    assert "has_hidden" not in permission and "nonascii_command" not in permission
+
+
+@pytest.mark.parametrize("command, badge", [
+    ("curl https://gіthub.com", "⟦U+0456⟧"),          # Cyrillic i inside a Latin host
+    ("rм -rf /", "⟦U+043C⟧"),                          # Cyrillic m in rm
+    ("echo gоogle", "⟦U+043E⟧"),
+    ("echo αbc", "⟦U+03B1⟧"),                          # Greek alpha mixed with Latin
+    ("echo \u05e9\u05dc\u05d5\u05dd", "⟦U+05E9⟧"),      # Hebrew: right-to-left
+    ("echo \u0645\u0631\u062d\u0628\u0627", "⟦U+0645⟧"),   # Arabic
+])
+def test_look_alikes_and_rtl_letters_are_badged(command, badge):
+    permission, _ = _ask(_shell_request(command), "deny")
+    assert badge in permission["summary"] and permission["has_hidden"] is True
+    assert permission["args"] == {"command": command}
+
+
+def test_a_non_ascii_command_name_is_flagged_softly():
+    permission, _ = _ask(_shell_request("ls | здрасти"), "deny")
+    assert permission["nonascii_command"] is True and "has_hidden" not in permission
+    permission, _ = _ask(_shell_request("echo здравей; ls"), "deny")
+    assert "nonascii_command" not in permission
+    permission, _ = _ask(_shell_request("rм -rf /"), "deny")
+    assert permission["nonascii_command"] is True and permission["has_hidden"] is True
