@@ -136,3 +136,34 @@ def test_the_manual_numbers_run_in_order_and_mention_the_duplicated_tab():
     nums = [int(m.group(1)) for m in re.finditer(r"^(\d+)[a-z]?\. ", MANUAL, re.M)]
     assert nums == sorted(nums) and len(nums) == len(set(nums))
     assert "duplicated tab" in MANUAL
+
+
+# ---- round 3: N1 ready flag, N2 fields from the state, N3 one error line ----
+def test_the_state_event_carries_a_ready_flag_set_by_the_ready_event():
+    ses = server_mod.Session("s")
+    ses.rex = Rex()
+    assert ses.state_event()["ready"] is False                 # process alive, "ready" not seen yet
+    ses.push({"type": "ready", "model": "m"})
+    assert ses.state_event()["ready"] is True
+    ses.push({"type": "exit", "code": 0})
+    assert ses.state_event()["ready"] is False
+
+
+def test_the_page_keeps_the_start_guard_until_ready():
+    web = func_body(APP, "onWeb")
+    state = web.split('"state"')[1]
+    assert "ev.ready" in state and "starting = " in state
+    assert "starting = false; busy" not in state              # the old unconditional reset is gone
+    assert 'starting = false' not in web.split('"starting"')[1].split('"failed"')[0]   # the replayed event leaves it
+
+
+def test_a_reload_fills_the_fields_from_the_state_so_restart_is_not_hot():
+    state = func_body(APP, "onWeb").split('"state"')[1]
+    assert '$("workspace").value = ' in state and '$("endpoint").value = ' in state
+    assert '? (ev.endpoint || "") : ""' not in state
+
+
+def test_a_failed_chat_keeps_one_error_line_and_does_not_restore_the_text():
+    send = func_body(APP, "sendText")
+    assert '"not running"' in send                              # the server already pushed an error event for it
+    assert send.index('"not running"') < send.index('$("input").value = text')
