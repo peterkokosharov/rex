@@ -29,7 +29,7 @@ container by default.
 ## Modes
 
 Every way to get help lists all modes with the same honest status: `rex help` (all modes), `rex help MODE` (one
-mode), the man page [docs/man/rex.1](docs/man/rex.1) (`man rex` on Linux and macOS after `./install.sh`) and, on
+mode), the man page [docs/man/rex.1](docs/man/rex.1) (`man ai-rex` on Linux and macOS after `./install.sh`; `man rex` too when no other `rex` page is installed) and, on
 Windows, [docs/WINDOWS.md](docs/WINDOWS.md).
 
 | Mode | What it is | Status | Command |

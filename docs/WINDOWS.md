@@ -6,7 +6,7 @@ AI models: claude-sonnet-5-5
 
 # rex on Windows
 
-Short steps for Windows 10 and 11. Linux and macOS: see the README and `man rex`.
+Short steps for Windows 10 and 11. Linux and macOS: see the README and `man ai-rex`.
 
 ## The way you use rex
 
