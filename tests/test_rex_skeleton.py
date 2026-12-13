@@ -68,12 +68,12 @@ def test_later_items_stay_enabled_and_say_not_implemented_yet(monkeypatch):
     assert all(app.command_enabled(c) for c in rex_app.LATER)  # nothing is greyed out without a reason
     assert app.command_enabled(Command.QUIT)
     used = {cmd for _, items in rex_app.MENUS for _, cmd, _ in items if cmd}
-    assert set(rex_app.LATER) <= used  # every later command already has its place in the menu
+    assert set(rex_app.LATER) <= used and rex_app.CM_SETTINGS not in rex_app.LATER  # every later command already has its place in the menu
     shown = []
     monkeypatch.setattr(rex_app, "message_box", lambda program, text, title: shown.append((title, text)))
     app.handle_own_command(command_event(rex_app.CM_FIND))
-    app.handle_own_command(command_event(rex_app.CM_SETTINGS))
-    assert [t for _, t in shown] == ["Find: not implemented yet", "Settings: not implemented yet"]
+    app.handle_own_command(command_event(rex_app.CM_MODEL))
+    assert [t for _, t in shown] == ["Find: not implemented yet", "Switch model: not implemented yet"]
 
 
 def test_rex_without_a_terminal_prints_one_line_and_exits_2():

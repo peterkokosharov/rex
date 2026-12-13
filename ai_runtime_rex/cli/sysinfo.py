@@ -2,7 +2,9 @@
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
 # AI models: claude-opus-5-5
 # Licensed under MIT License
-"""``rex sysinfo``: where this rex runs (``rexlib.container``), each value with its source; ``--json`` for tools.
+"""``rex sysinfo``: where this rex runs (``rexlib.container``, each value with its source) and a QUICK check of this
+machine by the shared engine (``appkit.sysinfo``, vendored inventory; updates the inventory; ``rex auto`` is the full
+scan); ``--json`` for tools.
 
 The same lines fill the Sysinfo dialog of ``rex cli``. The command declares its channel in code (``cli`` here,
 ``tui`` in the dialog); a ``container.toml`` in the install folder and ``REX_CONTAINER`` come next, detection last.
@@ -16,12 +18,14 @@ import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, Optional
 
+from ai_runtime_rex.appkit import autodiscovery, inv_report, sysinfo
+
 from . import paths
 
 if TYPE_CHECKING:
     from rexlib.container import Container
 
-USAGE = "usage: rex sysinfo [--json]"
+USAGE = "usage: rex sysinfo [--json] [--dry-run] [--section NAME]"
 TITLE = "rex sysinfo: where this rex runs (hints only, never use them for a security decision)"
 CONFIG_NAME = "container.toml"
 EXIT_USAGE = 2
@@ -63,15 +67,35 @@ def lines(found: Container) -> list[str]:
     return [TITLE] + [f"  {field:<{width}}  {value:<{value_width}}  {source}" for field, value, source in rows]
 
 
+def inventory_view(opts: "autodiscovery.Options") -> tuple[dict, list[str]]:
+    """The quick pass of the shared engine (updates the inventory unless ``--dry-run``): (scrubbed snapshot, lines
+    to print after the report). Tells the user to run ``rex auto`` when there is no full scan or it is old."""
+    snap, note = sysinfo.refresh("quick", save_it=not opts.dry_run)
+    tail = [note] if note else []
+    last = sysinfo.last_scans().get("full")
+    if sysinfo.is_stale(last):
+        tail.append("no full scan yet: run `rex auto`" if not last else
+                    f"last full scan {last} is older than {sysinfo.STALE_DAYS} days: run `rex auto`")
+    return sysinfo.scrub(snap), tail
+
+
 def main(args: Optional[list[str]] = None) -> int:
-    """Run ``rex sysinfo [--json]``; returns the exit code."""
+    """Run ``rex sysinfo [--json] [--dry-run] [--section NAME]``; returns the exit code."""
     words = sys.argv[2:] if args is None else args
-    if words not in ([], ["--json"]):
-        print(USAGE, file=sys.stderr)
+    opts, error = autodiscovery.parse(words, ("--json", "--dry-run"))
+    if opts is None:
+        print(f"rex sysinfo: {error}\n{USAGE}", file=sys.stderr)
         return EXIT_USAGE
     found = gather()
-    if words:
-        print(json.dumps(found.to_dict(), indent=2))
-    else:
+    snap, tail = inventory_view(opts)
+    if opts.json:
+        print(json.dumps({**found.to_dict(), "inventory": snap, "missing": sysinfo.missing(snap), "notes": tail},
+                         indent=2, default=str))
+        return 0
+    if opts.section is None:
         print("\n".join(lines(found)))
+        print()
+    print("\n".join(inv_report.report_lines(snap, opts.section)))
+    if opts.section is None:
+        print("\n".join(tail))
     return 0

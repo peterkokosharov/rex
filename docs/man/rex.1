@@ -13,7 +13,7 @@ rex \- one command for every ai-rex mode
 [\fIARGS\fR]
 .br
 .B rex
-.RB { cli | autodiscovery | wizard | ui | web | doctor }
+.RB { cli | auto | wizard | ui | web | doctor }
 .br
 .B rex mcp-server
 [\fB\-\-port\fR \fIN\fR] [\fB\-\-stdio\fR]
@@ -21,8 +21,11 @@ rex \- one command for every ai-rex mode
 .B rex llmproxy
 [\fB\-\-port\fR \fIN\fR] [\fB\-\-host\fR \fIHOST\fR]
 .br
+.B rex auto
+[\fB\-\-quick\fR] [\fB\-\-all\fR] [\fB\-\-json\fR] [\fB\-\-dry\-run\fR] [\fB\-\-section\fR \fINAME\fR]
+.br
 .B rex sysinfo
-[\fB\-\-json\fR]
+[\fB\-\-json\fR] [\fB\-\-dry\-run\fR]
 .br
 .B rex \-\-version
 .SH DESCRIPTION
@@ -43,12 +46,14 @@ with arguments it is exactly "ai-rex ARGS". "rex rt \-\-help" lists the engine f
 .B rex cli
 the terminal UI (needs a real terminal and py-vision-free). Status: works: chat; menus partly not implemented yet.
 .TP
-.B rex autodiscovery
-find out what is on this machine: tools, Java/Python/IDE versions, databases, containers, kiko and its models;
-saves the result and says what is missing; feeds rex wizard. Status: not implemented yet.
+.B rex auto (autodiscovery)
+finds the tools on this machine (Java, Python, Maven, Gradle, Sonar, IDEs, databases), containers and WSL, your language and
+terminal, and the AI backend (/health only), prints what is there and what is missing and saves it to the inventory in the state folder
+(\fB\-\-dry\-run\fR: only print). Search order: ~/tools first, then the environment homes, PATH, the registry and the usual folders.
+\fBrex autodiscovery\fR is the same command. Status: works: P0 tools (--all adds P1); saves to the inventory.
 .TP
 .B rex wizard
-first-run setup (backend, model, shell, keys). Status: not implemented yet.
+allow or deny rex's tools and install plug-ins through the plug-in host. Status: not implemented yet.
 .TP
 .B rex ui
 the desktop window. Status: not implemented yet.
@@ -67,9 +72,11 @@ serve the tools rex has to any MCP client (Claude Code, goose, another rex) over
 which modes work on this machine and why (terminal, display, toolkit, rex.config, backend). Status: works.
 .TP
 .B rex sysinfo
-where this rex runs (OS, host application, container, channel; each value with its source);
+quick check of this machine, one engine with rex auto at quick depth: where this rex runs (OS, host application, container, channel;
+each value with its source), then the tools, containers, language and terminal the inventory knows, re-checked cheaply; updates the
+inventory and says "run rex auto" when there is no full scan or it is old.
 .B \-\-json
-for tools. Status: works; will grow into an inventory view (design in progress).
+for tools. Status: works: quick check, updates the inventory.
 .TP
 .B rex help
 this overview;
@@ -82,12 +89,16 @@ Modes that are not built print "rex MODE: not implemented yet (planned: ...)" on
 .SH FILES
 .TP
 .I <install folder>/rex.config
-Settings (INI format). Created from rex.config.example by the installer and never overwritten. Read from
+Settings (INI format; sections backend, tools, permissions, agent and ui; ui keys: language, theme, hide_unbuilt, about_extra, the same for
+every front-end). Created from rex.config.example by the installer and never overwritten. Read from
 .BR \-\-config " PATH, else " AI_REX_CONFIG ", else this file."
 .TP
 .I <install folder>/state/
 History, sessions, saved permission rules and the allow buffer of a portable install; moved by
 .BR AI_REX_STATE_DIR .
+.TP
+.I <install folder>/state/inventory.db
+The inventory written by rex auto and rex sysinfo (never inside a repository).
 .TP
 .I <install folder>/share/man/man1/rex.1
 This page. The Linux/macOS installer also copies it to share/man/man1 next to the bin folder

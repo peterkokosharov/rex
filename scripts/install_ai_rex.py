@@ -9,6 +9,8 @@
     options used by install.sh (Linux / macOS / BSD):
       --bin-dir DIR   also write the small wrappers DIR/ai-rex and DIR/rex (a file there this installer did not make
                       is renamed to NAME.before-install, never deleted); --uninstall --bin-dir DIR removes them again
+      --no-discover   skip the last step, `rex auto` (scan this machine into DEST/state/inventory.db; never fatal,
+                      120 s at most)
       --check         after the install: ai-rex --show-config, a reachability probe of the configured endpoint and
                       the Docker guard image (only when docker is present); it never fails the install
     Windows: --path adds DEST to the user PATH without asking, --no-path never; default: one [Y/n] question (no
@@ -62,6 +64,8 @@ def _load(name: str) -> Any:
 
 _templates, kikolib_wheel, winpath = _load("install_templates"), _load("kikolib_wheel"), _load("winpath")
 _check, pyvision_local, install_man = _load("install_check"), _load("pyvision_local"), _load("install_man")
+_disc = _load("install_discover")
+legacy_config_note = _disc.legacy_config_note
 GUARD_IMAGE, OLD_GUARD_IMAGES = _check.GUARD_IMAGE, _check.OLD_GUARD_IMAGES
 health_url, probe, guard_status, post_check = _check.health_url, _check.probe, _check.guard_status, _check.post_check
 CMD, SH, INSTALL_CMD = _templates.CMD, _templates.SH, _templates.INSTALL_CMD
@@ -101,6 +105,7 @@ def install(dest: Path) -> Path:
     lib.mkdir(parents=True)
     for pkg in (*PACKAGES, "rexlib/rexlib"):  # rexlib -> lib/rexlib
         shutil.copytree(ROOT / pkg, lib / pkg.removeprefix("rexlib/"), ignore=IGNORE)
+    _disc.copy_inventory(ROOT, lib, IGNORE)  # machine-inventory (pinned, unmodified) -> lib/inventory
     for source in (kikolib_wheel, pyvision_local):  # lib/kikolib, lib/py_vision_free
         source.extract(lib)
     for name, text in (("ai-rex.cmd", CMD), ("rex.cmd", _templates.REX_CMD), ("uninstall.cmd", UNINSTALL_CMD),
@@ -235,16 +240,6 @@ def path_hint(bin_dir: Path, environ: Optional[Mapping[str, str]] = None, home: 
     return (f"{want} is not on PATH. Add this line to {rc}, then open a new terminal:\n"
             f'             export PATH="{shown}:$PATH"\n'
             "           (Linux Mint and Ubuntu add ~/.local/bin by themselves at the next login once it exists.)")
-
-
-def legacy_config_note(home: Optional[Path] = None) -> Optional[str]:
-    """A note when the older ~/.config/ai-rex/config.yaml exists (plain ai-rex no longer reads it)."""
-    home = Path.home() if home is None else home
-    old = home / ".config" / "ai-rex" / "config.yaml"
-    if not old.is_file():
-        return None
-    return (f"note:      {old} (older ai-rex) is NOT read by the REPL or one-shot; they read rex.config in the\n"
-            "           install folder. Only --jsonl / --acp without --config still read the YAML file.")
 
 
 # ------------------------------------------------------------------ traces of older installs
@@ -441,6 +436,7 @@ def _parser() -> argparse.ArgumentParser:
     ap.add_argument("--legacy", choices=("off", "list", "ask", "yes"), default="off",
                     help="traces of older installs in the home folder: list them, remove after one y/N question "
                          "(ask), or remove without asking (yes); docker images are only listed")
+    ap.add_argument("--no-discover", action="store_true", help="do not run `rex auto` (machine scan) at the end")
     ap.add_argument("--path", dest="path", action="store_const", const="yes", default="ask",
                     help="Windows: add DEST to the user PATH without asking (default: ask once)")
     ap.add_argument("--no-path", dest="path", action="store_const", const="no", help="Windows: never change PATH")
@@ -500,6 +496,8 @@ def _main_install(args: argparse.Namespace) -> None:
     note = legacy_config_note()
     if note:
         print(note)
+    if not args.no_discover and not os.environ.get("AI_REX_NO_DISCOVER"):  # the env switch is for the test suite
+        print("scan:      " + _disc.discover(args.dest.resolve()))
     if args.check:
         post_check(wrapper if wrapper is not None and sys.platform != "win32" else launcher)
 

@@ -17,6 +17,11 @@ EXPECTED = ["rt", "cli", "autodiscovery", "wizard", "ui", "web", "llmproxy", "mc
 M = launch.Machine(True, True, "test", True, "test")
 
 
+def launch_label(mode):
+    from ai_runtime_rex.appkit.modes import label
+    return label(mode)
+
+
 def _man() -> str:
     return (ROOT / "docs" / "man" / "rex.1").read_text(encoding="utf-8").replace("\\-", "-").replace("\n", " ")
 
@@ -27,15 +32,16 @@ def _flat(text: str) -> str:
 
 def test_the_mode_list_is_the_agreed_one():
     assert MODES == EXPECTED and list(helptext.MODES) == EXPECTED
-    assert set(launch.PLANNED) == {"autodiscovery", "wizard", "ui", "web", "llmproxy", "mcp-server"}
+    assert set(launch.PLANNED) == {"wizard", "ui", "web", "llmproxy", "mcp-server"}
     assert [n for n, _, _ in launch.modes(M)] == EXPECTED
 
 
 def test_status_words():
     assert launch.STATUS["rt"] == "works" and launch.STATUS["doctor"] == "works"
     assert launch.STATUS["cli"] == "works: chat; menus partly not implemented yet"
-    for mode in ("autodiscovery", "wizard", "ui", "llmproxy", "mcp-server"):
+    for mode in ("wizard", "ui", "llmproxy", "mcp-server"):
         assert launch.STATUS[mode] == launch.NOT_IMPLEMENTED
+    assert launch.STATUS["autodiscovery"].startswith("works") and launch.STATUS["sysinfo"].startswith("works")
     assert launch.STATUS["web"].startswith(launch.NOT_IMPLEMENTED) and "feat/web" in launch.STATUS["web"]
 
 
@@ -60,9 +66,21 @@ def test_unknown_help_topic(capsys):
     assert "unknown mode 'nope'" in capsys.readouterr().err
 
 
-def test_autodiscovery_is_planned(capsys):
-    assert launch.main(["autodiscovery"]) == launch.EXIT_USAGE
-    assert "rex autodiscovery: not implemented yet (planned: scans the machine" in capsys.readouterr().err
+def test_auto_and_autodiscovery_are_the_same_command(capsys, monkeypatch):
+    from ai_runtime_rex.appkit import autodiscovery
+    calls = []
+    monkeypatch.setattr(autodiscovery, "main", lambda words: calls.append(words) or 0)
+    assert launch.ALIASES == {"auto": "autodiscovery"} and launch.canonical("auto") == "autodiscovery"
+    assert launch.main(["auto", "--quick"]) == 0 and launch.main(["autodiscovery", "--quick"]) == 0
+    assert calls == [["--quick"], ["--quick"]]
+
+
+def test_help_auto_works_and_names_the_long_word(capsys):
+    assert launch.main(["help", "auto"]) == 0
+    out = capsys.readouterr().out
+    assert "rex auto (autodiscovery)" in out and "rex autodiscovery" in out and "~/tools first" in out
+    assert launch.main(["auto", "--help"]) == 0
+    assert "rex auto (autodiscovery)" in capsys.readouterr().out
 
 
 def test_llmproxy_is_planned(capsys):
@@ -87,8 +105,9 @@ def test_man_page_has_sections_every_mode_and_status():
         assert f".SH {section}\n" in man
     section = text.split(".SH MODES ", 1)[1].split(".SH FILES", 1)[0]
     for mode in MODES:
-        assert f".B rex {mode}\n" in man, mode
-        part = section.split(f".B rex {mode} ", 1)[1].split(" .TP", 1)[0]
+        label = launch_label(mode)
+        assert f".B rex {label}\n" in man, mode
+        part = section.split(f".B rex {label} ", 1)[1].split(" .TP", 1)[0]
         assert _flat(f"Status: {launch.STATUS[mode]}") in _flat(part), mode
     for word in ("rex.config", "state/", "KIKO_API_KEY", "AI_REX_"):
         assert word in text

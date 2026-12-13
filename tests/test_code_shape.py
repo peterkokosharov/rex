@@ -43,7 +43,7 @@ ALLOWED: dict[tuple[str, str], int] = {
     ("function-params", "ai_runtime_rex/runtime/embed.py::serve_acp"): 9,
     ("function-params", "ai_runtime_rex/runtime/envconfig.py::env_config"): 10,
     ("function-params", "ai_runtime_rex/runtime/envconfig.py::resolve_endpoint"): 11,
-    ("file-lines", "scripts/install_ai_rex.py"): 523,
+    ("file-lines", "scripts/install_ai_rex.py"): 521,
 }
 
 

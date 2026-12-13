@@ -45,6 +45,7 @@ def _no_standing_instructions(monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)
     for key in [k for k in os.environ if k.startswith(("RUNTIME_", "AI_REX_"))]:
         monkeypatch.delenv(key)
+    monkeypatch.setenv("AI_REX_NO_DISCOVER", "1")  # installers run by tests skip the final `rex auto` machine scan
     import ai_runtime_rex.core.config.config as cfg
     from ai_runtime_rex.core.agent import instructions
     monkeypatch.setattr(cfg, "DEFAULT_CONFIG_PATH", home / ".config" / "ai-rex" / "config.yaml")

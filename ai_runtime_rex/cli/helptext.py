@@ -34,14 +34,24 @@ MODES: dict[str, tuple[str, str, str, list[str]]] = {
              "--base-url URL     backend (default: rex.config, AI_REX_BASE_URL, http://127.0.0.1:4000)",
              "--workspace DIR    folder the agent works in (default: the current folder)",
              "--local-tools      DEV ONLY: run the tools on this machine, not in the Docker guard"]),
-    "autodiscovery": ("rex autodiscovery", "find out what is on this machine",
-                      "Will look at your computer: the tools you have, the Java, Python and IDE versions, databases, "
-                      "containers, and kiko with its models. It saves the result and tells you what is missing. "
-                      "rex wizard then uses it. It uses the probes of rex sysinfo (design: "
-                      "docs/design/2026-12-13-rex-sysinfo-inventory.md).", [NONE]),
+    "autodiscovery": ("rex auto (autodiscovery)", "find the tools on this machine and save them (long name: rex autodiscovery)",
+                      "Looks at your computer and prints what is there and what is missing: the tools (Java, Python, "
+                      "Maven, Gradle, Sonar, IDEs, git, databases, ...), containers and WSL distros, your language and "
+                      "terminal, and the AI backend (kiko up or down, /health only). Search order: ~/tools first (your "
+                      "portable folder), then the environment homes, PATH, the registry and the usual folders. It saves "
+                      "the result to the inventory in rex's state folder (not in any repository) unless --dry-run. "
+                      "rex autodiscovery is the same command. It never starts a daemon, VM or WSL distro, never pulls "
+                      "anything and never changes the machine. rex sysinfo is the quick version of the same engine; "
+                      "the installer runs rex auto once at the end.",
+                      ["--quick            lookups only (no version commands), like rex sysinfo",
+                       "--all              also the P1 tools (C/C++, Rust, Go, .NET, more databases, ...)",
+                       "--json             machine-readable output", "--dry-run          print, do not save",
+                       "--section NAME     one part: runtimes, build, debug, sonar, browsers, ides, vcs, containers, "
+                       "databases, agents, machine, language, environment, backend, findings, missing"]),
     "wizard": ("rex wizard", launch.PLANNED["wizard"],
-               "Will ask for the backend, the model, the shell and the keys and write rex.config. Until then edit "
-               "rex.config by hand (see rex.config.example).", [NONE]),
+               "Will let you allow or deny rex's tools (bash, file write, git, web fetch, MCP, ...) and install or "
+               "remove plug-ins through the plug-in host. It reads the inventory to know what "
+               "is possible on this machine. Until then edit rex.config by hand (see rex.config.example).", [NONE]),
     "ui": ("rex ui", "the desktop window",
            "A desktop window for rex. Planned; the command only reports its status and exits with 2.", [NONE]),
     "web": ("rex web", "the browser UI",
@@ -68,12 +78,15 @@ MODES: dict[str, tuple[str, str, str, list[str]]] = {
     "doctor": ("rex doctor", "which modes work on this machine and why",
                "Checks terminal, display, py-vision-free, rex.config and the backend (kiko on 127.0.0.1:4000) and "
                "prints a modes table. Never changes anything.", [NONE]),
-    "sysinfo": ("rex sysinfo [--json]", "where this rex runs",
-                "Prints OS, host application, container and channel, each value with the source it came from. "
-                "It will grow into an inventory view; the design is in progress.",
-                ["--json             machine-readable output"]),
+    "sysinfo": ("rex sysinfo [--json]", "quick check of this machine, updates the inventory",
+                "One engine with rex auto, at quick depth (no version commands): prints OS, host application, container "
+                "and channel (each value with its source), then everything the inventory knows, re-checked cheaply: "
+                "machine, tools, containers and WSL, your language and terminal (live), the backend. It updates the "
+                "inventory and says \"run rex auto\" when there is no full scan or it is old.",
+                ["--json             machine-readable output", "--dry-run          print, do not save",
+                 "--section NAME     one part (as in rex auto)"]),
     "help": ("rex help [MODE]", "this text, or the help of one mode",
-             "Without MODE: all modes with their status. With MODE (rt, cli, autodiscovery, wizard, ui, web, llmproxy, mcp-server, doctor, sysinfo, "
+             "Without MODE: all modes with their status. With MODE (rt, cli, auto or autodiscovery, wizard, ui, web, llmproxy, mcp-server, doctor, sysinfo, "
              "help): one paragraph, the options and the status. \"rex MODE --help\" does the same; "
              "\"rex rt --help\" shows the ai-rex flags.", ["MODE               one of the words above"]),
 }
@@ -104,8 +117,9 @@ def main(words: list[str], m: launch.Machine, version: str) -> int:
     if not words:
         print(overview(m, version))
         return 0
-    if words[0] in MODES or words[0] in ("-h", "--help"):
-        print(mode_help(words[0] if words[0] in MODES else "help"))
+    topic = launch.canonical(words[0])
+    if topic in MODES or topic in ("-h", "--help"):
+        print(mode_help(topic if topic in MODES else "help"))
         return 0
     print(f"rex help: unknown mode '{words[0]}' (modes: {', '.join(MODES)})", file=sys.stderr)
     return launch.EXIT_USAGE

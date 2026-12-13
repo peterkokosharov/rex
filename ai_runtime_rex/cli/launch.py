@@ -3,8 +3,8 @@
 # AI models: claude-opus-5-5, claude-sonnet-5-5, opencode/iceman-free
 # Licensed under MIT License
 """The ``rex`` command: one name for every mode. ``rex rt`` = the rexlib prompt, ``rex rt ARGS`` = ai-rex,
-``rex cli`` (the terminal UI; needs a terminal and py-vision-free, else a clear error), ``rex ui`` and ``rex web``
-(planned, "not implemented yet"), ``rex wizard`` and ``rex llmproxy`` and ``rex mcp-server`` (planned), ``rex doctor`` (which modes work here and why), ``rex sysinfo`` (where this rex runs: ``rexlib.container`` with sources; ``--json``), ``rex`` /
+``rex auto`` (= ``rex autodiscovery``: finds the tools on this machine, saves them to the inventory), ``rex cli`` (the terminal UI; needs a terminal and py-vision-free, else a clear error), ``rex ui`` and ``rex web``
+(planned, "not implemented yet"), ``rex wizard`` and ``rex llmproxy`` and ``rex mcp-server`` (planned), ``rex doctor`` (which modes work here and why), ``rex sysinfo`` (quick check of this machine: where rex runs plus the inventory view; ``--json``), ``rex`` /
 ``rex help [MODE]`` / ``rex MODE --help`` (help for every mode, with its status).
 
 The launchers ``rex`` / ``rex.cmd`` send a bare ``rt`` to ``python -m ai_runtime_rex.rt``, ``rt ARGS`` straight to
@@ -25,25 +25,12 @@ from ai_runtime_rex.appkit.backend import display_url, probe, show_config  # UI-
 
 from . import paths
 
-USAGE = ("usage: rex [help [MODE] | rt [ARGS] | cli | autodiscovery | wizard | ui | web | llmproxy [--port N] [--host H] |"
-         " mcp-server [--port N] [--stdio] | doctor |"
-         " sysinfo [--json] | --version]")
-NOT_IMPLEMENTED = "not implemented yet"  # one text for every planned mode that is not built
-PLANNED = {"autodiscovery": "scans the machine (tools, Java/Python/IDE versions, databases, containers, kiko and its models), "
-                         "saves the result, says what is missing; feeds rex wizard",
-           "wizard": "first-run setup - backend, model, shell, keys", "ui": "the desktop window",
-           "web": "the browser UI; being built on branch feat/web, not in this install",
-           "llmproxy": "OpenAI-compatible proxy on --port using rex's models",
-           "mcp-server": "serves rex's tools over MCP, stdio or --port"}
-# The honest status of every mode, one text each: rex help, the man page, README.md and docs/WINDOWS.md repeat it
-# (tests/test_help_docs.py keeps them equal to this table).
-STATUS = {"rt": "works",
-          "cli": "works: chat; menus partly not implemented yet",
-          "autodiscovery": NOT_IMPLEMENTED, "wizard": NOT_IMPLEMENTED, "ui": NOT_IMPLEMENTED,
-          "web": NOT_IMPLEMENTED + " in this release; being built on branch feat/web",
-          "llmproxy": NOT_IMPLEMENTED, "mcp-server": NOT_IMPLEMENTED, "doctor": "works",
-          "sysinfo": "works; will grow into an inventory view (design in progress)",
-          "help": "works"}
+# The mode tables live in appkit.modes (one source for every front-end); re-exported here.
+from ai_runtime_rex.appkit.modes import ALIASES, NOT_IMPLEMENTED, PLANNED, STATUS, canonical  # noqa: E402
+
+USAGE = ("usage: rex [help [MODE] | rt [ARGS] | cli | auto [--quick] [--all] [--json] [--dry-run] [--section NAME] |"
+         " wizard | ui | web | llmproxy [--port N] [--host H] | mcp-server [--port N] [--stdio] | doctor |"
+         " sysinfo [--json] [--dry-run] [--section NAME] | --version]   (auto = autodiscovery)")
 TUI_AVAILABLE = True  # the terminal UI (rex cli); hidden in 0.4.0, reopened 2026-12-13 (owner decision)
 EXIT_USAGE = 2
 KIKO_HINT = "start your backend (kiko listens on 127.0.0.1:4000) or set [backend] in rex.config"
@@ -105,11 +92,12 @@ def modes(m: Machine) -> list[tuple[str, bool, str]]:
     ui_why = NOT_IMPLEMENTED + ("" if m.display else "; and no display here: use rex rt")
     return [("rt", True, "the ai-rex engine; works everywhere, also in pipes and scripts"),
             ("cli", *cli[:1], cli[1] + ("; chat works, some menus are not implemented yet" if cli[0] else "")),
-            ("autodiscovery", False, NOT_IMPLEMENTED), ("wizard", False, NOT_IMPLEMENTED),
+            ("autodiscovery", True, "rex auto: finds the tools on this machine, saves them to the inventory"),
+            ("wizard", False, NOT_IMPLEMENTED),
             ("ui", False, ui_why),
             ("web", False, NOT_IMPLEMENTED + " in this install (being built on branch feat/web)"),
             ("llmproxy", False, NOT_IMPLEMENTED), ("mcp-server", False, NOT_IMPLEMENTED),
-            ("doctor", True, "this report"), ("sysinfo", True, "where this rex runs"),
+            ("doctor", True, "this report"), ("sysinfo", True, "quick check of this machine, updates the inventory"),
             ("help", True, "this text")]
 
 
@@ -124,15 +112,16 @@ def help_text(m: Machine) -> str:
 
 
 def _banner(rows: dict[str, str] | None = None) -> str:
-    """The rex start banner (like ``rex rt``), best-effort when config rows are missing."""
-    from pathlib import Path
+    """The rex start banner (like ``rex rt``). Model and backend come from the config file directly (no
+    subprocess, so ``rex help`` stays fast); ``rows`` (``--show-config`` rows) win when a caller has them."""
     from ai_runtime_rex.appkit.engine_child import backend_label
-    from runtime.repl_helpers import needs_ascii, startup_banner
+    from ai_runtime_rex.appkit.uiconfig import config_summary
+    from ai_runtime_rex.rt.banner import start_banner
     rows = rows or {}
-    model = (rows.get("model") or "sonnet").split()[0]
-    base = (rows.get("base_url") or "").split()[0]
-    backend = backend_label(base) if base else "kiko"
-    return startup_banner(version(), model, backend, Path.cwd(), ascii_only=needs_ascii(sys.stdout))
+    summary = config_summary()
+    model = (rows.get("model") or summary["model"]).split()[0]
+    base = (rows.get("base_url") or summary["base_url"]).split()[0]
+    return start_banner(version(), model, backend_label(base))
 
 
 def _row(name: str, ok: bool, why: str) -> str:
@@ -185,9 +174,9 @@ def main(argv: Optional[list[str]] = None) -> int:
     word = args[0] if args else "help"
     if word in ("help", "-h", "--help"):
         from . import helptext
-        rows, _ = show_config(timeout=3.0)
-        print(_banner(rows))
+        print(_banner())
         return helptext.main(args[1:], look(), version())
+    word = canonical(word)
     if len(args) == 2 and args[1] in ("-h", "--help") and word != "rt" and word in STATUS:
         return main(["help", word])
     if word in ("--version", "-V", "version"):
@@ -201,9 +190,11 @@ def main(argv: Optional[list[str]] = None) -> int:
     if word == "sysinfo":
         from . import sysinfo
         if "--json" not in args[1:]:
-            rows, _ = show_config(timeout=3.0)
-            print(_banner(rows))
+            print(_banner())
         return sysinfo.main(args[1:])
+    if word == "autodiscovery":
+        from ai_runtime_rex.appkit import autodiscovery
+        return autodiscovery.main(args[1:])
     if word == "cli":
         from . import main as tui  # a missing terminal or py-vision-free is reported there, with exit 2 / 3
         return tui.main(args[1:])

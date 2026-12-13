@@ -7,7 +7,7 @@
 # POSIX sh only (no bash needed). No pip, no venv: Python 3 standard library only.
 #
 #   ./install.sh [DEST]     install or update (default DEST: ~/.local/share/ai-rex)
-#   options: --bin-dir DIR (default ~/.local/bin), --no-check (skip the check after the install),
+#   options: --bin-dir DIR (default ~/.local/bin), --no-check (skip the check after the install), --no-discover (skip the machine scan),
 #            --yes (remove traces of older installs without asking), --keep-old (do not look for them)
 #   remove again: ./uninstall.sh [DEST]   (or DEST/uninstall.sh)
 #
@@ -25,6 +25,7 @@ dest=""
 bin_dir="${HOME}/.local/bin"
 legacy="ask"
 check="yes"
+discover="yes"
 
 usage() {
     sed -n '9,12p' "$here/install.sh" | sed 's/^# \{0,1\}//'
@@ -33,6 +34,7 @@ usage() {
 while [ $# -gt 0 ]; do
     case "$1" in
         --no-check) check="no" ;;
+        --no-discover) discover="no" ;;
         --yes) legacy="yes" ;;
         --keep-old) legacy="off" ;;
         --uninstall) shift; exec sh "$here/uninstall.sh" "$@" ;;
@@ -70,4 +72,5 @@ fi
 # The installer records the login shell from SHELL (FreeBSD sh, Linux bash, macOS zsh, ...).
 set -- "$dest" --bin-dir "$bin_dir" --legacy "$legacy"
 [ "$check" = "yes" ] && set -- "$@" --check
+[ "$discover" = "no" ] && set -- "$@" --no-discover
 exec python3 -I "$here/scripts/install_ai_rex.py" "$@"

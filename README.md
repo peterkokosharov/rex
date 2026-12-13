@@ -13,10 +13,13 @@ container by default.
 ## The way you use rex (four steps)
 
 1. **Get rex.** Download it and unpack it into the folder `~/rex` (Windows: `%USERPROFILE%\rex`). Status: works.
-2. **Look at your machine:** `rex autodiscovery` finds out what is on your computer (your tools, Java, Python and
-   editor versions, databases, containers, and the AI server kiko with its models) and tells you what is missing.
-   Status: not implemented yet.
-3. **Set it up:** `rex wizard` lets you choose the AI server and the model and installs what is missing.
+2. **Look at your machine:** `rex auto` (also `rex autodiscovery`) finds out what is on your computer (your tools,
+   Java, Python and editor versions, Sonar, databases, containers and WSL, your language and terminal, and the AI
+   server kiko) and tells you what is missing. It searches your `~/tools` folder first, then `PATH`, the registry and
+   the usual folders, and saves the result to the inventory in rex's state folder. The installer runs it once at
+   the end; `rex sysinfo` is the quick version of the same engine. Status: works (P0 tools; `--all` adds P1).
+3. **Set it up:** `rex wizard` will let you allow or deny rex's tools (bash, file write, git, web fetch, MCP, ...) and
+   install plug-ins through the plug-in host, using what the inventory says is possible.
    Status: not implemented yet.
 4. **Work.** Use `rex cli` (text window), `rex ui` (desktop window) or `rex web` (in the browser). `rex rt` is the
    plain prompt, also for scripts. Status: `rex rt` works; `rex cli` works: chat; menus partly not implemented yet; `rex ui` not implemented yet; `rex web`
@@ -36,14 +39,14 @@ Windows, [docs/WINDOWS.md](docs/WINDOWS.md).
 |---|---|---|---|
 | rt | the ai-rex engine and its interactive prompt | works | `rex rt [ARGS]` |
 | cli | the terminal UI (chat, menus, panels) | works: chat; menus partly not implemented yet | `rex cli` |
-| autodiscovery | find out what is on this machine | not implemented yet | `rex autodiscovery` |
-| wizard | first-run setup - backend, model, shell, keys | not implemented yet | `rex wizard` |
+| autodiscovery | find the tools on this machine and save them (long name: rex autodiscovery) | works: P0 tools (--all adds P1); saves to the inventory | `rex auto (autodiscovery)` |
+| wizard | allow/deny rex tools and install plug-ins via the plug-in host | not implemented yet | `rex wizard` |
 | ui | the desktop window | not implemented yet | `rex ui` |
 | web | the browser UI | not implemented yet in this release; being built on branch feat/web | `rex web` |
 | llmproxy | serve rex's models as an OpenAI-compatible endpoint | not implemented yet | `rex llmproxy [--port N] [--host H]` |
 | mcp-server | serve rex's tools to any MCP client | not implemented yet | `rex mcp-server [--port N] [--stdio]` |
 | doctor | which modes work on this machine and why | works | `rex doctor` |
-| sysinfo | where this rex runs | works; will grow into an inventory view (design in progress) | `rex sysinfo [--json]` |
+| sysinfo | quick check of this machine, updates the inventory | works: quick check, updates the inventory | `rex sysinfo [--json]` |
 | help | this text, or the help of one mode | works | `rex help [MODE]` |
 
 ## Serving rex to other programs (planned: llmproxy and mcp-server)
@@ -237,3 +240,7 @@ MIT
 - The `rex` TUI: [docs/design/2026-11-28-rex-tui.md](docs/design/2026-11-28-rex-tui.md)
 - IDE side panels: [docs/TODO-IDE-PANELS.md](docs/TODO-IDE-PANELS.md); browser UI: [docs/TODO-WEB-UI.md](docs/TODO-WEB-UI.md)
 - Independent reviews: [docs/REVIEW-PROCEDURE.md](docs/REVIEW-PROCEDURE.md)
+
+## Settings (rex.config)
+
+One INI file, `rex.config` in the install folder (or `AI_REX_CONFIG`). The same reader serves `rex cli`, later `rex ui` and `rex web`. Besides `[backend]`, `[tools]`, `[permissions]` and `[agent]` there is a `[ui]` section, all keys optional: `language` (default: your detected language), `theme` (`classic`), `hide_unbuilt` (`yes` leaves the "not implemented yet" menu items out; default `no`) and `about_extra` (one line for the About box). The model and backend in the status line come from `[backend]`. Options > Settings in `rex cli` shows these values (editing is not implemented yet). The inventory (`inventory.db`) lives in rex's state folder, never in a repository.

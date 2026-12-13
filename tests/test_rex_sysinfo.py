@@ -21,8 +21,9 @@ def test_plain_text_lists_every_field_with_its_source(capsys, monkeypatch):
     monkeypatch.delenv("REX_CONTAINER", raising=False)
     assert launch.main(["sysinfo"]) == 0
     out = capsys.readouterr().out.splitlines()
-    assert out[0] == sysinfo.TITLE and "security" in out[0]
-    rows = {line.split()[0]: line for line in out[1:]}
+    start = out.index(sysinfo.TITLE)   # the start banner comes first; the container rows end at the blank line
+    assert "security" in out[start]
+    rows = {line.split()[0]: line for line in out[start + 1:out.index("", start)]}
     assert {"os.system", "os.release", "os.distro", "os.machine", "interactive", "host_app", "mode", "channel",
             "hint"} <= set(rows)
     assert rows["channel"].split()[1] == "cli" and rows["channel"].endswith("declared in code")
@@ -48,7 +49,7 @@ def test_container_toml_in_the_install_folder_beats_the_environment(capsys, monk
 def test_a_broken_environment_is_shown_as_refused(capsys, monkeypatch):
     monkeypatch.setenv("REX_CONTAINER", "colour=red")
     assert launch.main(["sysinfo"]) == 0
-    refused = [line for line in capsys.readouterr().out.splitlines() if line.split()[0] == "refused"]
+    refused = [line for line in capsys.readouterr().out.splitlines() if line.strip() and line.split()[0] == "refused"]
     assert len(refused) == 1 and "entry 1" in refused[0] and refused[0].endswith("env REX_CONTAINER")
     assert "colour" not in refused[0]  # an unknown key name is never echoed (it may be a pasted secret)
 
@@ -60,7 +61,7 @@ def test_a_deeply_nested_container_toml_does_not_crash_sysinfo(capsys, monkeypat
     monkeypatch.delenv("REX_CONTAINER", raising=False)
     assert launch.main(["sysinfo"]) == 0
     out = capsys.readouterr().out.splitlines()
-    assert [line for line in out if line.split()[0] == "refused"][0].endswith("config file")
+    assert [line for line in out if line.strip() and line.split()[0] == "refused"][0].endswith("config file")
 
 
 def test_a_secret_in_rex_container_is_not_printed(capsys, monkeypatch):
@@ -74,7 +75,7 @@ def test_a_secret_in_rex_container_is_not_printed(capsys, monkeypatch):
 @pytest.mark.parametrize("args", [["--yaml"], ["--json", "--json"], ["x"]])
 def test_bad_arguments_are_usage_exit_2(capsys, args):
     assert launch.main(["sysinfo", *args]) == 2
-    assert capsys.readouterr().err.strip() == sysinfo.USAGE
+    assert capsys.readouterr().err.strip().endswith(sysinfo.USAGE)
 
 
 def test_help_names_sysinfo(capsys):
@@ -103,7 +104,7 @@ def test_tui_has_an_enabled_sysinfo_item_that_shows_the_rows(monkeypatch):
     app = rex_app.RexApp(HeadlessTerminal(100, 30))
     assert app.command_enabled(rex_app.CM_SYSINFO) and rex_app.CM_SYSINFO not in rex_app.LATER
     shown = []
-    monkeypatch.setattr(rex_app, "message_box", lambda program, text, title: shown.append((title, text)))
+    monkeypatch.setattr(rex_app, "show_report", lambda program, title, text: shown.append((title, text)))
     app.handle_own_command(command_event(rex_app.CM_SYSINFO))
     title, text = shown[0]
     assert title == "Sysinfo" and rex_app.SYSINFO_FOOTER in text

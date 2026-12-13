@@ -130,7 +130,8 @@ def test_probe_rejects_non_http():
 def test_wizard_message_is_exact(capsys):
     assert launch.main(["wizard"]) == 2
     assert capsys.readouterr().err.strip() == (
-        "rex wizard: not implemented yet (planned: first-run setup - backend, model, shell, keys)")
+        "rex wizard: not implemented yet (planned: allow/deny rex tools and install plug-ins "
+        "via the plug-in host)")
 
 
 def test_doctor_and_help_list_the_same_modes_rows():
