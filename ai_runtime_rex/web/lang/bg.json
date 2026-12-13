@@ -24,6 +24,7 @@
  "allowAlways": "Разреши за тази сесия",
  "deny": "Откажи",
  "permRule": "правило: {rule}",
+ "permSecret": "съдържа стойност, която прилича на тайна",
  "permMore": "още {n} чакат",
  "diagramRendering": "чертая диаграмата...",
  "diagramFailed": "диаграмата не е начертана: {error}",

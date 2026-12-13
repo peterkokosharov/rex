@@ -168,6 +168,7 @@ function showPerm() {
   $("perm-kind").textContent = ev.kind ? "(" + ev.kind + ")" : "";
   $("perm-rule").textContent = ev.rule ? t("permRule", { rule: ev.rule }) : "";
   $("perm-reason").textContent = ev.reason || "";
+  $("perm-secret").textContent = ev.has_secret ? t("permSecret") : "";   // the command above is shown raw
   fillDiff($("perm-detail"), String(ev.detail || ""));
   $("perm-more").textContent = perms.length > 1 ? t("permMore", { n: perms.length - 1 }) : "";
   for (const b of dlg.querySelectorAll("button")) b.disabled = false;

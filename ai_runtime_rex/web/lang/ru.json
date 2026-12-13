@@ -24,6 +24,7 @@
  "allowAlways": "Разрешить на этот сеанс",
  "deny": "Отклонить",
  "permRule": "правило: {rule}",
+ "permSecret": "содержит значение, похожее на секрет",
  "permMore": "ещё ждут: {n}",
  "diagramRendering": "рисую диаграмму...",
  "diagramFailed": "диаграмма не нарисована: {error}",

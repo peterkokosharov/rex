@@ -24,6 +24,7 @@
  "allowAlways": "本次会话内允许",
  "deny": "拒绝",
  "permRule": "规则：{rule}",
+ "permSecret": "包含看起来像机密的值",
  "permMore": "还有 {n} 个在等待",
  "diagramRendering": "正在绘制图表...",
  "diagramFailed": "图表未绘制：{error}",

@@ -24,6 +24,7 @@
  "allowAlways": "Für diese Sitzung erlauben",
  "deny": "Ablehnen",
  "permRule": "Regel: {rule}",
+ "permSecret": "enthält einen Wert, der wie ein Geheimnis aussieht",
  "permMore": "{n} weitere warten",
  "diagramRendering": "Diagramm wird gezeichnet...",
  "diagramFailed": "Diagramm nicht gezeichnet: {error}",

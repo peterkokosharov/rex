@@ -24,6 +24,7 @@
  "allowAlways": "Autoriser pour cette session",
  "deny": "Refuser",
  "permRule": "règle : {rule}",
+ "permSecret": "contient une valeur qui ressemble à un secret",
  "permMore": "{n} autres en attente",
  "diagramRendering": "dessin du diagramme...",
  "diagramFailed": "diagramme non dessiné : {error}",

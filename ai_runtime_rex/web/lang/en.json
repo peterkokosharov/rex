@@ -25,6 +25,7 @@
  "allowAlways": "Allow for this session",
  "deny": "Deny",
  "permRule": "rule: {rule}",
+ "permSecret": "contains a secret-looking value",
  "permMore": "{n} more waiting",
  "diagramRendering": "drawing the diagram...",
  "diagramFailed": "diagram not drawn: {error}",

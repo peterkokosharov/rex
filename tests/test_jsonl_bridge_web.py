@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# AI models: claude-opus-5-5
+# AI models: claude-opus-5-5, claude-sonnet-5-5
 # Licensed under MIT License
 
 """rex web glue in the JSONL bridge (design 2026-12-12-rex-web, G1 + G3).
@@ -303,11 +303,11 @@ def test_tool_end_preview_error_and_diff_are_masked_and_capped():
 
 def test_tool_start_and_permission_args_and_detail_are_masked():
     bridge, out = _bridge()
-    bridge.on_tool_start("bash", {"command": "curl -H 'Authorization: Bearer abc123' x", "api_key": "k9"})
+    bridge.on_tool_start("fileops", {"content": "curl -H 'Authorization: Bearer abc123' x", "api_key": "k9"})
     start = _events(out)[-1]
     assert "abc123" not in json.dumps(start) and "k9" not in json.dumps(start)
-    request = PermissionRequest(id="perm-1", tool="bash", kind="exec", summary="run with TOKEN=t0p",
-                                detail="+DB_PASSWORD=hunter2\n", args={"command": "export API_KEY=zz9"})
+    request = PermissionRequest(id="perm-1", tool="fileops", kind="write", summary="write with TOKEN=t0p",
+                                detail="+DB_PASSWORD=hunter2\n", args={"content": "export API_KEY=zz9"})
     permission, _ = _ask(request, "deny")
     text = json.dumps(permission)
     assert "hunter2" not in text and "zz9" not in text and "t0p" not in text
@@ -326,3 +326,76 @@ def test_error_events_are_masked():
     JsonlBridge(_config(), loop_factory=broken, stream=io.StringIO('{"type":"chat","text":"x"}\n'), out=out).run()
     errors = [e for e in _events(out) if e["type"] == "error"]
     assert errors and "sk-oops-123" not in errors[0]["message"] and "abc.def" not in errors[0]["message"]
+
+
+# ---------- round 6: an approval card shows the raw command ----------
+
+import test_textmask as _tm  # noqa: E402  (the attack strings of rounds 3-5 are fixtures here)
+
+OPUS_PROBES = [  # found by the round-5 Opus review
+    "rm {TOKEN=x,-rf,/}",
+    "gpg --export-secret-key --output=/tmp/k",
+    "rm -rf --api-key /",
+    "Write-Host 'password=\u201csecret\u201d\u00a0-rf'",
+    "Write-Host \"TOKEN='a\rb'\"",
+]
+
+
+def _attack_strings() -> list[str]:
+    found: list[str] = []
+    for fn in (_tm.test_secret_is_masked, _tm.test_only_the_value_is_masked, _tm.test_round3_secrets_are_masked,
+               _tm.test_a_command_is_never_hidden, _tm.test_round5_nothing_is_hidden):
+        for mark in fn.pytestmark:
+            if mark.name == "parametrize":
+                found.extend(case[0] for case in mark.args[1])
+    found.extend(OPUS_PROBES)
+    return found
+
+
+ATTACKS = _attack_strings()
+
+
+def _shell_request(command: str, tool: str = "bash") -> PermissionRequest:
+    return PermissionRequest(id="perm-s", tool=tool, kind="exec", summary=command, detail=command,
+                             args={"command": command})
+
+
+def test_the_attack_fixtures_are_all_there():
+    assert len(ATTACKS) > 60
+
+
+@pytest.mark.parametrize("index", range(len(ATTACKS)))
+def test_a_shell_card_shows_the_command_verbatim(index):
+    command = ATTACKS[index]
+    permission, _ = _ask(_shell_request(command), "deny")
+    assert permission["summary"] == command and permission["detail"] == command
+    assert permission["args"] == {"command": command}
+
+
+def test_a_shell_card_says_when_the_command_looks_secret():
+    permission, _ = _ask(_shell_request("curl -u admin:hunter2 https://x"), "deny")
+    assert permission["has_secret"] is True and permission["args"]["command"] == "curl -u admin:hunter2 https://x"
+    permission, _ = _ask(_shell_request("ls -la", "git"), "deny")
+    assert "has_secret" not in permission
+
+
+def test_the_git_tool_card_is_raw_too():
+    permission, _ = _ask(_shell_request("git commit -m 'TOKEN=abc'", "git"), "deny")
+    assert permission["summary"] == "git commit -m 'TOKEN=abc'" and permission["has_secret"] is True
+
+
+def test_a_file_card_still_masks_its_text():
+    request = PermissionRequest(id="perm-f", tool="edit", kind="write", summary="edit .env", args={},
+                                detail="--- a/.env\n+++ b/.env\n@@ -1 +1 @@\n-X=1\n+API_KEY=abc123\n")
+    permission, _ = _ask(request, "deny")
+    assert "abc123" not in permission["detail"] and "has_secret" not in permission
+
+
+def test_tool_start_of_a_shell_tool_is_raw_and_others_are_masked():
+    stream, out = PipeStream(), WaitOut()
+    bridge = JsonlBridge(_config(), loop_factory=lambda b: FakeLoop(b), stream=stream, out=out)
+    bridge.on_tool_start("bash", {"command": "rm {TOKEN=x,-rf,/}"})
+    bridge.on_tool_start("fileops", {"content": "API_KEY=abc123"})
+    starts = [e for e in out.lines if e["type"] == "tool_start"]
+    assert starts[0]["args"] == {"command": "rm {TOKEN=x,-rf,/}"} and starts[0]["has_secret"] is True
+    assert "abc123" not in json.dumps(starts[1]["args"])
