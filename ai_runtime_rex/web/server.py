@@ -109,6 +109,7 @@ class Session:
         self.model = ""
         self.endpoint = ""
         self.busy = False
+        self.ready = False                      # rex said "ready" (the process alone being alive is not enough)
         self.pending: set[str] = set()          # permission ids rex asked and nobody answered yet
         self.deny_only: set[str] = set()        # pending ids whose command is longer than the card shows
         self.events: deque[tuple[int, dict[str, Any], int]] = deque()         # (seq, event, size in bytes)
@@ -125,7 +126,7 @@ class Session:
     def state_event(self) -> dict[str, Any]:
         """What a page that (re)connects must know even when the old events were dropped from the buffer."""
         rex = self.rex
-        return {"type": "web", "kind": "state", "running": bool(rex and rex.running), "busy": self.busy,
+        return {"type": "web", "kind": "state", "running": bool(rex and rex.running), "ready": self.ready, "busy": self.busy,
                 "model": self.model, "workspace": self.workspace, "endpoint": self.endpoint}
 
     def push(self, event: dict[str, Any]) -> None:
@@ -139,6 +140,10 @@ class Session:
                     self.deny_only.add(event["id"])
             elif t in ("final", "error", "bye", "exit"):
                 self.busy = False
+            if t == "ready":
+                self.ready = True
+            elif t in ("bye", "exit"):
+                self.ready = False
             if t in ("bye", "exit"):
                 self.close_questions("ended")       # every window greys its open cards
             self.seq += 1
@@ -193,6 +198,7 @@ class Session:
             self._stop()
             with self.cond:
                 self.busy = False
+                self.ready = False
                 self.close_questions("ended")
             flag = argv.index("--base-url") + 1 if "--base-url" in argv else 0
             self.endpoint, self.model, self.workspace = (argv[flag] if flag else ""), model.strip(), cwd

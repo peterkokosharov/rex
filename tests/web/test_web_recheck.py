@@ -34,7 +34,7 @@ def test_the_state_event_tells_the_truth_about_the_session():
     assert ses.state_event()["running"] is False
     ses.rex = Rex()
     ses.workspace, ses.model, ses.endpoint, ses.busy = "W", "m", "http://e", True
-    assert ses.state_event() == {"type": "web", "kind": "state", "running": True, "busy": True, "model": "m",
+    assert ses.state_event() == {"type": "web", "kind": "state", "running": True, "ready": False, "busy": True, "model": "m",
                                  "workspace": "W", "endpoint": "http://e"}
 
 
@@ -153,7 +153,7 @@ def test_the_page_keeps_the_start_guard_until_ready():
     web = func_body(APP, "onWeb")
     state = web.split('"state"')[1]
     assert "ev.ready" in state and "starting = " in state
-    assert "starting = false; busy" not in state              # the old unconditional reset is gone
+    assert "starting = true" not in state
     assert 'starting = false' not in web.split('"starting"')[1].split('"failed"')[0]   # the replayed event leaves it
 
 

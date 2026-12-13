@@ -227,8 +227,14 @@ function onWeb(ev) {
   if (ev.kind === "starting") { running = false; sys(t("starting", { workspace: ev.workspace, model: ev.model })); }
   else if (ev.kind === "failed") { starting = false; sys(t("failed", { message: ev.message || "" }), "err"); }
   else if (ev.kind === "state") {
-    running = ev.running === true; busy = ev.running === true && ev.busy === true; starting = false;
-    if (running) startedWith = { endpoint: $("endpoint").value.trim() ? (ev.endpoint || "") : "", workspace: ev.workspace || "" };
+    const alive = ev.running === true;
+    running = alive && ev.ready === true; busy = running && ev.busy === true;
+    starting = alive && ev.ready !== true;          // still coming up: the Start guard stays until "ready"
+    if (alive) {                                   // a reload: the fields show what this session runs with
+      if (ev.workspace) $("workspace").value = ev.workspace;
+      if (ev.endpoint) $("endpoint").value = ev.endpoint;
+      startedWith = { endpoint: $("endpoint").value.trim(), workspace: $("workspace").value.trim() };
+    }
   } else if (ev.kind === "chat") { add(el("div", "block user", String(ev.text || ""))); busy = true; }
 }
 
@@ -323,6 +329,7 @@ async function sendText(text) {
   const r = await post("chat", { sid, text });
   if (!r.ok) {
     busy = false;
+    if (r.data && r.data.error === "not running") { setStatus(); return; }   // the server drew the turn and pushed the error
     if (!$("input").value) $("input").value = text;   // nothing was sent: give the text back
     sys(r.data && r.data.error === "busy" ? t("busy") : t("failed", { message: (r.data && r.data.error) || r.status }), "err");
     setStatus();
