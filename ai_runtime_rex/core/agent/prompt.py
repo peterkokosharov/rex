@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING
 
 from ..profiles import build_profile
 from ..skills import skill_index
+from .startctx import build_start_context
 
 if TYPE_CHECKING:
     from .loop import AgentLoop
@@ -72,12 +73,12 @@ Tool use:
 {diagram_block}- Maximum steps: {loop.state.max_steps}
 {skills_block}{shell_line(loop)}
 Workspace: the current directory. Use RELATIVE paths such as "src/Main.java" or "README.md". Never pass absolute paths like "/home/user/project/..." - the tool sandbox rejects them.
-{loop._instructions.section()}"""
+{build_start_context(loop)}"""
     else:
         return f"""You are ai-rex, a helpful assistant. Answer questions concisely and accurately, in the language the user writes in.
 
 Workspace: the current directory. Use RELATIVE paths such as "src/Main.java" or "README.md". Never pass absolute paths like "/home/user/project/..." - the tool sandbox rejects them.
-{loop._instructions.section()}"""
+{build_start_context(loop)}"""
 
 
 def shell_line(loop: "AgentLoop") -> str:

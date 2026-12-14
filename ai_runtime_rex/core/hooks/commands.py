@@ -4,7 +4,7 @@
 # LLM: claude-sonnet-5-5
 # Licensed under MIT License
 
-"""User-configured hook commands (pre_tool / post_tool).
+"""User-configured hook commands (pre_tool / post_tool and the host events).
 
 A hook is an external command (argument list, never a shell) that receives one
 JSON object on stdin and runs with the workspace as its working directory.
@@ -19,11 +19,15 @@ Pre-tool contract:
 Post-tool: stdout text (at most 2 KB) is returned as a note. A post hook can
 never undo the call; failures are reported in the note, never raised.
 
+Host events (session_start, prompt, pre_compaction, post_compaction, model_changed, stop; docs/HOOKS.md) use the
+same entries and the same stdin JSON, but only observe: the answer is ignored and a failure is logged.
+
 Config shape (see docs/plans/2026-11-23-rex-gaps.md)::
 
     hooks:
       pre_tool:  [{match: "bash|edit", command: ["python", "check.py"], timeout: 10}]
       post_tool: [{match: "edit", command: ["ruff", "format"], timeout: 20}]
+      model_changed: [{command: ["python", "audit.py"]}]
       on_error: deny
 """
 
@@ -31,6 +35,7 @@ from __future__ import annotations
 
 import fnmatch
 import json
+import logging
 import os
 import subprocess
 from dataclasses import dataclass, field
@@ -38,7 +43,12 @@ from typing import Any, Mapping, Optional, Sequence
 
 from .. import procutil
 
+log = logging.getLogger(__name__)
+
 DEFAULT_TIMEOUT = 10.0
+HOST = "rex"  # payload field ``host``: lets a shared guard tell rex from other runtimes
+# Observe-only host events a config may list under ``hooks`` (``pre_tool`` / ``post_tool`` have their own lists).
+EVENT_NAMES = ("session_start", "prompt", "pre_compaction", "post_compaction", "model_changed", "stop")
 MAX_NOTE_CHARS = 2048
 MAX_REASON_CHARS = 2048
 ON_ERROR_VALUES = ("deny", "ignore")
@@ -147,9 +157,13 @@ class CommandHookRunner:
         cwd: Optional[str] = None,
         session: Optional[str] = None,
         mode: Optional[str] = None,
+        events: Optional[Mapping[str, Sequence[HookCommand]]] = None,
     ) -> None:
         self.pre_tool = list(pre_tool)
         self.post_tool = list(post_tool)
+        self.events = {k: list(v) for k, v in (events or {}).items() if k in EVENT_NAMES and v}
+        # who is calling (agent_id, role, session_id): set by the loop that owns this runner, added to every payload
+        self.caller: dict[str, Any] = {}
         self.on_error = on_error if on_error in ON_ERROR_VALUES else "deny"
         self.cwd = cwd
         self.session = session
@@ -173,11 +187,25 @@ class CommandHookRunner:
             cwd=cwd,
             session=session,
             mode=mode,
+            events={name: parse_hooks(cfg.get(name)) for name in EVENT_NAMES},
         )
 
     @property
     def has_hooks(self) -> bool:
-        return bool(self.pre_tool or self.post_tool)
+        return bool(self.pre_tool or self.post_tool or self.events)
+
+    def run_event(self, event: str, payload: Mapping[str, Any]) -> None:
+        """Send ``payload`` to every hook command of a host event. Observe only: the answer is ignored, a failure
+        is logged, nothing is raised."""
+        for hook in self.events.get(event, ()):
+            try:
+                out = self._execute(hook, payload)
+            except Exception as exc:  # a hook must never break the loop
+                log.warning("hook %s failed on %s: %s", hook.command[0], event, exc)
+                continue
+            if out.failure or out.returncode:
+                log.warning("hook %s on %s: %s", hook.command[0], event,
+                            out.failure or f"exit {out.returncode}: {_clip(out.stderr, 200)}")
 
     # -- public API ---------------------------------------------------------
 
@@ -231,6 +259,10 @@ class CommandHookRunner:
             "cwd": self.cwd,
             "session": self.session,
             "mode": self.mode,
+            "host": HOST,
+            "agent_id": self.caller.get("agent_id"),
+            "role": self.caller.get("role"),
+            "session_id": self.caller.get("session_id") or self.session,
         }
 
     def _execute(self, hook: HookCommand, payload: Mapping[str, Any]) -> _Outcome:

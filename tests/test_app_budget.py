@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# AI models: claude-opus-5-5
+# AI models: claude-opus-5-5, claude-sonnet-5-5
 # Licensed under MIT License
 
 """App budget ratchet (rexlib design section 5, step S0).
@@ -74,13 +74,13 @@ ENGINE = {
     *_files("ai_runtime_rex/core/acp", "__init__", "server"),
     *_files("ai_runtime_rex/core/agent", "__init__", "callbacks", "context", "context_status", "gate",
              "instructions", "llm_turn", "loop", "markup", "policy", "prompt", "sigint", "state",
-             "tool_calls"),
+             "tool_calls", "compaction", "startctx"),
     *_files("ai_runtime_rex/core/cli", "jsonl_bridge", "jsonl_sessions", "jsonl_card", "jsonl_reveal", "jsonl_segments", "jsonl_inner"),
     *_files("ai_runtime_rex/core/guard", "__init__", "engine", "methods", "sandbox",
              "changeset", "copyapply", "copyclean", "copyclient", "copyhooks", "copyin", "copynames", "copyprompt", "copyreview",
              "copyvol", "sync"),
     *_files("ai_runtime_rex/core/config", "boolean", "guardfields"),
-    *_files("ai_runtime_rex/core/hooks", "__init__", "commands"),
+    *_files("ai_runtime_rex/core/hooks", "__init__", "commands", "events"),
     *_files("ai_runtime_rex/core/llm", "__init__", "client", "models"),
     *_files("ai_runtime_rex/core/logging", "__init__"),
     *_files("ai_runtime_rex/core/mcp", "__init__"),

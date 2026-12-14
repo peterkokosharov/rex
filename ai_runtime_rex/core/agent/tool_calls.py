@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# LLM: claude-opus-5-5
+# LLM: claude-opus-5-5, claude-sonnet-5-5
 # Licensed under MIT License
 
 """Tool-call execution for the agent loop (moved out of ``loop.py``, cleanup plan step 8).
@@ -17,6 +17,7 @@ import json
 from typing import TYPE_CHECKING, Any, Optional
 
 from ..hooks import HookEvent
+from ..hooks.events import build_payload
 from ..llm import ChatMessage, ToolCall
 from ..tools.base import Tool, ToolResult
 from .context import CANCELLED_RESULT
@@ -88,7 +89,9 @@ def _run_one(loop: "AgentLoop", tc: ToolCall, tool_name: str) -> tuple[dict[str,
         args["_agent_id"] = loop.agent_id
         loop.hook_engine.trigger(HookEvent.PRE_TOOL,
             session_id=loop.session_manager.session_id, agent_id=loop.agent_id,
-            role=loop.role, tool_name=tool_name, tool_args=args)
+            role=loop.role, tool_name=tool_name, tool_args=args,
+            payload=build_payload(loop, HookEvent.PRE_TOOL, tool=tool_name, args=_public(args),
+                                  allowed=decision.allowed))
         loop.on_tool_start(tool_name, args)
         if not decision.allowed:
             return args, ToolResult(tool_name=tool_name, success=False, error=decision.reason or "Permission denied")
@@ -100,6 +103,11 @@ def _run_one(loop: "AgentLoop", tc: ToolCall, tool_name: str) -> tuple[dict[str,
         if args and decision is not None and decision.allowed:
             loop.gate.post(tool_name, args, False, result.error)
         return args, result
+
+
+def _public(args: dict[str, Any]) -> dict[str, Any]:
+    """The model's arguments without the loop's internal ``_role`` / ``_agent_id`` keys."""
+    return {k: v for k, v in args.items() if not str(k).startswith("_")}
 
 
 def _run_allowed(loop: "AgentLoop", tool: Tool, tool_name: str, args: dict[str, Any]) -> ToolResult:
@@ -121,7 +129,9 @@ def _report(loop: "AgentLoop", tc: ToolCall, tool_name: str, args: dict[str, Any
     """Post-tool hook, callback, session record and the tool message for one finished call."""
     loop.hook_engine.trigger(HookEvent.POST_TOOL,
         session_id=loop.session_manager.session_id, agent_id=loop.agent_id,
-        role=loop.role, tool_name=tool_name, tool_result=result)
+        role=loop.role, tool_name=tool_name, tool_result=result,
+        payload=build_payload(loop, HookEvent.POST_TOOL, tool=tool_name, args=_public(args), ok=result.success,
+                              error=result.error))
     loop.on_tool_end(result)
     loop.session_manager.append("tool_call", {
         "tool": tool_name,

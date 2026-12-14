@@ -1,13 +1,14 @@
 # SPDX-License-Identifier: MIT
 
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# LLM: nvidia nemotron ultra
+# LLM: nvidia nemotron ultra, claude-sonnet-5-5
 # Licensed under MIT License
 
 """Hooks engine for extensibility."""
 
 from __future__ import annotations
 
+import logging
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from enum import Enum
@@ -15,6 +16,8 @@ from typing import Any, Callable, Optional
 
 from ..tools.base import ToolResult
 from ..agent.state import AgentState
+
+log = logging.getLogger(__name__)
 
 
 class HookEvent(Enum):
@@ -32,7 +35,14 @@ class HookEvent(Enum):
 
     # Session events
     SESSION_START = "session_start"
-    SESSION_END = "session_end"
+    STOP = "stop"  # the session ends (docs/HOOKS.md)
+    SESSION_END = "stop"  # old name, same event
+
+    # Host events published to plug-ins (docs/HOOKS.md)
+    PROMPT = "prompt"
+    PRE_COMPACTION = "pre_compaction"
+    POST_COMPACTION = "post_compaction"
+    MODEL_CHANGED = "model_changed"
 
     # Subagent events
     SUBAGENT_SPAWN = "subagent_spawn"
@@ -59,6 +69,7 @@ class HookContext:
     llm_messages: list[dict] = field(default_factory=list)
     llm_response: Any = None
     metadata: dict[str, Any] = field(default_factory=dict)
+    payload: dict[str, Any] = field(default_factory=dict)  # the host events: see docs/HOOKS.md
 
 
 class Hook(ABC):
@@ -106,7 +117,7 @@ class HookRegistry:
                 results.append(result)
             except Exception as e:
                 # Hook errors should not break the main flow
-                print(f"[Hook Error] {hook.name}: {e}", file=__import__("sys").stderr)
+                log.warning("hook %s failed on %s: %s", hook.name, context.event.value, e)
         return results
 
     def get_hooks_for(self, event: HookEvent) -> list[Hook]:
@@ -134,6 +145,22 @@ class HookEngine:
         context = HookContext(event=event, session_id=session_id, **kwargs)
         return self.registry.trigger(context)
 
+    def subscribe(self, events: list[HookEvent], callback: Callable[[HookContext], Any]) -> "Subscription":
+        """Call ``callback(context)`` for each of ``events`` (``context.payload`` is the event's dict).
+
+        A subscriber only observes: its return value is ignored and an exception is logged, never raised.
+        Blocking a tool call stays with the ``hooks.pre_tool`` command hooks. Returns a handle with ``unsubscribe()``.
+        """
+        hook = _CallbackHook(callback, list(events))
+        self.registry.register(hook)
+        return Subscription(self, hook)
+
+    def unsubscribe(self, event: HookEvent, callback: Callable[[HookContext], Any]) -> None:
+        """Remove ``callback`` from ``event``."""
+        for hook in list(self.registry.get_hooks_for(event)):
+            if isinstance(hook, _CallbackHook) and hook.callback == callback:
+                self.registry._hooks[event].remove(hook)
+
     # Convenience methods
     def pre_tool(self, session_id: str, tool_name: str, tool_args: dict, agent_state: Optional[AgentState] = None) -> list[Any]:
         return self.trigger(HookEvent.PRE_TOOL, session_id=session_id, tool_name=tool_name, tool_args=tool_args, agent_state=agent_state)
@@ -158,6 +185,35 @@ class HookEngine:
 
     def session_end(self, session_id: str) -> list[Any]:
         return self.trigger(HookEvent.SESSION_END, session_id=session_id)
+
+
+class _CallbackHook(Hook):
+    """A plain function as a hook (``HookEngine.subscribe``)."""
+
+    def __init__(self, callback: Callable[[HookContext], Any], events: list[HookEvent]) -> None:
+        self.callback = callback
+        self._events = events
+
+    @property
+    def name(self) -> str:
+        return getattr(self.callback, "__name__", "subscriber")
+
+    @property
+    def events(self) -> list[HookEvent]:
+        return self._events
+
+    def run(self, context: HookContext) -> Any:
+        return self.callback(context)
+
+
+class Subscription:
+    """Handle of ``HookEngine.subscribe``."""
+
+    def __init__(self, engine: HookEngine, hook: _CallbackHook) -> None:
+        self._engine, self._hook = engine, hook
+
+    def unsubscribe(self) -> None:
+        self._engine.registry.unregister(self._hook)
 
 
 # Global hook engine

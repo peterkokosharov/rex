@@ -16,6 +16,8 @@ from __future__ import annotations
 import logging
 from typing import Any, Optional
 
+from ..hooks import HookEvent
+from ..hooks.events import publish
 from ..llm.models import get_registry
 from .context import (
     COMPACT_RATIO,
@@ -27,7 +29,6 @@ from .context import (
     overhead_tokens,
     resolve_context_window_info,
 )
-
 
 log = logging.getLogger(__name__)
 
@@ -160,7 +161,7 @@ def _fmt_window(n: int) -> str:
     return f"{n // 1000}k" if n >= 1000 else str(n)
 
 
-def switch_model(loop: Any, config: Any, name: str) -> dict[str, Any]:
+def switch_model(loop: Any, config: Any, name: str, source: str = "command") -> dict[str, Any]:
     """Make ``name`` the model of the next request: the config's ``liteLLM.model``, the client's ``default_model``
     (when it has one), then the context recomputed against the new window (``loop.report_context()``, which also
     calls ``on_context``). ``loop`` may be any object; what it lacks is skipped.
@@ -168,9 +169,14 @@ def switch_model(loop: Any, config: Any, name: str) -> dict[str, Any]:
     Returns ``{"model", "context", "error"}``: ``context`` = the status ``report_context`` returned (None when the
     loop has none or it failed), ``error`` = "context estimate failed: ..." or None. The model is switched even
     when the estimate fails. An empty name raises ValueError and changes nothing.
+
+    A real change (the old model differs) publishes ``model_changed`` after the context is recomputed, so its payload
+    carries the new model's ``window`` and ``threshold``. ``source``: command | config | resume.
     """
     if not name:
         raise ValueError("empty model name")
+    name_of = getattr(loop, "_model_name", None)
+    old = str((name_of() if callable(name_of) else "") or config.get("liteLLM.model", "") or "")
     config.set("liteLLM.model", name)
     llm = getattr(loop, "llm", None)
     if llm is not None and hasattr(llm, "default_model"):
@@ -183,4 +189,20 @@ def switch_model(loop: Any, config: Any, name: str) -> dict[str, Any]:
             result["context"] = status if isinstance(status, dict) else None
         except Exception as exc:
             result["error"] = f"context estimate failed: {exc}"
+    if old != name:
+        announce_model_change(loop, old, name, source, result["context"])
     return result
+
+
+def announce_model_change(loop: Any, old: str, new: str, source: str, context: Any = None) -> None:
+    """Publish ``model_changed`` (from_model, to_model, source, window, threshold) when ``loop`` can publish."""
+    if not hasattr(loop, "hook_engine"):
+        return
+    window = threshold = None
+    try:
+        window = int(loop.context_window())
+        threshold = int(loop.compact_threshold())
+    except Exception:  # a failed estimate is reported by switch_model itself
+        pass
+    publish(loop, HookEvent.MODEL_CHANGED, from_model=old, to_model=new, source=source,
+            window=window, threshold=threshold)

@@ -121,8 +121,9 @@ class Agent:
         self._session.interrupt()
 
     def close(self) -> None:
-        """Release MCP connections (only started with ``tools="all"``)."""
-        self._session.loop.close_mcp()
+        """Publish the ``stop`` host event and release MCP connections (only started with ``tools="all"``)."""
+        loop = self._session.loop
+        getattr(loop, "stop", loop.close_mcp)()
 
     def __enter__(self) -> "Agent":
         return self

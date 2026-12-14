@@ -351,6 +351,8 @@ class JsonlBridge:
             self._handle_model(str(item.get("value") or ""))
         elif name == "reset":
             self._reset()
+        elif name == "compact":
+            self.emit("compact_ok", changed=bool(self._ensure_loop().compact_now()))
         elif name == "sessions":
             self.emit("sessions", items=self.sessions.listing())
         else:
@@ -403,6 +405,9 @@ class JsonlBridge:
                 break
             if not self._dispatch(item):
                 break
+        stop = getattr(self.loop, "stop", None)
+        if callable(stop):
+            stop()  # publishes the ``stop`` host event
         return 0
 
 

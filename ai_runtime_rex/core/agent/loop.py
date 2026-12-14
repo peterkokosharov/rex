@@ -32,10 +32,12 @@ from ..guard import get_guard_client
 from ..guard.copyhooks import turn_end
 from ..session import SessionManager, create_session_manager
 from ..hooks import HookEngine, HookEvent, get_hook_engine
+from ..hooks.events import announce_start, announce_stop, publish
 from ..agent.state import CheckpointManager
 from .gate import Asker, PermissionGate, reject_bash_allow
 from .policy import AgentPolicy, LoopOptions, resolve_policy, truthy as _truthy
-from .context import compact_messages, context_tokens, ensure_tool_results
+from .compaction import compact
+from .context import ensure_tool_results
 from .context_status import ContextStatusMixin
 from .prompt import build_system_prompt, shell_line
 from .sigint import sigint_scope
@@ -149,8 +151,7 @@ class AgentLoop(ContextStatusMixin):
         self._owns_sigint = bool(install_signal_handler and top_level)
         self._sigint_count = 0
 
-        if top_level:
-            self.hook_engine.trigger(HookEvent.SESSION_START, session_id=self.session_manager.session_id)
+        announce_start(self, top_level)
         self.hook_engine.trigger(HookEvent.AGENT_START, session_id=self.session_manager.session_id,
                                  agent_id=self.agent_id, role=self.role, depth=self.depth)
 
@@ -350,6 +351,7 @@ class AgentLoop(ContextStatusMixin):
 
         # Record user message in session
         self.session_manager.append("user_message", {"prompt": prompt, "agent_id": self.agent_id})
+        publish(self, HookEvent.PROMPT, prompt=prompt, turn=self.state.turn)
 
         ran_tools = False
         nudges = 0
@@ -452,16 +454,17 @@ class AgentLoop(ContextStatusMixin):
             print(line, file=sys.stderr)
 
     def _compact_messages(self) -> None:
-        """Auto-compact the shared context at 90% of the model's window."""
-        threshold = self.compact_threshold()
-        compacted, changed = compact_messages(
-            self.state.messages, threshold, overhead=self.overhead_tokens()
-        )
-        if changed:
-            self.state.messages = compacted
-            self._ctx_warned = False
-            text = f"Context compacted: {context_tokens(compacted)} tokens, threshold {threshold}"
-            self._notify("info", text, f"[{text}]")
+        """Auto-compact the shared context at 90% of the model's window (see ``compaction.compact``)."""
+        compact(self, "auto")
+
+    def compact_now(self) -> bool:
+        """Compact on request (the /compact command); True when the context changed."""
+        return compact(self, "manual")
+
+    def stop(self) -> None:
+        """The session ends: publish ``stop`` once and close the MCP servers. Idempotent."""
+        announce_stop(self)
+        self.close_mcp()
 
     def _get_llm_response(self) -> ChatMessage:
         """Get response from LLM with streaming (see ``llm_turn.get_llm_response``)."""
