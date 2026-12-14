@@ -43,11 +43,28 @@ command that fails or times out, is logged (`logging`, logger `ai_runtime_rex.co
 
 ## Compaction and the start context
 
-After every compaction (auto before a request, manual `/compact` = `loop.compact_now()`, JSONL command
-`{"type":"command","name":"compact"}`) the session rules (AGENTS.md) are put back as the first message, built by
-`startctx.build_start_context`, the same function that builds them into the system prompt at session start. A
-previous copy is replaced, never piled up. Order: `pre_compaction`, messages replaced and start context restored,
+The start context is the AGENTS.md rules plus any text a `session_start` subscriber returned (a subscriber that returns
+a string adds it; it is kept in `loop.extra_start_context`). One builder, `startctx.build_start_context`, puts it
+into the system prompt at session start, and after every compaction (auto before a request, manual `/compact` in the
+ai-rex REPL = `loop.compact_now()`, JSONL command `{"type":"command","name":"compact"}`) the same builder's text is
+restored in the conversation: merged into the compaction note, so there is one user message, with a marker line.
+A previous copy is replaced, never piled up. Order: `pre_compaction`, messages replaced and start context restored,
 `post_compaction`.
+
+In rex the system prompt travels with every request, so the rules are never lost; the re-injection exists for hosts
+and plug-ins whose start context lives in the messages (what a `session_start` subscriber contributes must survive
+a compaction the same way). The rules therefore appear twice after a compaction: once in the system prompt, once in
+the note.
+
+## Cost, privacy, where it runs
+
+* Command hooks of the observe-only events run synchronously, one process each, default timeout 3 s (`timeout:` per
+  entry; `pre_tool` / `post_tool` keep 10 s). Keep them short; a slow hook delays the turn.
+* `prompt` and tool `args` / `error` in payloads are masked (`textmask`) and cut at 4000 characters per value. The
+  `pre_tool` command-hook payload (the blocking contract) is unchanged.
+* `rex rt` (the rexlib prompt) publishes no events; the ai-rex REPL, one-shot, the JSONL bridge and `api.Agent` do.
+* The old `HookEngine.session_end()` is deprecated and publishes `stop` with a minimal payload; `HookEvent.SESSION_END`
+  is an alias of `STOP`.
 
 ## Minimal subscriber
 

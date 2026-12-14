@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Optional
 
-from ai_runtime_rex.core.agent import create_agent_loop
+from ai_runtime_rex.core.agent import attach_stored, create_agent_loop
 from ai_runtime_rex.core.session import open_session, save_session  # moved there for --jsonl (rex web G2)
 
 _MODEL_KEY = "liteLLM.model"
@@ -250,9 +250,7 @@ def _run_agent(config: Any, opts: Options, llm_factory: Any, run: _Run, inputs: 
         if system:
             loop.system_prompt += "\n\n" + system
             loop.system_prompt_no_tools += "\n\n" + system
-        loaded = store.load_messages() if store is not None else []
-        if loaded:
-            loop.state.messages = list(loaded)
+        loaded = attach_stored(loop, store, config)
         try:
             run.response = loop.run(prompt) or ""
         finally:
@@ -266,9 +264,9 @@ def _run_agent(config: Any, opts: Options, llm_factory: Any, run: _Run, inputs: 
         LOG.error("%s", exc)  # NOSONAR S8572 - user-facing one-line error; a traceback is not wanted
         run.code = EXIT_ERROR
     finally:
-        close = getattr(loop, "close_mcp", None)
+        close = getattr(loop, "stop", None) or getattr(loop, "close_mcp", None)
         if callable(close):
-            close()  # MCP server processes end with the run
+            close()  # publishes ``stop``; MCP server processes end with the run
 
 
 def _write_answer(config: Any, run: _Run, store: Any, started: float) -> None:

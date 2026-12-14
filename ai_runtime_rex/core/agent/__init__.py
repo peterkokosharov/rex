@@ -9,6 +9,8 @@
 from __future__ import annotations
 
 from .loop import AgentLoop, create_agent_loop
+from .compaction import compact_report
+from .context_status import attach_stored, switch_model
 from .policy import AgentPolicy, LoopOptions
 from .state import AgentState, CheckpointManager
 from .callbacks import StreamingCallbacks, TokenCallback, ToolCallback, ThinkingCallback
@@ -27,6 +29,9 @@ __all__ = [
     "LoopOptions",
     "AgentState",
     "create_agent_loop",
+    "compact_report",
+    "attach_stored",
+    "switch_model",
     "compact_messages",
     "ensure_tool_results",
     "compact_threshold",

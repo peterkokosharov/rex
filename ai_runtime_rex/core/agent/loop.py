@@ -32,7 +32,7 @@ from ..guard import get_guard_client
 from ..guard.copyhooks import turn_end
 from ..session import SessionManager, create_session_manager
 from ..hooks import HookEngine, HookEvent, get_hook_engine
-from ..hooks.events import announce_start, announce_stop, publish
+from ..hooks.events import announce_start, announce_stop, publish, safe_text
 from ..agent.state import CheckpointManager
 from .gate import Asker, PermissionGate, reject_bash_allow
 from .policy import AgentPolicy, LoopOptions, resolve_policy, truthy as _truthy
@@ -351,7 +351,7 @@ class AgentLoop(ContextStatusMixin):
 
         # Record user message in session
         self.session_manager.append("user_message", {"prompt": prompt, "agent_id": self.agent_id})
-        publish(self, HookEvent.PROMPT, prompt=prompt, turn=self.state.turn)
+        publish(self, HookEvent.PROMPT, prompt=safe_text(prompt), turn=self.state.turn)
 
         ran_tools = False
         nudges = 0

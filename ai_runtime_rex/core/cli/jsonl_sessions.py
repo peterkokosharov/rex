@@ -28,7 +28,7 @@ import os
 from typing import Any, Optional
 
 from ai_runtime_rex.textmask import mask_bounded
-from ..agent.context_status import announce_model_change
+from ..agent.context_status import announce_resume
 from ..agent.gate import TRUNCATED_MARK
 from ..session import SessionStore, open_session, save_session, sessions_dir
 
@@ -95,10 +95,8 @@ class JsonlSessions:
         if loaded and state is not None:
             state.messages = list(loaded)
         self._loaded = list(getattr(state, "messages", None) or [])
-        stored = str(self.store.meta().get("model") or "")
-        current = str(self.config.get("liteLLM.model", "") or "")
-        if loaded and stored and current and stored != current:  # resumed with another model than it was started with
-            announce_model_change(loop, stored, current, "resume")
+        if loaded:
+            announce_resume(loop, self.store, self.config)
         return history_items(loaded)
 
     def ready_fields(self) -> dict[str, str]:

@@ -46,6 +46,7 @@ from .. import procutil
 log = logging.getLogger(__name__)
 
 DEFAULT_TIMEOUT = 10.0
+EVENT_TIMEOUT = 3.0  # observe-only events run synchronously, one process each: keep them short
 HOST = "rex"  # payload field ``host``: lets a shared guard tell rex from other runtimes
 # Observe-only host events a config may list under ``hooks`` (``pre_tool`` / ``post_tool`` have their own lists).
 EVENT_NAMES = ("session_start", "prompt", "pre_compaction", "post_compaction", "model_changed", "stop")
@@ -107,7 +108,7 @@ def _decode(data: Optional[bytes]) -> str:
     return (data or b"").decode("utf-8", errors="replace")
 
 
-def parse_hooks(raw: Any) -> list[HookCommand]:
+def parse_hooks(raw: Any, default_timeout: float = DEFAULT_TIMEOUT) -> list[HookCommand]:
     """Parse a config list into HookCommand objects.
 
     Entries that are not mappings or have no usable command list are skipped.
@@ -124,11 +125,11 @@ def parse_hooks(raw: Any) -> list[HookCommand]:
         if not all(isinstance(c, str) for c in command) or not command[0]:
             continue
         try:
-            timeout = float(entry.get("timeout", DEFAULT_TIMEOUT))
+            timeout = float(entry.get("timeout", default_timeout))
         except (TypeError, ValueError):
-            timeout = DEFAULT_TIMEOUT
+            timeout = default_timeout
         if timeout <= 0:
-            timeout = DEFAULT_TIMEOUT
+            timeout = default_timeout
         match = entry.get("match", "*")
         hooks.append(HookCommand(
             match=match if isinstance(match, str) else "*",
@@ -187,7 +188,7 @@ class CommandHookRunner:
             cwd=cwd,
             session=session,
             mode=mode,
-            events={name: parse_hooks(cfg.get(name)) for name in EVENT_NAMES},
+            events={name: parse_hooks(cfg.get(name), EVENT_TIMEOUT) for name in EVENT_NAMES},
         )
 
     @property

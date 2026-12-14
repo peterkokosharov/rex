@@ -159,10 +159,13 @@ def test_start_context_is_reinjected_by_the_same_builder_after_every_compaction(
     for _ in range(2):
         _fill(loop)
         loop._compact_messages()
-        injected = [m for m in loop.state.messages if str(m.content).startswith(REINJECT_MARK)]
+        injected = [m for m in loop.state.messages if REINJECT_MARK in str(m.content)]
         assert len(injected) == 1  # replaced, never piled up
-        assert injected[0].content == f"{REINJECT_MARK}\n{at_start}"
+        assert injected[0].content.count(REINJECT_MARK) == 1
+        assert injected[0].content.split(f"{REINJECT_MARK}\n", 1)[1] == at_start  # equal to the start text
         assert RULE in injected[0].content
+        assert injected[0].content.startswith("[Context compacted:")  # merged into the note: one user message
+        assert loop.state.messages[1].role != "user" or REINJECT_MARK not in str(loop.state.messages[1].content)
     assert loop.state.messages[-1].content == "the last question"
 
 
@@ -171,6 +174,7 @@ def test_manual_compact_also_reinjects():
     _fill(loop)
     assert loop.compact_now()
     assert build_start_context(loop) in loop.state.messages[0].content
+    assert loop.state.messages[0].content.startswith("[Context compacted:")
 
 
 def test_config_hook_command_gets_the_payload(tmp_path):
@@ -184,3 +188,121 @@ def test_config_hook_command_gets_the_payload(tmp_path):
     payloads = [json.loads(line) for line in out.read_text(encoding="utf-8").splitlines()]
     assert len(payloads) == 1 and payloads[0]["event"] == "model_changed"
     assert payloads[0]["from_model"] == "claude-sonnet-5-5" and payloads[0]["session_id"] == "sess-1"
+
+
+def test_unsubscribe_during_dispatch_skips_nobody():
+    engine = HookEngine()
+    order = []
+    subs = []
+
+    def first(ctx):
+        order.append("first")
+        subs[0].unsubscribe()
+
+    subs.append(engine.subscribe([HookEvent.STOP], first))
+    engine.subscribe([HookEvent.STOP], lambda ctx: order.append("second"))
+    engine.trigger(HookEvent.STOP, session_id="s")
+    engine.trigger(HookEvent.STOP, session_id="s")
+    assert order == ["first", "second", "second"]
+
+
+def test_session_start_subscriber_adds_start_context_that_survives_compaction():
+    engine = HookEngine()
+    engine.subscribe([HookEvent.SESSION_START], lambda ctx: "PLUGIN-RULE: ask the kernel first")
+    loop = _loop(window=3000, engine=engine)
+    loop.system_prompt = loop._build_system_prompt(include_tools=True)
+    assert "PLUGIN-RULE" in build_start_context(loop) and "PLUGIN-RULE" in loop.system_prompt
+    for _ in range(2):
+        _fill(loop)
+        loop._compact_messages()
+        assert sum("PLUGIN-RULE" in str(m.content) for m in loop.state.messages) == 1
+
+
+def test_old_session_end_publishes_a_stop_with_a_payload():
+    import pytest
+    engine = HookEngine()
+    seen = _record(engine, HookEvent.STOP)
+    with pytest.warns(DeprecationWarning):
+        engine.session_end("s9")
+    assert seen == [("stop", {"event": "stop", "host": "rex", "session_id": "s9"})]
+
+
+def test_payload_masks_secrets_and_cuts_long_text():
+    engine = HookEngine()
+    seen = _record(engine, HookEvent.PROMPT)
+    loop = _loop(engine=engine)
+    loop._get_llm_response = lambda: ChatMessage(role="assistant", content="ok")
+    loop.run("my key is sk-abcdefghijklmnopqrstuvwxyz0123456789 api_key=hunter2hunter2 " + "x" * 9000)
+    text = seen[0][1]["prompt"]
+    assert "hunter2hunter2" not in text and len(text) <= 4010
+
+
+def test_event_hooks_default_to_a_short_timeout():
+    from ai_runtime_rex.core.hooks.commands import CommandHookRunner
+    r = CommandHookRunner.from_config({"stop": [{"command": ["x"]}], "pre_tool": [{"command": ["x"]}]})
+    assert r.events["stop"][0].timeout == 3.0 and r.pre_tool[0].timeout == 10.0
+
+
+def test_repl_model_command_publishes_model_changed(capsys):
+    from runtime import repl_commands, repl_state
+    engine = HookEngine()
+    seen = _record(engine, HookEvent.MODEL_CHANGED)
+    loop = _loop(engine=engine)
+    repl_state._REPL_LOOP = loop
+    try:
+        assert repl_commands._cmd_model(loop.config, {"_0": "claude-opus-5-5[1m]"}) == 0
+    finally:
+        repl_state._REPL_LOOP = None
+    assert [(p["from_model"], p["to_model"], p["source"], p["window"]) for _, p in seen] == [
+        ("claude-sonnet-5-5", "claude-opus-5-5[1m]", "command", 1_000_000)]
+    assert "Model: claude-opus-5-5[1m]" in capsys.readouterr().out
+
+
+def test_repl_compact_command_and_main_publish_stop(monkeypatch):
+    from runtime import __main__ as rt_main, repl_commands, repl_state
+    engine = HookEngine()
+    seen = _record(engine, HookEvent.STOP, HookEvent.PRE_COMPACTION)
+    loop = _loop(engine=engine, window=3000)
+    repl_state._REPL_LOOP = loop
+    try:
+        _fill(loop)
+        assert repl_commands._cmd_compact(loop.config, {}) == 0
+        monkeypatch.setattr(rt_main, "_run", lambda args, env_only: 0)
+        monkeypatch.setattr(rt_main, "_subcommand", lambda argv: None)
+        monkeypatch.setattr(sys, "argv", ["ai-rex", "-i", "x"])
+        assert rt_main._main() == 0
+    finally:
+        repl_state._REPL_LOOP = None
+    assert [e for e, _ in seen] == ["pre_compaction", "stop"]
+
+
+def test_oneshot_publishes_stop_and_resume_model_change(monkeypatch):
+    import io
+    from runtime import oneshot
+    from runtime.oneshot import Options
+    engine = HookEngine()
+    seen = _record(engine, HookEvent.STOP, HookEvent.MODEL_CHANGED)
+    made = []
+
+    def create(config, **kw):
+        loop = _loop("claude-opus-5-5", engine=engine)
+        made.append(loop)
+        return loop
+
+    store = MagicMock()
+    store.load_messages.return_value = [ChatMessage(role="user", content="old")]
+    store.meta.return_value = {"model": "claude-sonnet-5-5"}
+    monkeypatch.setattr(oneshot, "create_agent_loop", create)
+    monkeypatch.setattr(oneshot, "open_session", lambda *a, **k: store)
+    monkeypatch.setattr(oneshot, "save_session", lambda *a, **k: None)
+    cfg = Config({"liteLLM": {"base_url": "http://d:4000", "api_key": "d", "model": "claude-opus-5-5"}})
+    def make(config, opts, llm_factory, run):
+        loop = create(config)
+        loop._get_llm_response = lambda: ChatMessage(role="assistant", content="ok")
+        return loop
+
+    monkeypatch.setattr(oneshot, "_make_loop", make)
+    code = oneshot.run_oneshot(cfg, Options(text="hi", session="abc"), llm_factory=None, stdin=io.StringIO(""),
+                               stdout=io.StringIO(), stderr=io.StringIO())
+    assert code == 0
+    assert [(e, p.get("source")) for e, p in seen] == [("model_changed", "resume"), ("stop", None)]

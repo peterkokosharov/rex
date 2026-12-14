@@ -17,7 +17,7 @@ import json
 from typing import TYPE_CHECKING, Any, Optional
 
 from ..hooks import HookEvent
-from ..hooks.events import build_payload
+from ..hooks.events import build_payload, safe_args, safe_text
 from ..llm import ChatMessage, ToolCall
 from ..tools.base import Tool, ToolResult
 from .context import CANCELLED_RESULT
@@ -90,7 +90,7 @@ def _run_one(loop: "AgentLoop", tc: ToolCall, tool_name: str) -> tuple[dict[str,
         loop.hook_engine.trigger(HookEvent.PRE_TOOL,
             session_id=loop.session_manager.session_id, agent_id=loop.agent_id,
             role=loop.role, tool_name=tool_name, tool_args=args,
-            payload=build_payload(loop, HookEvent.PRE_TOOL, tool=tool_name, args=_public(args),
+            payload=build_payload(loop, HookEvent.PRE_TOOL, tool=tool_name, args=safe_args(_public(args)),
                                   allowed=decision.allowed))
         loop.on_tool_start(tool_name, args)
         if not decision.allowed:
@@ -130,8 +130,8 @@ def _report(loop: "AgentLoop", tc: ToolCall, tool_name: str, args: dict[str, Any
     loop.hook_engine.trigger(HookEvent.POST_TOOL,
         session_id=loop.session_manager.session_id, agent_id=loop.agent_id,
         role=loop.role, tool_name=tool_name, tool_result=result,
-        payload=build_payload(loop, HookEvent.POST_TOOL, tool=tool_name, args=_public(args), ok=result.success,
-                              error=result.error))
+        payload=build_payload(loop, HookEvent.POST_TOOL, tool=tool_name, args=safe_args(_public(args)), ok=result.success,
+                              error=safe_text(result.error) if result.error else None))
     loop.on_tool_end(result)
     loop.session_manager.append("tool_call", {
         "tool": tool_name,

@@ -398,16 +398,18 @@ class JsonlBridge:
         reader = threading.Thread(target=self._reader, daemon=True)
         reader.start()
 
-        while True:
-            item = self._queue.get()
-            if item is Eof:
-                self.emit("bye")
-                break
-            if not self._dispatch(item):
-                break
-        stop = getattr(self.loop, "stop", None)
-        if callable(stop):
-            stop()  # publishes the ``stop`` host event
+        try:
+            while True:
+                item = self._queue.get()
+                if item is Eof:
+                    self.emit("bye")
+                    break
+                if not self._dispatch(item):
+                    break
+        finally:
+            stop = getattr(self.loop, "stop", None)
+            if callable(stop):
+                stop()  # publishes the ``stop`` host event
         return 0
 
 

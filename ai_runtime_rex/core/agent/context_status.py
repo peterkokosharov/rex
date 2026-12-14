@@ -194,6 +194,29 @@ def switch_model(loop: Any, config: Any, name: str, source: str = "command") -> 
     return result
 
 
+def attach_stored(loop: Any, store: Any, config: Any) -> list[Any]:
+    """Load a stored session into ``loop`` (``store`` may be None) and publish ``model_changed`` when it was started
+    with another model; returns the stored messages."""
+    loaded = store.load_messages() if store is not None else []
+    if loaded:
+        loop.state.messages = list(loaded)
+        announce_resume(loop, store, config)
+    return loaded
+
+
+def announce_resume(loop: Any, store: Any, config: Any) -> None:
+    """A resumed session started with another model than the current one: publish ``model_changed`` (source
+    "resume"). The model itself is not switched. Quietly does nothing when the store has no model record."""
+    meta = getattr(store, "meta", None)
+    try:
+        stored = str((meta() or {}).get("model") or "") if callable(meta) else ""
+    except Exception:
+        stored = ""
+    current = str(config.get("liteLLM.model", "") or "")
+    if stored and current and stored != current:
+        announce_model_change(loop, stored, current, "resume")
+
+
 def announce_model_change(loop: Any, old: str, new: str, source: str, context: Any = None) -> None:
     """Publish ``model_changed`` (from_model, to_model, source, window, threshold) when ``loop`` can publish."""
     if not hasattr(loop, "hook_engine"):

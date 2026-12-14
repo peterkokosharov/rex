@@ -16,10 +16,34 @@ import logging
 from pathlib import Path
 from typing import Any
 
+from ai_runtime_rex.textmask import mask_bounded, mask_deep
+
 from . import HookEvent
 from .commands import HOST
 
 log = logging.getLogger(__name__)
+
+
+MAX_FIELD_CHARS = 4000
+
+
+def safe_text(text: str) -> str:
+    """Text for a payload: secret-looking values masked (the full text first), then cut."""
+    text = mask_bounded(text)
+    return text if len(text) <= MAX_FIELD_CHARS else text[:MAX_FIELD_CHARS] + "..."
+
+
+def safe_args(args: dict[str, Any]) -> dict[str, Any]:
+    """Tool arguments for a payload: masked and every long string cut (the tool itself still gets the real ones)."""
+    def cut(v: Any) -> Any:
+        if isinstance(v, str):
+            return v if len(v) <= MAX_FIELD_CHARS else v[:MAX_FIELD_CHARS] + "..."
+        if isinstance(v, dict):
+            return {k: cut(x) for k, x in v.items()}
+        if isinstance(v, list):
+            return [cut(x) for x in v]
+        return v
+    return cut(mask_deep(args, bound=True))
 
 
 def build_payload(loop: Any, event: HookEvent, **fields: Any) -> dict[str, Any]:
@@ -47,10 +71,12 @@ def publish(loop: Any, event: HookEvent, **fields: Any) -> dict[str, Any]:
     """Build the payload of ``event`` and hand it to the subscribers and the hook commands; returns the payload."""
     payload = build_payload(loop, event, **fields)
     try:
-        loop.hook_engine.trigger(
+        results = loop.hook_engine.trigger(
             event, session_id=payload["session_id"] or "", agent_id=payload["agent_id"] or "",
             role=payload["role"] or "", payload=payload,
         )
+        if event is HookEvent.SESSION_START:  # a string answer is extra start context
+            loop.extra_start_context.extend(r for r in results if isinstance(r, str) and r.strip())
     except Exception as exc:
         log.warning("subscribers of %s failed: %s", event.value, exc)
     runner = getattr(getattr(loop, "gate", None), "hooks", None)
@@ -70,8 +96,12 @@ def announce_start(loop: Any, top_level: bool) -> None:
     if runner is not None and not getattr(runner, "caller", None):
         who = build_payload(loop, HookEvent.PRE_TOOL)
         runner.caller = {k: who[k] for k in ("agent_id", "role", "session_id")}
+    loop.extra_start_context = []
     if top_level:
         publish(loop, HookEvent.SESSION_START, source="startup")
+        if loop.extra_start_context:  # a subscriber added start context: it belongs in the prompt too
+            loop.system_prompt = loop._build_system_prompt(include_tools=True)
+            loop.system_prompt_no_tools = loop._build_system_prompt(include_tools=False)
 
 
 def announce_stop(loop: Any) -> None:

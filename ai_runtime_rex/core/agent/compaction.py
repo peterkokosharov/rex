@@ -41,3 +41,10 @@ def compact(loop: Any, trigger: str = "auto") -> bool:
     text = f"Context compacted: {after} tokens, threshold {threshold}"
     loop._notify("info", text, f"[{text}]")
     return True
+
+
+def compact_report(loop: Any) -> str:
+    """Run a manual compaction and say what happened, in one line (the REPL's /compact)."""
+    if loop is None:
+        return "No conversation yet."
+    return "Context compacted." if loop.compact_now() else "Nothing to compact."

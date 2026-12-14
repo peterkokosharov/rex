@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from ai_runtime_rex.core import Config
+from ai_runtime_rex.core.agent import compact_report, switch_model
 from ai_runtime_rex.core.cli import CommandRegistry, print_shell_result, run_shell, shell_command
 
 from runtime import repl_state
@@ -236,15 +237,17 @@ def _cmd_model(config: Config, args: dict[str, Any]) -> int:  # NOSONAR S3516 - 
     if not name:
         print(config.get(KEY_MODEL, "(not set)"))
         return 0
-    config.set(KEY_MODEL, name)
     loop = repl_state._REPL_LOOP
-    if loop is not None and hasattr(loop, "llm"):
-        loop.llm.default_model = name
+    # The one model switch (config, client, new window, ``model_changed`` event).
+    status = switch_model(loop, config, name)["context"] if loop is not None else config.set(KEY_MODEL, name)
     print(f"Model: {name}")
-    if loop is not None and hasattr(loop, "report_context"):
-        # The new model has its own window: recompute the status at once.
-        status = loop.report_context()
+    if status:
         print(f"Context {status['percent']}% of {_fmt_tokens(status['limit'])} ({status['source']})")
+    return 0
+
+
+def _cmd_compact(config: Config, args: dict[str, Any]) -> int:  # NOSONAR S3516 - registry protocol
+    print(compact_report(repl_state._REPL_LOOP))
     return 0
 
 
@@ -474,6 +477,7 @@ _COMMANDS: tuple[tuple[str, str, Callable[[Config, dict[str, Any]], int]], ...] 
     ("verbose", "Toggle verbose output", _cmd_verbose),
     ("local", "Toggle local tools (on the host, without the Docker guard)", _cmd_local),
     ("reset", "New session/context (clears the current conversation)", _cmd_reset),
+    ("compact", "Compact the conversation now (the start rules are restored)", _cmd_compact),
     ("context", "Show the size of the current context", _cmd_context),
     ("mcp", "List the MCP servers and their tools", _cmd_mcp),
     ("shell", "Run a local shell command (same as ! <command>)", _cmd_shell),

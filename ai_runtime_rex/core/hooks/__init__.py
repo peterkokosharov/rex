@@ -9,6 +9,8 @@
 from __future__ import annotations
 
 import logging
+import threading
+import warnings
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from enum import Enum
@@ -96,22 +98,25 @@ class HookRegistry:
 
     def __init__(self) -> None:
         self._hooks: dict[HookEvent, list[Hook]] = {e: [] for e in HookEvent}
+        self._lock = threading.Lock()  # events come from worker threads too
 
     def register(self, hook: Hook) -> None:
         """Register a hook."""
-        for event in hook.events:
-            self._hooks[event].append(hook)
+        with self._lock:
+            for event in hook.events:
+                self._hooks[event].append(hook)
 
     def unregister(self, hook: Hook) -> None:
-        """Unregister a hook."""
-        for event in hook.events:
-            if hook in self._hooks[event]:
-                self._hooks[event].remove(hook)
+        """Unregister a hook (safe from inside a running subscriber)."""
+        with self._lock:
+            for event in hook.events:
+                if hook in self._hooks[event]:
+                    self._hooks[event].remove(hook)
 
     def trigger(self, context: HookContext) -> list[Any]:
         """Trigger all hooks for an event."""
         results = []
-        for hook in self._hooks.get(context.event, []):
+        for hook in self.get_hooks_for(context.event):  # a copy: a subscriber may unsubscribe while we dispatch
             try:
                 result = hook.run(context)
                 results.append(result)
@@ -121,7 +126,8 @@ class HookRegistry:
         return results
 
     def get_hooks_for(self, event: HookEvent) -> list[Hook]:
-        return self._hooks.get(event, [])
+        with self._lock:
+            return list(self._hooks.get(event, []))
 
 
 class HookEngine:
@@ -148,7 +154,8 @@ class HookEngine:
     def subscribe(self, events: list[HookEvent], callback: Callable[[HookContext], Any]) -> "Subscription":
         """Call ``callback(context)`` for each of ``events`` (``context.payload`` is the event's dict).
 
-        A subscriber only observes: its return value is ignored and an exception is logged, never raised.
+        A subscriber only observes: an exception is logged, never raised, and its return value is ignored, with one
+        exception: a ``session_start`` subscriber may return a string, extra start context (see ``startctx``).
         Blocking a tool call stays with the ``hooks.pre_tool`` command hooks. Returns a handle with ``unsubscribe()``.
         """
         hook = _CallbackHook(callback, list(events))
@@ -159,6 +166,11 @@ class HookEngine:
         """Remove ``callback`` from ``event``."""
         for hook in list(self.registry.get_hooks_for(event)):
             if isinstance(hook, _CallbackHook) and hook.callback == callback:
+                self._drop(event, hook)
+
+    def _drop(self, event: HookEvent, hook: Hook) -> None:
+        with self.registry._lock:
+            if hook in self.registry._hooks[event]:
                 self.registry._hooks[event].remove(hook)
 
     # Convenience methods
@@ -184,7 +196,11 @@ class HookEngine:
         return self.trigger(HookEvent.SESSION_START, session_id=session_id)
 
     def session_end(self, session_id: str) -> list[Any]:
-        return self.trigger(HookEvent.SESSION_END, session_id=session_id)
+        """Deprecated: the event is ``stop``; this publishes it with the minimal payload."""
+        warnings.warn("HookEngine.session_end is deprecated; use loop.stop() (event 'stop')", DeprecationWarning,
+                      stacklevel=2)
+        return self.trigger(HookEvent.STOP, session_id=session_id,
+                            payload={"event": "stop", "host": "rex", "session_id": session_id})
 
 
 class _CallbackHook(Hook):
