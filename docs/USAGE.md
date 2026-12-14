@@ -94,12 +94,14 @@ Exit codes are reported as `[shell: exit N]` on stderr. `/shell <command>` does 
 
 ### Auto-compact
 
-When the shared context reaches 90% of the current model's input window, older turns are compacted automatically:
-200k models compact at 180k tokens, 1M models at 900k. The compact pass first shortens old tool output, then drops
+When the shared context reaches 90% of the current model's input window, older turns are compacted automatically,
+but never above `cli.compact_max_tokens` (default 400000): 200k models compact at 180k tokens, 1M models at 400k. The compact pass first shortens old tool output, then drops
 whole old turns at user boundaries, and keeps the most recent exchange intact.
 
-Model windows come from the built-in registry (or a size hint in the model name, e.g. `our-1m-model`). Override them
-in config when needed:
+Model windows come from the built-in registry (or a size hint in the model name, e.g. `our-1m-model`; Claude
+1M variants are `claude-opus-5-5[1m]` etc.). A model rex does not know is never blocked: it runs on a guessed 200k
+window (status `source: "default"`, `guessed: true`) and rex warns once per session and model, in the log and in the
+`context` event (`notice`). Set the window in config to make it exact:
 
 ```yaml
 agent:
@@ -108,6 +110,7 @@ agent:
     gemini-lite: 1000000
 cli:
   compact_ratio: 0.9             # 0.9 = compact at 90% of the window
+  compact_max_tokens: 400000     # upper limit of the trigger; 1M models compact here
 ```
 
 ## Run CLI (one-shot)

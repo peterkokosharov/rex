@@ -110,7 +110,7 @@ def test_file_beats_endpoint_probe_and_default(tmp_path, monkeypatch):
     cfg, _ = _config(tmp_path, monkeypatch)
     assert resolve_context_window_info("nemotron-ultra", cfg, endpoint=lambda m: 1234) == (131072, "config")
     cfg, _ = _config(tmp_path, monkeypatch, backend="plain")
-    assert resolve_context_window_info("other", cfg) == (32_000, "default")
+    assert resolve_context_window_info("other", cfg) == (200_000, "default")
 
 
 # --- --show-config -------------------------------------------------------------------------------------------

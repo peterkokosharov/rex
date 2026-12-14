@@ -144,8 +144,8 @@ def test_window_priority_chain():
     assert resolve_context_window_info("claude-sonnet-4-0", _config(), endpoint=probe) == (123_000, "endpoint")
     assert resolve_context_window_info("claude-sonnet-4-0", _config()) == (200_000, "table")
     assert resolve_context_window_info("our-1m-model", _config()) == (1_000_000, "name")
-    assert resolve_context_window_info("mystery", _config()) == (32_000, "default")
-    assert resolve_context_window("mystery", _config(), endpoint=lambda m: None) == 32_000
+    assert resolve_context_window_info("mystery", _config()) == (200_000, "default")
+    assert resolve_context_window("mystery", _config(), endpoint=lambda m: None) == 200_000
     # old keys still override
     assert resolve_context_window_info("mystery", _config(agent={"context_window": 9000})) == (9000, "config")
 

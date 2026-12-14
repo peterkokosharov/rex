@@ -7,7 +7,9 @@
 """Context-window accounting and automatic compaction for the agent loop.
 
 The trigger is a fraction of the *current model's* context window (90% by
-default): 200k -> 180k tokens, 1M -> 900k tokens. Token counts are estimates
+default), capped at ``cli.compact_max_tokens`` (400k by default): 200k -> 180k
+tokens, 1M -> 400k tokens. A model with no known window runs on 200k with the
+source ``default``; callers must tell the user that the value is a guess. Token counts are estimates
 (four characters per token) because the runtime is stdlib-only and cannot run
 a model-specific tokenizer. Sizes are deliberately conservative.
 """
@@ -22,8 +24,9 @@ from typing import Any, Callable, Optional, Sequence
 
 from ..llm.messages import ChatMessage
 
-DEFAULT_CONTEXT_WINDOW = 32_000  # conservative: compact early rather than overflow
+DEFAULT_CONTEXT_WINDOW = 200_000  # a guess for unknown models: never block, but always warn (source "default")
 COMPACT_RATIO = 0.9
+COMPACT_MAX_TOKENS = 400_000  # cap of the compaction trigger, so 1M models compact at 400k
 MIN_COMPACT_RATIO = 0.5
 MAX_COMPACT_RATIO = 0.95
 DEFAULT_WARN_PERCENT = 80
@@ -135,7 +138,7 @@ def resolve_context_window_info(
     Source is one of ``config``, ``endpoint``, ``table``, ``name``, ``default``.
     Order: ``models.<name>.context_window`` (then the old ``agent.context_window``
     and ``agent.context_windows`` overrides), the endpoint probe, the built-in
-    model table, a size hint in the model name (``1m``, ``200k``), then 32k.
+    model table, a size hint in the model name (``1m``, ``200k``), then 200k (a guess).
     """
     configured = _window_from_config(model, config) if config is not None else 0
     if configured:
@@ -174,9 +177,14 @@ def _positive_int(value: Any) -> int:
     return number if number > 0 else 0
 
 
-def compact_threshold(window: int, ratio: float = COMPACT_RATIO) -> int:
-    """Token count at which auto-compaction triggers."""
-    return max(1, int(window * clamp_ratio(ratio)))
+def compact_cap(value: Any) -> int:
+    """Cap of the compaction trigger in tokens; missing or invalid -> 400k."""
+    return _positive_int(value) or COMPACT_MAX_TOKENS
+
+
+def compact_threshold(window: int, ratio: float = COMPACT_RATIO, cap: int = COMPACT_MAX_TOKENS) -> int:
+    """Token count at which auto-compaction triggers: ``ratio`` * window, but never above ``cap``."""
+    return max(1, min(int(window * clamp_ratio(ratio)), compact_cap(cap)))
 
 
 def _copy(message: ChatMessage, content: Optional[str] = None) -> ChatMessage:

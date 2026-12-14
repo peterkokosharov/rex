@@ -13,17 +13,28 @@ model switch of the JSONL bridge and ``api.Agent.set_model`` (TUI plan E4).
 
 from __future__ import annotations
 
+import logging
 from typing import Any, Optional
 
 from ..llm.models import get_registry
 from .context import (
+    COMPACT_MAX_TOKENS,
     COMPACT_RATIO,
     DEFAULT_WARN_PERCENT,
     clamp_ratio,
+    compact_cap,
     compact_threshold,
     context_tokens,
     overhead_tokens,
     resolve_context_window_info,
+)
+
+
+log = logging.getLogger(__name__)
+
+GUESSED_NOTICE = (
+    "Context window of model '{model}' is unknown: guessing {window} tokens (source: default). "
+    "Set models.{model}.context_window in the config to make it exact."
 )
 
 
@@ -65,7 +76,8 @@ class ContextStatusMixin:
         Auto-compaction is mandatory: the ratio is clamped to 0.5-0.95.
         """
         ratio = clamp_ratio(self.config.get("cli.compact_ratio", COMPACT_RATIO))
-        return compact_threshold(self.context_window(), ratio)
+        cap = compact_cap(self.config.get("cli.compact_max_tokens", COMPACT_MAX_TOKENS))
+        return compact_threshold(self.context_window(), ratio, cap)
 
     def overhead_tokens(self) -> int:
         """Estimated tokens of the system prompt and tool schemas sent on every request."""
@@ -97,13 +109,30 @@ class ContextStatusMixin:
         ``model``, e.g. one that is not active yet); no warning, no callback."""
         window, source = self.context_window_info(model)
         used = context_tokens(self.state.messages) + self.overhead_tokens()
-        return {
+        name = model or self._model_name()
+        status: dict[str, Any] = {
             "used": used,
             "limit": window,
             "percent": used * 100 // max(1, window),
-            "model": model or self._model_name(),
+            "model": name,
             "source": source,
         }
+        if source == "default":
+            status["guessed"] = True  # the UI shows this permanently
+            notice = self._guess_notice(name, window)
+            if notice:
+                status["notice"] = notice  # only the first time per model
+        return status
+
+    def _guess_notice(self, model: str, window: int) -> Optional[str]:
+        """Warning text the first time ``model`` runs on a guessed window in this session (logged once too)."""
+        seen: set[str] = self.__dict__.setdefault("_guessed_models", set())
+        if model in seen:
+            return None
+        seen.add(model)
+        text = GUESSED_NOTICE.format(model=model or "?", window=window)
+        log.warning(text)
+        return text
 
     def report_context(self) -> dict[str, Any]:
         """Recompute the context status, evaluate the warning and call ``on_context``.

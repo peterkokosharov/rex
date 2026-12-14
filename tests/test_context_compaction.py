@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# LLM: nvidia nemotron ultra
+# LLM: nvidia nemotron ultra, claude-sonnet-5-5
 # Licensed under MIT License
 
 """Tests for shared context across requests and model-aware auto-compaction."""
@@ -60,7 +60,7 @@ def test_threshold_follows_model_window():
     assert resolve_context_window("claude-sonnet-4-0") == 200_000
     assert compact_threshold(resolve_context_window("claude-sonnet-4-0")) == 180_000
     assert resolve_context_window("gemini-1.5-flash") == 1_000_000
-    assert compact_threshold(resolve_context_window("gemini-1.5-flash")) == 900_000
+    assert compact_threshold(resolve_context_window("gemini-1.5-flash")) == 400_000
 
 
 def test_model_name_hint_and_config_override():
@@ -69,7 +69,7 @@ def test_model_name_hint_and_config_override():
     assert resolve_context_window("claude-sonnet-4-0", _config(agent={"context_window": 32000})) == 32000
     cfg = _config(agent={"context_windows": {"custom-ctx": 500000}})
     assert resolve_context_window("custom-ctx", cfg) == 500000
-    assert resolve_context_window("unknown-model") == 32_000
+    assert resolve_context_window("unknown-model") == 200_000
 
 
 def test_estimate_tokens():

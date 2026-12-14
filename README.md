@@ -19,7 +19,7 @@ container by default.
 - **`ai-rex` command:** interactive REPL, one-shot runs and unix pipes (`-i`, `-f`, stdin), configured by flags and
   environment variables only. Reference: [docs/AI-REX.md](docs/AI-REX.md).
 - **Agent loop** (ReAct, streaming, tools always offered to the model), automatic context compaction at 90% of the
-  model window, sessions (`--session`, `--continue`, one-shot).
+  model window (capped at `cli.compact_max_tokens`, 400k), sessions (`--session`, `--continue`, one-shot).
 - **Tools:** file read/list/glob/grep, exact-match edit with read-before-edit hash check, bash (Git Bash on Windows),
   git, web fetch, web search (engines need their own keys), Mermaid diagrams (needs merman), MCP client tools.
 - **Safety:** Docker guard (read-only root, no capabilities, network off by default), permission rules
