@@ -26,7 +26,9 @@ AUDIT_KEY = "permissions.audit_file"
 AUDIT_NAME = "skip-permissions-audit.jsonl"
 FLAG = "--dangerously-skip-permissions"
 BANNER = "permissions OFF: commands and writes run without asking (--dangerously-skip-permissions)"
-NEEDS_LOCAL = f"{FLAG} is only valid together with --local-tools (in guard mode the container is the boundary)"
+NEEDS_LOCAL = (f"{FLAG} is only valid together with --local-tools (or --unsafe-local-tools, "
+               "AI_REX_CLI__UNSAFE_LOCAL_TOOLS=true): in guard mode the container is the boundary, and the "
+               "automatic no-Docker fallback to local tools does not count")
 CLIP = 200
 
 
@@ -54,7 +56,7 @@ def announce(stream: Any = None, force: bool = False) -> None:
         return
     _announced = True
     out = stream or sys.stderr
-    print(banner(bool(getattr(out, "isatty", lambda: False)()) and "NO_COLOR" not in os.environ), file=out)
+    out.write(banner(bool(getattr(out, "isatty", lambda: False)()) and "NO_COLOR" not in os.environ) + "\n")
 
 
 def audit_file(config: Any) -> Path:
@@ -71,14 +73,23 @@ def clip_target(summary: str) -> str:
     return line if len(line) <= CLIP else line[:CLIP] + "..."
 
 
+def _private_file(path: Path) -> None:
+    """On POSIX the audit file is created owner-only (0600): it holds commands and paths."""
+    if os.name != "posix" or path.exists():
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    os.close(os.open(path, os.O_CREAT | os.O_WRONLY | os.O_APPEND, 0o600))
+
+
 def log_auto_allowed(config: Any, tool: str, summary: str) -> None:
     """Append the audit line; a failing log never blocks the call (the banner already says the gate is open)."""
     from ..logging import AuditLogger
     try:
+        _private_file(audit_file(config))
         AuditLogger(audit_file(config)).log("auto_allowed", f"tool:{tool}", "success",
                                             details={"tool": tool, "target": clip_target(summary)})
     except OSError as exc:
-        print(f"ai-rex: skip-permissions audit not written: {exc}", file=sys.stderr)
+        sys.stderr.write(f"ai-rex: skip-permissions audit not written: {exc}\n")
 
 
 def add_flag(parser: Any) -> None:
@@ -87,7 +98,14 @@ def add_flag(parser: Any) -> None:
                              "refusals stay); dangerous, trusted workspaces only")
 
 
-def apply(config: Any, args: Any, usage_error: type[Exception]) -> None:
+def explicit_local_tools(config: Any, args: Any, fallback: bool = False) -> bool:
+    """Local tools asked for by name (flag, env or config value); the Docker-less fallback (``fallback``: it was
+    taken, ``apply_tool_mode`` returned its note) never counts. The flag and the env-only setting agree."""
+    flag = bool(getattr(args, "unsafe_local_tools", False))
+    return flag or (config.get("cli.unsafe_local_tools") is True and not fallback)
+
+
+def apply(config: Any, args: Any, usage_error: type[Exception], fallback: bool = False) -> None:
     """The flag (it wins) or ``cli.skip_permissions``: valid only with local tools, else ``usage_error``; then the
     banner on stderr (stdout may be a protocol). Off stays off, also for a bad value."""
     flag = bool(getattr(args, "skip_permissions", False))
@@ -96,7 +114,7 @@ def apply(config: Any, args: Any, usage_error: type[Exception]) -> None:
     on = requested(config)
     config.set(KEY, on)
     if on:
-        if not (bool(getattr(args, "unsafe_local_tools", False)) if flag else config.get("cli.unsafe_local_tools") is True):
+        if not explicit_local_tools(config, args, fallback):
             raise usage_error(NEEDS_LOCAL)
         announce()
 

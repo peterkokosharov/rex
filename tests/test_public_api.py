@@ -35,7 +35,7 @@ CLI_FLAGS = {
     "--input", "-f", "--input-file", "-o", "--output", "--append", "-p", "--port", "--base-url", "--provider",
     "--api-key-env", "--system", "--profile", "--max-tokens", "--temperature", "--timeout", "--no-tools",
     "--session", "--continue", "--non-interactive", "--cwd", "--workspace", "--stream", "--log-file",
-    "--log-format", "--json", "--jsonl", "--acp", "--no-stream", "-v", "-q", "--mcp-config", "--mcp", "--no-mcp",
+    "--log-format", "--json", "--jsonl", "--acp", "--dangerously-skip-permissions", "--no-stream", "-v", "-q", "--mcp-config", "--mcp", "--no-mcp",
     "--mcp-allow", "--mcp-trust-readonly", "--shell", "--allow-buffer", "--allow-buffer-list",
     "--unsafe-local-tools", "--verbose", "--quiet", "--local-tools", "--ui-jsonl",
 }

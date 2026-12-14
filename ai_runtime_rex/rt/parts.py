@@ -63,7 +63,7 @@ class _AskProbe:
         return "deny"
 
 
-def rex_gate(workspace: Path | None = None, config: Any = None) -> Any:
+def rex_gate(workspace: Path | None = None, config: Any = None, skip: bool = False) -> Any:
     """The permission gate of ``rex rt``, built from the config like ``rex rt ARGS`` builds it: the user's
     ``permissions`` (deny / ask / allow rules) and ``hooks`` sections, local mode, rules kept in memory (an
     "always" answer lasts for the session; the prompt remembers it). ``config`` None = the default config
@@ -73,6 +73,8 @@ def rex_gate(workspace: Path | None = None, config: Any = None) -> Any:
 
     config = Config.load() if config is None else Config(copy.deepcopy(config._data))  # never mutate the caller's
     config.set("cli.unsafe_local_tools", True)  # the tools run on this machine (default_tools)
+    if skip:  # --dangerously-skip-permissions: the tools here are always local; the flag wins
+        config.set("cli.skip_permissions", True)
     return PermissionGate.from_config(config, asker=_AskProbe(), workspace=str(workspace or Path.cwd()),
                                       persist=False)
 

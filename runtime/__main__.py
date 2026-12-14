@@ -196,7 +196,7 @@ def _run(args: Any, env_only: bool) -> int:
         print_effective_config(config, loaded.selection, loaded.origins, legacy=loaded.legacy, env_file=args.env_file)
         return 0
     tool_note = apply_tool_mode(config, flag=bool(args.unsafe_local_tools), env_only=env_only)
-    skip.apply(config, args, UsageError)
+    skip.apply(config, args, UsageError, fallback=bool(tool_note))  # a note = the Docker-less fallback
     if args.unsafe_local_tools and not (args.jsonl or args.acp):
         print("WARNING: --unsafe-local-tools enabled. Tools run on host without Docker guard.", file=sys.stderr)
     return _dispatch(args, config, tool_note, loaded.selection.backend)

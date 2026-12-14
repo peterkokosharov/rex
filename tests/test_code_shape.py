@@ -34,7 +34,7 @@ ALLOWED: dict[tuple[str, str], int] = {
     ("function-params", "ai_runtime_rex/api.py::Agent.__init__"): 9,
     ("file-lines", "ai_runtime_rex/core/acp/server.py"): 597,
     ("function-lines", "ai_runtime_rex/core/llm/models.py::ModelRegistry._register_defaults"): 290,
-    ("file-lines", "ai_runtime_rex/core/mcp/__init__.py"): 579,
+    ("file-lines", "ai_runtime_rex/core/mcp/__init__.py"): 578,
     ("function-params", "ai_runtime_rex/core/mcp/cliconfig.py::apply"): 8,
     ("file-lines", "ai_runtime_rex/core/tools/bash.py"): 603,
     ("function-params", "ai_runtime_rex/core/tools/bash.py::resolve_shell"): 11,

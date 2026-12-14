@@ -42,6 +42,7 @@ from dataclasses import dataclass, field
 from typing import Any, Mapping, Optional, Sequence
 
 from .. import procutil
+from ..procutil import drop_skip_env
 
 log = logging.getLogger(__name__)
 
@@ -294,6 +295,7 @@ class CommandHookRunner:
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
                 cwd=self.cwd or None,
+                env=drop_skip_env(os.environ),
                 shell=False,
                 **procutil.popen_group_kwargs(),
             )

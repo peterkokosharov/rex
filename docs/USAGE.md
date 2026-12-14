@@ -287,9 +287,11 @@ an already hostile repository.
 ### Skipping permission prompts (dangerous)
 `ai-rex --local-tools --dangerously-skip-permissions ...` (also `rex rt ARGS`, and `rex rt --dangerously-skip-permissions`
 for the interactive prompt) turns every **ask** into an **allow**: bash commands, writes, edits, MCP calls and webfetch
-run without a question. It is only valid together with `--local-tools` (in guard mode the container is the boundary);
-without it the command exits with an error. Setting `cli.skip_permissions: true` (env `AI_REX_CLI__SKIP_PERMISSIONS`) is
-the same thing; the flag wins, and the banner always shows.
+run without a question. It is only valid together with explicit local tools (`--local-tools`, or
+`AI_REX_CLI__UNSAFE_LOCAL_TOOLS=true`; in guard mode the container is the boundary; the automatic no-Docker fallback to
+local tools does **not** count); otherwise the command exits with an error. Setting `cli.skip_permissions: true` (env
+`AI_REX_CLI__SKIP_PERMISSIONS`) is the same thing; the flag wins, and the banner always shows. rex never passes the
+variable on: bash commands, hooks and MCP servers run without it, so a nested rex does not start in skip mode.
 
 - **Loud:** a bold red line on stderr at start, `permissions OFF: commands and writes run without asking
   (--dangerously-skip-permissions)`; it is repeated in `/doctor`, `rex doctor` and `--show-config` (when set by the
@@ -300,8 +302,15 @@ the same thing; the flag wins, and the banner always shows.
   the refusal of git remote operations (`git push`, `fetch`, `pull`, `send-pack`, remote update, aliases); git config
   injection (`git -c core.sshCommand=...`, `--config-env`, `GIT_SSH_COMMAND` style variables); writes into `.git`
   internals; the protected allow-buffer folder; and the tools' own confinement of file operations to the workspace.
-  rex has no built-in list of secret paths: keep `edit(**/.env)`, `fileops(read:**/.ssh/**)` style deny rules in your
-  user config if you want them (a deny rule beats the flag).
+  A `pre_tool` hook that answers `ask` counts as a deny in skip mode (nobody is asked). A user **ask** rule such as
+  `bash(git fetch*)` is an ask like any other, so in skip mode it runs silently (only a deny rule stops it).
+- **Built in, skip mode only (best effort):** bash commands whose words name `.ssh`, `.claude`, `.aws` or `.gnupg` as a
+  path component (`~/.ssh/id_rsa`, `$HOME/.aws`, `%USERPROFILE%\.ssh`, `/home/x/.ssh`), and fileops / edit calls on such
+  a path, are denied (useful when the workspace is your home folder). A name built at run time (`~/.s""sh`, globs,
+  variables) is not seen; add `edit(**/.env)`-style deny rules for anything else.
+- **Opaque bash is denied:** a command whose command word is built at run time, a `$(...)` or backtick command, a
+  script file (`sh x.sh`, `bash x.sh`, `./x.sh`) or a command too complex to check is an ask without the flag and a
+  **deny** with it (the message says to rerun without the flag to be asked).
 - **`rex web`:** the CLI flag and `AI_REX_CLI__SKIP_PERMISSIONS` do **not** reach the web child. Only `skip_permissions =
   yes` in the `[web]` section of `rex-web.config` (together with `local_tools = yes`) switches it on; the page then shows a
   red banner. Default off.

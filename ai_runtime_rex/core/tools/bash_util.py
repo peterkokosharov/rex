@@ -14,6 +14,8 @@ import os
 from collections.abc import Mapping
 from typing import Any
 
+from ..procutil import drop_skip_env
+
 # Variables that look like credentials are never passed to agent commands.
 # This scrub and the `git push` check below are guard rails against accidents,
 # NOT a security boundary: on Linux a command can still read the parent's
@@ -54,7 +56,7 @@ def scrubbed_env(base: Mapping[str, str] | None = None, extra: Mapping[str, str]
     source = dict(os.environ if base is None else base)
     if extra:
         source.update(extra)
-    return {k: v for k, v in source.items() if not is_secret_env(k, v)}
+    return drop_skip_env({k: v for k, v in source.items() if not is_secret_env(k, v)})
 
 
 MIN_TIMEOUT = 1

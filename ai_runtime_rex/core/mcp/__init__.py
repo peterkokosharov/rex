@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any, AsyncIterator, Iterator, Optional
 
 from .. import procutil
+from ..procutil import drop_skip_env
 
 MAX_PAGES = 100  # safety bound for cursor paging
 MAX_HTTP_REPLY = 8 * 1024 * 1024  # bytes of one HTTP reply
@@ -125,9 +126,7 @@ class StdioTransport(MCPTransport):
             if resolved is None:
                 raise FileNotFoundError(f"MCP server command not found on PATH: {command[0]}")
             command[0] = resolved
-        full_env = dict(os.environ)
-        if env:
-            full_env.update({str(k): str(v) for k, v in env.items()})
+        full_env = drop_skip_env({**os.environ, **{str(k): str(v) for k, v in (env or {}).items()}})
         self._proc = subprocess.Popen(
             command,
             stdin=subprocess.PIPE,

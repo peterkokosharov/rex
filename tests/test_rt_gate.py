@@ -109,7 +109,7 @@ def test_the_rt_main_wires_gate_policy_and_redirects(tmp_path, monkeypatch):
     monkeypatch.setattr(rt_main.cli, "workflow", lambda cfg, env, tools, options: seen.update(
         tools=tools, options=options) or 0)
     monkeypatch.setattr(rt_main, "banner", lambda cfg: "")
-    assert rt_main.main() == 0
+    assert rt_main.main([]) == 0
     assert _webfetch(seen["tools"]).redirect_check is not None and seen["options"].policy.decide is not None
 
 

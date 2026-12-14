@@ -9,7 +9,16 @@ from __future__ import annotations
 import os
 import signal
 import subprocess
+from collections.abc import Mapping
 from pathlib import Path
+
+SKIP_ENV = "AI_REX_CLI__SKIP_PERMISSIONS"
+
+
+def drop_skip_env(env: Mapping[str, str]) -> dict[str, str]:
+    """A copy without the variable that switches permission questions off: a child (bash command, hook, MCP
+    server, a nested rex) must never inherit ``--dangerously-skip-permissions`` silently."""
+    return {k: v for k, v in env.items() if k.upper() != SKIP_ENV}
 
 
 # Host-side git safety net for rex's own git calls: no fsmonitor command, no hooks from the repository.

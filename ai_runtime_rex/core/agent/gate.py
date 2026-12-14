@@ -253,7 +253,7 @@ class PermissionGate:
     def check(self, name: str, args: Mapping[str, Any] | None, tool: Optional[Tool] = None) -> GateDecision:
         clean = strip_internal(args)
         mode = self.mode
-        manager = SecurityManager(self.rules, bash_asks=not self._profile_bash())
+        manager = SecurityManager(self.rules, bash_asks=not self._profile_bash(), skip=self.skip_asks)
         verdict = manager.check(action_for(name, clean, self.rules.workspace), mode)
         if verdict.decision == PermissionResult.DENY:
             return GateDecision(False, verdict.reason or "Permission denied", "rule")
@@ -267,6 +267,9 @@ class PermissionGate:
             hook_decision = pre.decision
             if pre.denied:
                 return GateDecision(False, f"Permission denied by hook: {pre.reason}".rstrip(": "), "hook")
+            if hook_decision == "ask" and self.skip_asks:  # skip never answers a question the hook wanted asked
+                return GateDecision(False, "Permission denied by hook: it asked, and permissions are skipped "
+                                           "(--dangerously-skip-permissions)", "hook")
             if hook_decision == "ask":
                 decision = PermissionResult.ASK
             elif hook_decision == "allow" and decision == PermissionResult.ASK and name != "bash":
