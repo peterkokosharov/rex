@@ -26,7 +26,7 @@ hooks:
 | `pre_compaction` | the context will be compacted (nothing fires when there is nothing to compact) | `trigger` (auto or manual), `tokens_before`, `messages_before`, `threshold` |
 | `post_compaction` | the context was compacted and the start context put back | `trigger`, `tokens_before`, `tokens_after`, `messages_after`, `threshold` |
 | `model_changed` | the model really changed: `/model` (JSONL bridge, `Agent.set_model`) or a resumed session started with another model; the same model again and the start flag are no change | `from_model`, `to_model`, `source` (command or resume; `config` is reserved, no config reload exists yet), `window`, `threshold` |
-| `stop` | the session ends (`loop.stop()`, `Agent.close()`, the end of the JSONL bridge, process exit of a CLI) | none |
+| `stop` | the session ends (`loop.stop()`, `Agent.close()`, the end of the JSONL bridge; a library registers no exit hook, so a host calls `stop()` itself) | none |
 
 Every payload also has: `event`, `host` ("rex"), `session_id`, `agent_id` and `role` (both null for the top-level
 session), `cwd` and `model` (the model in use after the event). `agent_id` / `role` are what rex reports, not

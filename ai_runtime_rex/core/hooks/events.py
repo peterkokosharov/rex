@@ -12,9 +12,7 @@
 
 from __future__ import annotations
 
-import atexit
 import logging
-import weakref
 from pathlib import Path
 from typing import Any
 
@@ -65,8 +63,8 @@ def publish(loop: Any, event: HookEvent, **fields: Any) -> dict[str, Any]:
 
 
 def announce_start(loop: Any, top_level: bool) -> None:
-    """The loop is built: tell the tool hooks who calls, publish ``session_start`` (top-level loops only) and, for a
-    CLI process (it owns Ctrl+C), arrange ``stop`` at exit. An embedder calls ``loop.stop()`` itself."""
+    """The loop is built: tell the tool hooks who calls and publish ``session_start`` (top-level loops only).
+    The host calls ``loop.stop()`` when the session ends (a library registers no exit hook)."""
     loop._stopped = False
     runner = getattr(getattr(loop, "gate", None), "hooks", None)
     if runner is not None and not getattr(runner, "caller", None):
@@ -74,8 +72,6 @@ def announce_start(loop: Any, top_level: bool) -> None:
         runner.caller = {k: who[k] for k in ("agent_id", "role", "session_id")}
     if top_level:
         publish(loop, HookEvent.SESSION_START, source="startup")
-        if getattr(loop, "_owns_sigint", False):
-            atexit.register(_stop_at_exit, weakref.ref(loop))  # weak: the exit hook must not keep the loop alive
 
 
 def announce_stop(loop: Any) -> None:
@@ -85,8 +81,3 @@ def announce_stop(loop: Any) -> None:
     loop._stopped = True
     publish(loop, HookEvent.STOP)
 
-
-def _stop_at_exit(ref: Any) -> None:
-    loop = ref()
-    if loop is not None:
-        loop.stop()

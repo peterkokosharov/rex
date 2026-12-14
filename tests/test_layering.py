@@ -63,7 +63,6 @@ ALLOWED: dict[tuple[str, str], tuple[int, str]] = {
     ("library-print", "ai_runtime_rex/core/agent/loop.py"): (1, "C5"),
     ("library-print", "ai_runtime_rex/core/config/paths.py"): (3, "C5"),
     ("library-print", "ai_runtime_rex/core/guard/__init__.py"): (1, "C5"),
-    ("library-print", "ai_runtime_rex/core/hooks/__init__.py"): (1, "C5"),
     ("library-print", "ai_runtime_rex/core/mcp/cliconfig.py"): (1, "C5"),
     ("library-print", "ai_runtime_rex/core/permissions/allow_buffer.py"): (1, "C5"),
     ("library-print", "ai_runtime_rex/core/profiles/cli.py"): (6, "C5"),
