@@ -18,7 +18,6 @@ from typing import Any, Optional
 
 from ..llm.models import get_registry
 from .context import (
-    COMPACT_MAX_TOKENS,
     COMPACT_RATIO,
     DEFAULT_WARN_PERCENT,
     clamp_ratio,
@@ -32,10 +31,8 @@ from .context import (
 
 log = logging.getLogger(__name__)
 
-GUESSED_NOTICE = (
-    "Context window of model '{model}' is unknown: guessing {window} tokens (source: default). "
-    "Set models.{model}.context_window in the config to make it exact."
-)
+GUESSED_NOTICE = ("Context window of model '{model}' is unknown: guessing {window} tokens (source: default). "
+                  "Set models.{model}.context_window in the config to make it exact.")
 
 
 class ContextStatusMixin:
@@ -76,7 +73,7 @@ class ContextStatusMixin:
         Auto-compaction is mandatory: the ratio is clamped to 0.5-0.95.
         """
         ratio = clamp_ratio(self.config.get("cli.compact_ratio", COMPACT_RATIO))
-        cap = compact_cap(self.config.get("cli.compact_max_tokens", COMPACT_MAX_TOKENS))
+        cap = compact_cap(self.config.get("cli.compact_max_tokens"))
         return compact_threshold(self.context_window(), ratio, cap)
 
     def overhead_tokens(self) -> int:
@@ -120,8 +117,7 @@ class ContextStatusMixin:
         if source == "default":
             status["guessed"] = True  # the UI shows this permanently
             notice = self._guess_notice(name, window)
-            if notice:
-                status["notice"] = notice  # only the first time per model
+            status.update({"notice": notice} if notice else {})  # the text only the first time per model
         return status
 
     def _guess_notice(self, model: str, window: int) -> Optional[str]:

@@ -137,8 +137,7 @@ def create_runtime_schema() -> ConfigSchema:
 
     # session section
     session = ConfigSchema()
-    session.add_field("history_file", Field(type=str, default=None,
-                                            description="History file (default: <state>/history.jsonl, see paths.state_home)"))
+    session.add_field("history_file", Field(type=str, default=None, description="History file (default: <state>/history.jsonl, see paths.state_home)"))
     session.add_field("checkpoint_interval", Field(type=int, default=10, description="Checkpoint every N steps"))
     session.add_field("max_history", Field(type=int, default=1000, description="Max history entries"))
     schema.add_nested("session", session)

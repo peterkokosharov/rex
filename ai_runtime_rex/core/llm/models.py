@@ -68,16 +68,16 @@ class ModelRegistry:
         self._models: dict[str, ModelInfo] = {}
         self._alias_map: dict[str, str] = {}
         self._register_defaults()
+        # Current model ids; prices 0.0 = unknown (not guessed). "[1m]" = 1M-context variant.
+        for slug, label, one_m in (("opus-5-5", "Opus 5.5", True), ("sonnet-5-5", "Sonnet 5.5", True),
+                                   ("haiku-5-5", "Haiku 5.5", False), ("fable-5-2", "Fable 5.2", True)):
+            for model in _current_models(slug, label, one_m):
+                self.register(model)
 
     def _register_defaults(self) -> None:
         """Register known models with kiko.db classification."""
         defaults = [
             # Anthropic
-            # Current model ids; prices 0.0 = unknown (not guessed). "[1m]" = 1M-context variant.
-            *_current_models("opus-5-5", "Opus 5.5", one_m=True),
-            *_current_models("sonnet-5-5", "Sonnet 5.5", one_m=True),
-            *_current_models("haiku-5-5", "Haiku 5.5"),
-            *_current_models("fable-5-2", "Fable 5.2", one_m=True),
             ModelInfo(
                 id="claude-opus-4-1",
                 name="Claude Opus 4.1",
