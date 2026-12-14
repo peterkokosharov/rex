@@ -91,7 +91,8 @@ def _run_one(loop: "AgentLoop", tc: ToolCall, tool_name: str) -> tuple[dict[str,
             session_id=loop.session_manager.session_id, agent_id=loop.agent_id,
             role=loop.role, tool_name=tool_name, tool_args=args,
             payload=build_payload(loop, HookEvent.PRE_TOOL, tool=tool_name, args=safe_args(_public(args)),
-                                  allowed=decision.allowed))
+                                  allowed=decision.allowed,
+                                  auto_allowed=decision.auto_allowed))
         loop.on_tool_start(tool_name, args)
         if not decision.allowed:
             return args, ToolResult(tool_name=tool_name, success=False, error=decision.reason or "Permission denied")

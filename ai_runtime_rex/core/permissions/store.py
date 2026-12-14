@@ -17,6 +17,7 @@ import json
 import os
 import re
 from pathlib import Path
+from typing import Any
 
 
 def store_path(workspace: str | os.PathLike[str], base_dir: str | os.PathLike[str] | None = None) -> Path:
@@ -88,3 +89,15 @@ def save_store(path: Path, rules: list[str]) -> list[str]:
         except OSError:
             pass
     return merged
+
+
+def apply_permission_store(config: Config, environ: Any = None) -> None:
+    """Env-only mode writes nothing outside the workspace: "allow always" answers last for the session, unless
+    ``AI_REX_PERMISSIONS_FILE`` names a file that keeps them (an explicit ``permissions.persist`` is kept)."""
+    env = os.environ if environ is None else environ
+    path = env.get("AI_REX_PERMISSIONS_FILE")
+    if path:
+        config.set("permissions.store_file", path)
+        config.set("permissions.persist", True)
+    elif config.get("permissions.persist") is None:
+        config.set("permissions.persist", False)

@@ -33,9 +33,10 @@ SCANNED = ("ai_runtime_rex", "runtime")
 # and api.py, which are engine code here: Session, AgentEvent and GatewayLLM move to rexlib.api and api.Agent
 # becomes the facade over rexlib.Agent in step S11, and the TUI E-steps still grow both until then (measured
 # 4169 at 685f0f8; 4054 after rexlib step S5 moved the Anthropic wire; 4035 after rex web S2 moved the session
-# helpers into core.session; 4010 after the secret masking moved to ai_runtime_rex.textmask). Target ai-rex
+# helpers into core.session; 4010 after the secret masking moved to ai_runtime_rex.textmask; 4008 after apply_permission_store moved
+# to core.permissions.store for --dangerously-skip-permissions). Target ai-rex
 # <= 1000 (step S17).
-BUDGET = {"ai-rex": 4010, "extras": 1182}
+BUDGET = {"ai-rex": 4008, "extras": 1182}
 CAP = {"rex": 1000}
 TARGET_AI_REX = 1000
 SHIM_MAX = 15
@@ -85,7 +86,7 @@ ENGINE = {
     *_files("ai_runtime_rex/core/logging", "__init__"),
     *_files("ai_runtime_rex/core/mcp", "__init__"),
     *_files("ai_runtime_rex/core/native", "__init__", "_fallback"),
-    *_files("ai_runtime_rex/core/permissions", "__init__", "allow_buffer", "memory_buffer", "base", "bash_allow", "bash_parse", "bash_words", "git_opts", "git_paths",
+    *_files("ai_runtime_rex/core/permissions", "__init__", "allow_buffer", "memory_buffer", "skip", "base", "bash_allow", "bash_parse", "bash_words", "git_opts", "git_paths",
              "globs", "path_norm", "real_paths", "rules", "store", "actions", "git_subject", "vcs_remote"),
     *_files("ai_runtime_rex/core/profiles", "__init__"),
     *_files("ai_runtime_rex/core/security", "__init__", "sanitizer"),

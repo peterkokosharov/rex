@@ -112,3 +112,4 @@ details.tool > summary { cursor: pointer; color: var(--muted); overflow-wrap: an
 details.tool.ok .tool-status { color: #2e8b57; } details.tool.bad .tool-status { color: var(--danger); }
 details.tool .tool-body { margin: 2px 0 2px 16px; padding: 4px 8px; max-height: 40vh; overflow: auto; background: var(--code);
   border: 1px solid var(--line); border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.skipbanner { background: var(--danger); color: #fff; font-weight: bold; padding: 6px 12px; text-align: center; }

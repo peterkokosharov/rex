@@ -10,6 +10,8 @@
 from __future__ import annotations
 
 import argparse
+
+from ai_runtime_rex.core.permissions import skip
 from pathlib import Path
 
 import ai_runtime_rex.core as runtimelib
@@ -111,6 +113,7 @@ def _add_tool_flags(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--allow-buffer-list", action="store_true",
                         help="Print the allow buffer of the workspace (paths, kind, last used) and exit")
     parser.add_argument("--unsafe-local-tools", "--local-tools", action="store_true", dest="unsafe_local_tools", help="DEV ONLY: run tools locally without Docker guard")
+    skip.add_flag(parser)
 
 
 def _legacy_config_arg(argv: list[str]) -> bool:

@@ -4,15 +4,23 @@
 # Licensed under MIT License
 """``rex rt`` with no arguments: the rexlib prompt (``rexlib.cli``) with the rex banner, tools and rules."""
 
+import os
 import sys
 
 from rexlib import GatewayConfig, cli, detect_container
 
 from ai_runtime_rex.core.cli.jsonl_bridge import force_utf8_stdio
+from ai_runtime_rex.core.permissions.skip import FLAG as SKIP_FLAG
 from ai_runtime_rex.rt.parts import banner, config_path, default_tools, options, rex_gate
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    args = sys.argv[1:] if argv is None else argv
+    if args and args != [SKIP_FLAG]:
+        print(f"rex rt: unexpected argument {args[0]!r} (only {SKIP_FLAG} is accepted here)", file=sys.stderr)
+        return 2
+    if args:
+        os.environ["AI_REX_CLI__SKIP_PERMISSIONS"] = "true"  # the flag wins; the tools here are always local
     force_utf8_stdio()  # cp1252/cp1251 consoles: never fail on the banner glyphs
     try:
         cfg = GatewayConfig.from_toml(config_path())

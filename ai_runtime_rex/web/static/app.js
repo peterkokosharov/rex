@@ -429,6 +429,7 @@ async function init() {
   }
   let state = {};
   try { state = await get("state"); } catch (e) { /* server gone */ }
+  $("skipbanner").hidden = !state.skip_permissions;
   $("endpoint").value = state.endpoint || "";
   fillModels([], state.model || "");
   $("workspace").value = state.workspace || "";

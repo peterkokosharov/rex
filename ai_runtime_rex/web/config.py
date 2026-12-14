@@ -51,6 +51,8 @@ class Config:
     port: int = 4100
     language: str = ""         # empty: the browser's language
     local_tools: bool = False  # --local-tools for the child: tools on the host without the guard (R4: opt-in)
+    skip_permissions: bool = False  # [web] skip_permissions: the child gets --dangerously-skip-permissions (needs
+    #                                 local_tools; set in rex-web.config only: no flag, no env, never the CLI's)
     source: str = ""           # the rex-web.config that was read, or ""
 
 
@@ -84,8 +86,8 @@ def _port(value: Any, key: str = "port") -> int:
 def _set(cfg: "Config", key: str, value: Any) -> None:
     if key == "port":
         cfg.port = _port(value)
-    elif key == "local_tools":
-        cfg.local_tools = _bool(value, key)
+    elif key in ("local_tools", "skip_permissions"):
+        setattr(cfg, key, _bool(value, key))
     elif key == "language":
         cfg.language = normalize_lang(value)
     else:
@@ -137,4 +139,6 @@ def load(file: Optional[str] = None, environ: Optional[Mapping[str, str]] = None
     for key, value in (overrides or {}).items():
         if value is not None:
             _set(cfg, key, value)
+    if cfg.skip_permissions and not cfg.local_tools:
+        raise ConfigError("skip_permissions needs local_tools (in guard mode the container is the boundary)")
     return cfg

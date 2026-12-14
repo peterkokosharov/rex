@@ -102,6 +102,8 @@ def serve(cfg: config.Config, wanted_open: bool, out: TextIO,
     print("Open: %s" % link, file=out, flush=True)
     if not srv.merman:
         print("merman-cli not found: mermaid blocks stay as code (set MERMAN_HOME or PATH)", file=out)
+    if cfg.skip_permissions:
+        print("rex web: permissions OFF: commands and writes run without asking (web.skip_permissions)", file=out)
     warn = engine_warning(cfg)
     if warn:
         print("rex web: " + warn, file=out)

@@ -37,6 +37,7 @@ from typing import Any, Callable, Mapping, Optional, Protocol
 
 from ..hooks.commands import CommandHookRunner
 from ..permissions.actions import PROFILE_BASH_ALLOW, SecurityManager, action_for
+from ..permissions import skip
 from ..permissions.base import PermissionResult
 from ..permissions.rules import (
     MODE_GUARD,
@@ -100,7 +101,8 @@ class DenyAsker:
 class GateDecision:
     allowed: bool
     reason: str = ""
-    source: str = ""  # rule / hook / user / default
+    source: str = ""  # rule / hook / user / default / skip
+    auto_allowed: bool = False  # an ask answered "allow" by --dangerously-skip-permissions
 
 
 def strip_internal(args: Mapping[str, Any] | None) -> dict[str, Any]:
@@ -224,6 +226,8 @@ class PermissionGate:
             hooks_cfg if isinstance(hooks_cfg, dict) else {}, cwd=workspace, session=session, mode=mode
         )
         gate = cls(rules, hooks if hooks.has_hooks else None, asker, mode, config=config, id_prefix=id_prefix)
+        if gate.skip_asks:
+            skip.announce()  # also when the setting came from the environment or a file: always loud
         if not gate._profile_bash():
             reject_bash_allow(rules, notify)
         return gate
@@ -235,6 +239,15 @@ class PermissionGate:
 
     def set_asker(self, asker: Optional[Asker]) -> None:
         self.asker = asker or DenyAsker()
+
+    @property
+    def skip_asks(self) -> bool:
+        """``--dangerously-skip-permissions``: every ask becomes an allow, in local mode only (never a deny)."""
+        return self.mode == MODE_LOCAL and skip.requested(self._config)
+
+    def _auto_allow(self, name: str, clean: dict[str, Any], tool: Optional[Tool]) -> GateDecision:
+        skip.log_auto_allowed(self._config, name, self._describe(name, clean, tool)[0])
+        return GateDecision(True, "", "skip", auto_allowed=True)
 
     # -- before the call
     def check(self, name: str, args: Mapping[str, Any] | None, tool: Optional[Tool] = None) -> GateDecision:
@@ -249,6 +262,7 @@ class PermissionGate:
         hook_decision = None
         if self.hooks is not None:
             self.hooks.mode = mode
+            self.hooks.auto_allowed = self.skip_asks and decision == PermissionResult.ASK
             pre = self.hooks.run_pre(name, clean)
             hook_decision = pre.decision
             if pre.denied:
@@ -260,6 +274,8 @@ class PermissionGate:
 
         if decision != PermissionResult.ASK:
             return GateDecision(True, "", "rule" if verdict.source == "allow" else "default")
+        if self.skip_asks:
+            return self._auto_allow(name, clean, tool)
         return self._ask(name, clean, verdict, tool, hook_decision)
 
     def _ask(self, name: str, clean: dict[str, Any], verdict: Any, tool: Optional[Tool],
@@ -351,6 +367,8 @@ class PermissionGate:
             return f"redirect to {new_host or to_url} refused: {verdict.reason}"
         if verdict.decision == PermissionResult.ALLOW:
             return None
+        if self.skip_asks:
+            return None  # --dangerously-skip-permissions: an ask follows (a deny was refused above)
         if verdict.source == "default" and new_host and new_host == _host(from_url):
             return None  # only the mode default asks: same host, follow
         if verdict.source != "default":

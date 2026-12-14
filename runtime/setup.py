@@ -21,6 +21,8 @@ from pathlib import Path
 from typing import Any, Callable, Optional
 
 from ai_runtime_rex.core import Config
+from ai_runtime_rex.core.permissions import skip
+from ai_runtime_rex.core.permissions.store import apply_permission_store
 
 # Config keys used in several places (Sonar S1192).
 KEY_MODEL = "liteLLM.model"
@@ -28,7 +30,6 @@ KEY_BASE_URL = "liteLLM.base_url"
 KEY_TIMEOUT = "liteLLM.timeout"
 KEY_SHELL = "tools.shell"
 KEY_SHELL_PATH = "tools.shell_path"
-KEY_PERSIST = "permissions.persist"
 KEY_LOCAL_TOOLS = "cli.unsafe_local_tools"
 KEY_SHELL_TIMEOUT = "cli.shell_timeout"
 KEY_ALLOW_BUFFER = "permissions.allow_buffer_size"
@@ -210,18 +211,6 @@ def apply_tool_mode(config: Config, flag: bool, env_only: bool, docker: Optional
     return "tools: local (Docker not found) - reads allowed, every write or command asks first"
 
 
-def apply_permission_store(config: Config, environ: Any = None) -> None:
-    """Env-only mode writes nothing outside the workspace: "allow always" answers last for the session, unless
-    ``AI_REX_PERMISSIONS_FILE`` names a file that keeps them (an explicit ``permissions.persist`` is kept)."""
-    env = os.environ if environ is None else environ
-    path = env.get("AI_REX_PERMISSIONS_FILE")
-    if path:
-        config.set("permissions.store_file", path)
-        config.set(KEY_PERSIST, True)
-    elif config.get(KEY_PERSIST) is None:
-        config.set(KEY_PERSIST, False)
-
-
 def apply_agent_policy(config: Config, selection: Any) -> None:
     """Step budget, tool choice and tool offering of the agent (its ``AgentPolicy``): config ``agent.max_steps`` /
     ``agent.tool_choice`` / ``agent.offer_tools`` (env ``AI_REX_AGENT__MAX_STEPS`` / ``..__TOOL_CHOICE`` /
@@ -301,6 +290,8 @@ def print_effective_config(config: Config, selection: Any, origins: dict, legacy
         row("shell_path", config.get(KEY_SHELL_PATH), origins.get("shell", "default"))
     size = config.get(KEY_ALLOW_BUFFER)
     row("allow_buffer_size", "off" if size in (None, 0) else size, origins.get("allow_buffer_size", "default"))
+    if skip.requested(config):
+        row("skip_permissions", skip.BANNER, "flag or cli.skip_permissions")
 
 
 def _print_source(selection: Any, legacy: Any, env_file: Any, row: Callable[..., None], out: Any) -> None:

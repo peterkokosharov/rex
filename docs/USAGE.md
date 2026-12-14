@@ -284,6 +284,31 @@ an already hostile repository.
 - **Local mode** (`--local-tools`): there is no container, so every command that is not a simple command matched by
   an allow rule asks first, and so does every write. Keep allow rules narrow.
 
+### Skipping permission prompts (dangerous)
+`ai-rex --local-tools --dangerously-skip-permissions ...` (also `rex rt ARGS`, and `rex rt --dangerously-skip-permissions`
+for the interactive prompt) turns every **ask** into an **allow**: bash commands, writes, edits, MCP calls and webfetch
+run without a question. It is only valid together with `--local-tools` (in guard mode the container is the boundary);
+without it the command exits with an error. Setting `cli.skip_permissions: true` (env `AI_REX_CLI__SKIP_PERMISSIONS`) is
+the same thing; the flag wins, and the banner always shows.
+
+- **Loud:** a bold red line on stderr at start, `permissions OFF: commands and writes run without asking
+  (--dangerously-skip-permissions)`; it is repeated in `/doctor`, `rex doctor` and `--show-config` (when set by the
+  environment or a config file). Every auto-allowed call is appended as one JSON line (tool, target clipped to 200
+  characters, secrets masked) to `skip-permissions-audit.jsonl` in the state folder (`permissions.audit_file` changes
+  the path). The `pre_tool` event and command-hook payloads carry `"auto_allowed": true` ([HOOKS.md](HOOKS.md)).
+- **Still denied (never touched):** your `permissions.deny` rules and profile deny rules; a `pre_tool` hook that denies;
+  the refusal of git remote operations (`git push`, `fetch`, `pull`, `send-pack`, remote update, aliases); git config
+  injection (`git -c core.sshCommand=...`, `--config-env`, `GIT_SSH_COMMAND` style variables); writes into `.git`
+  internals; the protected allow-buffer folder; and the tools' own confinement of file operations to the workspace.
+  rex has no built-in list of secret paths: keep `edit(**/.env)`, `fileops(read:**/.ssh/**)` style deny rules in your
+  user config if you want them (a deny rule beats the flag).
+- **`rex web`:** the CLI flag and `AI_REX_CLI__SKIP_PERMISSIONS` do **not** reach the web child. Only `skip_permissions =
+  yes` in the `[web]` section of `rex-web.config` (together with `local_tools = yes`) switches it on; the page then shows a
+  red banner. Default off.
+- **When not to use it:** any repository you did not write or do not trust (a hostile repo can steer the model with its
+  own files, and every command then runs as you); shared or production machines; with credentials in reach of the
+  workspace. Deny rules for bash are best effort (see above), so they are no substitute for judgement.
+
 ### Role configs
 `~/.config/ai-rex/roles/{ORCHESTRATOR,CODER,TESTER,...}.yaml` — used only by the orchestrator / `REX` facade path
 (not by the plain `ai-rex` command); see [architecture/role-based-agent-architecture.md](architecture/role-based-agent-architecture.md) §8.1.

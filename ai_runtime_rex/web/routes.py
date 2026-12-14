@@ -214,7 +214,7 @@ class Handler(BaseHTTPRequestHandler):
         cfg = self.server.cfg
         return self._reply(200, {
             "version": __version__, "endpoint": cfg.endpoint, "model": cfg.model, "workspace": cfg.workspace,
-            "language": cfg.language, "local_tools": cfg.local_tools, "merman": bool(self.server.merman),
+            "language": cfg.language, "local_tools": cfg.local_tools, "skip_permissions": cfg.skip_permissions, "merman": bool(self.server.merman),
             "config": cfg.source,
         })
 

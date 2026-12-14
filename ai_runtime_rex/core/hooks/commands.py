@@ -169,6 +169,7 @@ class CommandHookRunner:
         self.cwd = cwd
         self.session = session
         self.mode = mode
+        self.auto_allowed = False
 
     @classmethod
     def from_config(
@@ -253,6 +254,12 @@ class CommandHookRunner:
     # -- internals ----------------------------------------------------------
 
     def _payload(self, event: str, tool: str, args: Optional[Mapping[str, Any]]) -> dict[str, Any]:
+        payload = self._base_payload(event, tool, args)
+        if event == "pre_tool":
+            payload["auto_allowed"] = self.auto_allowed  # --dangerously-skip-permissions answers the ask itself
+        return payload
+
+    def _base_payload(self, event: str, tool: str, args: Optional[Mapping[str, Any]]) -> dict[str, Any]:
         return {
             "event": event,
             "tool": tool,

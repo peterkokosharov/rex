@@ -21,7 +21,7 @@ hooks:
 |---|---|---|
 | `session_start` | the top-level loop is built | `source` ("startup") |
 | `prompt` | a user prompt was accepted, before the model sees it | `prompt`, `turn` |
-| `pre_tool` | a tool call is about to run (also when the gate denied it) | `tool`, `args`, `allowed` |
+| `pre_tool` | a tool call is about to run (also when the gate denied it) | `tool`, `args`, `allowed`, `auto_allowed` (true when `--dangerously-skip-permissions` answered an ask itself) |
 | `post_tool` | a tool call finished | `tool`, `args`, `ok`, `error` |
 | `pre_compaction` | the context will be compacted (nothing fires when there is nothing to compact) | `trigger` (auto or manual), `tokens_before`, `messages_before`, `threshold` |
 | `post_compaction` | the context was compacted and the start context put back | `trigger`, `tokens_before`, `tokens_after`, `messages_after`, `threshold` |
@@ -32,7 +32,8 @@ Every payload also has: `event`, `host` ("rex"), `session_id`, `agent_id` and `r
 session), `cwd` and `model` (the model in use after the event). `agent_id` / `role` are what rex reports, not
 authenticated; a guard treats null and unknown as the strictest profile. (The command-hook payload of `pre_tool` /
 `post_tool` keeps its older fields `tool`, `args`, `cwd`, `session`, `mode` and now also has `host`, `agent_id`,
-`role`, `session_id`.)
+`role`, `session_id`; the `pre_tool` command-hook payload also has `auto_allowed`, true when the permission rules asked and
+`--dangerously-skip-permissions` is on, see [USAGE.md](USAGE.md#skipping-permission-prompts-dangerous).)
 
 ## Blocking
 

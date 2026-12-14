@@ -109,7 +109,8 @@ docker build -t ai-rex-guard:latest .
 ```
 
 Without Docker, `--local-tools` runs tools on the host behind the permission gate; use it only for trusted
-workspaces. Linux notes (docker group, uid, network): [docs/guard-docker.md](docs/guard-docker.md).
+workspaces. `--dangerously-skip-permissions` (with `--local-tools` only) answers every permission question
+with yes; deny rules stay ([docs/USAGE.md](docs/USAGE.md#skipping-permission-prompts-dangerous)). Linux notes (docker group, uid, network): [docs/guard-docker.md](docs/guard-docker.md).
 
 ## Quick start
 

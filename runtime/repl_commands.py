@@ -22,6 +22,7 @@ from typing import Any, Callable
 
 from ai_runtime_rex.core import Config
 from ai_runtime_rex.core.agent import compact_report, switch_model
+from ai_runtime_rex.core.permissions import skip
 from ai_runtime_rex.core.cli import CommandRegistry, print_shell_result, run_shell, shell_command
 
 from runtime import repl_state
@@ -326,6 +327,7 @@ def _cmd_doctor(config: Config, args: dict[str, Any]) -> int:
     print("🏥 Doctor Check")
     print("─" * 40)
     print(f"✓ Config: {config.get(KEY_BASE_URL, 'not set')}")
+    print(skip.status_line(config) or "✓ Permissions: asked as configured")
     from ai_runtime_rex.core.llm import LiteLLMClient
     try:
         client = LiteLLMClient.from_config(config)

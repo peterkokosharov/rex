@@ -187,6 +187,8 @@ def doctor_lines(m: Machine, rows: dict[str, str], error: str,
         lines.append(_row("backend", ok, detail if ok else f"{detail}; {KIKO_HINT}"))
     else:
         lines.append(_row("backend", False, "no base_url known; " + KIKO_HINT))
+    if rows.get("skip_permissions"):
+        lines.append("  PERMISSIONS OFF: " + " ".join(rows["skip_permissions"].split()))
     lines.append("modes:")
     lines += [f"  rex {name:<4} {'works' if ok else 'no: ' + why}" for name, ok, why in modes(m)]
     return lines

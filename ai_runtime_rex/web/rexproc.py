@@ -95,7 +95,7 @@ def _workspace(workspace: str) -> str:
 
 
 def _engine_flags(endpoint: str, model: str, local_tools: bool, session: Optional[str],
-                  continue_last: bool) -> list[str]:
+                  continue_last: bool, skip_permissions: bool = False) -> list[str]:
     flags = []
     if model:
         if any(ord(c) < 0x20 for c in model) or len(model) > 200:
@@ -105,6 +105,8 @@ def _engine_flags(endpoint: str, model: str, local_tools: bool, session: Optiona
         flags += ["--base-url", endpoint]
     if local_tools:
         flags.append("--local-tools")
+        if skip_permissions:
+            flags.append("--dangerously-skip-permissions")
     if session:
         if not SESSION_ID.fullmatch(session):
             raise RexError("invalid session id")
@@ -143,6 +145,9 @@ def models_key(endpoint: str, environ: Mapping[str, str]) -> Optional[str]:
     return key if https or is_loopback(endpoint) else None
 
 
+SKIP_VAR = "AI_REX_CLI__SKIP_PERMISSIONS"
+
+
 def child_env(environ: Mapping[str, str], endpoint: str) -> dict[str, str]:
     """The child's environment: no PYTHONPATH, no old RUNTIME_LITELLM__* names, absolute PATH entries only, UTF-8;
     the short key / endpoint names passed on under the names ``--jsonl`` reads; the loopback key placeholder
@@ -156,6 +161,7 @@ def child_env(environ: Mapping[str, str], endpoint: str) -> dict[str, str]:
         env[URL_VAR] = env["AI_REX_BASE_URL"]
     if not env.get(KEY_VAR) and is_loopback(endpoint or env.get(URL_VAR, "")):
         env[KEY_VAR] = LOCAL_KEY
+    env[SKIP_VAR] = "false"  # the page's choice (web.skip_permissions, passed as a flag) is the only way in
     env["AI_REX_PERMISSIONS__PERSIST"] = "false"
     env["AI_REX_PERMISSIONS__ALLOW_BUFFER_PERSIST"] = "false"
     env["AI_REX_SESSION__HISTORY_FILE"] = os.devnull  # no engine run history (full tool results; review M-b)
@@ -184,7 +190,8 @@ def build_command(cfg: Any, child: Child,
     ws = _workspace(child.workspace)
     argv = [python_exe(cfg.python, env_in), "-m", "runtime", "--jsonl", "--cwd", ws,
             "--allow-buffer", str(ALLOW_BUFFER)]
-    argv += _engine_flags(endpoint, (child.model or "").strip(), cfg.local_tools, child.session, child.continue_last)
+    argv += _engine_flags(endpoint, (child.model or "").strip(), cfg.local_tools, child.session, child.continue_last,
+                          bool(getattr(cfg, "skip_permissions", False)))
     root = str(child.rex_root) if child.rex_root else str(install_dir())
     return argv, child_env(env_in, endpoint), root
 

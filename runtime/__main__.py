@@ -23,6 +23,7 @@ from typing import Any, Optional
 from urllib.parse import urlsplit
 
 import ai_runtime_rex.core as runtimelib
+from ai_runtime_rex.core.permissions import skip
 from ai_runtime_rex.core import Config, get_config
 from ai_runtime_rex.core.config.paths import migrate_legacy_config, set_quiet
 from ai_runtime_rex.core.cli import (
@@ -195,6 +196,7 @@ def _run(args: Any, env_only: bool) -> int:
         print_effective_config(config, loaded.selection, loaded.origins, legacy=loaded.legacy, env_file=args.env_file)
         return 0
     tool_note = apply_tool_mode(config, flag=bool(args.unsafe_local_tools), env_only=env_only)
+    skip.apply(config, args, UsageError)
     if args.unsafe_local_tools and not (args.jsonl or args.acp):
         print("WARNING: --unsafe-local-tools enabled. Tools run on host without Docker guard.", file=sys.stderr)
     return _dispatch(args, config, tool_note, loaded.selection.backend)
