@@ -5,7 +5,7 @@
 """The minimal built-in deny for secret folders, active only with ``--dangerously-skip-permissions``.
 
 A bash command whose words name ``.ssh``, ``.claude``, ``.aws`` or ``.gnupg`` as a path component (``~/.ssh/id_rsa``,
-``$HOME/.aws``, ``%USERPROFILE%\\.ssh``, ``/home/x/.ssh``, ``cd .gnupg``), and a fileops / edit call on such a path, is
+``$HOME/.aws``, ``%USERPROFILE%\\.ssh``, ``cd .gnupg``), and a fileops / edit call on such a path, is
 denied. Best effort: a name built at run time (``~/.s""sh``, a glob, a variable) is not seen; the opaque-command
 refusal and the Docker guard are the other layers. Without the flag nothing here applies (the gate asks as before).
 """
