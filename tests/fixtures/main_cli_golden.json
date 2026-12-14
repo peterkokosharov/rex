@@ -1409,6 +1409,7 @@
    "allow",
    "chat",
    "clear",
+   "compact",
    "config",
    "context",
    "doctor",
@@ -1483,7 +1484,7 @@
    "help",
    {},
    0,
-   "Available commands:\n  /allow                — Allow buffer: /allow list | remove <path> | clear | size [N]\n  /chat                 — Send a message to the agent\n  /clear                — Clear the screen\n  /config               — Show or change the configuration\n  /context              — Show the size of the current context\n  /doctor               — Check the system state\n  /exit                 — Exit ai-rex\n  /help                 — Show help for commands\n  /local                — Toggle local tools (on the host, without the Docker guard)\n  /mcp                  — List the MCP servers and their tools\n  /model                — Show or change the active model\n  /models               — List the models of the gateway\n  /reset                — New session/context (clears the current conversation)\n  /session              — Manage sessions\n  /shell                — Run a local shell command (same as ! <command>)\n  /skills               — Manage skills\n  /timeout              — Show or set the HTTP timeout per model step in seconds (/timeout 600)\n  /verbose              — Toggle verbose output\n"
+   "Available commands:\n  /allow                — Allow buffer: /allow list | remove <path> | clear | size [N]\n  /chat                 — Send a message to the agent\n  /clear                — Clear the screen\n  /compact              — Compact the conversation now (the start rules are restored)\n  /config               — Show or change the configuration\n  /context              — Show the size of the current context\n  /doctor               — Check the system state\n  /exit                 — Exit ai-rex\n  /help                 — Show help for commands\n  /local                — Toggle local tools (on the host, without the Docker guard)\n  /mcp                  — List the MCP servers and their tools\n  /model                — Show or change the active model\n  /models               — List the models of the gateway\n  /reset                — New session/context (clears the current conversation)\n  /session              — Manage sessions\n  /shell                — Run a local shell command (same as ! <command>)\n  /skills               — Manage skills\n  /timeout              — Show or set the HTTP timeout per model step in seconds (/timeout 600)\n  /verbose              — Toggle verbose output\n"
   ],
   [
    "help",
