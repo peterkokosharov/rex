@@ -15,10 +15,10 @@ from unittest.mock import MagicMock
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from runtimelib.agent import compact_threshold, create_agent_loop, resolve_context_window
-from runtimelib.agent.context import resolve_context_window_info
-from runtimelib.config import Config
-from runtimelib.session import SessionManager
+from ai_runtime_rex.core.agent import compact_threshold, create_agent_loop, resolve_context_window
+from ai_runtime_rex.core.agent.context import resolve_context_window_info
+from ai_runtime_rex.core.config import Config
+from ai_runtime_rex.core.session import SessionManager
 
 
 class _LLM:
@@ -41,18 +41,25 @@ def test_current_claude_windows():
         assert resolve_context_window_info(name, Config({})) == (1_000_000, "table")
 
 
-def test_unknown_model_is_200k_default_and_warns_once(caplog):
+def test_unknown_model_is_200k_default_one_notice_per_model_and_loop(caplog):
     loop = _loop("mystery-model")
     assert loop.context_window_info() == (200_000, "default")
-    with caplog.at_level(logging.WARNING):
-        first = loop.context_status()
-        second = loop.context_status()
-    assert first["guessed"] and first["source"] == "default" and first["limit"] == 200_000
-    assert "mystery-model" in first["notice"]
-    assert second["guessed"] and "notice" not in second  # the message comes once per session and model
-    assert len([r for r in caplog.records if "mystery-model" in r.getMessage()]) == 1
-    other = loop.context_status("another-mystery")
-    assert "another-mystery" in other["notice"]
+    with caplog.at_level(logging.INFO):
+        preview = loop.context_status()  # previews and polling never consume the notice
+        poll = loop.context_status()
+        first = loop.report_context()
+        second = loop.report_context()
+    assert preview["guessed"] and preview["limit"] == 200_000 and "notice" not in preview and "notice" not in poll
+    assert first["guessed"] and "mystery-model" in first["notice"] and "200k" in first["notice"]
+    assert second["guessed"] and "notice" not in second  # once per model and loop
+    records = [r for r in caplog.records if "mystery-model" in r.getMessage()]
+    assert len(records) == 1 and records[0].levelno == logging.INFO  # not a WARNING: no second message on stderr
+
+
+def test_notice_uses_the_hosts_where_text():
+    loop = _loop("mystery-model")
+    loop.context_how = "set context_window in [backend.x] of /c.conf"
+    assert "[backend.x] of /c.conf" in loop.report_context()["notice"]
 
 
 def test_known_model_has_no_guess_flag():
@@ -75,3 +82,14 @@ def test_cap_is_configurable_and_junk_falls_back():
     assert _loop("claude-opus-5-5[1m]", cli={"compact_max_tokens": 900_000}).compact_threshold() == 900_000
     assert _loop("claude-opus-5-5", cli={"compact_max_tokens": 100_000}).compact_threshold() == 100_000
     assert _loop("claude-opus-5-5[1m]", cli={"compact_max_tokens": "junk"}).compact_threshold() == 400_000
+
+
+def test_repl_prints_the_notice_once_and_quiet_suppresses_it(capsys):
+    from runtime import repl_helpers
+    status = {"model": "m", "source": "default", "limit": 200_000, "percent": 1, "notice": "ONE NOTICE"}
+    repl_helpers._on_context(status)
+    assert capsys.readouterr().err.count("ONE NOTICE") == 1
+    repl_helpers._on_context(dict(status), quiet=True)
+    assert capsys.readouterr().err == ""
+    repl_helpers._on_context({"model": "m", "source": "default", "limit": 200_000, "percent": 1})
+    assert capsys.readouterr().err == ""  # no notice in the status: nothing to print

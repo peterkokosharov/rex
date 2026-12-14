@@ -157,21 +157,14 @@ def _fmt_tokens(n: int) -> str:
 
 
 def _on_context(status: dict[str, Any], quiet: bool = False) -> None:
-    """Remember the newest context status; print the warning and the 32k hint once."""
+    """Remember the newest context status; print the guessed-window notice (once per model) and the warning; nothing when quiet."""
     repl_state._LAST_CONTEXT.clear()
     repl_state._LAST_CONTEXT.update(status)
     if quiet:
         return
     model = status.get("model", "")
-    if status.get("source") == "default" and model not in repl_state._DEFAULT_WINDOW_HINTED:
-        repl_state._DEFAULT_WINDOW_HINTED.add(model)
-        how = repl_state._CONTEXT_WHERE.get("how") or "set models.{model}.context_window in the configuration"
-        print(
-            f"Context size of model {model} is unknown (default {_fmt_tokens(status['limit'])}); "
-            f"{how.format(model=model)}"
-            f", or set the environment variable {CONTEXT_ENV}=<tokens>.",
-            file=sys.stderr,
-        )
+    if status.get("notice"):  # built once per model by the loop (report_context); the only guess message
+        print(status["notice"], file=sys.stderr)
     if status.get("warning"):
         print(
             f"Context {status['percent']}% of {_fmt_tokens(status['limit'])} (model {model}). "

@@ -31,8 +31,8 @@ from .context import (
 
 log = logging.getLogger(__name__)
 
-GUESSED_NOTICE = ("Context window of model '{model}' is unknown: guessing {window} tokens (source: default). "
-                  "Set models.{model}.context_window in the config to make it exact.")
+GUESSED_NOTICE = "Context size of model {model} is unknown (default {window}); {how}."
+DEFAULT_HOW = "set models.{model}.context_window in the configuration"
 
 
 class ContextStatusMixin:
@@ -45,6 +45,7 @@ class ContextStatusMixin:
     tool_schemas: list
     on_context: Any
     _ctx_warned: bool
+    context_how: str = DEFAULT_HOW  # where to set the window, worded by the host for its config (may use {model})
 
     def _model_name(self) -> str:
         return getattr(self.llm, "default_model", "") or self.config.get("liteLLM.model", "")
@@ -103,7 +104,8 @@ class ContextStatusMixin:
 
     def context_status(self, model: Optional[str] = None) -> dict[str, Any]:
         """The context status ``{"used","limit","percent","model","source"}`` of the current model (or of
-        ``model``, e.g. one that is not active yet); no warning, no callback."""
+        ``model``, e.g. one that is not active yet), plus ``guessed`` on a guessed window; no warning, no notice,
+        no callback (safe for previews and polling)."""
         window, source = self.context_window_info(model)
         used = context_tokens(self.state.messages) + self.overhead_tokens()
         name = model or self._model_name()
@@ -116,27 +118,33 @@ class ContextStatusMixin:
         }
         if source == "default":
             status["guessed"] = True  # the UI shows this permanently
-            notice = self._guess_notice(name, window)
-            status.update({"notice": notice} if notice else {})  # the text only the first time per model
         return status
 
-    def _guess_notice(self, model: str, window: int) -> Optional[str]:
-        """Warning text the first time ``model`` runs on a guessed window in this session (logged once too)."""
+    def _guess_notice(self, status: dict[str, Any]) -> Optional[str]:
+        """User text the first time ``status['model']`` runs on a guessed window in this session, else None.
+        Consumed only by ``report_context`` (previews and polling never use it up); logged at INFO."""
+        model = status.get("model") or "?"
         seen: set[str] = self.__dict__.setdefault("_guessed_models", set())
         if model in seen:
             return None
         seen.add(model)
-        text = GUESSED_NOTICE.format(model=model or "?", window=window)
-        log.warning(text)
+        how = (self.context_how or DEFAULT_HOW).format(model=model)
+        text = GUESSED_NOTICE.format(model=model, window=_fmt_window(status["limit"]), how=how)
+        log.info(text)
         return text
 
     def report_context(self) -> dict[str, Any]:
         """Recompute the context status, evaluate the warning and call ``on_context``.
 
-        The status is ``context_status()`` plus ``"warning": True`` the first time the estimate reaches the warning
+        The status is ``context_status()`` plus ``"notice"`` (the first time per model on a guessed window) and
+        ``"warning": True`` the first time the estimate reaches the warning
         percentage; falling below it (a larger model, a compaction) re-arms it.
         """
         status = self.context_status()
+        if status.get("guessed"):
+            notice = self._guess_notice(status)  # once per model; only here, never in previews
+            if notice:
+                status["notice"] = notice
         percent = status["percent"]
         if percent >= self.warn_percent():
             if not self._ctx_warned:
@@ -146,6 +154,10 @@ class ContextStatusMixin:
             self._ctx_warned = False
         self.on_context(status)
         return status
+
+
+def _fmt_window(n: int) -> str:
+    return f"{n // 1000}k" if n >= 1000 else str(n)
 
 
 def switch_model(loop: Any, config: Any, name: str) -> dict[str, Any]:

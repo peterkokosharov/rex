@@ -142,7 +142,10 @@ def _warn(capsys, where):
     cli._DEFAULT_WINDOW_HINTED.clear()
     cli._CONTEXT_WHERE.clear()
     cli._CONTEXT_WHERE.update(where)
-    cli._on_context({"model": "nemotron-ultra", "source": "default", "limit": 32000})
+    how = where.get("how", "").format(model="nemotron-ultra") + ", or set the environment variable " \
+        + cli.CONTEXT_ENV + "=<tokens>"
+    notice = f"Context size of model nemotron-ultra is unknown (default 32k); {how}."
+    cli._on_context({"model": "nemotron-ultra", "source": "default", "limit": 32000, "notice": notice})
     return capsys.readouterr().err
 
 

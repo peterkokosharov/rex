@@ -25,7 +25,7 @@ from ai_runtime_rex.core.cli import CommandRegistry, print_shell_result, run_she
 
 from runtime import repl_state
 from runtime.repl_helpers import _fmt_tokens, _on_context
-from runtime.setup import KEY_BASE_URL, KEY_LOCAL_TOOLS, KEY_MODEL, KEY_SHELL_TIMEOUT, KEY_TIMEOUT
+from runtime.setup import CONTEXT_ENV, KEY_BASE_URL, KEY_LOCAL_TOOLS, KEY_MODEL, KEY_SHELL_TIMEOUT, KEY_TIMEOUT
 
 CONTINUE_NOTE = "the conversation is kept, type to continue"
 EMPTY_TURN_NOTE = ("the model ended the turn without an answer (no text after the tool steps); "
@@ -420,7 +420,11 @@ def _chat_loop(config: Config, view: _ChatView) -> Any:
     loop.on_token = view.on_token
     loop.on_tool_start = view.on_tool_start
     loop.on_tool_end = view.on_tool_end
-    loop.on_context = lambda status: _on_context(status, quiet=view.as_json)
+    how = repl_state._CONTEXT_WHERE.get("how")
+    if how:
+        loop.context_how = f"{how}, or set the environment variable {CONTEXT_ENV}=<tokens>"
+    quiet = view.as_json or bool(config.get("cli.quiet", False))
+    loop.on_context = lambda status: _on_context(status, quiet=quiet)
     return loop
 
 

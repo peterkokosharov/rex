@@ -714,7 +714,10 @@ def test_context_state_on_the_module(monkeypatch):
     cli._DEFAULT_WINDOW_HINTED.discard("mx")
     cli._CONTEXT_WHERE.clear()
     cli._CONTEXT_WHERE.update({"how": "SET IT HERE"})
-    cli._on_context({"model": "mx", "source": "default", "limit": 32000, "percent": 91, "warning": True})
+    notice = "Context size of model mx is unknown (default 32k); SET IT HERE, or set the environment variable " \
+        f"{cli.CONTEXT_ENV}=<tokens>."
+    cli._on_context({"model": "mx", "source": "default", "limit": 32000, "percent": 91, "warning": True,
+                     "notice": notice})
     assert cli._LAST_CONTEXT["model"] == "mx"
     check("on_context", err.getvalue())
     cli._CONTEXT_WHERE.clear()

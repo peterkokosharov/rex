@@ -8,10 +8,10 @@
 
 The trigger is a fraction of the *current model's* context window (90% by
 default), capped at ``cli.compact_max_tokens`` (400k by default): 200k -> 180k
-tokens, 1M -> 400k tokens. A model with no known window runs on 200k with the
-source ``default``; callers must tell the user that the value is a guess. Token counts are estimates
-(four characters per token) because the runtime is stdlib-only and cannot run
-a model-specific tokenizer. Sizes are deliberately conservative.
+tokens, 1M -> 400k tokens. A model with no known window runs on 200k with the source ``default``;
+callers must tell the user that the value is a guess. Token counts are estimates (four characters per
+token) because the runtime is stdlib-only and cannot run a model-specific tokenizer. Sizes are
+deliberately conservative.
 """
 
 from __future__ import annotations

@@ -100,8 +100,11 @@ whole old turns at user boundaries, and keeps the most recent exchange intact.
 
 Model windows come from the built-in registry (or a size hint in the model name, e.g. `our-1m-model`; Claude
 1M variants are `claude-opus-5-5[1m]` etc.). A model rex does not know is never blocked: it runs on a guessed 200k
-window (status `source: "default"`, `guessed: true`) and rex warns once per session and model, in the log and in the
-`context` event (`notice`). Set the window in config to make it exact:
+window (status `source: "default"`, `guessed: true` on every status) and rex tells the user once per session and
+model (the REPL line, or the `notice` of the `context` event; `-q` hides the REPL line; the log carries it at INFO). Set the window in config to make it exact.
+Limit: the `[1m]` ids resolve to a 1M window in the table, but the native Anthropic adapter does not strip the
+suffix or send the 1M beta header yet; they work through LiteLLM when the proxy defines that `model_name`. A
+native mapping comes later.
 
 ```yaml
 agent:

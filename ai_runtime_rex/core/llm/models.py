@@ -403,7 +403,7 @@ class ModelRegistry:
                 name=m.get("id", model_id),
                 provider=m.get("owned_by", "unknown"),
                 model_class=model_class,
-                max_input_tokens=m.get("max_input_tokens", 4096),
+                max_input_tokens=m.get("max_input_tokens", 0),
                 max_output_tokens=m.get("max_output_tokens", 4096),
                 supports_tools=m.get("supports_tools", False),
                 supports_vision=m.get("supports_vision", False),

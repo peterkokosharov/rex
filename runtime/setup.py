@@ -329,7 +329,7 @@ def _print_context_window(config: Config, lite: dict, origins: dict, file_src: O
     elif window:
         row("context_window", window, file_src or "config")
     else:
-        row("context_window", "per model", "default (probe, built-in table, else 32k)")
+        row("context_window", "per model", "default (probe, built-in table, else 200k (guessed))")
 
 
 def context_where(selection: Any, legacy: Any = None, env_file: Any = None) -> dict[str, str]:
