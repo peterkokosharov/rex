@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# LLM: nvidia nemotron ultra
+# LLM: nvidia nemotron ultra, claude-sonnet-5-5
 # Licensed under MIT License
 
 """Model registry and classification (from kiko.db)."""
@@ -48,6 +48,19 @@ class ModelInfo:
     metadata: dict[str, Any] = field(default_factory=dict)
 
 
+def _current_models(slug: str, label: str, one_m: bool = False) -> list[ModelInfo]:
+    """A current Anthropic model (200k window) and, when ``one_m``, its ``[1m]`` variant (1M window)."""
+    variants = [("", "", 200_000)] + ([("[1m]", " (1M context)", 1_000_000)] if one_m else [])
+    return [
+        ModelInfo(
+            id=f"claude-{slug}{tag}", name=f"Claude {label}{suffix}", provider="anthropic",
+            model_class=ModelClass.AGENT, max_input_tokens=window, max_output_tokens=32000,
+            supports_tools=True, supports_vision=True, aliases=[f"{slug}{tag}"],
+        )
+        for tag, suffix, window in variants
+    ]
+
+
 class ModelRegistry:
     """Registry of known models from LiteLLM proxy + kiko.db classification."""
 
@@ -60,6 +73,11 @@ class ModelRegistry:
         """Register known models with kiko.db classification."""
         defaults = [
             # Anthropic
+            # Current model ids; prices 0.0 = unknown (not guessed). "[1m]" = 1M-context variant.
+            *_current_models("opus-5-5", "Opus 5.5", one_m=True),
+            *_current_models("sonnet-5-5", "Sonnet 5.5", one_m=True),
+            *_current_models("haiku-5-5", "Haiku 5.5"),
+            *_current_models("fable-5-2", "Fable 5.2", one_m=True),
             ModelInfo(
                 id="claude-opus-4-1",
                 name="Claude Opus 4.1",
