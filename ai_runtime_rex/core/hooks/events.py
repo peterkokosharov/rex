@@ -111,3 +111,13 @@ def announce_stop(loop: Any) -> None:
     loop._stopped = True
     publish(loop, HookEvent.STOP)
 
+
+
+def safe_stop(loop: Any) -> None:
+    """``loop.stop()`` for a host's shutdown path: never raises, not even on Ctrl+C (``loop`` may be None)."""
+    stop = getattr(loop, "stop", None)
+    if callable(stop):
+        try:
+            stop()
+        except (Exception, KeyboardInterrupt) as exc:
+            log.warning("stop failed: %s", exc)

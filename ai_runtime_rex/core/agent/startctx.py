@@ -31,9 +31,13 @@ def build_start_context(loop: Any) -> str:
 
 
 def _strip(content: str) -> str:
-    """``content`` without an earlier re-injected block (it sits at the end of the compaction note, or alone)."""
-    cut = content.find(REINJECT_MARK)
-    return content[:cut].rstrip() if cut >= 0 else content
+    """``content`` without an earlier re-injected block: the block alone (starts with the mark) or at the end of
+    the compaction note. Any other text, also a user's own text that mentions the mark, is left alone."""
+    if content.startswith(REINJECT_MARK):
+        return ""
+    if content.startswith(_NOTE_START) and "\n\n" + REINJECT_MARK in content:
+        return content[:content.index("\n\n" + REINJECT_MARK)]
+    return content
 
 
 def reinject(loop: Any, messages: Sequence[ChatMessage]) -> list[ChatMessage]:
@@ -42,7 +46,7 @@ def reinject(loop: Any, messages: Sequence[ChatMessage]) -> list[ChatMessage]:
     kept: list[ChatMessage] = []
     for m in messages:
         text = getattr(m, "content", None)
-        if getattr(m, "role", "") == "user" and isinstance(text, str) and REINJECT_MARK in text:
+        if getattr(m, "role", "") == "user" and isinstance(text, str) and _strip(text) != text:
             text = _strip(text)
             if not text:
                 continue

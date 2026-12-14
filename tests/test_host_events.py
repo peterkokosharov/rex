@@ -306,3 +306,66 @@ def test_oneshot_publishes_stop_and_resume_model_change(monkeypatch):
                                stdout=io.StringIO(), stderr=io.StringIO())
     assert code == 0
     assert [(e, p.get("source")) for e, p in seen] == [("model_changed", "resume"), ("stop", None)]
+
+
+def test_main_runs_session_end_first_and_a_failing_stop_never_escapes(monkeypatch):
+    from runtime import __main__ as rt_main, repl_state
+    from ai_runtime_rex.core.guard import copyhooks
+    for boom in (RuntimeError("mcp close failed"), KeyboardInterrupt()):
+        order = []
+
+        class _Loop:
+            def stop(self):
+                order.append("stop")
+                raise boom
+
+        monkeypatch.setattr(copyhooks, "session_end", lambda: order.append("session_end"))
+        monkeypatch.setattr(rt_main, "_run", lambda args, env_only: 0)
+        monkeypatch.setattr(rt_main, "_subcommand", lambda argv: None)
+        monkeypatch.setattr(sys, "argv", ["ai-rex", "-i", "x"])
+        repl_state._REPL_LOOP = _Loop()
+        try:
+            assert rt_main._main() == 0
+        finally:
+            repl_state._REPL_LOOP = None
+        assert order == ["session_end", "stop"]
+
+
+def test_a_user_message_that_mentions_the_mark_is_never_stripped():
+    from ai_runtime_rex.core.agent.startctx import reinject
+    loop = _loop()
+    mine = ChatMessage(role="user", content=f"please explain {REINJECT_MARK} to me\n\n{REINJECT_MARK}\nfoo")
+    out = reinject(loop, [mine, ChatMessage(role="assistant", content="ok")])
+    out2 = reinject(loop, out)  # the real block is replaced, the user's text stays
+    assert sum(m.content == mine.content for m in out2) == 1
+    assert sum(str(m.content).startswith(REINJECT_MARK) for m in out2) == 1
+
+
+def test_jsonl_bridge_publishes_stop_even_when_dispatch_raises():
+    import queue
+    from ai_runtime_rex.core.cli.jsonl_bridge import JsonlBridge
+    engine = HookEngine()
+    seen = _record(engine, HookEvent.STOP)
+    loop = _loop(engine=engine)
+    bridge = JsonlBridge.__new__(JsonlBridge)
+    bridge.loop = loop
+    bridge._ensure_loop = lambda: loop
+    bridge.sessions = MagicMock()
+    bridge.sessions.attach.return_value = []
+    bridge.sessions.ready_fields.return_value = {}
+    bridge.sessions.error = ""
+    bridge.config = loop.config
+    bridge.emit = lambda *a, **k: None
+    bridge._reader = lambda: None
+    bridge._queue = queue.Queue()
+    bridge._queue.put({"type": "chat"})
+
+    def boom(item):
+        raise RuntimeError("dispatch bug")
+
+    bridge._dispatch = boom
+    try:
+        bridge.run()
+    except RuntimeError:
+        pass
+    assert [e for e, _ in seen] == ["stop"]

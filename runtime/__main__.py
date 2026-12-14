@@ -135,9 +135,10 @@ def _main() -> int:
         print(f"ai-rex: {exc}", file=sys.stderr)
         return 2
     finally:
-        getattr(repl_state._REPL_LOOP, "stop", lambda: None)()  # publishes the ``stop`` host event
         from ai_runtime_rex.core.guard.copyhooks import session_end
+        from ai_runtime_rex.core.hooks.events import safe_stop
         session_end()  # copy mode: last sync, held files saved, volume removed; mount mode: git control files check
+        safe_stop(repl_state._REPL_LOOP)  # after it, so a failing stop hook cannot skip it; publishes ``stop``
 
 
 def _env_only_mode(argv: list[str]) -> bool:
