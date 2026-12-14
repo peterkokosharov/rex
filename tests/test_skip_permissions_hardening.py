@@ -172,3 +172,62 @@ def test_audit_file_is_owner_only_on_posix(tmp_path):
     mode = stat.S_IMODE((tmp_path / "sub" / "a.jsonl").stat().st_mode)
     if os.name == "posix":
         assert mode == 0o600
+
+
+@pytest.mark.parametrize("command", ["docker run -v ~/.ssh:/r img", "ls ~/.ssh*", "cat .aws:x", "ls .gnupg?"])
+def test_secret_name_followed_by_colon_or_star(tmp_path, command):
+    assert secret_paths.names_secret(command)
+    gate, _ = _gate(tmp_path)
+    assert not gate.check("bash", {"command": command}).allowed
+
+
+def _home_like(tmp_path):
+    (tmp_path / ".ssh").mkdir()
+    (tmp_path / ".ssh" / "id_rsa").write_text("TOPSECRETKEY", encoding="utf-8")
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "a.txt").write_text("TOPSECRETKEY too", encoding="utf-8")
+    (tmp_path / "src" / ".aws").mkdir()
+    (tmp_path / "src" / ".aws" / "c").write_text("TOPSECRETKEY", encoding="utf-8")
+
+
+def _tool(tmp_path, on):
+    import os
+    from ai_runtime_rex.core.tools.fileops import FileOpsTool
+    os.chdir(tmp_path)
+    return FileOpsTool(Config({"cli": {"unsafe_local_tools": True, "skip_permissions": on}}))
+
+
+@pytest.mark.parametrize("on", [True, False])
+def test_fileops_walks_skip_secret_folders_only_in_skip_mode(tmp_path, monkeypatch, on):
+    monkeypatch.chdir(tmp_path)
+    _home_like(tmp_path)
+    tool = _tool(tmp_path, on)
+    grep = tool._exec_local("grep", pattern="TOPSECRETKEY", path=".")
+    paths = {m["path"].replace("\\", "/") for m in grep["matches"]}
+    listing = {f.replace("\\", "/") for f in tool._exec_local("list", path=".", recursive=True)["files"]}
+    glob = {f.replace("\\", "/") for f in tool._exec_local("glob", pattern="**/*")["matches"]}
+    assert ("src/a.txt" in paths) and ((".ssh/id_rsa" in paths) is not on) and (("src/.aws/c" in paths) is not on)
+    assert (".ssh/id_rsa" in listing) is not on and (".ssh/id_rsa" in glob) is not on
+
+
+def test_pattern_and_include_naming_secret_are_denied(tmp_path):
+    gate, _ = _gate(tmp_path)
+    assert not gate.check("fileops", {"op": "glob", "pattern": "**/.ssh/*"}).allowed
+    assert not gate.check("fileops", {"op": "grep", "pattern": "x", "include": ".aws/**"}).allowed
+
+
+def test_acp_child_env_has_no_skip_variable():
+    import inspect
+    from ai_runtime_rex.core.acp import server
+    assert "drop_skip_env(os.environ)" in inspect.getsource(server.ACPServer._spawn)
+
+
+def test_audit_file_mode_is_tightened_on_posix(tmp_path):
+    import os
+    import stat
+    path = tmp_path / "a.jsonl"
+    path.write_text("", encoding="utf-8")
+    path.chmod(0o666)
+    skip.log_auto_allowed(Config({"permissions": {"audit_file": str(path)}}), "bash", "ls")
+    if os.name == "posix":
+        assert stat.S_IMODE(path.stat().st_mode) == 0o600

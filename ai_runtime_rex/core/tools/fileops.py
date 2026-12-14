@@ -18,6 +18,7 @@ from .regex_guard import DEADLINE_SECONDS, LINE_LIMIT, compile_safe
 from .edit import READ_TRACKER, GuardFile, LocalFile, ReadTracker, apply_edit, sha256_bytes, sha256_text
 from ..guard import get_guard_client
 from ..config import Config
+from ..permissions import secret_paths, skip
 
 READ_LIMIT = 2000  # lines per read unless the model asks for fewer
 LINE_CAP = 2000  # characters per line in read output
@@ -199,6 +200,7 @@ class FileOpsTool(Tool):
         )
         super().__init__("fileops", "File operations via guard", schema)
         self._config = config
+        self._hide = False
         self._guard: Any = None
         self._tracker = READ_TRACKER if tracker is None else tracker
 
@@ -288,7 +290,8 @@ class FileOpsTool(Tool):
                    "list": self._local_list, "glob": self._local_glob, "grep": self._local_grep}.get(operation)
         if handler is None:
             raise ValueError(f"Unknown operation: {operation}")
-        return handler(root, kwargs)
+        self._hide = skip.requested(self._config)  # --dangerously-skip-permissions: secret folders stay unseen
+        return secret_paths.hide(handler(root, kwargs)) if self._hide else handler(root, kwargs)
 
     def _local_read(self, root: Path, kwargs: dict[str, Any]) -> str:
         path = resolve_in_workspace(kwargs["path"], root)
@@ -354,6 +357,7 @@ class FileOpsTool(Tool):
             walk: Any = [(str(base.parent), [], [base.name])]
         else:
             walk = _pruned_walk(base, root)
+            walk = secret_paths.prune_walk(walk) if self._hide else walk
         matches: list[dict[str, Any]] = []
         deadline = time.monotonic() + DEADLINE_SECONDS
         for fp, rel in _grep_candidates(walk, root, kwargs.get("include"), kwargs.get("exclude")):

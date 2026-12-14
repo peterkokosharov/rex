@@ -47,6 +47,7 @@ from pathlib import Path
 from typing import Any, IO, Optional
 
 from .. import __version__
+from ..procutil import drop_skip_env
 
 PROTOCOL_VERSION = 1
 AGENT_VERSION = __version__
@@ -270,8 +271,7 @@ class ACPServer:
     def _spawn(self, sid: str, cwd: str) -> Session:
         cmd = self.child_command()
 
-        env = dict(os.environ)
-        root = str(REX_ROOT)
+        root, env = str(REX_ROOT), drop_skip_env(os.environ)
         # -P keeps the cwd off sys.path, but an empty or relative PYTHONPATH entry would put the
         # (untrusted) project directory back: keep only absolute inherited entries.
         inherited = [p for p in env.get("PYTHONPATH", "").split(os.pathsep) if p and os.path.isabs(p)]

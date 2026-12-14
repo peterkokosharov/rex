@@ -75,7 +75,11 @@ def clip_target(summary: str) -> str:
 
 def _private_file(path: Path) -> None:
     """On POSIX the audit file is created owner-only (0600): it holds commands and paths."""
-    if os.name != "posix" or path.exists():
+    if os.name != "posix":
+        return
+    if path.exists():
+        if path.stat().st_mode & 0o077:
+            path.chmod(0o600)
         return
     path.parent.mkdir(parents=True, exist_ok=True)
     os.close(os.open(path, os.O_CREAT | os.O_WRONLY | os.O_APPEND, 0o600))

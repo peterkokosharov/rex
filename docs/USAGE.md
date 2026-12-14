@@ -306,8 +306,12 @@ variable on: bash commands, hooks and MCP servers run without it, so a nested re
   `bash(git fetch*)` is an ask like any other, so in skip mode it runs silently (only a deny rule stops it).
 - **Built in, skip mode only (best effort):** bash commands whose words name `.ssh`, `.claude`, `.aws` or `.gnupg` as a
   path component (`~/.ssh/id_rsa`, `$HOME/.aws`, `%USERPROFILE%\.ssh`, `/home/x/.ssh`), and fileops / edit calls on such
-  a path, are denied (useful when the workspace is your home folder). A name built at run time (`~/.s""sh`, globs,
-  variables) is not seen; add `edit(**/.env)`-style deny rules for anything else.
+  a path, are denied; fileops list / glob / grep skip those folders and refuse patterns that name them. This is a
+  convenience net, **not a boundary**. NOT seen: a name built at run time (`~/.s""sh`, `~/.s*h` style globs, variables,
+  Windows 8.3 short names); bash commands that walk a parent folder without naming the secret one (`find ~`,
+  `tar ~`, `grep -r ~`, `cp -r ~`); symlinks or junctions that already exist inside the workspace and are read through
+  bash. **Do not use skip mode with your home folder as the workspace.** Add `edit(**/.env)`-style deny rules for
+  anything else.
 - **Opaque bash is denied:** a command whose command word is built at run time, a `$(...)` or backtick command, a
   script file (`sh x.sh`, `bash x.sh`, `./x.sh`) or a command too complex to check is an ask without the flag and a
   **deny** with it (the message says to rerun without the flag to be asked).
