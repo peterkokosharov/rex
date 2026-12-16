@@ -36,3 +36,11 @@ Python stdlib server + plain JS + CSS, no Node, no framework; one CSS file with 
 Sources: owner screenshot of GitHub Copilot cloud session page, 2026-12-16; owner messages 2026-12-16
 ("otkradni idejata za design-a na rex-web ... taka trjabva da izglezda"; "za da mogat sft dev da se orientirat,
 da im e rodno, poznato").
+
+## Addendum 2026-12-16 (second screenshot): mode menu
+The mode dropdown in the steering box opens a small menu titled "Mode":
+- Interactive - step-by-step collaboration (default, check mark);
+- Plan - plan first, execute when ready;
+- Autopilot - end-to-end execution without interruption;
+and below a separator "Tool permissions: Assisted >" (sub-menu for how tool calls are approved).
+Under each answer: thumbs up / thumbs down. rex maps these to its own modes (ask / plan / auto; permission levels).
