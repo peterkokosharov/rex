@@ -24,9 +24,12 @@ ever go down). Lower a number in the same commit that shrinks the code; never ra
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "tools"))
+import line_report  # noqa: E402  (target-layer mapping and line counts: python tools/line_report.py)
 SCANNED = ("ai_runtime_rex", "runtime")
 
 # Ratchets in code lines, measured 2026-11-29 (rexlib step S0). ai-rex: the design's 4 472 minus runtime/embed.py
@@ -168,3 +171,23 @@ def test_counter_and_classifier():
     assert part_of("ai_runtime_rex/appkit/turns.py") == "appkit"
     assert part_of("ai_runtime_rex/extras/rex.py") == "extras"
     assert part_of("ai_runtime_rex/core/new_thing.py") is None
+
+
+# Per-package budgets of the layering refactor (spec 0.1; same code-line count as above). They start at today's
+# numbers; later steps lower them as code is removed (never raise one). Targets of the spec: rex_rt 6k, rex_cli 2.5k,
+# rex_acp 1.2k, rex_tools 9k (spec counts physical lines; these count code lines, so they sit lower).
+PACKAGE_BUDGET = {"rexlib": 5756, "rex_mcp": 481, "rex_acp": 919, "rex_tools": 7527, "rex_rt": 8348,
+                  "rex_extras": 1180, "rex_appkit": 861, "rex_cli": 3223, "rex_tui": 757, "rex_web": 1552,
+                  "rex_gui": 0}
+
+
+def test_package_budgets_only_go_down(capsys):
+    counts = line_report.lines_per_layer(ROOT)
+    with capsys.disabled():
+        print("\n" + line_report.report(ROOT))  # visible with -s
+    assert set(counts) <= set(PACKAGE_BUDGET), f"unmapped files: {sorted(set(counts) - set(PACKAGE_BUDGET))}"
+    for pkg, budget in PACKAGE_BUDGET.items():
+        lines = counts.get(pkg, 0)
+        assert lines <= budget, f"{pkg}: {lines} code lines > budget {budget}; remove code, never raise the budget"
+        assert lines > budget - RATCHET_SLACK or budget == 0, (
+            f"{pkg}: {lines} code lines, budget {budget}: lower PACKAGE_BUDGET[{pkg!r}] to {lines}")

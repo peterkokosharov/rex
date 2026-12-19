@@ -20,6 +20,8 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "tools"))
+import line_report  # noqa: E402  (layer table and file mapping, shared with the budget test)
 PKG = ROOT / "ai_runtime_rex"
 ENGINE = PKG / "core"
 FIRST_PARTY = {"ai_runtime_rex", "runtime", "kikolib", "guard", "rexlib"}
@@ -284,3 +286,190 @@ def test_engine_package_never_imports_the_cli_app():
     hits = [f"{_dotted(p)}:{line}" for p in _modules(PKG) for name, line in _imports(p)
             if name == "runtime" or name.startswith("runtime.")]
     assert not hits, "ai_runtime_rex must not import the CLI app package runtime:\n" + "\n".join(hits)
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Target layers (layering spec step 2). Rank table and today's file -> layer mapping live in tools/line_report.py.
+# A module may import the standard library, a lower-rank layer and its own layer; layers of the same rank (rex_mcp,
+# rex_acp, rex_tools; rex_cli, rex_tui, rex_web, rex_gui) never import each other. Function-local imports count.
+# ---------------------------------------------------------------------------------------------------------------
+
+def _exists(path: Path, want_dir: bool) -> bool:
+    """Case-exact existence (Windows and macOS file systems ignore case: ``core.Config`` is not ``core/config``)."""
+    if not (path.is_dir() if want_dir else path.is_file()):
+        return False
+    return path.name in {p.name for p in path.parent.iterdir()}
+
+
+def _file_of(mod: str) -> str | None:
+    """Repo-relative path of the first-party module ``mod`` (longest existing prefix), or None if not first-party."""
+    parts = mod.split(".")
+    if parts[0] == "rexlib":
+        parts = ["rexlib", "rexlib", *parts[1:]]
+    while parts:
+        base = "/".join(parts)
+        if _exists(ROOT / (base + ".py"), False):
+            return base + ".py"
+        if _exists(ROOT / base, True):
+            return base + "/__init__.py"
+        parts.pop()
+    return None
+
+
+def _import_targets(path: Path) -> list[tuple[str, int]]:
+    """(module, line) of each import with the implicit parent dropped: ``from a import b`` where a.b is a module
+    counts as a.b only (the shared AST scan ``_imports`` reports both)."""
+    found = list(_imports(path))
+    return [(m, ln) for m, ln in found if not any(m2.startswith(m + ".") and l2 == ln for m2, l2 in found)]
+
+
+def layer_edges() -> dict[tuple[str, str], list[str]]:
+    """("src_layer -> dst_layer") for every first-party import that goes outside its own layer -> places."""
+    edges: dict[tuple[str, str], list[str]] = {}
+    for rel, path in line_report.production_files(ROOT):
+        src = line_report.layer_of(rel)
+        for mod, line in _import_targets(path):
+            target = _file_of(mod)
+            dst = line_report.layer_of(target) if target else None
+            if src and dst and src != dst:
+                edges.setdefault((src, dst), []).append(f"{rel}:{line} -> {mod}")
+    return edges
+
+
+def goes_up(src: str, dst: str) -> bool:
+    return line_report.LAYER_RANK[dst] >= line_report.LAYER_RANK[src]
+
+
+# (importing layer, imported layer) -> (imports allowed, why). The list may only shrink: a fixed edge must go.
+RANK_ALLOWED: dict[tuple[str, str], tuple[int, str]] = {
+    ("rex_acp", "rex_rt"): (7, "ACP server and the JSONL bridge drive the agent loop and Config directly (steps 7-9 put them behind Session)"),
+    ("rex_cli", "rex_tui"): (4, "launch.py (the `rex` command) starts the TUI and shows its help text/sysinfo (step 10-11b: launcher stays, TUI behind a function)"),
+    ("rex_cli", "rex_web"): (1, "launch.py starts the web front-end in-process (step 11b: start it as a child)"),
+    ("rex_rt", "rex_cli"): (2, "core/__init__ imports the REPL package; mcp_tool imports mcp.cliconfig (step 12 cuts both)"),
+    ("rex_tools", "rex_rt"): (20, "guard/permissions/tools read core.config, logging and the _shim (step 6: tools take options, not Config)"),
+    ("rex_tui", "rex_cli"): (7, "TUI uses launch.py and paths.py of the `rex` launcher (step 10 moves paths to rex_appkit)"),
+    ("rex_web", "rex_cli"): (2, "web config/rexproc import cli.paths (install paths; step 10 moves them to rex_appkit)"),
+}
+
+
+def _rank_violations() -> dict[tuple[str, str], list[str]]:
+    return {e: v for e, v in layer_edges().items() if goes_up(*e)}
+
+
+def test_no_import_goes_up_a_rank():
+    problems = [f"{e}: {len(v)} found, {RANK_ALLOWED.get(e, (0,))[0]} allowed: {v[:3]}"
+                for e, v in sorted(_rank_violations().items()) if len(v) > RANK_ALLOWED.get(e, (0,))[0]]
+    assert not problems, "imports that go up (or sideways) in the layer ranks:\n" + "\n".join(problems)
+
+
+def test_rank_allow_list_has_no_stale_entries():
+    found = _rank_violations()
+    stale = [f"{e}: allows {n}, found {len(found.get(e, []))}" for e, (n, _) in RANK_ALLOWED.items()
+             if len(found.get(e, [])) < n]
+    assert not stale, "edge fixed: lower or delete these RANK_ALLOWED entries:\n" + "\n".join(stale)
+
+
+# Stdlib rule: production code imports the standard library, first-party packages and declared dependencies only.
+FIRST_PARTY_ROOTS = {"ai_runtime_rex", "runtime", "lib_runtime_rex", "rexlib"}
+# Declared in pyproject.toml (dependencies): third-party root -> layers that may use it.
+DECLARED_DEPS = {"kikolib": {"rex_rt", "rex_extras", "rex_appkit", "rex_cli", "rex_tui", "rex_web"},  # until step 13
+                 "py_vision_free": {"rex_tui"}}
+# (layer, third-party root) -> (imports allowed, why): optional or soon-to-go uses. May only shrink.
+THIRD_PARTY_ALLOWED: dict[tuple[str, str], tuple[int, str]] = {
+    ("rex_tools", "kikolib"): (2, "web fetch/search use kikolib.http (step 6/13: pass an http function in)"),
+    ("rex_tools", "redis"): (1, "guard sandbox talks to Redis in a lazy import, only in the container (step 6)"),
+    ("rex_cli", "pyreadline3"): (1, "optional Windows readline, imported in a try block"),
+}
+
+
+def third_party_imports() -> dict[tuple[str, str], list[str]]:
+    found: dict[tuple[str, str], list[str]] = {}
+    for rel, path in line_report.production_files(ROOT):
+        layer = line_report.layer_of(rel) or "?"
+        for mod, line in _import_targets(path):
+            top = mod.split(".")[0]
+            if top and top not in sys.stdlib_module_names and top not in FIRST_PARTY_ROOTS:
+                if layer not in DECLARED_DEPS.get(top, ()):
+                    found.setdefault((layer, top), []).append(f"{rel}:{line} -> {mod}")
+    return found
+
+
+def test_production_imports_only_stdlib_first_party_and_declared_dependencies():
+    found = third_party_imports()
+    problems = [f"{k}: {len(v)} found, {THIRD_PARTY_ALLOWED.get(k, (0,))[0]} allowed: {v[:3]}"
+                for k, v in sorted(found.items()) if len(v) > THIRD_PARTY_ALLOWED.get(k, (0,))[0]]
+    stale = [f"{k}: allows {n}, found {len(found.get(k, []))}" for k, (n, _) in THIRD_PARTY_ALLOWED.items()
+             if len(found.get(k, [])) < n]
+    assert not problems, "third-party imports:\n" + "\n".join(problems)
+    assert not stale, "import fixed: lower or delete THIRD_PARTY_ALLOWED entries:\n" + "\n".join(stale)
+
+
+# Front-end rule (lenient now, strict at step 11b): a front-end reaches the engine only through its public surface.
+FRONT_ENDS = {"rex_cli", "rex_tui", "rex_web", "rex_gui"}
+ENGINE_LAYERS = {"rex_mcp", "rex_acp", "rex_tools", "rex_rt", "rex_extras"}
+PUBLIC_SURFACE = ("ai_runtime_rex", "ai_runtime_rex.api", "ai_runtime_rex.runtime.embed")  # facades of rex_rt
+PUBLIC_PACKAGES = ("lib_runtime_rex",)  # the lib-rex facade, with its submodules
+# (front-end layer, engine module) -> (imports allowed, why). May only shrink; rex_tui, rex_web and rex_gui take none.
+FRONT_END_ALLOWED: dict[tuple[str, str], tuple[int, str]] = {
+    ("rex_cli", "ai_runtime_rex.core"): (7, "Config, cli and package-level names of the engine; step 10 puts the REPL on rex_rt.Session"),
+    ("rex_cli", "ai_runtime_rex.core.acp"): (2, "ACP server start for `--acp`; step 10 puts the REPL on rex_rt.Session"),
+    ("rex_cli", "ai_runtime_rex.core.agent"): (11, "line REPL builds and drives the agent loop and gate directly; step 10 puts the REPL on rex_rt.Session"),
+    ("rex_cli", "ai_runtime_rex.core.cli"): (3, "REPL pieces (render, parser) of the old core/cli; step 10 puts the REPL on rex_rt.Session"),
+    ("rex_cli", "ai_runtime_rex.core.config"): (6, "settings and paths for the REPL, setup and one-shot; step 10 puts the REPL on rex_rt.Session"),
+    ("rex_cli", "ai_runtime_rex.core.guard"): (5, "sandbox choice in the REPL and one-shot; step 10 puts the REPL on rex_rt.Session"),
+    ("rex_cli", "ai_runtime_rex.core.hooks"): (1, "REPL hook listing; step 10 puts the REPL on rex_rt.Session"),
+    ("rex_cli", "ai_runtime_rex.core.llm"): (5, "REPL model registry and client; step 10 puts the REPL on rex_rt.Session"),
+    ("rex_cli", "ai_runtime_rex.core.permissions"): (13, "REPL permission prompts, rules, allow buffer; step 10 puts the REPL on rex_rt.Session"),
+    ("rex_cli", "ai_runtime_rex.core.profiles"): (1, "profile CLI sub-command; step 10 puts the REPL on rex_rt.Session"),
+    ("rex_cli", "ai_runtime_rex.core.session"): (2, "session store for --continue; step 10 puts the REPL on rex_rt.Session"),
+    ("rex_cli", "ai_runtime_rex.core.skills"): (1, "skills CLI sub-command; step 10 puts the REPL on rex_rt.Session"),
+    ("rex_cli", "ai_runtime_rex.core.tools"): (11, "REPL builds the tool list; step 10 puts the REPL on rex_rt.Session"),
+    ("rex_cli", "ai_runtime_rex.core.trust"): (1, "folder trust prompt; step 10 puts the REPL on rex_rt.Session"),
+    ("rex_cli", "ai_runtime_rex.extras.orchestrator"): (1, "REPL orchestrator command; step 10 puts the REPL on rex_rt.Session"),
+    ("rex_cli", "ai_runtime_rex.runtime.envconfig"): (1, "AI_REX_* env parsing; step 10 puts the REPL on rex_rt.Session"),
+    ("rex_cli", "ai_runtime_rex.runtime.providers"): (1, "backend choice; step 10 puts the REPL on rex_rt.Session"),
+    ("rex_cli", "ai_runtime_rex.runtime.rexconfig"): (5, "rex.config reading; step 10 puts the REPL on rex_rt.Session"),
+}
+
+
+def front_end_reach() -> dict[tuple[str, str], list[str]]:
+    found: dict[tuple[str, str], list[str]] = {}
+    for rel, path in line_report.production_files(ROOT):
+        if line_report.layer_of(rel) not in FRONT_ENDS:
+            continue
+        for mod, line in _import_targets(path):
+            target = _file_of(mod)
+            if not target or line_report.layer_of(target) not in ENGINE_LAYERS or _under(mod, *PUBLIC_PACKAGES):
+                continue
+            dotted = target.removesuffix(".py").removesuffix("/__init__").replace("/", ".")
+            if dotted in PUBLIC_SURFACE:
+                continue
+            key = (line_report.layer_of(rel), ".".join(dotted.split(".")[:3]))
+            found.setdefault(key, []).append(f"{rel}:{line} -> {mod}")
+    return found
+
+
+def test_front_ends_reach_into_the_engine_only_as_listed():
+    found = front_end_reach()
+    problems = [f"{k}: {len(v)} found, {FRONT_END_ALLOWED.get(k, (0,))[0]} allowed: {v[:3]}"
+                for k, v in sorted(found.items()) if len(v) > FRONT_END_ALLOWED.get(k, (0,))[0]]
+    stale = [f"{k}: allows {n}, found {len(found.get(k, []))}" for k, (n, _) in FRONT_END_ALLOWED.items()
+             if len(found.get(k, [])) < n]
+    assert not problems, "front-end imports of engine internals:\n" + "\n".join(problems)
+    assert not stale, "import fixed: lower or delete FRONT_END_ALLOWED entries:\n" + "\n".join(stale)
+    assert not {k for k in FRONT_END_ALLOWED if k[0] != "rex_cli"}, "only rex_cli may be allow-listed"
+
+
+def test_every_production_file_maps_to_a_layer():
+    unmapped = [rel for rel, _ in line_report.production_files(ROOT) if line_report.layer_of(rel) is None]
+    assert not unmapped, "add these files to PREFIX_LAYER in tools/line_report.py:\n" + "\n".join(unmapped)
+
+
+def test_rank_scanner_catches_planted_imports(tmp_path, monkeypatch):
+    """A planted upward import and a planted third-party import in function-local position are both seen."""
+    monkeypatch.setattr(sys.modules[__name__], "ROOT", tmp_path)  # _imports names modules relative to ROOT
+    bad = tmp_path / "bad.py"
+    bad.write_text("def f():\n    import requests\n    from ai_runtime_rex.core.agent import loop\n")
+    assert {m for m, _ in _import_targets(bad)} == {"requests", "ai_runtime_rex.core.agent"}
+    assert goes_up("rex_tools", "rex_rt") and goes_up("rex_mcp", "rex_tools") and not goes_up("rex_rt", "rexlib")
+    assert goes_up("rexlib", "rex_mcp") and not goes_up("rex_appkit", "rex_rt") and goes_up("rex_tui", "rex_web")
