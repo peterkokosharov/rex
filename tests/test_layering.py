@@ -278,3 +278,10 @@ def test_web_rule(mod, hit):
 
 def test_web_rule_takes_no_allowances():
     assert not any(k[0].startswith("web-") or k[1].startswith("ai_runtime_rex/web/") for k in ALLOWED)
+
+
+def test_engine_package_never_imports_the_cli_app():
+    """Step 1a: nothing under ai_runtime_rex (lazy imports included) imports the top-level ``runtime`` package."""
+    hits = [f"{_dotted(p)}:{line}" for p in _modules(PKG) for name, line in _imports(p)
+            if name == "runtime" or name.startswith("runtime.")]
+    assert not hits, "ai_runtime_rex must not import the CLI app package runtime:\n" + "\n".join(hits)

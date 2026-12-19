@@ -23,6 +23,7 @@ from typing import Any, Optional
 from urllib.parse import urlsplit
 
 import ai_runtime_rex.core as runtimelib
+from ai_runtime_rex.rt.banner import needs_ascii, startup_banner
 from ai_runtime_rex.core.permissions import skip
 from ai_runtime_rex.core import Config, get_config
 from ai_runtime_rex.core.agent.cli_hints import unknown_option_error
@@ -66,9 +67,7 @@ from runtime.repl_helpers import (
     completer,
     forced_text,
     looks_like_launch_line,
-    needs_ascii,
     one_shot_asker,
-    startup_banner,
 )
 from runtime.setup import (
     CONTEXT_ENV,

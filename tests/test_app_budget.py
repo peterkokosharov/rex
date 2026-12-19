@@ -36,7 +36,7 @@ SCANNED = ("ai_runtime_rex", "runtime")
 # helpers into core.session; 4010 after the secret masking moved to ai_runtime_rex.textmask; 4008 after apply_permission_store moved
 # to core.permissions.store for --dangerously-skip-permissions). Target ai-rex
 # <= 1000 (step S17).
-BUDGET = {"ai-rex": 4008, "extras": 1182}
+BUDGET = {"ai-rex": 3987, "extras": 1182}
 CAP = {"rex": 1000}
 TARGET_AI_REX = 1000
 SHIM_MAX = 15
