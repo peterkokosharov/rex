@@ -1,6 +1,6 @@
 <!--
 Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-LLM: nvidia nemotron ultra
+LLM: nvidia nemotron ultra, claude-sonnet-5-5
 Licensed under MIT License
 -->
 
@@ -10,14 +10,14 @@ Licensed under MIT License
 > code disagree, the code wins. Section 10 lists what exists. Differences that matter most:
 >
 > - **Permissions (section 5)** are not the `ALLOW/DENY/ASK` policy class described there. The gate in
->   `runtimelib/agent/gate.py` uses configurable `allow` / `ask` / `deny` rules (`runtimelib/permissions/rules.py`,
+>   `ai_runtime_rex/core/agent/gate.py` uses configurable `allow` / `ask` / `deny` rules (`ai_runtime_rex/core/permissions/rules.py`,
 >   config key `permissions`), a mode (`permissions.mode`: `guard`, `sandbox`, `local`) and optional
->   `pre_tool` / `post_tool` hook commands (`runtimelib/hooks/commands.py`). Precedence: deny rule, hook deny,
+>   `pre_tool` / `post_tool` hook commands (`ai_runtime_rex/core/hooks/commands.py`). Precedence: deny rule, hook deny,
 >   ask, allow. Front-ends answer asks over the JSONL bridge (`permission` / `permission_reply`).
 > - **Tools:** `fileops`, `edit` (read-before-edit, returns a unified diff), `bash`, `git` (no `push`), `websearch`,
 >   `webfetch` (host-side, SSRF-checked), `render_diagram` (Mermaid via merman-cli), `load_skill` /
 >   `read_skill_file`, `task`, plus MCP tools (`mcp.servers`, stdio client).
-> - **Sessions (section 6):** `SessionStore` in `runtimelib/session/` writes one `<id>.jsonl` per session under
+> - **Sessions (section 6):** `SessionStore` in `ai_runtime_rex/core/session/` writes one `<id>.jsonl` per session under
 >   `session.dir` (default `~/.config/ai-rex/sessions`). It is not yet wired into the REPL or the JSONL bridge
 >   (resume/continue is open).
 > - **Context:** the estimate counts system prompt, tool schemas and messages; one warning at
@@ -499,20 +499,20 @@ NVIDIA_API_KEY=...
 
 | Component | Status | Location |
 |-----------|--------|----------|
-| CLI (REPL, one-shot, `--jsonl`, `--acp`) | Done | `runtime/`, `runtimelib/cli/`, `runtimelib/acp/` |
-| Config (YAML, `.env`, keystore) | Done | `runtimelib/config/` |
-| LLM client (streaming, tool calls), model registry | Done | `runtimelib/llm/` |
-| Agent loop (ReAct, context warning, auto-compact) | Done | `runtimelib/agent/` |
-| Tools: fileops, edit, bash, git, websearch, webfetch, render_diagram, skills | Done | `runtimelib/tools/` |
-| MCP stdio client | Done | `runtimelib/mcp/`, `runtimelib/tools/mcp_tool.py` |
-| Permission rules, gate, hook commands | Done | `runtimelib/permissions/`, `runtimelib/agent/gate.py`, `runtimelib/hooks/` |
-| Standing instructions (`AGENTS.md`), trust switch | Done | `runtimelib/agent/instructions.py`, `runtimelib/trust.py` |
-| Skills (`SKILL.md`) | Done | `runtimelib/skills/` |
-| Docker guard client and image | Done | `runtimelib/guard/`, `guard/`, `Dockerfile` |
+| CLI (REPL, one-shot, `--jsonl`, `--acp`) | Done | `runtime/`, `ai_runtime_rex/core/cli/`, `ai_runtime_rex/core/acp/` |
+| Config (YAML, `.env`, keystore) | Done | `ai_runtime_rex/core/config/` |
+| LLM client (streaming, tool calls), model registry | Done | `ai_runtime_rex/core/llm/` |
+| Agent loop (ReAct, context warning, auto-compact) | Done | `ai_runtime_rex/core/agent/` |
+| Tools: fileops, edit, bash, git, websearch, webfetch, render_diagram, skills | Done | `ai_runtime_rex/core/tools/` |
+| MCP stdio client | Done | `ai_runtime_rex/core/mcp/`, `ai_runtime_rex/core/tools/mcp_tool.py` |
+| Permission rules, gate, hook commands | Done | `ai_runtime_rex/core/permissions/`, `ai_runtime_rex/core/agent/gate.py`, `ai_runtime_rex/core/hooks/` |
+| Standing instructions (`AGENTS.md`), trust switch | Done | `ai_runtime_rex/core/agent/instructions.py`, `ai_runtime_rex/core/trust.py` |
+| Skills (`SKILL.md`) | Done | `ai_runtime_rex/core/skills/` |
+| Docker guard client and image | Done | `ai_runtime_rex/core/guard/`, `guard/`, `Dockerfile` |
 | Claude CLI gateway with tool calling | Done | `scripts/claude_cli_gateway.py` |
-| Session store (JSONL) | Library done, not wired to the front-ends | `runtimelib/session/` |
-| SandboxManager (worktrees, merge lock) | Code exists, no acceptance test | `runtimelib/guard/sandbox.py` |
-| REX API class | Skeleton: `task` tool does not spawn | `runtimelib/rex.py`, `runtimelib/tools/taskspawn.py` |
+| Session store (JSONL) | Library done, not wired to the front-ends | `ai_runtime_rex/core/session/` |
+| SandboxManager (worktrees, merge lock) | Code exists, no acceptance test | `ai_runtime_rex/core/guard/sandbox.py` |
+| REX API class | Skeleton: `task` tool does not spawn | `ai_runtime_rex/core/rex.py`, `ai_runtime_rex/core/tools/taskspawn.py` |
 | Per-role guard profiles | Not done | - |
 
 Open work is tracked in `docs/plans/`.

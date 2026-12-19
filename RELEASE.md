@@ -1,6 +1,6 @@
 <!--
 Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-LLM: nvidia nemotron ultra
+LLM: nvidia nemotron ultra, claude-sonnet-5-5
 Licensed under MIT License
 -->
 
@@ -55,7 +55,7 @@ Behaviour changes (cleanup step 5, 2026-11-29):
 - Claude Code CLI gateway: tool calling emulated, clear 502/504 reasons, one retry.
 - Per-session store, AGENTS.md standing instructions, trust-gated project skills, render_diagram.
 - Guard Docker image fixed (ai-rex-guard, Python 3.12).
-- Single version source (pyproject.toml and runtimelib must match).
+- Single version source (pyproject.toml and ai_runtime_rex/__init__.py must match).
 - Docs consolidated under docs/ (docs/INDEX.md).
 - CI: pytest on Linux/macOS/Windows with Python 3.12 and 3.14.
 
@@ -136,7 +136,7 @@ runtime "Fix the login bug in auth.py"
 
 ### Tool Provider Mode (orchestrator)
 ```python
-from runtimelib import REX, AgentRole
+from ai_runtime_rex.extras.rex import REX, AgentRole
 
 rex = REX()
 
@@ -296,7 +296,7 @@ pytest tests/test_security.py -v
 
 ```
 runtime-ai/
-├── runtimelib/                 # Core library
+├── ai_runtime_rex/core/        # Core library
 │   ├── cli/                    # CLI framework
 │   ├── config/                 # Config system
 │   ├── llm/                    # LiteLLM client

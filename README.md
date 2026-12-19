@@ -1,6 +1,6 @@
 <!--
 Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-LLM: nvidia nemotron ultra, claude-opus-5-5
+LLM: nvidia nemotron ultra, claude-opus-5-5, claude-sonnet-5-5
 Licensed under MIT License
 -->
 
@@ -204,8 +204,6 @@ ai_runtime_rex/       the package (one version source: ai_runtime_rex/__init__.p
                       rex.py legacy REX facade, permissions/ old role-based permission system)
 runtime/              the command-line app (`python -m runtime` = `ai-rex`); kept as a stable module name
                       (__main__ = main + dispatch + REPL loop; cli_args, setup, repl_commands, repl_helpers, repl_state)
-orchestrator/, runtimelib/, rex_runtime_lib/   deprecated import aliases (warn once) for
-                      ai_runtime_rex.extras.orchestrator, ai_runtime_rex.core, ai_runtime_rex.runtime.embed
 guard/                code that runs inside the Docker guard container (Dockerfile at the repo root)
 native/               optional C++ helper (ctypes) with a pure-Python fallback; not needed to run (native/README.md)
 packaging/            Debian and Windows zip builds (packaging/vendor/pkgkit: pinned zip builder)

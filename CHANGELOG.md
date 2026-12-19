@@ -8,6 +8,8 @@ Licensed under MIT License
 
 ## Unreleased
 
+Removed the deprecated alias packages runtimelib, orchestrator, rex_runtime_lib; import ai_runtime_rex.core / ai_runtime_rex.extras.orchestrator / ai_runtime_rex.runtime.embed instead.
+
 **rex web review fixes (S5/S6).** The login cookie no longer returns the API token (the page keeps it in sessionStorage);
 permission cards say "sending..." until the server confirms and come back on a failed send; a reload keeps the session
 (no close on page hide, 120 s idle reaper); Enter in the `rex web` console prints a fresh start link; Enter sends and

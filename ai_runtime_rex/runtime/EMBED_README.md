@@ -1,13 +1,13 @@
 <!-- SPDX-License-Identifier: MIT -->
 <!-- Author: Peter Kokosharov <peter.kokosharov@gmail.com> -->
-<!-- AI models: claude-opus-4-8 -->
+<!-- AI models: claude-opus-4-8, claude-sonnet-5-5 -->
 
-# rex_runtime_lib
+# ai_runtime_rex.runtime.embed
 
-A thin, importable facade over the rex `runtimelib` agent. One clean entry point to run an agent **in-process**:
+A thin, importable facade over the rex `ai_runtime_rex.core` agent. One clean entry point to run an agent **in-process**:
 create a session, send a user message, and iterate the streamed tokens and tool events. Plus a one-call launcher
 for the existing ACP server (for IDEs), and a bridge so the model endpoint can be an in-process kiko gateway (or
-any OpenAI-compatible endpoint). No agent logic is added; it is wiring over `runtimelib`.
+any OpenAI-compatible endpoint). No agent logic is added; it is wiring over `ai_runtime_rex.core`.
 
 ## Public API
 
@@ -29,7 +29,7 @@ any OpenAI-compatible endpoint). No agent logic is added; it is wiring over `run
 ## Usage
 
 ```python
-from rex_runtime_lib import Session, llm_from_gateway
+from ai_runtime_rex.runtime.embed import Session, llm_from_gateway
 from kiko_runtime_lib import Gateway
 
 kiko = Gateway.from_config(models={"gpt-4.1": "openai/gpt-4.1"})     # in-process model gateway
@@ -41,13 +41,13 @@ for event in session.stream("and now count to three"):
 
 ## Composition
 
-`rex_runtime_lib` (agent) -> `kiko_runtime_lib` (model gateway) -> provider adapters (OpenAI, Anthropic), all
+`ai_runtime_rex.runtime.embed` (agent) -> `kiko_runtime_lib` (model gateway) -> provider adapters (OpenAI, Anthropic), all
 in one process. `GatewayLLM` is the seam: `AgentLoop` only ever calls `llm_client.chat_completion(...)`, and
 `GatewayLLM` serves that from `Gateway.chat(body)`. Point `endpoint=` at an HTTP URL instead for any
 OpenAI-compatible server.
 
 ## Tests
 
-`tests/test_rex_runtime_lib.py` (runs with the normal rex suite, `pytest` in `.venv-test`). It uses a fake
+`tests/test_embed_session.py` (runs with the normal rex suite, `pytest` in `.venv-test`). It uses a fake
 in-process gateway callable to check `send`, `stream` (tokens + final), the `GatewayLLM` bridge, and that
 `serve_acp` starts and returns cleanly on stdin EOF.
