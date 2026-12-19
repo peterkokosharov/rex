@@ -31,6 +31,8 @@ from rexlib import GatewayConfig, Tool, ToolCall, ToolPolicy
 from rexlib.cli import CliOptions, paste_input
 from rexlib.gateway import PRESETS
 
+from ai_runtime_rex.appkit.backend import product_name
+
 GATEWAY_ENV = "AI_REX_GATEWAY"
 BUILT_IN = Path(__file__).with_name("gateway.toml")
 BUILT_IN_KEYED = Path(__file__).with_name("gateway-key.toml")  # the same, every model with key_env = KIKO_API_KEY
@@ -116,10 +118,21 @@ def _vt_terminal() -> bool:
     return os.name != "nt" or bool(os.environ.get("WT_SESSION") or os.environ.get("TERM"))
 
 
-def options(workspace: Path | None = None, gate: Any = None, tools: Any = None) -> CliOptions:
+def first_base_url(config: GatewayConfig) -> str:
+    """The base URL of the first class's primary model (the start target), or ''."""
+    classes = list(config.classes.values())
+    first = classes[0].models[0] if classes and classes[0].models else next(iter(config.models), "")
+    model = config.models.get(first)
+    return (model.base_url or "") if model is not None else ""
+
+
+def options(workspace: Path | None = None, gate: Any = None, tools: Any = None, base_url: str = "") -> CliOptions:
+    """The prompt options. With a ``base_url`` the prompt label follows the backend: ``ai-rex> `` with an external
+    kiko, else ``rex> ``."""
     cwd = workspace or Path.cwd()
+    name = product_name(base_url) if base_url else "rex"
     return CliOptions(policy=rex_policy(cwd, gate, tools), outward=OUTWARD,
-                      system=SYSTEM.format(cwd=cwd, os=sys.platform), prompt="rex> ", input_fn=partial(paste_input, vt=_vt_terminal()))  # a paste is one prompt
+                      system=SYSTEM.format(cwd=cwd, os=sys.platform), prompt=f"{name}> ", input_fn=partial(paste_input, vt=_vt_terminal()))  # a paste is one prompt
 
 
 def banner(config: GatewayConfig, workspace: Path | None = None) -> str:
@@ -137,4 +150,6 @@ def banner(config: GatewayConfig, workspace: Path | None = None) -> str:
     backend = next((name for name, p in PRESETS.items() if p.base_url == url), urlsplit(url).netloc or model.provider)
     head = startup_banner(ai_runtime_rex.__version__, clean(first), clean(backend), workspace or Path.cwd(),
                           ascii_only=needs_ascii(sys.stdout))
+    name = product_name(url)  # the same rule as the prompt label: ai-rex with an external kiko, else rex
+    head = head.replace(f"rex {ai_runtime_rex.__version__}", f"{name} {ai_runtime_rex.__version__}", 1)
     return f"{head}\n{TOOLS_LINE}"

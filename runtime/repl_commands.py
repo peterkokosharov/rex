@@ -341,10 +341,9 @@ def _cmd_doctor(config: Config, args: dict[str, Any]) -> int:
     except Exception:
         print("✗ Docker: not installed")
     kiko_db = Path.home() / ".kiko" / "kiko.db"
-    if kiko_db.exists():
-        print(f"✓ kiko.db: {kiko_db}")
-    else:
-        print(f"✗ kiko.db: not found ({kiko_db})")
+    print(f"✓ kiko.db: {kiko_db}" if kiko_db.exists() else f"✗ kiko.db: not found ({kiko_db})")
+    from ai_runtime_rex.cli import launch
+    print("modes:", *launch.mode_lines(launch.look()), sep="\n")
     return 0
 
 

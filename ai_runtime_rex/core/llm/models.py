@@ -73,6 +73,7 @@ class ModelRegistry:
                                    ("haiku-5-5", "Haiku 5.5", False), ("fable-5-2", "Fable 5.2", True)):
             for model in _current_models(slug, label, one_m):
                 self.register(model)
+        self._register_nvidia()
 
     def _register_defaults(self) -> None:
         """Register known models with kiko.db classification."""
@@ -364,6 +365,18 @@ class ModelRegistry:
 
         for model in defaults:
             self.register(model)
+
+    def _register_nvidia(self) -> None:
+        """NVIDIA-hosted models; context windows as the provider states them (tokens)."""
+        for mid, name, window, aliases in (
+            ("nvidia/nvidia/nemotron-3-ultra-550b-a55b", "Nemotron 3 Ultra", 1_000_000, ["nemotron-ultra"]),
+            ("nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b", "Nemotron 3.5 Super VL", 1_048_576, ["nemotron-super"]),
+            ("nvidia/nvidia/nemotron-3.5-lightning-30b-a3b", "Nemotron 3.5 Lightning", 262_144, ["nemotron-lightning"]),
+            ("nvidia/mistralai/mistral-large-4-1t-a52b", "Mistral Large 4", 1_000_000, []),
+        ):
+            self.register(ModelInfo(id=mid, name=name, provider="nvidia", model_class=ModelClass.AGENT,
+                                    max_input_tokens=window, max_output_tokens=8192, supports_tools=True,
+                                    aliases=aliases))
 
     def register(self, model: ModelInfo) -> None:
         """Register a model."""

@@ -15,6 +15,15 @@ Shift+Enter is a new line; one round Send/Stop button inside the prompt box (Esc
 open); tool rows appear in event order and show `fileops read notes.txt`; a missing docker/podman gives one clear line
 and a start warning; a reloaded page gets the live state (running / busy) from the server and the turns as events; the page icon is now our own T-rex (`scripts/make_web_icon.py`, stdlib only).
 
+**`rex rt` fixes and `rex cli` back.** `-o FILE` keeps the text of an answer cut off at the output limit and says
+"output truncated" on stderr; the context windows of the nemotron and mistral-large-4 models are built in, `--context N`
+overrides any window, and a one-shot run notes an unknown window before compacting; a bare `-` or an unknown option
+fails with exit 2 and a did-you-mean hint. `rex cli` (the terminal UI) starts again (reopened 2026-12-13) and now has a chat (step C1: the engine runs as a
+`--jsonl` child that dies with the window; transcript, prompt, status line, permission box, Esc / Ctrl+C stop);
+it reports a missing terminal or py_vision_free clearly. The whole concept is visible: `rex doctor`, `rex help` and the
+`/doctor` of the ai-rex prompt list rt, cli, wizard, ui, web and doctor; planned modes (`rex wizard`, `ui`, `llmproxy`, `mcp-server`) say
+"not implemented yet" and exit 2; TUI menu items without a function stay selectable and say so in a message box.
+
 **Security manager (SM design steps 1-4).** A tool call is an `Action` checked by `SecurityManager`; bash parts that
 run git outside a local allow-list (push, fetch, pull, send-pack, subtree, remote update, aliases, `git config`) are
 denied by default in every mode, and an opaque command word or script file is never auto-allowed. The opt-in is an

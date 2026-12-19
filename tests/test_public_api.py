@@ -33,7 +33,7 @@ AGENT_EVENT_FIELDS = ["kind", "text", "name", "args", "result", "data"]  # TUI p
 CLI_FLAGS = {
     "-h", "--help", "--version", "--config", "--backend", "--show-config", "--env-file", "-m", "--model", "-i",
     "--input", "-f", "--input-file", "-o", "--output", "--append", "-p", "--port", "--base-url", "--provider",
-    "--api-key-env", "--system", "--profile", "--max-tokens", "--temperature", "--timeout", "--no-tools",
+    "--api-key-env", "--system", "--profile", "--context", "--max-tokens", "--temperature", "--timeout", "--no-tools",
     "--session", "--continue", "--non-interactive", "--cwd", "--workspace", "--stream", "--log-file",
     "--log-format", "--json", "--jsonl", "--acp", "--dangerously-skip-permissions", "--no-stream", "-v", "-q", "--mcp-config", "--mcp", "--no-mcp",
     "--mcp-allow", "--mcp-trust-readonly", "--shell", "--allow-buffer", "--allow-buffer-list",
@@ -49,7 +49,8 @@ REX_CONFIG = {
     "BACKEND_KEYS": ("provider", "base_url", "model", "api_key_env", "timeout", "max_tokens", "context_window"),
     "SECTION_KEYS": {"backend": ("default",), "tools": ("shell", "shell_path"),
                      "permissions": ("allow_buffer_size",),
-                     "agent": ("max_steps", "tool_choice", "offer_tools")},  # step 13 + review fix: deliberate additions
+                     "agent": ("max_steps", "tool_choice", "offer_tools"),  # step 13 + review fix: deliberate additions
+                     "ui": ("language", "theme", "hide_unbuilt", "about_extra")},  # the [ui] section of every front-end
 }
 
 

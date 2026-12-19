@@ -298,6 +298,7 @@ class JsonlBridge:
         text = item.get("text") or item.get("prompt") or item.get("message") or ""
         if not isinstance(text, str) or not text:
             self.emit("error", message="empty chat text")
+            self.emit("final", text="")  # a chat request always ends with ``final`` (clients end the turn on it)
             return
         self.tokens = []
         self._pending_context = None
@@ -308,6 +309,7 @@ class JsonlBridge:
         except Exception as exc:  # protocol must never die on one bad request
             self._pending_context = None
             self.emit("error", message=mask_text(str(exc)))  # provider errors can echo headers
+            self.emit("final", text="")  # the turn is over; ``error`` alone is only a notice
             return
         finally:
             self._busy = False

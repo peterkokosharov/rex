@@ -10,9 +10,62 @@ A Claude Code-like coding agent for any OpenAI-compatible model endpoint (kiko, 
 Python standard library only (plus `kikolib` and `py-vision-free` from PyPI, which every install carries), with tool execution in a Docker guard
 container by default.
 
+## The way you use rex (four steps)
+
+1. **Get rex.** Download it and unpack it into the folder `~/rex` (Windows: `%USERPROFILE%\rex`). Status: works.
+2. **Look at your machine:** `rex auto` (also `rex autodiscovery`) finds out what is on your computer (your tools,
+   Java, Python and editor versions, Sonar, databases, containers and WSL, your language and terminal, and the AI
+   server kiko) and tells you what is missing. It searches your `~/tools` folder first, then `PATH`, the registry and
+   the usual folders, and saves the result to the inventory in rex's state folder. The installer runs it once at
+   the end; `rex sysinfo` is the quick version of the same engine. Status: works (P0 tools; `--all` adds P1).
+3. **Set it up:** `rex wizard` will let you allow or deny rex's tools (bash, file write, git, web fetch, MCP, ...) and
+   install plug-ins through the plug-in host, using what the inventory says is possible.
+   Status: not implemented yet.
+4. **Work.** Use `rex cli` (text window), `rex ui` (desktop window) or `rex web` (in the browser). `rex rt` is the
+   plain prompt, also for scripts. Status: `rex rt` works; `rex cli` works: chat; menus partly not implemented yet; `rex ui` not implemented yet; `rex web`
+   works: the browser UI on 127.0.0.1 (rex web --help).
+
 > **Renamed to `ai-rex`.** The command, package, config dir (`~/.config/ai-rex`) and env prefix (`AI_REX_`) changed
 > to avoid a clash with the Perl tool Rex on Linux. Old names still work as fallbacks. See
 > [docs/RENAME-AI-REX.md](docs/RENAME-AI-REX.md).
+
+## Modes
+
+Every way to get help lists all modes with the same honest status: `rex help` (all modes), `rex help MODE` (one
+mode), the man page [docs/man/rex.1](docs/man/rex.1) (`man ai-rex` on Linux and macOS after `./install.sh`; `man rex` too when no other `rex` page is installed) and, on
+Windows, [docs/WINDOWS.md](docs/WINDOWS.md).
+
+| Mode | What it is | Status | Command |
+|---|---|---|---|
+| rt | the ai-rex engine and its interactive prompt | works | `rex rt [ARGS]` |
+| cli | the terminal UI (chat, menus, panels) | works: chat; menus partly not implemented yet | `rex cli` |
+| autodiscovery | find the tools on this machine and save them (long name: rex autodiscovery) | works: P0 tools (--all adds P1); saves to the inventory | `rex auto (autodiscovery)` |
+| wizard | allow/deny rex tools and install plug-ins via the plug-in host | not implemented yet | `rex wizard` |
+| ui | the desktop window | not implemented yet | `rex ui` |
+| web | the browser UI | works: the browser UI on 127.0.0.1 (rex web --help) | `rex web` |
+| llmproxy | serve rex's models as an OpenAI-compatible endpoint | not implemented yet | `rex llmproxy [--port N] [--host H]` |
+| mcp-server | serve rex's tools to any MCP client | not implemented yet | `rex mcp-server [--port N] [--stdio]` |
+| doctor | which modes work on this machine and why | works | `rex doctor` |
+| sysinfo | quick check of this machine, updates the inventory | works: quick check, updates the inventory | `rex sysinfo [--json]` |
+| help | this text, or the help of one mode | works | `rex help [MODE]` |
+
+## Serving rex to other programs (planned: llmproxy and mcp-server)
+
+Both modes are not built yet; this is what they will do and what you must know. Designs:
+[llmproxy](docs/design/2026-12-13-rex-llmproxy.md), [mcp-server](docs/design/2026-12-13-rex-mcp-server.md).
+
+- **Local use (default).** `rex llmproxy --port 4500` will serve your models on `http://127.0.0.1:4500/v1`; `rex mcp-server
+  --stdio` (or `--port N`) will serve your tools. Both will listen on this computer only and ask for a token. The token will be made
+  on first start and kept in rex's `state/` folder (readable by you only); `rex llmproxy --show-token` will be the one
+  command that prints it. `--no-auth` will switch the token off, and will be accepted ONLY with a local address.
+- **Use from another computer.** `--host 0.0.0.0` (or a network address) will always need the token; the client will send
+  `Authorization: Bearer <token>`. There will be no encryption in rex itself: use an SSH tunnel
+  (`ssh -L 4500:127.0.0.1:4500 host`, and keep rex on 127.0.0.1) or a reverse proxy with TLS.
+- **Risks, in plain words.** Whoever has the token will use your model keys (llmproxy: your money and quota) or your files
+  (mcp-server). Over plain HTTP the token and your prompts can be read on the network. mcp-server will offer read-only
+  file tools by default; writing and running commands will need `--allow-write` / `--allow-shell`, will be refused over a
+  network address, and will still pass rex's own permission rules (a question that rex would ask you will be answered "no").
+  Never share a token in chat or mail; delete the file in `state/` to change it.
 
 ## What works today
 
@@ -129,6 +182,8 @@ starting with `!` runs in the local shell and is never sent to the model.
 | Page | What |
 |---|---|
 | [docs/AI-REX.md](docs/AI-REX.md) | The `ai-rex` command: modes, every flag and variable, exit codes, files it touches, MCP, providers |
+| [docs/WINDOWS.md](docs/WINDOWS.md) | rex on Windows: install, PATH, all modes with status, uninstall |
+| [docs/man/rex.1](docs/man/rex.1) | The man page of `rex` (modes with status, files, environment, exit status) |
 | [docs/CONNECTING-MODELS.md](docs/CONNECTING-MODELS.md) | kiko, LiteLLM, direct providers, `rex.config` |
 | [docs/USAGE.md](docs/USAGE.md) | Install details, REPL, one-shot, guard, diagrams, skills, `AGENTS.md`, config file and permission rules |
 | [docs/PROTOCOLS.md](docs/PROTOCOLS.md) | JSON-lines bridge (`--jsonl`) and ACP (`ai-rex acp`) |
@@ -186,3 +241,7 @@ MIT
 - The `rex` TUI: [docs/design/2026-11-28-rex-tui.md](docs/design/2026-11-28-rex-tui.md)
 - IDE side panels: [docs/TODO-IDE-PANELS.md](docs/TODO-IDE-PANELS.md); browser UI: [docs/TODO-WEB-UI.md](docs/TODO-WEB-UI.md)
 - Independent reviews: [docs/REVIEW-PROCEDURE.md](docs/REVIEW-PROCEDURE.md)
+
+## Settings (rex.config)
+
+One INI file, `rex.config` in the install folder (or `AI_REX_CONFIG`). The same reader serves `rex cli`, later `rex ui` and `rex web`. Besides `[backend]`, `[tools]`, `[permissions]` and `[agent]` there is a `[ui]` section, all keys optional: `language` (default: your detected language), `theme` (`classic`), `hide_unbuilt` (`yes` leaves the "not implemented yet" menu items out; default `no`) and `about_extra` (one line for the About box). The model and backend in the status line come from `[backend]`. Options > Settings in `rex cli` shows these values (editing is not implemented yet). The inventory (`inventory.db`) lives in rex's state folder, never in a repository.

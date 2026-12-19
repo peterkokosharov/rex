@@ -16,7 +16,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 WIN = sys.platform == "win32"
-USAGE = "usage: rex [help | doctor | sysinfo [--json] | rt ARGS | web [OPTIONS] | --version]"
+from ai_runtime_rex.cli.launch import USAGE  # noqa: E402  (one text, no drift)
 
 
 def _env():

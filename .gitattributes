@@ -7,3 +7,6 @@ rex text eol=lf
 *.sh text eol=lf
 *.cmd text eol=crlf
 *.bat text eol=crlf
+
+# inventory (machine-inventory) is a pinned, unmodified copy: LF so the pin in vendor/INVENTORY.PIN holds on every OS.
+vendor/inventory/** text eol=lf

@@ -51,7 +51,7 @@ version = {attr = "ai_runtime_rex.__version__"}
 # this list (tests/test_lib_rex_dist.py), so a new engine package cannot be left out silently.
 packages = [
     "lib_runtime_rex",
-    "ai_runtime_rex", "ai_runtime_rex.core", "ai_runtime_rex.core.acp",
+    "ai_runtime_rex", "ai_runtime_rex.appkit", "ai_runtime_rex.core", "ai_runtime_rex.core.acp",
     "ai_runtime_rex.core.agent", "ai_runtime_rex.core.cli", "ai_runtime_rex.core.config",
     "ai_runtime_rex.core.guard", "ai_runtime_rex.core.hooks", "ai_runtime_rex.core.llm",
     "ai_runtime_rex.core.logging", "ai_runtime_rex.core.mcp", "ai_runtime_rex.core.native",

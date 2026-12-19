@@ -154,7 +154,7 @@ def test_explicit_env_local_tools_enables_skip():
 def test_hook_ask_counts_as_deny_in_skip_mode(tmp_path):
     gate, asker = _gate(tmp_path)
     gate.hooks = SimpleNamespace(mode="", auto_allowed=False,
-                                 run_pre=lambda name, args: SimpleNamespace(decision="ask", denied=False, reason=""))
+                                 run_pre=lambda name, args, caller=None: SimpleNamespace(decision="ask", denied=False, reason=""))
     decision = gate.check("bash", {"command": "ls"})
     assert not decision.allowed and decision.source == "hook" and asker.asked == []
 

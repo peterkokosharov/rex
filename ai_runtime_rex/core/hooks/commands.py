@@ -162,7 +162,6 @@ class CommandHookRunner:
         session: Optional[str] = None,
         mode: Optional[str] = None,
         events: Optional[Mapping[str, Sequence[HookCommand]]] = None,
-        pre_cwd: Optional[str] = None,
     ) -> None:
         self.pre_tool = list(pre_tool)
         self.post_tool = list(post_tool)
@@ -175,7 +174,7 @@ class CommandHookRunner:
         self.mode = mode
         self.auto_allowed = False
         self.pre_env: Optional[Mapping[str, str]] = None  # the whole environment of pre_tool hook processes when set (auto bash: fixed, minimal)
-        self.pre_cwd = pre_cwd  # cwd of pre_tool hook processes when set (outside the workspace); payload cwd stays
+        self.pre_cwd: Optional[str] = None  # cwd of pre_tool hook processes when set (outside the workspace); payload cwd stays
 
     @classmethod
     def from_config(

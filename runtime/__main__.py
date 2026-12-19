@@ -25,6 +25,7 @@ from urllib.parse import urlsplit
 import ai_runtime_rex.core as runtimelib
 from ai_runtime_rex.core.permissions import skip
 from ai_runtime_rex.core import Config, get_config
+from ai_runtime_rex.core.agent.cli_hints import unknown_option_error
 from ai_runtime_rex.core.config.paths import migrate_legacy_config, set_quiet
 from ai_runtime_rex.core.cli import (
     ArgumentParser,
@@ -129,7 +130,12 @@ def _main() -> int:
     code = _subcommand(argv)
     if code is not None:
         return code
-    args = create_parser().parse_args(argv)
+    parser = create_parser()
+    bad = unknown_option_error(argv, parser)
+    if bad:
+        print(f"ai-rex: {bad}", file=sys.stderr)
+        return 2
+    args = parser.parse_args(argv)
     try:
         return _run(args, env_only)
     except UsageError as exc:

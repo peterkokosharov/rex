@@ -1,0 +1,2 @@
+# rex CLI kit: gate logs and run output are never committed.
+run/

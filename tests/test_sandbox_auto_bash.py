@@ -357,7 +357,8 @@ class F1HookCwdTests(GateBase):
         elsewhere = Path(tempfile.mkdtemp())
         self.addCleanup(lambda: __import__("shutil").rmtree(elsewhere, ignore_errors=True))
         runner = CommandHookRunner(pre_tool=parse_hooks([{"command": [sys.executable, str(script)]}]),
-                                   cwd=str(self.dir), pre_cwd=str(elsewhere))
+                                   cwd=str(self.dir))
+        runner.pre_cwd = str(elsewhere)
         runner.run_pre("bash", {"command": "ls"})
         cwd_seen, payload_cwd = out.read_text(encoding="utf-8").split("|")
         self.assertEqual(os.path.realpath(cwd_seen), os.path.realpath(str(elsewhere)))

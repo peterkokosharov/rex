@@ -60,6 +60,33 @@ def truncation_retry(loop: "AgentLoop", response: ChatMessage) -> Optional[str]:
     return kept
 
 
+def note_unfinished_truncation(loop: "AgentLoop", response: ChatMessage) -> None:
+    """The one allowed continuation is used up and the reply was cut off again: say the answer is incomplete."""
+    if getattr(loop, "_last_finish", None) == "length" and not response.tool_calls:
+        loop._note("output truncated at the output token limit (continuation used up); the answer is incomplete")
+
+
+def begin_request(loop: "AgentLoop") -> None:
+    """Reset what belongs to one request (step budget, interrupt flag, turn counters) and close dangling tool calls."""
+    state = loop.state
+    state.step, state.current_tool_calls, state.interrupted = 0, [], False
+    loop._interrupt_event.clear()
+    if loop._cancelled:  # a cancel that came before this request started
+        loop.interrupt(announce=False)
+    state.turn += 1
+    state.turn_tokens_in, state.turn_tokens_out, state.turn_estimated = 0, 0, False
+    state.messages = ensure_tool_results(state.messages)
+
+
+def nudged(loop: "AgentLoop", response: ChatMessage, leaked: bool, ran_tools: bool, nudges: int) -> bool:
+    """A tool call written as text, or silence right after tool results, is not an answer: add the nudge message
+    (at most ``MAX_NUDGES`` per request) and say True so the loop asks again."""
+    if not (leaked or (not response.content and ran_tools)) or nudges >= MAX_NUDGES:
+        return False
+    loop.state.messages.append(ChatMessage(role="user", content=NUDGE_LEAKED if leaked else NUDGE_EMPTY))
+    return True
+
+
 def show_held_leak(loop: "AgentLoop", response: ChatMessage) -> None:
     """Nudges used up: never lose the text. It was held back while streaming; show it with a warning."""
     loop._note("the model kept writing tool calls as text; showing its reply as it is")

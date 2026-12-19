@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from ai_runtime_rex.core.agent import attach_stored, create_agent_loop
+from ai_runtime_rex.core.agent.cli_hints import context_note
 from ai_runtime_rex.core.session import open_session, save_session  # moved there for --jsonl (rex web G2)
 
 _MODEL_KEY = "liteLLM.model"
@@ -237,7 +238,7 @@ def _make_loop(config: Any, opts: Options, llm_factory: Any, run: _Run) -> Any:
         llm = _Tuned(llm or LiteLLMClient.from_config(config), opts.temperature, opts.max_tokens)
     LOG.debug("model=%s endpoint=%s", config.get(_MODEL_KEY), config.get("liteLLM.base_url"))
     loop = create_agent_loop(config, llm_client=llm, on_token=run.on_token, on_tool_start=run.on_tool_start,
-                             on_tool_end=run.on_tool_end, asker=opts.asker, **kw)
+                             on_tool_end=run.on_tool_end, asker=opts.asker, on_context=context_note, **kw)
     return loop
 
 

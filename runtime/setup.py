@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any, Callable, Optional
 
 from ai_runtime_rex.core import Config
+from ai_runtime_rex.core.agent.cli_hints import print_context_window
 from ai_runtime_rex.core.permissions import skip
 from ai_runtime_rex.core.permissions.store import apply_permission_store
 
@@ -118,6 +119,8 @@ def apply_cli_flags(loaded: LoadedConfig, args: Any) -> None:
     config.set("cli.no_stream", bool(args.no_stream))
     config.set("cli.verbose", bool(args.verbose))
     config.set("cli.quiet", bool(args.quiet))
+    if getattr(args, "context", None):
+        config.set("cli.context_window", int(args.context))  # beats models.<name>.context_window and the env
     from ai_runtime_rex.core.mcp.cliconfig import McpConfigError, apply as apply_mcp
     try:
         apply_mcp(config, args.mcp_config, args.mcp, args.no_mcp, args.mcp_allow,
@@ -284,7 +287,7 @@ def print_effective_config(config: Config, selection: Any, origins: dict, legacy
         row("api key", state, why.strip("()") or "-")
     row("timeout", lite.get("timeout", 600.0), file_src or origins.get("timeout", "default"))
     row("max_tokens", lite.get("max_tokens", "per model"), file_src or origins.get("max_tokens", "default"))
-    _print_context_window(config, lite, origins, file_src, row)
+    print_context_window(config, lite, origins, file_src, row, CONTEXT_ENV)
     row("shell", config.get(KEY_SHELL) or "auto", origins.get("shell", "default"))
     if config.get(KEY_SHELL_PATH):
         row("shell_path", config.get(KEY_SHELL_PATH), origins.get("shell", "default"))
@@ -306,21 +309,6 @@ def _print_source(selection: Any, legacy: Any, env_file: Any, row: Callable[...,
         row("backend", selection.backend, selection.backend_origin)
     elif not (legacy or env_file):
         row("backend", "-", "no --backend, AI_REX_BACKEND or [backend] default")
-
-
-def _print_context_window(config: Config, lite: dict, origins: dict, file_src: Optional[str],
-                          row: Callable[..., None]) -> None:
-    """The context_window line of ``--show-config``."""
-    window, models = config.get("agent.context_window"), config.get("models") or {}
-    entry = models.get(lite.get("model"), {}) if isinstance(models, dict) else {}
-    if window and os.environ.get(CONTEXT_ENV):
-        row("context_window", window, f"env {CONTEXT_ENV}")
-    elif isinstance(entry, dict) and entry.get("context_window"):
-        row("context_window", entry["context_window"], origins.get("context_window", "config file"))
-    elif window:
-        row("context_window", window, file_src or "config")
-    else:
-        row("context_window", "per model", "default (probe, built-in table, else 200k (guessed))")
 
 
 def context_where(selection: Any, legacy: Any = None, env_file: Any = None) -> dict[str, str]:

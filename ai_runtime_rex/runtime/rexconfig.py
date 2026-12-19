@@ -47,7 +47,7 @@ SHELLS = ("auto", "bash", "powershell", "cmd")
 BACKEND_KEYS = ("provider", "base_url", "model", "api_key_env", "timeout", "max_tokens",
                 "context_window")
 SECTION_KEYS = {"backend": ("default",), "tools": ("shell", "shell_path"), "permissions": ("allow_buffer_size",),
-                "agent": ("max_steps", "tool_choice", "offer_tools")}
+                "agent": ("max_steps", "tool_choice", "offer_tools"), "ui": ("language", "theme", "hide_unbuilt", "about_extra")}
 TOOL_CHOICES = ("auto", "required", "none")  # = ai_runtime_rex.core.agent.policy.TOOL_CHOICES (test pins it)
 SECRET_KEYS = ("api_key", "apikey", "key", "token", "secret", "password", "api_token", "access_token")
 _NAME = re.compile(r"^[A-Za-z0-9_-]+$")
@@ -80,6 +80,7 @@ class RexConfig:
     tools: dict[str, Setting] = field(default_factory=dict)
     permissions: dict[str, Setting] = field(default_factory=dict)
     agent: dict[str, Setting] = field(default_factory=dict)
+    ui: dict[str, Setting] = field(default_factory=dict)  # read by appkit.uiconfig for every front-end
 
     def backend(self, name: str) -> dict[str, Setting]:
         if name not in self.backends:
@@ -216,7 +217,7 @@ _CHECKS: dict[str, Any] = {  # key -> check(at, value); keys not listed (model, 
     "allow_buffer_size": _check_buffer_size,
     "max_steps": lambda at, v: _check_count(at, v, "max_steps must be a whole number above 0"),
     "tool_choice": lambda at, v: _check_choice(at, "tool_choice", v, TOOL_CHOICES),
-    "offer_tools": lambda at, v: _check_bool(at, "offer_tools", v),
+    "offer_tools": lambda at, v: _check_bool(at, "offer_tools", v), "hide_unbuilt": lambda at, v: _check_bool(at, "hide_unbuilt", v),
     "default": _check_default,
 }
 
@@ -256,9 +257,9 @@ def _section_target(rc: RexConfig, name: str, at: str) -> tuple[tuple[str, ...],
         return BACKEND_KEYS, rc.backends.setdefault(backend, {})
     if name in SECTION_KEYS:
         return SECTION_KEYS[name], {"backend": {}, "tools": rc.tools, "permissions": rc.permissions,
-                                    "agent": rc.agent}[name]
+                                    "agent": rc.agent, "ui": rc.ui}[name]
     raise RexConfigError(f"{at}: unknown section [{name}] (use [backend], "
-                         f"[backend.NAME], [tools], [permissions] or [agent])")
+                         f"[backend.NAME], [tools], [permissions], [agent] or [ui])")
 
 
 def _read_section(rc: RexConfig, parser: configparser.ConfigParser, section: str, lines: dict) -> None:

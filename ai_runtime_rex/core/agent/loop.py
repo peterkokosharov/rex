@@ -44,7 +44,7 @@ from .sigint import sigint_scope
 # The code below moved out of this module in cleanup step 8; the names stay importable from here.
 from .llm_turn import (  # noqa: F401
     MAX_NUDGES, MAX_TRUNCATION_RETRIES, NUDGE_EMPTY, NUDGE_LEAKED, NUDGE_TRUNCATED_CALL, NUDGE_TRUNCATED_TEXT,
-    accumulate_tool_call, get_llm_response, record_usage, show_held_leak, truncation_retry,
+    accumulate_tool_call, begin_request, get_llm_response, nudged, note_unfinished_truncation, record_usage, show_held_leak, truncation_retry,
 )
 from .markup import MarkupFilter, StreamGuard, leaked_tool_call, strip_call_markup  # noqa: F401
 from .tool_calls import (  # noqa: F401
@@ -334,17 +334,7 @@ class AgentLoop(ContextStatusMixin):
         are reset here so a second prompt cannot inherit an exhausted step
         counter or a stale Ctrl+C from the first one.
         """
-        self.state.step = 0
-        self.state.current_tool_calls = []
-        self.state.interrupted = False
-        self._interrupt_event.clear()
-        if self._cancelled:  # a cancel that came before this request started
-            self.interrupt(announce=False)
-        self.state.turn += 1
-        self.state.turn_tokens_in = 0
-        self.state.turn_tokens_out = 0
-        self.state.turn_estimated = False
-        self.state.messages = ensure_tool_results(self.state.messages)
+        begin_request(self)
 
         # Add user message to the shared context
         self.state.messages.append(ChatMessage(role="user", content=prompt))
@@ -370,23 +360,23 @@ class AgentLoop(ContextStatusMixin):
                     truncations += 1
                     prefix += kept
                     continue
+            note_unfinished_truncation(self, response)
 
             if response.tool_calls:
                 if response.content and response.content.strip() and not response.content.endswith("\n"):
                     self.on_token("\n\n")  # a progress note is not glued to the next step's text
                 self._execute_tool_calls(response.tool_calls)
                 ran_tools = True
-                prefix = ""
+                prefix += "\n\n" if prefix and not prefix.endswith("\n") else ""  # cut-off text stays in the result
                 continue
 
             # Safety net: a tool call written as text, or silence right after tool results, is not an answer.
             leaked = leaked_tool_call(response.content or "")
-            if (leaked or (not response.content and ran_tools)) and nudges < MAX_NUDGES:
+            if nudged(self, response, leaked, ran_tools, nudges):
                 nudges += 1
-                self.state.messages.append(ChatMessage(role="user", content=NUDGE_LEAKED if leaked else NUDGE_EMPTY))
                 continue
             return self._finish_reply(response, prefix, leaked)
-        return self._end_request()
+        return self._end_request(prefix)
 
     def _begin_step(self) -> None:
         """Count the step, emit AGENT_STEP and checkpoint when due."""
@@ -401,9 +391,11 @@ class AgentLoop(ContextStatusMixin):
         """The reply without tool calls that ends the request (``prefix``: text of a reply cut off before it)."""
         if leaked:
             show_held_leak(self, response)
-        if response.content:
+        if prefix and not response.content:
+            self._note("output truncated: the continuation was empty; keeping the text written so far")
+        if response.content or prefix:
             if prefix:
-                response = ChatMessage(role="assistant", content=prefix + response.content)
+                response = ChatMessage(role="assistant", content=prefix + (response.content or ""))
             self.session_manager.append("assistant_message", {"content": response.content, "agent_id": self.agent_id})
             self.hook_engine.trigger(HookEvent.AGENT_END,
                 session_id=self.session_manager.session_id, agent_id=self.agent_id,
@@ -420,7 +412,7 @@ class AgentLoop(ContextStatusMixin):
         # After tool steps a silent finish is fine (its empty message is already in the history).
         return ""
 
-    def _end_request(self) -> str:
+    def _end_request(self, prefix: str = "") -> str:
         """The step loop stopped without a final reply: interrupted, or out of steps."""
         # Whatever stopped the loop, no tool call may stay without a result.
         self.state.messages = ensure_tool_results(self.state.messages)
@@ -433,6 +425,7 @@ class AgentLoop(ContextStatusMixin):
         if self.state.step >= self.state.max_steps:
             text = f"[Reached the maximum of {self.state.max_steps} steps]"
             self.state.messages.append(ChatMessage(role="assistant", content=text))
+            text = prefix + text  # text cut off at the output limit before the last step is not lost
             self.hook_engine.trigger(HookEvent.AGENT_END,
                 session_id=self.session_manager.session_id, agent_id=self.agent_id,
                 role=self.role, metadata={"output": text})

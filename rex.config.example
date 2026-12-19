@@ -50,7 +50,7 @@ default = kiko
 provider = openai
 base_url = http://127.0.0.1:4000/v1
 model = sonnet
-# context_window = 200000      (a model the endpoint does not report, e.g. nemotron-ultra: 131072)
+# context_window = 200000      (a model the endpoint does not report, an unlisted model; or pass --context N)
 # other kiko models: haiku, opus (see http://127.0.0.1:4000/v1/models)
 
 [backend.litellm]
@@ -121,3 +121,11 @@ allow_buffer_size = 1024
 # Offer the tools to the model (default true). false = a plain chat turn: no tool schemas, the tool-less
 # system prompt. Env AI_REX_AGENT__OFFER_TOOLS wins over this line.
 # offer_tools = true
+
+# [ui] - the same settings for rex cli, rex ui and rex web (all optional). The model and backend shown in the status
+# line come from [backend] above; Options > Settings in rex cli shows these values (editing is not implemented yet).
+[ui]
+# language = en             # default: your detected language
+# theme = classic           # colour theme; classic = the current colours
+# hide_unbuilt = no         # yes: leave "not implemented yet" menu items out
+# about_extra =             # one line added to the About box

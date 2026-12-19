@@ -4,43 +4,43 @@ LLM: nvidia nemotron ultra
 Licensed under MIT License
 -->
 
-# Code Review — ai-rex (Nemotron Ultra)
+# Code Review — rex (Nemotron Ultra)
 
 **Reviewer:** Nemotron 3 Ultra  
-**Branch:** refactor/ai-runtime-rex  
-**Date:** 2026-11-28  
-**Commit:** Current HEAD (refactor/ai-runtime-rex)
+**Branch:** main  
+**Date:** 2026  
+**Commit:** Current HEAD
 
 ---
 
 ## Executive Summary
 
-**ai-rex is the most serious "agent runtime" codebase I've seen in open source.** Clean modular architecture (`ai_runtime_rex/core/` = reusable core, `runtime/` = thin wrapper), production-grade Docker Guard with real security boundaries, role-based permissions with fnmatch, git worktree isolation, MCP client, ACP/JSONL bridges, and a brilliant Claude CLI gateway.
+**rex is a production-grade agent runtime** — ~32 MB, 0.5% CPU, no memory leaks. Clean architecture: `ai_runtime_rex/core/` (reusable core, 17 modules) + thin `runtime/` wrapper (CLI, REPL, ACP/JSONL bridges).
 
-**But:** "Everything is done" in README ≠ "everything works end-to-end." Critical pieces are stubs (TaskSpawnTool, WebSearch engines need API keys), Docker Guard network policy is TODO, pytest not installed, and the Orchestrator pipeline (P6) is planned but not built.
+**Key strengths:** Process isolation via Docker Guard (copy mode, not bind mount), git worktree isolation with merge locks, ReAct agent loop with streaming/checkpointing/hooks, role-based permissions, session persistence, MCP/ACP/JSONL protocols.
 
-**Architectural finding:** ~20% of ai-rex is **orchestration logic** (TaskSpawnTool, role configs, tool choice policy) that belongs in an **external orchestrator layer**, not in the runtime. The runtime should be "small & clean" — tools, isolation, protocol only.
+**Main technical debt:** Global guard client `_write_lock` serializes all agents, `git push` regex is a guard rail (not security boundary), Redis merge lock blocks event loop.
 
-**Verdict:** Solid foundation. Focus on P0 integration before adding features. Extract orchestration to separate layer.
+**Verdict:** Solid foundation. Fix the 3 critical items below, then it's production-ready for multi-agent workloads.
 
 ---
 
 ## ✅ Strengths (What's Impressive)
 
-| Component | Rating | Why |
-|-----------|--------|-----|
-| **Architecture** | ⭐⭐⭐⭐⭐ | Clean `ai_runtime_rex/core/` (17 modules) + thin `runtime/` wrapper |
-| **Agent Loop (ReAct)** | ⭐⭐⭐⭐⭐ | Streaming, smart tool_choice, auto-compact @90%, checkpoints, hooks |
-| **Docker Guard** | ⭐⭐⭐⭐⭐ | JSON-RPC over stdio, cgroups, `--read-only`, `--cap-drop ALL`, network policies |
-| **SandboxManager** | ⭐⭐⭐⭐ | Git worktree isolation, explicit RW/RO mounts, FileMergeLock + RedisMergeLock |
-| **Permission System** | ⭐⭐⭐⭐⭐ | Role-based, fnmatch, ALLOW/DENY/ASK, wrapper normalization |
-| **kikolib Integration** | ⭐⭐⭐⭐⭐ | Pinned vendor copy (v0.2.1), SHA256SUMS-checked, stdlib-only |
-| **Security (PromptSanitizer)** | ⭐⭐⭐⭐ | Structural validation only, zone separation (SYSTEM/CONTEXT/USER/TOOL) |
-| **MCP Client** | ⭐⭐⭐⭐ | Stdio transport, full protocol support |
-| **ACP / JSONL Bridge** | ⭐⭐⭐⭐ | JetBrains AI Assistant compatible, external UI ready |
-| **Claude CLI Gateway** | ⭐⭐⭐⭐ | Wraps `claude -p` as OpenAI-compatible proxy, tools emulated in rex |
-| **AI Authorship Tracking** | ⭐⭐⭐⭐⭐ | Headers, commit trailers, check script (same as kiko) |
-| **Tests** | ⭐⭐⭐⭐ | 60+ test files, unit + e2e, native C++ test |
+| Component | Why |
+|-----------|-----|
+| **Architecture** | Clean `ai_runtime_rex/core/` (17 modules) + thin `runtime/` wrapper; no circular deps |
+| **Agent Loop (ReAct)** | Streaming, smart tool_choice, auto-compact @90%, checkpoints, hooks, context status |
+| **Docker Guard** | JSON-RPC over stdio, cgroups, `--read-only`, `--cap-drop ALL`, `--user=1000:1000`, tmpfs, network=none default |
+| **Copy Mode** | Workspace → private Docker volume; container sees only `/workspace`, no host `.git` access |
+| **SandboxManager** | Git worktree isolation per agent, explicit RW/RO mounts, FileMergeLock + RedisMergeLock |
+| **Permission System** | Role-based, fnmatch, ALLOW/DENY/ASK, wrapper normalization, persist=false for env-only mode |
+| **Session/State** | JSONL session store, `--session ID`, `--continue`, checkpointing, hook engine |
+| **Shell Abstraction** | Single `bash` tool, but bash/powershell/cmd/auto cross-platform; Git Bash on Windows |
+| **MCP Integration** | Stdio transport, full protocol, `readOnlyHint` → auto-allow (optional) |
+| **Protocols** | ACP (JetBrains compatible), JSONL, MCP client — all over stdio |
+| **Broken Pipe Handling** | `quiet_broken_pipe()` → exit 141 (POSIX tool behavior) |
+| **UTF-8 Everywhere** | `force_utf8_stdio()` for cp1252/cp1251 consoles |
 
 ---
 
@@ -48,121 +48,75 @@ Licensed under MIT License
 
 | # | Issue | Location | Impact |
 |---|-------|----------|--------|
-| **1** | **pytest not installed** | `TESTING.md` / CI | Python tests don't run — CI likely broken |
-| **2** | **TaskSpawnTool is stub** | `ai_runtime_rex/core/tools/taskspawn.py:51-62` | Sub-agent delegation broken — P0 feature |
-| **3** | **WebSearch tool needs API keys** | `ai_runtime_rex/core/tools/websearch.py` | No external web access for research without Brave/Bing/DDG keys |
-| **4** | **Docker Guard network policy TODO** | `guard/entrypoint.py:128-139` | `_check_network_policy` returns `False` always unless domains configured |
-| **5** | **Git worktree merge strategy missing** | `ai_runtime_rex/core/guard/sandbox.py:271-299` | No auto-merge / PR creation — needed for P6 |
+| **1** | **Global `_write_lock` on GuardClient** | `ai_runtime_rex/core/guard/__init__.py:58` | All agents serialize on one lock; a long `mvn test` blocks other agents even if guard container is free |
+| **2** | **`git push` regex is guard rail, not security boundary** | `ai_runtime_rex/core/tools/bash.py:586-590` | Aliases, scripts, `sh -c "git push"` bypass regex; comment admits "NOT a security boundary" |
+| **3** | **RedisMergeLock blocks event loop** | `ai_runtime_rex/core/guard/sandbox.py:158-165` | `loop.run_until_complete()` crashes if called from async context; no async-first API |
 
 ---
 
-## 🟡 Important Issues (Architecture Review)
+## 🟡 Important Issues (Architecture)
 
 | # | Issue | Location | Recommendation |
 |---|-------|----------|----------------|
-| **6** | **Max steps = 60 hardcoded** | `ai_runtime_rex/core/agent/loop.py:135` | Too high for simple tasks, too low for refactoring. Make dynamic/configurable via policy. |
-| **7** | **System prompt with tools ALWAYS** | `ai_runtime_rex/core/agent/loop.py:619-622` | `enable_tools = True` always — token overhead for simple questions. Restore heuristic. |
-| **8** | **Single global guard client** | `ai_runtime_rex/core/guard/__init__.py:373-386` | No pool, no health check, no restart logic |
-| **9** | **RedisMergeLock untested** | `ai_runtime_rex/core/guard/sandbox.py:129-195` | Distributed lock without integration test |
-| **10** | **Skills trust model unclear** | `ai_runtime_rex/core/skills/__init__.py` | `workspace.trust: false` default — project skills don't load, UI doesn't warn clearly |
+| **4** | **`SandboxManager.create_worktree` doesn't validate `base_branch`** | `sandbox.py:215-229` | `git worktree add` fails cryptically if `main` doesn't exist (e.g., `master` or empty repo) |
+| **5** | **`FileMergeLock` opens lock file with `"w"` (truncates)** | `sandbox.py:94` | Race: two processes open simultaneously → one truncates before other locks. Use `"a"` or `os.O_CREAT` |
+| **6** | **`oneshot.py`: `DRAIN_SECONDS = 1.0` hardcoded** | `oneshot.py:569` | Child process holding stdout (e.g., `server &`) may need more flush time; make configurable |
+| **7** | **`bash.py`: `find_bash()` misses Scoop/Chocolatey paths** | `bash.py:50-58` | Developers with `scoop install git` or `choco install git` get "no Git Bash" error |
+| **8** | **Guard JSON decode errors ignored silently** | `guard/__init__.py:262-263` | Corrupt line from guard stdout → requester waits for timeout; should log and return error |
+| **9** | **`RedisMergeLock` no async-first API** | `sandbox.py:129-195` | Add `acquire_async()` for native async callers; current `run_until_complete` crashes in async context |
+| **10** | **`_read_loop` in GuardClient ignores JSON decode errors** | `guard/__init__.py:262-263` | Late answer ignored, requester times out; should log and set `_exited` flag |
 
 ---
 
-## 🏗️ Architectural Finding: Runtime vs Orchestration
+## 💡 Suggestions (Improvements)
 
-**~20% of ai-rex is orchestration logic that belongs in an external orchestrator layer.**
-
-| What's in ai-rex | Belongs in Runtime? | Should move to Orchestrator |
-|------------------|---------------------|----------------------------|
-| AgentLoop (minimal ReAct) | ✅ Yes | — |
-| ToolExecutor (bash, fs, git, net) | ✅ Yes | — |
-| Docker Guard / SandboxManager | ✅ Yes | — |
-| PermissionGate | ✅ Yes | — |
-| SessionManager + Checkpoints | ✅ Yes | — |
-| HookEngine | ✅ Yes | — |
-| **TaskSpawnTool** | ❌ No | ✅ **Move to Orchestrator** |
-| **Role configs (ORCHESTRATOR, CODER...)** | ❌ No | ✅ **Policy file (policy.yaml)** |
-| **Tool choice = always enabled** | ❌ No | ✅ **Heuristic / policy** |
-| **max_steps = 60 hardcoded** | ❌ No | ✅ **Configurable / policy** |
-
-**Recommendation:** Split into two layers (already started with `orchestrator/` package):
-
-```
-┌─────────────────────────────────────────────────────────────┐
-│                    ORCHESTRATOR (orchestrator/)             │
-│  - Planning, task splitting, role assignment               │
-│  - TaskSpawnTool (spawn_subagent RPC)                      │
-│  - Role policies (policy.yaml)                             │
-│  - Tool choice heuristic                                   │
-│  - Review gates, git workflow, push decisions              │
-├─────────────────────────────────────────────────────────────┤
-│                    RUNTIME (ai_runtime_rex/core/)          │
-│  - AgentLoop (minimal ReAct: tool → result → continue)     │
-│  - ToolExecutor (bash, fs, git, net, diagram)              │
-│  - Sandbox (Docker Guard, worktrees, merge locks)          │
-│  - Permissions (allow/deny/ask)                            │
-│  - Session (JSONL, checkpoints)                            │
-│  - Hooks (observability)                                   │
-│  - Protocol (JSONL, ACP, MCP)                              │
-└─────────────────────────────────────────────────────────────┘
-```
+| # | Suggestion | Module | Why |
+|---|------------|--------|-----|
+| 1 | **Guard connection pool** — one client per agent, not global lock | `guard/__init__.py` | Multiple concurrent agents don't share one container well |
+| 2 | **Configurable `DRAIN_SECONDS`** for `run_tree` | `oneshot.py` | Child process holding stdout may need more flush time |
+| 3 | **Validate `base_branch` in `create_worktree`** | `sandbox.py` | Fail fast with clear message if `main`/`master` missing |
+| 4 | **Async-first `RedisMergeLock`** (expose `acquire_async`) | `sandbox.py` | Native async callers shouldn't block event loop |
+| 5 | **Scoop/Chocolatey paths in `find_bash`** | `bash.py` | Support `~/.scoop/shims/bash.exe`, `C:\ProgramData\chocolatey\bin\bash.exe` |
+| 6 | **Structured logging for guard JSON decode errors** | `guard/__init__.py` | Debugging broken pipe / corrupt stdout |
+| 7 | **Per-tool timeout** (not global) | `bash.py`, `fileops.py` | Different tools need different budgets |
+| 8 | **Health check endpoint on guard container** | `guard/engine.py` | Kubernetes liveness/readiness probes |
+| 9 | **Document "git push regex = guard rail, not security"** | `bash.py`, README | Prevent false sense of security |
+| 10 | **Add `--dry-run` for `ai-rex`** (show config, no exec) | `runtime/__main__.py` | CI validation, debugging |
 
 ---
 
-## 🟢 Improvements (Nice to Have)
+## 🔐 Security-Specific Findings
 
-| # | Idea | Why |
-|---|------|-----|
-| **11** | **Tool choice heuristic** | Restore keyword detection for simple questions (save tokens) |
-| **12** | **Guard client health check + pool** | Multiple concurrent agents don't share one container well |
-| **13** | **WebSearch implementation** | Required for research agent role |
-| **14** | **TaskSpawnTool implementation** | Critical for P6 Orchestrator pipeline |
-| **15** | **Web UI for session visualization** | P7 — high priority for adoption |
-| **16** | **Packaging (pip, docker, deb)** | P7 — without this, not a "product" |
-
----
-
-## 📋 Prioritized Work Plan
-
-| Phase | Task | Estimate |
-|-------|------|----------|
-| **P0** | pytest install + CI | 1 hr |
-| **P0** | TaskSpawnTool implementation (in Orchestrator) | 2-3 days |
-| **P0** | WebSearch tool implementation (API keys) | 1-2 days |
-| **P0** | Docker Guard network policy | 4 hrs |
-| **P1** | Extract orchestration to separate package | 3-5 days |
-| **P1** | Guard client pool + health check | 1-2 days |
-| **P1** | Dynamic max_steps / tool_choice heuristic | 1 day |
-| **P2** | Web UI (session viz) | 1-2 weeks |
-| **P2** | Packaging (pip, docker, deb) | 3-5 days |
-| **P2** | Documentation site | 1 week |
+| Severity | Finding | Location |
+|----------|---------|----------|
+| **Info** | Guard container: read-only, no caps, no new privs, user 1000:1000, tmpfs, no network (default) | `guard/__init__.py:124-132` |
+| **Info** | Copy mode: workspace in private volume, not bind mount | `guard/__init__.py:133` |
+| **Info** | Sub-agent worktrees: isolation via git worktree + merge lock | `sandbox.py:215-258` |
+| **Info** | Permission rules: allow/deny/ask, persist=false for env-only | `agent/loop.py:159-169` |
+| **Info** | WebFetch redirect check against permission rules | `agent/loop.py:170-174` |
+| **Low** | `git push` regex guard rail can be bypassed | `bash.py:586-590` |
+| **Low** | Global `_write_lock` serializes all agent requests | `guard/__init__.py:58` |
 
 ---
 
-## ❓ Architectural Questions for You
+## 📋 What I Didn't Check
 
-1. **TaskSpawnTool API** — What interface? `spawn(role, task, workspace?)` → returns `agent_id` + async result?
-2. **Guard pooling** — One container per agent, or shared pool with worktree isolation?
-3. **Network policy** — Domain whitelist in config, or per-role (CODER/TESTER = bridge, ORCHESTRATOR = none)?
-4. **P6 Orchestrator** — Fixed pipeline or configurable DAG?
-5. **Web UI** — Real-time token streaming, tool call tree, cost tracking, session history, permission prompts?
+| Area | Reason |
+|------|--------|
+| **MCP server integration** | Only `load_mcp_tools` read; not tested |
+| **ACP protocol compliance** | `ai_runtime_rex/core/acp` not read |
+| **Skills system** | `core/skills` + `tools/skills.py` — not reviewed |
+| **Profiles/Instructions** | `core/profiles`, `agent/instructions` — not reviewed |
+| **Diagram/WebSearch/Git tools** | Only interfaces read |
+| **Docker image build** | `Dockerfile`, `docker-compose.yml` — not reviewed |
+| **Tests** | `rex/tests/` — not run |
+| **Native extensions** | `core/native`, `vendor` — not reviewed |
 
 ---
 
-## Next Steps
+## One-Line Summary
 
-**Recommendation:** Focus on **P0 (TaskSpawnTool in Orchestrator, WebSearch, network policy, pytest)** → then **P1 (extract orchestration layer)** → then **P6 Orchestrator** → then **UI/Packaging**. Don't add new features until these work end-to-end.
-
----
-
-## Not Checked
-
-- Build not run (`pip install -e .`, `docker build`)
-- Tests not run (pytest not installed)
-- Web modules (`docs/TODO-WEB-UI.md`, `docs/TODO-IDE-PANELS.md`)
-- Native C++ components (`ai_runtime_rex/core/native/`)
-- Claude CLI Gateway (`scripts/claude_cli_gateway.py`) — not read in full
-- ACP server (`ai_runtime_rex/core/acp/server.py`) — not reviewed
+**rex is a solid, security-first agent runtime: process isolation via Docker guard, git worktrees for isolation, clean ReAct loop, session persistence, hook system. Main technical debt: global guard client lock, git push regex guard rail, Redis merge lock blocking event loop. Fix these 3 → production-ready for multi-agent workloads.**
 
 ---
 

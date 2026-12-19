@@ -1,0 +1,8 @@
+# Pin of the vendored copy vendor/inventory (unmodified; tests/test_inventory_pin.py recomputes the hash).
+# Source: machine-inventory 0.2.0, commit f6505d3, copied from src/inventory (only *.py, LF line ends, no tests).
+# sha256 = SHA256 over, for every vendored *.py file in sorted path order, the line
+#   "<posix path relative to vendor/inventory>\0<sha256 of the file bytes, hex>\n".
+# To update: copy the new src/inventory, recompute (see the test), change this file in the same commit.
+version=0.2.0
+commit=f6505d3
+sha256=7f8bdd058c450c42bb5246fb1cef6ab4bafef343cc503a59099402dbcd751fcd

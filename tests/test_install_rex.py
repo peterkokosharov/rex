@@ -84,14 +84,15 @@ def test_doctor_finds_the_install_config(installed):
     assert code == 0
     config_line = next(line for line in out.splitlines() if line.strip().startswith("config"))
     assert " yes " in config_line and str(dest / "rex.config") in config_line
-    assert "rex rt   works" in out and "rex ui   no: not built yet" in out
-    assert "rex cli" not in out  # the TUI is not shipped in 0.4.0
+    assert "rex rt     works" in out and "rex ui     no: not implemented yet" in out
+    assert "rex wizard no: not implemented yet" in out and "rex cli" in out
 
 
-def test_ui_not_built(installed):
+@pytest.mark.parametrize("mode", ["ui", "wizard"])
+def test_planned_modes_not_implemented(installed, mode):
     dest, elsewhere = installed
-    code, out, err = _run(_launch(dest, "rex", ["ui"]), elsewhere)
-    assert (code, out) == (2, "") and err.strip().startswith("rex ui: not built yet")
+    code, out, err = _run(_launch(dest, "rex", [mode]), elsewhere)
+    assert (code, out) == (2, "") and err.strip().startswith(f"rex {mode}: not implemented yet")
 
 
 def test_rex_web_help_from_another_folder(installed):
