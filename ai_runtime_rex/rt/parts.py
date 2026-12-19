@@ -71,7 +71,7 @@ def rex_gate(workspace: Path | None = None, config: Any = None, skip: bool = Fal
     from ai_runtime_rex.core.agent.gate import PermissionGate
     from ai_runtime_rex.core.config import Config
 
-    config = Config.load() if config is None else Config(copy.deepcopy(config._data))  # never mutate the caller's
+    config = Config.load() if config is None else Config(copy.deepcopy(config._data), copy.deepcopy(config._yaml_data), config.sources)  # never mutate the caller's
     config.set("cli.unsafe_local_tools", True)  # the tools run on this machine (default_tools)
     if skip:  # --dangerously-skip-permissions: the tools here are always local; the flag wins
         config.set("cli.skip_permissions", True)

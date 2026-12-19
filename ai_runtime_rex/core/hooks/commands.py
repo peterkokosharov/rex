@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# LLM: claude-sonnet-5-5
+# AI models: claude-sonnet-5-5
 # Licensed under MIT License
 
 """User-configured hook commands (pre_tool / post_tool and the host events).
@@ -21,6 +21,8 @@ never undo the call; failures are reported in the note, never raised.
 
 Host events (session_start, prompt, pre_compaction, post_compaction, model_changed, stop; docs/HOOKS.md) use the
 same entries and the same stdin JSON, but only observe: the answer is ignored and a failure is logged.
+Payload: see docs/HOOKS.md. Besides event/tool/args/cwd/session/mode every payload names the caller: ``host``
+("rex"), ``agent_id`` (None = the top-level session), ``role`` (None when unknown) and ``session_id``.
 
 Config shape (see docs/plans/2026-11-23-rex-gaps.md)::
 
@@ -160,6 +162,7 @@ class CommandHookRunner:
         session: Optional[str] = None,
         mode: Optional[str] = None,
         events: Optional[Mapping[str, Sequence[HookCommand]]] = None,
+        pre_cwd: Optional[str] = None,
     ) -> None:
         self.pre_tool = list(pre_tool)
         self.post_tool = list(post_tool)
@@ -171,6 +174,8 @@ class CommandHookRunner:
         self.session = session
         self.mode = mode
         self.auto_allowed = False
+        self.pre_env: Optional[Mapping[str, str]] = None  # the whole environment of pre_tool hook processes when set (auto bash: fixed, minimal)
+        self.pre_cwd = pre_cwd  # cwd of pre_tool hook processes when set (outside the workspace); payload cwd stays
 
     @classmethod
     def from_config(
@@ -212,10 +217,11 @@ class CommandHookRunner:
 
     # -- public API ---------------------------------------------------------
 
-    def run_pre(self, tool: str, args: Optional[Mapping[str, Any]] = None) -> PreHookResult:
+    def run_pre(self, tool: str, args: Optional[Mapping[str, Any]] = None,
+                caller: Optional[Mapping[str, Any]] = None) -> PreHookResult:
         """Run all matching pre hooks; the strictest decision wins (deny > ask > allow)."""
         best = PreHookResult()
-        payload = self._payload("pre_tool", tool, args)
+        payload = self._payload("pre_tool", tool, args, caller)
         for hook in self.pre_tool:
             if not hook.matches(tool):
                 continue
@@ -235,9 +241,10 @@ class CommandHookRunner:
         ok: bool = True,
         error: Optional[str] = None,
         result_preview: str = "",
+        caller: Optional[Mapping[str, Any]] = None,
     ) -> str:
         """Run all matching post hooks; returns the joined stdout notes (<= 2 KB)."""
-        payload = self._payload("post_tool", tool, args)
+        payload = self._payload("post_tool", tool, args, caller)
         payload["ok"] = bool(ok)
         payload["error"] = error
         payload["result_preview"] = result_preview
@@ -254,13 +261,17 @@ class CommandHookRunner:
 
     # -- internals ----------------------------------------------------------
 
-    def _payload(self, event: str, tool: str, args: Optional[Mapping[str, Any]]) -> dict[str, Any]:
-        payload = self._base_payload(event, tool, args)
+    def _payload(self, event: str, tool: str, args: Optional[Mapping[str, Any]],
+                 caller: Optional[Mapping[str, Any]] = None) -> dict[str, Any]:
+        payload = self._base_payload(event, tool, args, caller)
         if event == "pre_tool":
             payload["auto_allowed"] = self.auto_allowed  # --dangerously-skip-permissions answers the ask itself
         return payload
 
-    def _base_payload(self, event: str, tool: str, args: Optional[Mapping[str, Any]]) -> dict[str, Any]:
+    def _base_payload(self, event: str, tool: str, args: Optional[Mapping[str, Any]],
+                      caller: Optional[Mapping[str, Any]] = None) -> dict[str, Any]:
+        """The JSON sent to a hook. ``caller`` (agent_id, role, session_id) overrides ``self.caller``; missing = None."""
+        caller = {**self.caller, **(caller or {})}
         return {
             "event": event,
             "tool": tool,
@@ -269,12 +280,13 @@ class CommandHookRunner:
             "session": self.session,
             "mode": self.mode,
             "host": HOST,
-            "agent_id": self.caller.get("agent_id"),
-            "role": self.caller.get("role"),
-            "session_id": self.caller.get("session_id") or self.session,
+            "agent_id": caller.get("agent_id"),
+            "role": caller.get("role"),
+            "session_id": caller.get("session_id") or self.session,
         }
 
-    def _execute(self, hook: HookCommand, payload: Mapping[str, Any]) -> _Outcome:
+    def _execute(self, hook: HookCommand, payload: Mapping[str, Any], cwd: Optional[str] = None,
+                 env: Optional[Mapping[str, str]] = None) -> _Outcome:
         argv = list(hook.command)
         # A bare command name is resolved through PATH ourselves (Windows launchers such as
         # npx.cmd work; the workspace and the current directory are never searched). Never
@@ -294,8 +306,8 @@ class CommandHookRunner:
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
-                cwd=self.cwd or None,
-                env=drop_skip_env(os.environ),
+                cwd=cwd or self.cwd or None,
+                env=dict(env) if env is not None else drop_skip_env(os.environ),
                 shell=False,
                 **procutil.popen_group_kwargs(),
             )
@@ -321,7 +333,7 @@ class CommandHookRunner:
         return PreHookResult("deny", _clip(f"pre_tool hook {hook.command[0]} failed: {why}", MAX_REASON_CHARS), True)
 
     def _run_one_pre(self, hook: HookCommand, payload: Mapping[str, Any]) -> PreHookResult:
-        out = self._execute(hook, payload)
+        out = self._execute(hook, payload, self.pre_cwd, self.pre_env)
         if out.failure:
             return self._on_error(hook, out.failure)
         if out.returncode == 2:

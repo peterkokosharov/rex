@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# LLM: nvidia nemotron ultra, claude-opus-5-5, nemotron-super
+# AI models: nvidia nemotron ultra, claude-opus-5-5, nemotron-super, claude-sonnet-5-5
 # Licensed under MIT License
 
 """REX Runtime API — Main entry point for orchestrators.
@@ -159,6 +159,7 @@ class REX:
         loop = create_agent_loop(
             self.config,
             tool_names=list(tools),  # same tool setup as the CLI, filtered by name
+            agent_id=agent_id, role=role.name, depth=agent_context.depth,  # who calls, for the command hooks
             on_token=lambda t: None,  # Callbacks via hooks
             on_tool_start=lambda n, a: self._emit_tool_start(agent_context, n, a),
             on_tool_end=lambda r: self._emit_tool_end(agent_context, r),

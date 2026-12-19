@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# LLM: claude-sonnet-5-5, claude-opus-5-5
+# AI models: claude-sonnet-5-5, claude-opus-5-5
 # Licensed under MIT License
 
 """Permission gate for tool calls in the agent loop.
@@ -13,7 +13,9 @@ Order of decisions for one call (strictest first):
 3. an ask (from a rule, the mode default, or a hook) goes to the asker;
 4. otherwise the call is allowed.
 
-A hook "allow" turns an ask into an allow but never overrides a deny rule.
+A hook "allow" turns an ask into an allow but never overrides a deny rule. For ``bash`` it never allows without a
+question, except in "sandbox auto bash" (``permissions.sandbox_auto_bash: true``, rex itself detects a container or
+WSL, a pre_tool hook answered allow): there the hook's allow is final. A deny always wins. See docs/HOOKS.md.
 ``_role`` / ``_agent_id`` are internal and are stripped before rules, hooks and
 askers see the arguments.
 
@@ -28,6 +30,7 @@ for one-shot runs without a UI.
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import os
 import sys
@@ -36,6 +39,7 @@ from pathlib import Path
 from typing import Any, Callable, Mapping, Optional, Protocol
 
 from ..hooks.commands import CommandHookRunner
+from .sandbox_auto import MINIMAL_ENV, bad_environment, detect_sandbox, hook_files, rex_code_paths, trust_guard
 from ..permissions.actions import PROFILE_BASH_ALLOW, SecurityManager, action_for
 from ..permissions import skip
 from ..permissions.base import PermissionResult
@@ -117,6 +121,14 @@ def resolve_mode(config: Any) -> str:
     return MODE_SANDBOX if configured == MODE_SANDBOX else MODE_GUARD
 
 
+def emit_notice(notify: Optional[Callable[[str, str], None]], severity: str, text: str) -> None:
+    """``notify(severity, text)`` when given (embedded use), else one ``ai-rex: text`` line on stderr."""
+    if notify is not None:
+        notify(severity, text)
+    else:
+        print(f"ai-rex: {text}", file=sys.stderr)
+
+
 def attach_allow_buffer(rules: PermissionRules, config: Any, workspace: str,
                         notify: Optional[Callable[[str, str], None]] = None) -> None:
     """Attach the workspace's allow buffer when ``permissions.allow_buffer_size`` is set (> 0).
@@ -127,10 +139,7 @@ def attach_allow_buffer(rules: PermissionRules, config: Any, workspace: str,
     The warnings go to ``notify("warning", text)`` when given (embedded use), else to stderr.
     """
     def warn(text: str) -> None:
-        if notify is not None:
-            notify("warning", text)
-        else:
-            print(f"ai-rex: {text}", file=sys.stderr)
+        emit_notice(notify, "warning", text)
 
     raw = config.get("permissions.allow_buffer_size") if config is not None else None
     if raw is None:
@@ -190,6 +199,10 @@ class PermissionGate:
         # Request ids are "<prefix>:perm-<n>" when a prefix is set (one gate per agent,
         # e.g. "t-3"), so questions from several agents never share an id.
         self.id_prefix = id_prefix
+        for hook in (hooks.pre_tool if hooks is not None else []):  # the guard program and scripts: protected paths
+            rules.extra_protected += hook_files(tuple(hook.command), rules.workspace)
+        # Sandbox auto bash is decided ONCE here and pinned: a marker file created later cannot switch it on.
+        self._auto_bash: tuple[bool, str] = self._pin_auto_bash()
 
     @property
     def mode(self) -> str:
@@ -230,7 +243,58 @@ class PermissionGate:
             skip.announce()  # also when the setting came from the environment or a file: always loud
         if not gate._profile_bash():
             reject_bash_allow(rules, notify)
+        if config is not None and config.get("permissions.sandbox_auto_bash") is not None:
+            emit_notice(notify, "info", gate.sandbox_auto_bash_status)
         return gate
+
+    def _pin_auto_bash(self) -> tuple[bool, str]:
+        """(active, why) for sandbox auto bash, from the YAML config key, the hooks and the system (docs/HOOKS.md)."""
+        try:
+            flag = self._config.get("permissions.sandbox_auto_bash", yaml=True) if self._config is not None else None
+        except TypeError:  # a config object that cannot say "YAML only" never turns this on
+            flag = None
+        if flag is not True:
+            return False, "permissions.sandbox_auto_bash is not true in the config file"
+        hooks = self.hooks
+        if hooks is None or not hooks.pre_tool:
+            return False, "no pre_tool hook configured"
+        if hooks.on_error != "deny":
+            return False, "hooks.on_error is not deny (a failing guard must deny)"
+        if not any(h.matches("bash") for h in hooks.pre_tool):
+            return False, "no pre_tool hook matches bash (use match: \"*\")"
+        for key in ("hooks.pre_tool", "hooks.on_error"):  # the environment must not add or change the guard
+            if self._config.get(key) != self._config.get(key, yaml=True):
+                return False, f"{key} comes from the environment or .env, not from the trusted config file"
+        bad = bad_environment()
+        if bad:
+            return False, f"{bad} is set in rex's environment: it loads code into rex and the guard"
+        trusted, why, commands = trust_guard(hooks, getattr(self._config, "sources", ()), extra=rex_code_paths())
+        if not trusted:
+            return False, why
+        active, why = detect_sandbox()
+        if active:  # run exactly the resolved absolute paths, from "/" (never the workspace or a temp folder)
+            if commands is not None:
+                hooks.pre_tool = [dataclasses.replace(h, command=c) for h, c in zip(hooks.pre_tool, commands)]
+            hooks.pre_cwd, hooks.pre_env = "/", dict(MINIMAL_ENV)  # no inherited LD_*, PATH or HOME tricks
+        return active, why
+
+    def _sandbox_auto_bash(self) -> tuple[bool, str]:
+        """The pinned (active, why). A pinned mode (``gate.mode = ...`` detaches the config) turns it off."""
+        if self._config is None:
+            return False, "mode pinned: config detached"
+        return self._auto_bash
+
+    @property
+    def sandbox_auto_bash_status(self) -> str:
+        """One line for the start log: whether sandbox auto bash is active and why / why not."""
+        active, why = self._sandbox_auto_bash()
+        return f"sandbox auto bash: {'on' if active else 'off'} ({why})"
+
+    def _plain_bash_ask(self, name: str, clean: dict[str, Any], mode: str) -> bool:
+        """True when the only reason to ask is rex's plain "bash always asks" default: no owner ask rule, no
+        "cannot be checked" signal (dynamic command word, too complex), no deny. Those keep asking."""
+        plain = SecurityManager(self.rules, bash_asks=False).check(action_for(name, clean, self.rules.workspace), mode)
+        return plain.source == "default"
 
     def _profile_bash(self) -> bool:
         """True for a role profile (``permissions.profile_bash_allow``): its allow rules for bash come from the
@@ -250,7 +314,9 @@ class PermissionGate:
         return GateDecision(True, "", "skip", auto_allowed=True)
 
     # -- before the call
-    def check(self, name: str, args: Mapping[str, Any] | None, tool: Optional[Tool] = None) -> GateDecision:
+    def check(self, name: str, args: Mapping[str, Any] | None, tool: Optional[Tool] = None,
+              caller: Optional[Mapping[str, Any]] = None) -> GateDecision:
+        """Decide one call. ``caller`` (agent_id, role, session_id) is passed to the command hooks only."""
         clean = strip_internal(args)
         mode = self.mode
         manager = SecurityManager(self.rules, bash_asks=not self._profile_bash(), skip=self.skip_asks)
@@ -263,7 +329,7 @@ class PermissionGate:
         if self.hooks is not None:
             self.hooks.mode = mode
             self.hooks.auto_allowed = self.skip_asks and decision == PermissionResult.ASK
-            pre = self.hooks.run_pre(name, clean)
+            pre = self.hooks.run_pre(name, clean, caller=caller)
             hook_decision = pre.decision
             if pre.denied:
                 return GateDecision(False, f"Permission denied by hook: {pre.reason}".rstrip(": "), "hook")
@@ -272,8 +338,12 @@ class PermissionGate:
                                            "(--dangerously-skip-permissions)", "hook")
             if hook_decision == "ask":
                 decision = PermissionResult.ASK
-            elif hook_decision == "allow" and decision == PermissionResult.ASK and name != "bash":
-                return GateDecision(True, "", "hook")  # bash: a hook may tighten, never allow without a question
+            elif hook_decision == "allow" and decision == PermissionResult.ASK:
+                if name != "bash":
+                    return GateDecision(True, "", "hook")
+                # bash: a hook may tighten, never allow without a question - except in a detected sandbox
+                if self._sandbox_auto_bash()[0] and self._plain_bash_ask(name, clean, mode):
+                    return GateDecision(True, "allowed by hook in sandbox", "hook+sandbox")
 
         if decision != PermissionResult.ASK:
             return GateDecision(True, "", "rule" if verdict.source == "allow" else "default")
@@ -382,7 +452,8 @@ class PermissionGate:
 
     # -- after the call
     def post(self, name: str, args: Mapping[str, Any] | None, ok: bool,
-             error: Optional[str] = None, result: Any = None) -> str:
+             error: Optional[str] = None, result: Any = None,
+             caller: Optional[Mapping[str, Any]] = None) -> str:
         """Run post_tool hooks; returns the note to append to the result (may be empty)."""
         if self.hooks is None:
             return ""
@@ -393,6 +464,6 @@ class PermissionGate:
         try:
             self.hooks.mode = self.mode
             return self.hooks.run_post(name, strip_internal(args), ok=ok, error=error,
-                                       result_preview=preview[:2000])
+                                       result_preview=preview[:2000], caller=caller)
         except Exception as exc:  # post hooks never break the call
             return f"[post hook failed: {exc}]"
