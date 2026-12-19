@@ -37,7 +37,7 @@ packages = [
     "ai_runtime_rex.core.session", "ai_runtime_rex.core.skills", "ai_runtime_rex.core.tools",
     "ai_runtime_rex.core.tools.engines", "ai_runtime_rex.extras", "ai_runtime_rex.extras.orchestrator",
     "ai_runtime_rex.extras.permissions", "ai_runtime_rex.rt", "ai_runtime_rex.runtime", "ai_runtime_rex.web",
-    "runtime", "runtimelib", "orchestrator", "rex_runtime_lib", "lib_runtime_rex",
+    "runtime", "lib_runtime_rex",
     "rexlib", "rexlib.cli", "rexlib.container", "rexlib.gateway", "rexlib.loop", "rexlib.providers", "rexlib.storage",
     "rexlib.tools", "rexlib.wire",
 ]

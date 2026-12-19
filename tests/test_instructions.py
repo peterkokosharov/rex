@@ -12,7 +12,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from runtimelib.agent.instructions import (
+from ai_runtime_rex.core.agent.instructions import (
     MAX_BYTES, PROJECT_NOTE, TRUNCATION_MARKER, load_instructions,
 )
 
@@ -141,7 +141,7 @@ def test_indented_fences_neutralised(dirs):
 
 
 def test_trust_alias_and_key(capsys):
-    import runtimelib.trust as t
+    import ai_runtime_rex.core.trust as t
 
     class C:
         def __init__(self, d):
@@ -160,8 +160,8 @@ def test_trust_alias_and_key(capsys):
 
 
 def _loop(config_data):
-    from runtimelib.agent import create_agent_loop
-    from runtimelib.config import Config
+    from ai_runtime_rex.core.agent import create_agent_loop
+    from ai_runtime_rex.core.config import Config
     cfg = {"liteLLM": {"base_url": "http://dummy:4000", "api_key": "dummy", "model": "test-model"}}
     cfg.update(config_data)
     return create_agent_loop(Config(cfg))
@@ -186,9 +186,9 @@ def test_agent_loop_ignores_untrusted_project_instructions(tmp_path):
 
 
 def test_diagram_guideline_only_with_tool(tmp_path):
-    from runtimelib.agent import create_agent_loop
-    from runtimelib.config import Config
-    from runtimelib.tools import BashTool
+    from ai_runtime_rex.core.agent import create_agent_loop
+    from ai_runtime_rex.core.config import Config
+    from ai_runtime_rex.core.tools import BashTool
     cfg = Config({"liteLLM": {"base_url": "http://dummy:4000", "api_key": "dummy", "model": "m"}})
     assert "compact text sketch" in create_agent_loop(cfg).system_prompt
     only_bash = create_agent_loop(cfg, tools=[BashTool(cfg)])

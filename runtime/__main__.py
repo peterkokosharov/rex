@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Any, Optional
 from urllib.parse import urlsplit
 
-import ai_runtime_rex.core as runtimelib
+import ai_runtime_rex.core as core
 from ai_runtime_rex.rt.banner import needs_ascii, startup_banner
 from ai_runtime_rex.core.permissions import skip
 from ai_runtime_rex.core import Config, get_config
@@ -286,7 +286,7 @@ def run_interactive(registry: CommandRegistry, config: Config, tool_note: Option
     model = config.get("liteLLM.model", "?")
     base = config.get("liteLLM.base_url", "?")
     if _isatty(sys.stdout):
-        print(startup_banner(runtimelib.__version__, model, backend or urlsplit(str(base)).netloc or base,
+        print(startup_banner(core.__version__, model, backend or urlsplit(str(base)).netloc or base,
                              Path.cwd(), ascii_only=needs_ascii(sys.stdout)))
     else:  # a transcript (stdout piped): the plain header line
         print(ansi.bold("ai-rex") + ansi.gray(f"  model={model}  endpoint={base}"))

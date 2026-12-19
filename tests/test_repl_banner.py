@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# AI models: claude-opus-5-5
+# AI models: claude-opus-5-5, claude-sonnet-5-5
 # Licensed under MIT License
 
 """The 2-line start banner of the ai-rex REPL (owner's pick: compact form of
@@ -14,8 +14,8 @@ import sys
 import pytest
 
 import runtime.__main__ as cli
-from runtimelib.cli import ansi
-from runtimelib.config import Config
+from ai_runtime_rex.core.cli import ansi
+from ai_runtime_rex.core.config import Config
 
 
 class _Out(io.StringIO):
@@ -71,7 +71,7 @@ def test_needs_ascii(monkeypatch):
 
 
 def _interactive(monkeypatch, tmp_path, out, **kw):
-    monkeypatch.setattr("runtimelib.cli.tty.snapshot", lambda: (lambda: None))
+    monkeypatch.setattr("ai_runtime_rex.core.cli.tty.snapshot", lambda: (lambda: None))
     monkeypatch.setattr("atexit.register", lambda f: None)
     monkeypatch.setattr("ai_runtime_rex.core.config.paths.state_home", lambda: tmp_path / "state")
     monkeypatch.setattr(cli, "shell_banner", lambda cfg: "shell: X")
@@ -91,14 +91,14 @@ def _interactive(monkeypatch, tmp_path, out, **kw):
 def test_repl_prints_the_banner_on_a_terminal(monkeypatch, tmp_path, plain):
     text = _interactive(monkeypatch, tmp_path, _Out(), backend="kiko")
     first, second = text.splitlines()[:2]
-    assert first == f"\u259f\u259b rex {cli.runtimelib.__version__} \u00b7 sonnet via kiko"
+    assert first == f"\u259f\u259b rex {cli.core.__version__} \u00b7 sonnet via kiko"
     assert second == f"   {tmp_path} \u00b7 /help"
     assert "endpoint=" not in text
 
 
 def test_repl_banner_without_backend_shows_the_host_and_ascii(monkeypatch, tmp_path, plain):
     text = _interactive(monkeypatch, tmp_path, _Out(encoding="cp1252"))
-    assert text.splitlines()[0] == f">> rex {cli.runtimelib.__version__} . sonnet via 127.0.0.1:4000"
+    assert text.splitlines()[0] == f">> rex {cli.core.__version__} . sonnet via 127.0.0.1:4000"
 
 
 def test_repl_with_piped_stdout_has_no_banner(monkeypatch, tmp_path, plain):
@@ -116,8 +116,8 @@ def test_no_banner_outside_the_repl(monkeypatch, tmp_path, plain, argv):
     monkeypatch.setattr(cli, "set_quiet", lambda q: None)
     monkeypatch.setattr(cli, "get_config", lambda: Config({}))
     monkeypatch.setattr("runtime.oneshot.run_oneshot", lambda *a, **k: 0)
-    monkeypatch.setattr("runtimelib.cli.run_jsonl", lambda c: 0)
-    monkeypatch.setattr("runtimelib.acp.run_acp", lambda c, **k: 0)
+    monkeypatch.setattr("ai_runtime_rex.core.cli.run_jsonl", lambda c: 0)
+    monkeypatch.setattr("ai_runtime_rex.core.acp.run_acp", lambda c, **k: 0)
     out = _Out()
     monkeypatch.setattr(sys, "stdout", out)
     monkeypatch.setattr(sys, "stderr", io.StringIO())

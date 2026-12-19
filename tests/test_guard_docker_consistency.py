@@ -7,14 +7,15 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-STALE_IMPORTS = ("runtime" + ".kikolib", "runtimelib" + ".kikolib", "runtimelib" + "/kikolib", "http" + "_client", "posix" + "_utils")
+STALE_IMPORTS = ("runtime" + ".kikolib", "ai_runtime_rex.core" + ".kikolib", "ai_runtime_rex.core" + "/kikolib", "http" + "_client",
+                 "posix" + "_utils")
 OLD_VERSION = "0." + "2.2"
 SUFFIXES = {".py", ".sh", ".yml", ".yaml", ".example"}
 
 
 def _files():
     targets = [ROOT / "Dockerfile", ROOT / "docker-compose.yml"]
-    for d in ("guard", "scripts", "packaging", "runtime", "runtimelib", "ai_runtime_rex"):
+    for d in ("guard", "scripts", "packaging", "runtime", "ai_runtime_rex"):
         for p in (ROOT / d).rglob("*"):
             if p.is_file() and p.suffix in SUFFIXES and "__pycache__" not in p.parts:
                 targets.append(p)

@@ -18,8 +18,8 @@ from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from runtimelib.cli import JsonlBridge
-from runtimelib.config import Config
+from ai_runtime_rex.core.cli import JsonlBridge
+from ai_runtime_rex.core.config import Config
 
 REPO_ROOT = Path(__file__).parent.parent
 
@@ -246,7 +246,7 @@ def test_cli_jsonl_mode_stdout_is_pure_json():
 
 
 def test_force_utf8_stdio_reconfigures_streams(monkeypatch):
-    from runtimelib.cli import force_utf8_stdio
+    from ai_runtime_rex.core.cli import force_utf8_stdio
 
     raw_out = io.BytesIO()
     raw_in = io.BytesIO("\u043f\u0440\u0438\u0432\u0435\u0442\n".encode("utf-8"))
@@ -264,7 +264,7 @@ def test_force_utf8_stdio_reconfigures_streams(monkeypatch):
 
 
 def test_force_utf8_stdio_ignores_plain_streams(monkeypatch):
-    from runtimelib.cli import force_utf8_stdio
+    from ai_runtime_rex.core.cli import force_utf8_stdio
 
     monkeypatch.setattr(sys, "stdout", io.StringIO())
     force_utf8_stdio()  # StringIO has no reconfigure: must not raise
@@ -275,8 +275,8 @@ def test_force_utf8_stdio_ignores_plain_streams(monkeypatch):
 import queue
 import threading
 
-from runtimelib.agent.gate import PermissionRequest, PermissionGate
-from runtimelib.permissions.rules import PermissionRules
+from ai_runtime_rex.core.agent.gate import PermissionRequest, PermissionGate
+from ai_runtime_rex.core.permissions.rules import PermissionRules
 
 
 class PipeStream:

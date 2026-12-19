@@ -18,7 +18,7 @@ import shutil
 import tomllib
 from pathlib import Path
 
-from runtimelib.config import paths
+from ai_runtime_rex.core.config import paths
 
 ROOT = Path(__file__).resolve().parents[1]
 

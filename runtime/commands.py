@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: MIT
 
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# LLM: nvidia nemotron ultra, claude-opus-5-5
+# LLM: nvidia nemotron ultra, claude-opus-5-5, claude-sonnet-5-5
 # Licensed under MIT License
 
-"""Runtime-specific commands using runtimelib."""
+"""Runtime-specific commands using ai_runtime_rex.core."""
 
 from __future__ import annotations
 

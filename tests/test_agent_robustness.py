@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# LLM: claude-opus-5-5
+# LLM: claude-opus-5-5, claude-sonnet-5-5
 # Licensed under MIT License
 
 """Loop safety net, plain-text tool results, numbered reads, noise folders, tool descriptions, timeout."""
@@ -13,9 +13,9 @@ from pathlib import Path
 
 import pytest
 
-from runtimelib.config import Config
-from runtimelib.llm.client import ChatCompletionChunk
-from runtimelib.tools.base import ToolResult
+from ai_runtime_rex.core.config import Config
+from ai_runtime_rex.core.llm.client import ChatCompletionChunk
+from ai_runtime_rex.core.tools.base import ToolResult
 from ai_runtime_rex.core.agent.loop import NUDGE_EMPTY, NUDGE_LEAKED, format_tool_result, leaked_tool_call
 from ai_runtime_rex.core.profiles import build_profile, profile_from_agents_md
 from ai_runtime_rex.core.tools.fileops import FileOpsTool, number_lines
@@ -47,7 +47,7 @@ class Script:
 
 
 def _loop(replies, tokens=None):
-    from runtimelib.agent import create_agent_loop
+    from ai_runtime_rex.core.agent import create_agent_loop
     loop = create_agent_loop(LOCAL, on_token=(tokens.append if tokens is not None else None))
     loop.llm = Script(replies)
     return loop
@@ -159,7 +159,7 @@ def test_tool_descriptions_have_usage_and_example():
 
 
 def test_default_timeout_is_600():
-    from runtimelib.llm import LiteLLMClient
+    from ai_runtime_rex.core.llm import LiteLLMClient
     assert LiteLLMClient.from_config(Config(BASE)).timeout == 600.0
 
 

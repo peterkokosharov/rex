@@ -22,8 +22,7 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 PKG = ROOT / "ai_runtime_rex"
 ENGINE = PKG / "core"
-FIRST_PARTY = {"ai_runtime_rex", "runtime", "runtimelib", "rex_runtime_lib", "orchestrator", "kikolib", "guard",
-               "rexlib"}
+FIRST_PARTY = {"ai_runtime_rex", "runtime", "kikolib", "guard", "rexlib"}
 UI_PACKAGES = {"ai_runtime_rex.core.cli"}
 # Dependency rank inside core: a module may import its own rank or lower. Upward imports are violations.
 RANK = {
@@ -39,7 +38,7 @@ EXTRAS = "ai_runtime_rex.extras"
 CLI = "ai_runtime_rex.cli"
 CLI_ENGINE_GATE = CLI + ".controllers.engine"
 CLI_ENGINE = ("ai_runtime_rex.api", "ai_runtime_rex.core", "ai_runtime_rex.runtime", "ai_runtime_rex.extras",
-              "runtime", "runtimelib", "rex_runtime_lib", "lib_runtime_rex", "rexlib", "kikolib", "orchestrator")
+              "runtime", "lib_runtime_rex", "rexlib", "kikolib")
 # rexlib.container (where the process lives: hints for the renderer) is stdlib-only, core tier and no engine part;
 # any cli module may import it (``rex sysinfo``, the Sysinfo dialog). Nothing else of rexlib.
 CLI_MAY_IMPORT_LIB = ("rexlib.container",)
@@ -175,7 +174,7 @@ def scan() -> dict[tuple[str, str], list[str]]:
         found.setdefault((rule, path.relative_to(ROOT).as_posix()), []).append(detail)
 
     stdlib = sys.stdlib_module_names
-    for path in [*_modules(PKG), *_modules(ROOT / "runtime"), *_modules(ROOT / "orchestrator")]:
+    for path in [*_modules(PKG), *_modules(ROOT / "runtime")]:
         for mod, line in _imports(path):
             top = mod.split(".")[0]
             in_cli = _dotted(path).startswith(CLI + ".") or _dotted(path) == CLI
@@ -195,7 +194,7 @@ def scan() -> dict[tuple[str, str], list[str]]:
             if me in RANK and mod.startswith("ai_runtime_rex.core.") and _area(mod) in RANK:
                 if RANK[_area(mod)] > RANK[me]:
                     add("upward-import", path, f"{mod}:{line}")
-            if mod.split(".")[0] in {"runtime", "runtimelib", "rex_runtime_lib", "orchestrator"}:
+            if mod.split(".")[0] in {"runtime"}:
                 add("engine-imports-app-or-shim", path, f"{mod}:{line}")
             if mod == EXTRAS or mod.startswith(EXTRAS + "."):
                 add("engine-imports-extras", path, f"{mod}:{line}")

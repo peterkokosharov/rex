@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# LLM: nvidia nemotron ultra, claude-opus-5-5
+# LLM: nvidia nemotron ultra, claude-opus-5-5, claude-sonnet-5-5
 # Licensed under MIT License
 
 """Tests for the ACP bridge. No network, no keys, no rex subprocess."""
@@ -16,7 +16,7 @@ import time
 import unittest
 from typing import Any
 
-from runtimelib.acp import ACPServer
+from ai_runtime_rex.core.acp import ACPServer
 
 
 class QueueStream:

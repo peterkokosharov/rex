@@ -11,9 +11,9 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from runtimelib.agent import create_agent_loop
-from runtimelib.config import Config
-from runtimelib.tools import TaskSpawnTool
+from ai_runtime_rex.core.agent import create_agent_loop
+from ai_runtime_rex.core.config import Config
+from ai_runtime_rex.core.tools import TaskSpawnTool
 
 ROOT = Path(__file__).parent.parent
 

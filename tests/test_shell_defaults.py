@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# AI models: claude-opus-5-5
+# AI models: claude-opus-5-5, claude-sonnet-5-5
 # Licensed under MIT License
 """Default shell per OS (``--shell auto``), the login shell first on POSIX, the install-time record on Windows,
 run-time precedence, and that the model is told the shell and its syntax family."""
@@ -18,7 +18,7 @@ import runtime.__main__ as cli
 from ai_runtime_rex.core.tools import bash as bash_mod
 from ai_runtime_rex.core.tools.bash import Shell, describe, login_shell, posix_default, resolve_shell, shell_family
 from ai_runtime_rex.runtime import shellsetup as ss
-from runtimelib.config import Config
+from ai_runtime_rex.core.config import Config
 
 
 def _files(*paths):

@@ -12,7 +12,7 @@ import os
 import stat
 from pathlib import Path
 
-from runtimelib import procutil
+from ai_runtime_rex.core import procutil
 
 
 def _plant(directory: Path, name: str) -> Path:

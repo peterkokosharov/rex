@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# AI models: claude-opus-5-5
+# AI models: claude-opus-5-5, claude-sonnet-5-5
 # Licensed under MIT License
 
 """The root ai-rex wheel builds and carries every package at its top-level name (rexlib review F1).
@@ -24,8 +24,8 @@ import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 # source folder -> top-level path inside the wheel
-ROOTS = {"ai_runtime_rex": "ai_runtime_rex", "runtime": "runtime", "runtimelib": "runtimelib",
-         "orchestrator": "orchestrator", "rex_runtime_lib": "rex_runtime_lib", "lib_runtime_rex": "lib_runtime_rex",
+ROOTS = {"ai_runtime_rex": "ai_runtime_rex", "runtime": "runtime",
+         "lib_runtime_rex": "lib_runtime_rex",
          "rexlib/rexlib": "rexlib"}
 IGNORE = shutil.ignore_patterns("__pycache__", "*.pyc", "build", "*.egg-info", "dist")
 

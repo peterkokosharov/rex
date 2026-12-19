@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# LLM: claude-opus-5-5
+# LLM: claude-opus-5-5, claude-sonnet-5-5
 # Licensed under MIT License
 
 """Layered agent instructions (profiles), the default instruction in requests, built-in task skills."""
@@ -13,8 +13,8 @@ from pathlib import Path
 
 import pytest
 
-from runtimelib.config import Config
-from runtimelib.llm.client import ChatCompletionChunk
+from ai_runtime_rex.core.config import Config
+from ai_runtime_rex.core.llm.client import ChatCompletionChunk
 from ai_runtime_rex.core.profiles import BUILTIN_DIR, build_profile, profile_from_agents_md
 from ai_runtime_rex.core.profiles.cli import run_profile
 
@@ -180,7 +180,7 @@ class _Llm:
 
 
 def _request_system(config) -> str:
-    from runtimelib.agent import create_agent_loop
+    from ai_runtime_rex.core.agent import create_agent_loop
     loop = create_agent_loop(config)
     loop.llm = _Llm()
     loop.run("look at the project")
@@ -208,8 +208,8 @@ def test_trusted_agents_md_reaches_the_model_and_picks_profile(tmp_path):
 # --- built-in task skills ----------------------------------------------------------------------------------
 
 def test_task_skills_listed_and_loadable(tmp_path):
-    from runtimelib.skills import discover_skills, skill_index
-    from runtimelib.tools.skills import LoadSkillTool
+    from ai_runtime_rex.core.skills import discover_skills, skill_index
+    from ai_runtime_rex.core.tools.skills import LoadSkillTool
     skills = discover_skills(tmp_path, cfg())
     names = {s.name for s in skills}
     assert {"review-project", "java-maven", "python-project", "code-review"} <= names

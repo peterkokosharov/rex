@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Author: Peter Kokosharov <peter.kokosharov@gmail.com>
-# AI models: claude-opus-5-5
+# AI models: claude-opus-5-5, claude-sonnet-5-5
 """kikolib comes from PyPI (kikolib>=0.3.1,<0.4), never from a vendored copy.
 
 The test venv has it pip-installed (.venv-test: pip install kikolib==0.3.1). One pin for everything that carries
@@ -39,7 +39,7 @@ def test_installed_kikolib_is_0_3_and_not_vendored():
 
 
 def test_http_backend_pinned_to_stdlib():
-    import runtimelib  # noqa: F401  (pins the backend at import)
+    import ai_runtime_rex.core  # noqa: F401  (pins the backend at import)
     from kikolib import http
     from kikolib.http import StdlibBackend
 
@@ -51,7 +51,7 @@ def _import_with_fake_kikolib(tmp_path: Path, version: str) -> subprocess.Comple
     fake.mkdir()
     (fake / "__init__.py").write_text(f'__version__ = "{version}"\n', encoding="utf-8")
     env = {**os.environ, "PYTHONPATH": str(tmp_path) + os.pathsep + str(ROOT)}
-    return subprocess.run([sys.executable, "-c", "import runtimelib"], env=env, capture_output=True, text=True,
+    return subprocess.run([sys.executable, "-c", "import ai_runtime_rex.core"], env=env, capture_output=True, text=True,
                           cwd=str(tmp_path), stdin=subprocess.DEVNULL, timeout=120)
 
 
@@ -83,8 +83,8 @@ def test_wheel_unpacks_kikolib_and_its_metadata(tmp_path):
 
 
 def test_yaml_config_is_read_only(tmp_path):
-    from runtimelib.config import Config
-    from runtimelib.config.sources import FileSource
+    from ai_runtime_rex.core.config import Config
+    from ai_runtime_rex.core.config.sources import FileSource
 
     with pytest.raises(NotImplementedError, match="read-only"):
         FileSource(tmp_path / "c.yaml").save({"a": 1})

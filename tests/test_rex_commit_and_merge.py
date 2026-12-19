@@ -10,8 +10,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from runtimelib.guard.sandbox import SandboxManager, WorktreeHandle
-from runtimelib.rex import REX
+from ai_runtime_rex.core.guard.sandbox import SandboxManager, WorktreeHandle
+from ai_runtime_rex.core.rex import REX
 
 
 def test_commit_and_merge_passes_agent_id(tmp_path):

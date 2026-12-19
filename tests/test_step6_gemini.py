@@ -79,7 +79,7 @@ def test_auto_never_selects_a_native_gemini_wire():
 
 
 def test_make_llm_rejects_a_raw_gemini_config_with_the_new_form():
-    from runtimelib.config import Config
+    from ai_runtime_rex.core.config import Config
 
     with pytest.raises(ValueError, match=r"v1beta/openai/"):
         pv.make_llm(Config({"liteLLM": {"provider": "gemini", "api_key": "k"}}))

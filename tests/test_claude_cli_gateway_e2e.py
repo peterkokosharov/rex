@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# LLM: claude-opus-5-5
+# LLM: claude-opus-5-5, claude-sonnet-5-5
 # Licensed under MIT License
 
 """Gateway tool mode end to end: a fake `claude` binary (real subprocess) and rex's AgentLoop."""
@@ -19,10 +19,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from runtimelib.agent.loop import AgentLoop
-from runtimelib.config import Config
-from runtimelib.llm.client import LiteLLMClient
-from runtimelib.tools.base import Tool, ToolSchema
+from ai_runtime_rex.core.agent.loop import AgentLoop
+from ai_runtime_rex.core.config import Config
+from ai_runtime_rex.core.llm.client import LiteLLMClient
+from ai_runtime_rex.core.tools.base import Tool, ToolSchema
 
 _PATH = Path(__file__).resolve().parent.parent / "scripts" / "claude_cli_gateway.py"
 _spec = importlib.util.spec_from_file_location("claude_cli_gateway_e2e", _PATH)

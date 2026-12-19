@@ -15,13 +15,13 @@ import textwrap
 import unittest
 from pathlib import Path
 
-from runtimelib.agent.gate import DenyAsker, PermissionGate, PermissionRequest
-from runtimelib.agent.loop import AgentLoop
-from runtimelib.config import Config
-from runtimelib.hooks.commands import CommandHookRunner, parse_hooks
-from runtimelib.llm import ToolCall
-from runtimelib.permissions.rules import PermissionRules
-from runtimelib.tools.base import Tool, ToolSchema
+from ai_runtime_rex.core.agent.gate import DenyAsker, PermissionGate, PermissionRequest
+from ai_runtime_rex.core.agent.loop import AgentLoop
+from ai_runtime_rex.core.config import Config
+from ai_runtime_rex.core.hooks.commands import CommandHookRunner, parse_hooks
+from ai_runtime_rex.core.llm import ToolCall
+from ai_runtime_rex.core.permissions.rules import PermissionRules
+from ai_runtime_rex.core.tools.base import Tool, ToolSchema
 
 
 def _tool_msg(text):
@@ -303,7 +303,7 @@ class LoopGate(GateBase):
         self.assertFalse(t.is_alive())
 
     def test_stop_during_slow_pre_hook_cancels_allowed_call(self):
-        from runtimelib.agent.context import CANCELLED_RESULT
+        from ai_runtime_rex.core.agent.context import CANCELLED_RESULT
         tool = FakeTool("bash")
         pre, marker = self._slow_hook("allow")
         loop = self.make_loop(tool, self.gate("guard", pre=pre))
@@ -318,7 +318,7 @@ class LoopGate(GateBase):
 
     def test_stop_during_slow_pre_hook_denies_question_without_asking(self):
         import io
-        from runtimelib.cli.jsonl_bridge import JsonlBridge
+        from ai_runtime_rex.core.cli.jsonl_bridge import JsonlBridge
         tool = FakeTool("bash")
         pre, marker = self._slow_hook("ask")
         out = io.StringIO()

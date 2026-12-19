@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# LLM: claude-opus-5-5
+# LLM: claude-opus-5-5, claude-sonnet-5-5
 # Licensed under MIT License
 
 """Tests for scripts/claude_cli_gateway.py (claude subprocess mocked)."""
@@ -121,7 +121,7 @@ def test_default_model_used(server):
 
 
 def test_stream_sse_matches_rex_client(server):
-    from runtimelib.llm.client import ChatCompletionChunk, LiteLLMClient
+    from ai_runtime_rex.core.llm.client import ChatCompletionChunk, LiteLLMClient
 
     with _post(server, {"model": "haiku", "stream": True,
                         "messages": [{"role": "user", "content": "say ok"}]}) as r:
@@ -237,7 +237,7 @@ def test_timeout_kills_process_tree():
 
 def test_rex_client_end_to_end(server):
     """rex's own LiteLLMClient (real kikolib HTTP backend) against the gateway."""
-    from runtimelib.llm.client import ChatMessage, LiteLLMClient
+    from ai_runtime_rex.core.llm.client import ChatMessage, LiteLLMClient
 
     client = LiteLLMClient(_url(server, ""), "dummy", "haiku", timeout=10)
     assert "haiku" in [m["id"] for m in client.list_models()]

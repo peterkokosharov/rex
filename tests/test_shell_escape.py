@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# LLM: nvidia nemotron ultra
+# LLM: nvidia nemotron ultra, claude-sonnet-5-5
 # Licensed under MIT License
 
 """Tests for the explicit ``!`` shell escape in the rex CLI."""
@@ -15,7 +15,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from runtimelib.cli import is_shell_line, run_shell, shell_command
+from ai_runtime_rex.core.cli import is_shell_line, run_shell, shell_command
 
 REPO_ROOT = Path(__file__).parent.parent
 

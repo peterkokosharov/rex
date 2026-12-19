@@ -14,7 +14,7 @@ from unittest.mock import MagicMock
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from runtimelib.agent import (
+from ai_runtime_rex.core.agent import (
     compact_messages,
     compact_threshold,
     context_tokens,
@@ -22,9 +22,9 @@ from runtimelib.agent import (
     estimate_tokens,
     resolve_context_window,
 )
-from runtimelib.config import Config
-from runtimelib.llm import ChatMessage, ChatCompletionChunk, ToolCall
-from runtimelib.session import SessionManager
+from ai_runtime_rex.core.config import Config
+from ai_runtime_rex.core.llm import ChatMessage, ChatCompletionChunk, ToolCall
+from ai_runtime_rex.core.session import SessionManager
 
 
 class FakeLLM:

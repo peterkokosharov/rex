@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# AI models: claude-opus-5-5
+# AI models: claude-opus-5-5, claude-sonnet-5-5
 # Licensed under MIT License
 
 """A bare ``/`` in the REPL is an unknown command (it raised IndexError out of the loop before)."""
@@ -11,8 +11,8 @@ import io
 import sys
 
 import runtime.__main__ as cli
-from runtimelib.cli.registry import CommandRegistry
-from runtimelib.config import Config
+from ai_runtime_rex.core.cli.registry import CommandRegistry
+from ai_runtime_rex.core.config import Config
 
 
 class _Interface:
@@ -26,7 +26,7 @@ class _Interface:
 
 
 def _run(monkeypatch, lines):
-    from runtimelib.cli import ansi
+    from ai_runtime_rex.core.cli import ansi
     monkeypatch.setattr(ansi, "_enabled", False, raising=False)
     out = io.StringIO()
     monkeypatch.setattr(sys, "stdout", out)

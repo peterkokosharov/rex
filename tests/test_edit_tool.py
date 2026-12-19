@@ -10,9 +10,9 @@ from __future__ import annotations
 
 import pytest
 
-from runtimelib.config import Config
-from runtimelib.tools.edit import EditError, EditTool, ReadTracker, make_diff
-from runtimelib.tools.fileops import FileOpsTool
+from ai_runtime_rex.core.config import Config
+from ai_runtime_rex.core.tools.edit import EditError, EditTool, ReadTracker, make_diff
+from ai_runtime_rex.core.tools.fileops import FileOpsTool
 
 
 class FakeGuard:

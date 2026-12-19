@@ -16,11 +16,11 @@ from pathlib import Path
 
 import pytest
 
-from runtimelib.agent.loop import AgentLoop
-from runtimelib.config import Config
-from runtimelib.mcp import HttpTransport, MCPClient
-from runtimelib.mcp.cliconfig import McpConfigError, allow_rule, apply, parse_file, parse_inline
-from runtimelib.tools.mcp_tool import load_mcp_tools
+from ai_runtime_rex.core.agent.loop import AgentLoop
+from ai_runtime_rex.core.config import Config
+from ai_runtime_rex.core.mcp import HttpTransport, MCPClient
+from ai_runtime_rex.core.mcp.cliconfig import McpConfigError, allow_rule, apply, parse_file, parse_inline
+from ai_runtime_rex.core.tools.mcp_tool import load_mcp_tools
 
 ROOT = Path(__file__).resolve().parents[1]
 TINY = str(ROOT / "tests" / "fixtures" / "mcp_tiny_server.py")

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# LLM: nemotron-super
+# LLM: nemotron-super, claude-sonnet-5-5
 # Licensed under MIT License
 
 """Tests that cancelling the caller of SubagentHandle.cancel() propagates."""
@@ -11,7 +11,7 @@ import asyncio
 
 import pytest
 
-from orchestrator import SubagentHandle, AgentContext
+from ai_runtime_rex.extras.orchestrator import SubagentHandle, AgentContext
 
 
 async def scenario():

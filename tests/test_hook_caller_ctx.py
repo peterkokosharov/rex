@@ -15,13 +15,13 @@ import textwrap
 import unittest
 from pathlib import Path
 
-from runtimelib.agent.gate import PermissionGate
-from runtimelib.agent.loop import AgentLoop
-from runtimelib.config import Config
-from runtimelib.hooks.commands import CommandHookRunner, parse_hooks
-from runtimelib.llm import ToolCall
-from runtimelib.permissions.rules import PermissionRules
-from runtimelib.tools.base import Tool, ToolSchema
+from ai_runtime_rex.core.agent.gate import PermissionGate
+from ai_runtime_rex.core.agent.loop import AgentLoop
+from ai_runtime_rex.core.config import Config
+from ai_runtime_rex.core.hooks.commands import CommandHookRunner, parse_hooks
+from ai_runtime_rex.core.llm import ToolCall
+from ai_runtime_rex.core.permissions.rules import PermissionRules
+from ai_runtime_rex.core.tools.base import Tool, ToolSchema
 
 CFG = {"liteLLM": {"base_url": "http://x", "api_key": "k", "model": "m"}}
 
@@ -150,7 +150,7 @@ class OldGateTests(HookCtxBase):
     def test_custom_gate_without_caller_parameter_still_works(self):
         class OldGate:
             def check(self, name, args, tool=None):
-                from runtimelib.agent.gate import GateDecision
+                from ai_runtime_rex.core.agent.gate import GateDecision
                 return GateDecision(True)
 
             def post(self, name, args, ok, error=None, result=None):

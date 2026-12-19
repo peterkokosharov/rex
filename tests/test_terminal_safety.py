@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Author: Peter Kokosharov <peter.kokosharov@gmail.com>
-# AI models: claude-opus-5-5
+# AI models: claude-opus-5-5, claude-sonnet-5-5
 """The REPL never leaves the user's terminal broken (staircase / overwritten lines on Linux).
 
 Streamed model text is append-only and free of escape sequences and bare CRs, even when a sequence is
@@ -141,7 +141,7 @@ def test_ansi_has_no_line_rewrite_helpers():
 def test_repl_streamed_chat_leaves_clean_terminal(monkeypatch, tmp_path):
     import runtime.__main__ as cli
     from ai_runtime_rex.runtime.envconfig import env_config
-    from runtimelib.llm.client import ChatCompletionChunk
+    from ai_runtime_rex.core.llm.client import ChatCompletionChunk
 
     class Llm:
         default_model = "m"
@@ -158,7 +158,7 @@ def test_repl_streamed_chat_leaves_clean_terminal(monkeypatch, tmp_path):
     registry = cli.CommandRegistry()
     cli.register_core_commands(registry, cfg)
     monkeypatch.setattr(cli, "_ASKER", None)
-    from runtimelib.agent import create_agent_loop
+    from ai_runtime_rex.core.agent import create_agent_loop
     loop = create_agent_loop(cfg)
     loop.llm = Llm()
     monkeypatch.setattr(cli, "_REPL_LOOP", loop)

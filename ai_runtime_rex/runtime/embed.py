@@ -2,9 +2,9 @@
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
 # LLM: claude-opus-4-8, claude-sonnet-5-5, claude-opus-5-5
 # Licensed under MIT License
-"""Embed facade (moved from ``rex_runtime_lib``): a thin in-process ``Session`` over ``runtimelib.AgentLoop``,
+"""Embed facade (moved from ``rex_runtime_lib``): a thin in-process ``Session`` over ``ai_runtime_rex.core.AgentLoop``,
 the ``GatewayLLM`` composition seam (any OpenAI chat callable, e.g. an in-process kiko gateway), and a one-call
-ACP launcher. Wiring only; no agent logic is added. ``rex_runtime_lib`` remains as a back-compat shim.
+ACP launcher. Wiring only; no agent logic is added. The top-level ``rex_runtime_lib`` package is gone (arch step 1b).
 """
 
 from __future__ import annotations
@@ -437,7 +437,7 @@ def serve_acp(
     config_overrides: Optional[dict[str, Any]] = None,
 ) -> int:
     """Launch the existing rex ACP server (JSON-RPC over stdio) for IDE clients. Blocks until the client
-    disconnects; returns its exit code. Pure wrapper over ``runtimelib.acp.run_acp``."""
+    disconnects; returns its exit code. Pure wrapper over ``ai_runtime_rex.core.acp.run_acp``."""
     from ai_runtime_rex.core.acp import run_acp
 
     cfg = _build_config(config, endpoint, model, config_overrides)

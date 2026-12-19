@@ -23,17 +23,17 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from runtimelib.agent import compact_messages, create_agent_loop, ensure_tool_results
-from runtimelib.agent.context import CANCELLED_RESULT
-from runtimelib.cli.shell import run_shell
-from runtimelib.config import Config
-from runtimelib.llm import ChatCompletionChunk, ChatMessage, ToolCall
-from runtimelib.native import _fallback
-from runtimelib.session import SessionManager
-from runtimelib.tools.base import Tool, ToolSchema
-from runtimelib.tools.bash import BashTool, blocks_git_push, scrubbed_env
-from runtimelib.tools.fileops import FileOpsTool
-from runtimelib.tools.git import GitTool
+from ai_runtime_rex.core.agent import compact_messages, create_agent_loop, ensure_tool_results
+from ai_runtime_rex.core.agent.context import CANCELLED_RESULT
+from ai_runtime_rex.core.cli.shell import run_shell
+from ai_runtime_rex.core.config import Config
+from ai_runtime_rex.core.llm import ChatCompletionChunk, ChatMessage, ToolCall
+from ai_runtime_rex.core.native import _fallback
+from ai_runtime_rex.core.session import SessionManager
+from ai_runtime_rex.core.tools.base import Tool, ToolSchema
+from ai_runtime_rex.core.tools.bash import BashTool, blocks_git_push, scrubbed_env
+from ai_runtime_rex.core.tools.fileops import FileOpsTool
+from ai_runtime_rex.core.tools.git import GitTool
 
 
 def _tool_msg(text):
@@ -111,7 +111,7 @@ def test_fileops_glob_rejects_escaping_patterns(workspace):
 
 def test_fileops_glob_falls_back_when_native_raises(workspace):
     tool = FileOpsTool(LOCAL)
-    with mock.patch("runtimelib.native.glob", side_effect=OSError("native broke")):
+    with mock.patch("ai_runtime_rex.core.native.glob", side_effect=OSError("native broke")):
         res = tool.execute(operation="glob", pattern="src/*.py")
     assert res["matches"] == ["src/a.py"]
 
@@ -177,7 +177,7 @@ def test_bash_local_runs_with_scrubbed_env(monkeypatch):
         seen.update(kw["env"])
         return 0, "ok", "", False
 
-    from runtimelib.tools import bash as bash_mod
+    from ai_runtime_rex.core.tools import bash as bash_mod
     with mock.patch.object(bash_mod, "run_tree", fake_run):
         out = BashTool(LOCAL).execute(command="echo hi", description="t")
     assert out["exit_code"] == 0
@@ -187,7 +187,7 @@ def test_bash_local_runs_with_scrubbed_env(monkeypatch):
 
 def test_bash_local_uses_bash_not_a_shell(monkeypatch):
     """Local mode runs [bash, -c, command] without shell=True (never cmd.exe)."""
-    from runtimelib.tools import bash as bash_mod
+    from ai_runtime_rex.core.tools import bash as bash_mod
     seen = {}
 
     def fake_popen(cmd, **kw):
@@ -207,7 +207,7 @@ def test_bash_local_uses_bash_not_a_shell(monkeypatch):
 
 
 def test_bash_local_without_bash_is_a_clear_error(monkeypatch):
-    from runtimelib.tools import bash as bash_mod
+    from ai_runtime_rex.core.tools import bash as bash_mod
     monkeypatch.setattr(bash_mod, "find_bash", lambda: None)
     only_bash = Config({"cli": {"unsafe_local_tools": True}, "tools": {"shell": "bash"}})
     with mock.patch("subprocess.Popen") as popen:
@@ -222,7 +222,7 @@ def test_bash_local_without_bash_is_a_clear_error(monkeypatch):
 
 
 def test_find_bash_on_windows_skips_wsl_launcher(monkeypatch):
-    from runtimelib.tools import bash as bash_mod
+    from ai_runtime_rex.core.tools import bash as bash_mod
     monkeypatch.setattr(bash_mod.os, "name", "nt")
     monkeypatch.setattr(bash_mod, "safe_which", lambda n: "C:\\Windows\\System32\\bash.exe" if n == "bash" else None)
     monkeypatch.setattr(bash_mod.os.path, "isfile", lambda p: False)
@@ -268,14 +268,14 @@ class _SlowProc:
 
 def test_bash_timeout_decodes_bytes():
     """Output is read as bytes and decoded without ever failing (the timeout itself: test_bash_tree_timeout)."""
-    from runtimelib.tools import bash as bash_mod
+    from ai_runtime_rex.core.tools import bash as bash_mod
     assert bash_mod._decode(b"partial \xc3\xa9", "utf-8") == "partial \u00e9"
     assert bash_mod._decode(b"err\xff\r\nx", "utf-8").startswith("err") and "\r" not in bash_mod._decode(b"a\r\nb")
     assert bash_mod._decode(b"x", "no-such-codec") == "x"
 
 
 def test_shell_timeout_ends_the_command(tmp_path, monkeypatch):
-    from runtimelib.tools.bash import resolve_shell
+    from ai_runtime_rex.core.tools.bash import resolve_shell
     if resolve_shell("auto") is None:
         pytest.skip("no shell")
     monkeypatch.chdir(tmp_path)
@@ -362,7 +362,7 @@ def test_git_and_bash_cwd_confined(workspace, bad):
 
 
 def test_bash_cwd_inside_workspace(workspace):
-    from runtimelib.tools import bash as bash_mod
+    from ai_runtime_rex.core.tools import bash as bash_mod
     with mock.patch.object(bash_mod, "run_tree", return_value=(0, "", "", False)) as run:
         BashTool(LOCAL).execute(command="echo hi", description="t", cwd="src")
     assert Path(run.call_args[1]["cwd"]) == (workspace / "src").resolve()
@@ -383,7 +383,7 @@ def test_git_tool_has_no_push():
 # ---------------------------------------------------------------- ACP
 
 def test_acp_child_gets_config_and_env_file(tmp_path):
-    from runtimelib.acp import ACPServer
+    from ai_runtime_rex.core.acp import ACPServer
 
     server = ACPServer({}, config_path="cfg.yaml", env_file=tmp_path / ".env", local_tools=True)
     cmd = server.child_command()
@@ -399,7 +399,7 @@ def test_acp_child_gets_config_and_env_file(tmp_path):
 
 def test_config_command_masks_secrets():
     from runtime.__main__ import register_core_commands
-    from runtimelib.cli.registry import CommandRegistry
+    from ai_runtime_rex.core.cli.registry import CommandRegistry
 
     secret = "sk-test-value-not-real"
     cfg = Config({"liteLLM": {"api_key": secret, "model": "m", "max_tokens": 5}})
@@ -664,7 +664,7 @@ def test_compaction_single_turn_tool_heavy():
 # ---------------------------------------------------------------- readline
 
 def test_history_without_readline(tmp_path, monkeypatch):
-    import runtimelib.cli.readline as rl
+    import ai_runtime_rex.core.cli.readline as rl
 
     monkeypatch.setattr(rl, "readline", None)
     hist = tmp_path / "h" / "history"
@@ -721,7 +721,7 @@ def test_env_scrub_more_secret_shapes():
 # ---------------------------------------------------------------- config masking (more shapes)
 
 def test_mask_secret_key_names():
-    from runtimelib.config.config import is_secret_key
+    from ai_runtime_rex.core.config.config import is_secret_key
 
     for name in ("authorization", "Authorization", "auth", "basic_auth", "github_pat", "GH_PAT",
                  "cookie", "session_cookie", "cookies", "api_key", "apiKey"):
@@ -731,7 +731,7 @@ def test_mask_secret_key_names():
 
 
 def test_mask_secrets_lists_urls_and_nested():
-    from runtimelib.config.config import mask_secrets, mask_value
+    from ai_runtime_rex.core.config.config import mask_secrets, mask_value
 
     data = {
         "headers": {"Authorization": "Bearer abc", "Accept": "json"},
@@ -796,7 +796,7 @@ def test_fileops_rejects_junction_escape(workspace, tmp_path):
 
 
 def test_find_bash_on_windows_rejects_bat_and_cmd(monkeypatch):
-    from runtimelib.tools import bash as bash_mod
+    from ai_runtime_rex.core.tools import bash as bash_mod
     monkeypatch.setattr(bash_mod.os, "name", "nt")
     monkeypatch.setattr(bash_mod, "safe_which", lambda n: r"C:\tools\bash.bat" if n == "bash" else None)
     monkeypatch.setattr(bash_mod.os.path, "isfile", lambda p: False)
@@ -807,7 +807,7 @@ def test_find_bash_on_windows_rejects_bat_and_cmd(monkeypatch):
 @pytest.mark.parametrize("cmd", ["@pay2", '"@pay2"', 'a"b', r"x\y", "%PATH%", "!x"])
 def test_windows_bash_receives_command_unchanged(cmd, tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    from runtimelib.tools import bash as bash_mod
+    from ai_runtime_rex.core.tools import bash as bash_mod
     if bash_mod.find_bash() is None:
         pytest.skip("no Git Bash")
     (tmp_path / "pay2").write_text("echo RAN_PAYLOAD\n")

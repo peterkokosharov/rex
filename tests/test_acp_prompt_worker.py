@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# AI models: claude-opus-5-5
+# AI models: claude-opus-5-5, claude-sonnet-5-5
 # Licensed under MIT License
 
 """Characterisation of ``ACPServer._prompt_worker`` (cleanup plan step 11, written before it was split): every
@@ -12,7 +12,7 @@ import io
 import json
 import queue
 
-from runtimelib.acp import ACPServer
+from ai_runtime_rex.core.acp import ACPServer
 
 
 class _Session:

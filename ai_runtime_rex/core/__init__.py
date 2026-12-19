@@ -1,13 +1,12 @@
 # SPDX-License-Identifier: MIT
 
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# LLM: nvidia nemotron ultra, nvidia-nemotron-super, claude-opus-5-5
+# LLM: nvidia nemotron ultra, nvidia-nemotron-super, claude-opus-5-5, claude-sonnet-5-5
 # Licensed under MIT License
 
 """ai_runtime_rex.core - Core library for Runtime AI agent platform.
 
-This is the real home of the engine (moved here from the top-level ``runtimelib`` package).
-``runtimelib`` remains as a thin back-compat shim that re-exports this package.
+This is the real home of the engine (it was the top-level ``runtimelib`` package until arch step 1b).
 """
 
 from __future__ import annotations

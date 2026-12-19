@@ -72,7 +72,7 @@ def test_unknown_model_note_goes_to_stderr_once_with_the_override_hint():
 
 
 def test_oneshot_prints_the_note_for_an_unknown_model_and_not_with_context_flag():
-    from runtimelib.llm.client import ChatCompletionChunk
+    from ai_runtime_rex.core.llm.client import ChatCompletionChunk
 
     class Script:
         default_model = "mystery/model"

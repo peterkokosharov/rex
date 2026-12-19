@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# AI models: claude-opus-5-5
+# AI models: claude-opus-5-5, claude-sonnet-5-5
 # Licensed under MIT License
 """The auto-allowed git read operations never run commands from the repository's own config.
 
@@ -16,9 +16,9 @@ from unittest import mock
 
 import pytest
 
-from runtimelib.config import Config
-from runtimelib.tools import git as git_mod
-from runtimelib.tools.git import GitTool
+from ai_runtime_rex.core.config import Config
+from ai_runtime_rex.core.tools import git as git_mod
+from ai_runtime_rex.core.tools.git import GitTool
 
 LOCAL = Config({"cli": {"unsafe_local_tools": True}})
 

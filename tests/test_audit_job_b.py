@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# AI models: claude-opus-5-5
+# AI models: claude-opus-5-5, claude-sonnet-5-5
 # Licensed under MIT License
 """Audit fixes (job B): provider selection, output limit, redirects, leak rule, MCP read-only
 trust, skip folders, REPL commands, stream interrupt, tool result headers, endpoint precedence."""
@@ -16,9 +16,9 @@ from pathlib import Path
 
 import pytest
 
-from runtimelib.config import Config
-from runtimelib.llm.client import ChatCompletionChunk
-from runtimelib.tools.base import Tool, ToolResult, ToolSchema
+from ai_runtime_rex.core.config import Config
+from ai_runtime_rex.core.llm.client import ChatCompletionChunk
+from ai_runtime_rex.core.tools.base import Tool, ToolResult, ToolSchema
 from ai_runtime_rex.core.agent import loop as loop_mod
 from ai_runtime_rex.core.agent.loop import NUDGE_LEAKED, leaked_tool_call
 from ai_runtime_rex.core.tools import fileops
@@ -51,7 +51,7 @@ class Script:
 
 
 def _loop(replies, tokens=None, config=LOCAL):
-    from runtimelib.agent import create_agent_loop
+    from ai_runtime_rex.core.agent import create_agent_loop
     loop = create_agent_loop(config, on_token=(tokens.append if tokens is not None else None))
     loop.llm = Script(replies)
     return loop
@@ -322,7 +322,7 @@ def _registry(monkeypatch, tmp_path):
 
 
 def test_config_set_really_sets(monkeypatch, tmp_path):
-    from runtimelib.cli import ArgumentParser
+    from ai_runtime_rex.core.cli import ArgumentParser
     cli, registry, cfg, out = _registry(monkeypatch, tmp_path)
     registry.execute("config", ArgumentParser.parse("set agent.max_steps=30"))
     assert cfg.get("agent.max_steps") == 30

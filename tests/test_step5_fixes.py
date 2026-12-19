@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# AI models: claude-opus-5-5
+# AI models: claude-opus-5-5, claude-sonnet-5-5
 # Licensed under MIT License
 """Cleanup step 5: base URL used as given, API key isolation per backend, the Windows zip install marker."""
 
@@ -18,7 +18,7 @@ from ai_runtime_rex.core import profiles
 from ai_runtime_rex.core.permissions import allow_buffer as ab
 from ai_runtime_rex.runtime import rexconfig
 from ai_runtime_rex.runtime.envconfig import detect_provider, env_config, resolve_endpoint
-from runtimelib.llm.client import ChatMessage, LiteLLMClient
+from ai_runtime_rex.core.llm.client import ChatMessage, LiteLLMClient
 from tests.test_kikolib_pypi import zip_kikolib_extras
 
 ROOT = Path(__file__).resolve().parent.parent

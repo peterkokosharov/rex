@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# AI models: claude-opus-5-5
+# AI models: claude-opus-5-5, claude-sonnet-5-5
 # Licensed under MIT License
 """Env-only ``ai-rex`` (plain REPL and one-shot) must give the model the coding tools, and they must run.
 
@@ -71,7 +71,7 @@ def test_tool_mode_without_docker_is_local_behind_the_gate():
     cfg = env_config(port=1)
     note = cli.apply_tool_mode(cfg, flag=False, env_only=True, docker=False)
     assert cfg.get("cli.unsafe_local_tools") is True and note and "Docker" in note
-    from runtimelib.agent.gate import resolve_mode
+    from ai_runtime_rex.core.agent.gate import resolve_mode
     assert resolve_mode(cfg) == "local"  # local mode: writes / commands ask
 
 

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# AI models: claude-opus-5-5
+# AI models: claude-opus-5-5, claude-sonnet-5-5
 # Licensed under MIT License
 """rex.config: where it is found, precedence (flag > env > file > default), clear errors, keys never stored or
 printed, the older ai-rex.json fallback, ``--show-config``, and that the installer never overwrites it."""
@@ -18,7 +18,7 @@ import pytest
 import runtime.__main__ as cli
 from ai_runtime_rex.runtime import rexconfig as rc
 from ai_runtime_rex.runtime.envconfig import env_config, resolve_endpoint
-from runtimelib.config import Config
+from ai_runtime_rex.core.config import Config
 
 ROOT = Path(__file__).resolve().parents[1]
 SECRET = "sk-THIS-MUST-NEVER-APPEAR-0123456789"

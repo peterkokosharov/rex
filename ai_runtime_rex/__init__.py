@@ -8,7 +8,7 @@
 ``rex.config`` resolution plus the embed facade, ``api`` the ``Agent`` facade, and ``extras`` the optional layers
 on top of the engine (the sub-agent orchestrator, the legacy ``REX`` facade and the old permission system). The
 engine never imports ``extras``. The old top-level packages (``runtimelib``, ``rex_runtime_lib``,
-``orchestrator``) and the old module paths listed in ``_shim`` are deprecated aliases for one release.
+``orchestrator``) are gone (arch step 1b); the old module paths listed in ``_shim`` are deprecated aliases for one release.
 
 ``__version__`` below is the single source of the version: ``pyproject.toml`` (dynamic version),
 ``packaging/app.toml`` (``version_file``) and every shim read it from here.

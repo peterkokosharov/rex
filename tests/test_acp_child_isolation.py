@@ -7,8 +7,8 @@ import os
 import subprocess
 import sys
 
-from runtimelib.acp import ACPServer
-from runtimelib.acp import server as acp_server
+from ai_runtime_rex.core.acp import ACPServer
+from ai_runtime_rex.core.acp import server as acp_server
 
 
 def test_child_does_not_import_from_project_cwd(tmp_path):

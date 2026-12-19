@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# AI models: claude-opus-5-5
+# AI models: claude-opus-5-5, claude-sonnet-5-5
 # Licensed under MIT License
 """Back-compat aliases for moved modules and names (cleanup plan step 12; removed one release later).
 
@@ -79,7 +79,7 @@ class AliasFinder(importlib.abc.MetaPathFinder):
     """Map ``old`` and every ``old.<sub>`` to ``new`` / ``new.<sub>`` (same objects).
 
     ``warn_all`` warns for sub-modules too; otherwise only the exact entries of a table warn (a package shim
-    such as ``runtimelib`` warns once in its own ``__init__``).
+    such as a package-level shim warns once in its own ``__init__``).
     """
 
     def __init__(self, table: dict[str, str], warn_all: bool = True) -> None:

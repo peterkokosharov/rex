@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# AI models: claude-opus-5-5
+# AI models: claude-opus-5-5, claude-sonnet-5-5
 # Licensed under MIT License
 """Persistent allow buffer: precedence, workspace confinement, LRU, persistence, corrupt files, REPL commands."""
 
@@ -21,7 +21,7 @@ from ai_runtime_rex.core.permissions import allow_buffer as ab
 from ai_runtime_rex.core.permissions.allow_buffer import AllowBuffer, allow_command, parse_size
 from ai_runtime_rex.core.permissions.base import PermissionResult
 from ai_runtime_rex.core.permissions.rules import PermissionRules
-from runtimelib.config import Config
+from ai_runtime_rex.core.config import Config
 
 READ_ASK = {"defaults": {"read": "ask"}}
 

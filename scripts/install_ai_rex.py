@@ -49,7 +49,7 @@ MARKER = ".ai-rex-install"
 MIN_PYTHON = (3, 12)  # the one Python floor; tests/test_python_floor.py keeps every file equal to it
 WRAPPER_TAG = "# ai-rex wrapper for "
 WRAPPER_RECORD = ".ai-rex-wrapper"
-PACKAGES = ("ai_runtime_rex", "runtime", "runtimelib")  # code under DEST/lib
+PACKAGES = ("ai_runtime_rex", "runtime")  # code under DEST/lib
 IGNORE = shutil.ignore_patterns("__pycache__", "*.pyc", "*.egg-info")
 
 

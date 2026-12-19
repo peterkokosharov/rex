@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# AI models: claude-opus-5-5
+# AI models: claude-opus-5-5, claude-sonnet-5-5
 # Licensed under MIT License
 """MCP hardening: unambiguous server names, trust_readonly setting, HTTP redirects and size cap,
 capped and cleaned descriptions / stderr, warning for an unset ${VAR}."""
@@ -16,12 +16,12 @@ from pathlib import Path
 
 import pytest
 
-from runtimelib import mcp as mcp_mod
-from runtimelib.config import Config
-from runtimelib.mcp import HttpTransport, MCPClientManager, MCPServerConfig, StdioTransport
-from runtimelib.mcp.cliconfig import (McpConfigError, add_cli_flags, allow_rule, apply, parse_file,
+from ai_runtime_rex.core import mcp as mcp_mod
+from ai_runtime_rex.core.config import Config
+from ai_runtime_rex.core.mcp import HttpTransport, MCPClientManager, MCPServerConfig, StdioTransport
+from ai_runtime_rex.core.mcp.cliconfig import (McpConfigError, add_cli_flags, allow_rule, apply, parse_file,
                                       parse_inline, valid_server_name)
-from runtimelib.tools.mcp_tool import MAX_DESCRIPTION, McpTool, load_mcp_tools
+from ai_runtime_rex.core.tools.mcp_tool import MAX_DESCRIPTION, McpTool, load_mcp_tools
 
 
 def cfg() -> Config:

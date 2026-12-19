@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# AI models: claude-opus-5-5
+# AI models: claude-opus-5-5, claude-sonnet-5-5
 # Licensed under MIT License
 
 """Characterisation tests for ``runtime/__main__.py`` (cleanup plan step 10), written against the code before the
@@ -29,8 +29,8 @@ from pathlib import Path
 import pytest
 
 import runtime.__main__ as cli
-from runtimelib.config import Config
-from runtimelib.llm import ChatCompletionChunk
+from ai_runtime_rex.core.config import Config
+from ai_runtime_rex.core.llm import ChatCompletionChunk
 
 ROOT = Path(__file__).resolve().parents[1]
 GOLDEN = ROOT / "tests" / "fixtures" / "main_cli_golden.json"
@@ -175,7 +175,7 @@ def test_help_from_python_m_runtime(tmp_path):
 def test_version(monkeypatch, tmp_path):
     code, out, err = run_main(monkeypatch, tmp_path, "--version")
     assert code == 0
-    assert out == f"ai-rex {cli.runtimelib.__version__}\n"
+    assert out == f"ai-rex {cli.core.__version__}\n"
 
 
 ARGV_TABLE = [
@@ -229,7 +229,7 @@ def test_flag_arity_and_launch_lines():
 
 def test_acp_subcommand(monkeypatch, tmp_path):
     seen = []
-    monkeypatch.setattr("runtimelib.acp.main", lambda argv: seen.append(argv) or 7)
+    monkeypatch.setattr("ai_runtime_rex.core.acp.main", lambda argv: seen.append(argv) or 7)
     assert run_main(monkeypatch, tmp_path, "acp", "--x")[0] == 7
     assert seen == [["--x"]]
 
@@ -237,7 +237,7 @@ def test_acp_subcommand(monkeypatch, tmp_path):
 def test_skills_and_profile_subcommands(monkeypatch, tmp_path):
     seen = []
     monkeypatch.setattr(cli, "get_config", lambda: "CFG")
-    monkeypatch.setattr("runtimelib.skills.cli.run_skills", lambda argv, cfg: seen.append(("skills", argv, cfg)) or 3)
+    monkeypatch.setattr("ai_runtime_rex.core.skills.cli.run_skills", lambda argv, cfg: seen.append(("skills", argv, cfg)) or 3)
     monkeypatch.setattr("ai_runtime_rex.core.profiles.cli.run_profile",
                         lambda argv, cfg: seen.append(("profile", argv, cfg)) or 4)
     assert run_main(monkeypatch, tmp_path, "skills")[0] == 3
@@ -249,7 +249,7 @@ def test_skills_and_profile_subcommands(monkeypatch, tmp_path):
 def test_protocol_mode_sets_quiet(monkeypatch, tmp_path):
     seen = []
     monkeypatch.setattr(cli, "set_quiet", seen.append)
-    monkeypatch.setattr("runtimelib.cli.run_jsonl", lambda cfg: 0)
+    monkeypatch.setattr("ai_runtime_rex.core.cli.run_jsonl", lambda cfg: 0)
     monkeypatch.setattr(cli, "get_config", lambda: Config({"liteLLM": {"model": "m"}}))
     run_main(monkeypatch, tmp_path, "--jsonl")
     run_main(monkeypatch, tmp_path, "--version")
@@ -260,7 +260,7 @@ def test_jsonl_dispatch(monkeypatch, tmp_path):
     seen = []
     cfg = Config({"liteLLM": {"model": "yaml-model"}})
     monkeypatch.setattr(cli, "get_config", lambda: cfg)
-    monkeypatch.setattr("runtimelib.cli.run_jsonl", lambda c: seen.append(c) or 0)
+    monkeypatch.setattr("ai_runtime_rex.core.cli.run_jsonl", lambda c: seen.append(c) or 0)
     code, out, err = run_main(monkeypatch, tmp_path, "--jsonl", "-m", "x", "--unsafe-local-tools")
     assert (code, out, err) == (0, "", "")
     assert seen == [cfg]
@@ -272,7 +272,7 @@ def test_jsonl_dispatch(monkeypatch, tmp_path):
 def test_acp_flag_dispatch(monkeypatch, tmp_path):
     seen = []
     monkeypatch.setattr(cli, "get_config", lambda: Config({}))
-    monkeypatch.setattr("runtimelib.acp.run_acp", lambda c, **kw: seen.append(kw) or 5)
+    monkeypatch.setattr("ai_runtime_rex.core.acp.run_acp", lambda c, **kw: seen.append(kw) or 5)
     code, out, err = run_main(monkeypatch, tmp_path, "--acp", "-m", "mm", "--local-tools")
     assert (code, out, err) == (5, "", "")
     assert seen == [{"model": "mm", "local_tools": True, "config_path": None, "env_file": None}]
@@ -550,7 +550,7 @@ def test_chat_command_passes_state_to_the_loop(monkeypatch):
         seen.update(kw)
         loop = types.SimpleNamespace(instruction_paths=["AGENTS.md"], run=lambda p: "answer " + p)
         return loop
-    monkeypatch.setattr("runtimelib.agent.create_agent_loop", fake_create)
+    monkeypatch.setattr("ai_runtime_rex.core.agent.create_agent_loop", fake_create)
     monkeypatch.setattr("ai_runtime_rex.runtime.providers.make_llm", lambda config: "LLM")
     monkeypatch.setattr(cli, "_ASKER", "ASKER")
     config = Config({"liteLLM": {"model": "m1"}, "cli": {"json": True}})
@@ -636,7 +636,7 @@ class _Recorder:
 
 
 def test_repl_loop_routes_lines(monkeypatch):
-    from runtimelib.cli import ansi
+    from ai_runtime_rex.core.cli import ansi
     shells = []
     monkeypatch.setattr(cli, "run_shell", lambda cmd, timeout, config: shells.append(str(cmd)) or "R")
     monkeypatch.setattr(cli, "print_shell_result", lambda r: print("SHELL", r))
@@ -658,7 +658,7 @@ def test_repl_loop_routes_lines(monkeypatch):
 
 
 def test_repl_loop_errors_in_shell_and_allow(monkeypatch):
-    from runtimelib.cli import ansi
+    from ai_runtime_rex.core.cli import ansi
 
     def boom(*a, **k):
         raise OSError("no shell")
@@ -675,7 +675,7 @@ def test_repl_loop_errors_in_shell_and_allow(monkeypatch):
 def test_run_interactive_sets_asker_and_restores_tty(monkeypatch, tmp_path):
     import atexit
     restored = []
-    monkeypatch.setattr("runtimelib.cli.tty.snapshot", lambda: (lambda: restored.append(1)))
+    monkeypatch.setattr("ai_runtime_rex.core.cli.tty.snapshot", lambda: (lambda: restored.append(1)))
     registered = []
     monkeypatch.setattr(atexit, "register", registered.append)
     monkeypatch.setattr("ai_runtime_rex.core.config.paths.state_home", lambda: tmp_path / "state")

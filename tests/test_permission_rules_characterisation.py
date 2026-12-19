@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# AI models: claude-opus-5-5
+# AI models: claude-opus-5-5, claude-sonnet-5-5
 # Licensed under MIT License
 
 """Characterisation tests for the permission rules (cleanup plan step 9).
@@ -398,11 +398,6 @@ store_path load_store save_store PermissionRules os posixpath re Path Any Permis
 def test_every_old_name_still_importable_from_rules():
     missing = [n for n in OLD_NAMES if not hasattr(R, n)]
     assert missing == []
-
-
-def test_runtimelib_alias_is_the_same_module():
-    import runtimelib.permissions.rules as old
-    assert old is R
 
 
 # ------------------------------------------------------------------ golden corpus

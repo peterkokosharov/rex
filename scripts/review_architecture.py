@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# LLM: nvidia nemotron ultra, claude-opus-5-5
+# LLM: nvidia nemotron ultra, claude-opus-5-5, claude-sonnet-5-5
 # Licensed under MIT License
 
 """Review architecture document using kiko-lite proxy (Gemini Flash / Flash-Lite)."""
@@ -12,7 +12,7 @@ import sys
 import time
 from pathlib import Path
 
-# Add runtimelib to path
+# Make the repo root importable (ai_runtime_rex)
 PROJECT_ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 

@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# AI models: claude-opus-5-5
+# AI models: claude-opus-5-5, claude-sonnet-5-5
 # Licensed under MIT License
 
-"""Cleanup plan step 12: package seams with deprecation shims, one version source.
+"""Cleanup plan step 12: package seams with deprecation shims, one version source (1b: the three top-level alias packages are gone).
 
 Every old import path resolves to the identical object at its new home, warns once (``DeprecationWarning``), our
 own code paths import no old path, all version readers agree with ``ai_runtime_rex.__version__``, and the wheel's
@@ -26,17 +26,9 @@ ROOT = Path(__file__).resolve().parent.parent
 
 # old module path -> new module path
 MODULE_ALIASES = {
-    "orchestrator": "ai_runtime_rex.extras.orchestrator",
-    "orchestrator.orchestrator": "ai_runtime_rex.extras.orchestrator.orchestrator",
-    "orchestrator.policy": "ai_runtime_rex.extras.orchestrator.policy",
-    "orchestrator.taskspawn": "ai_runtime_rex.extras.orchestrator.taskspawn",
     "ai_runtime_rex.core.rex": "ai_runtime_rex.extras.rex",
     "ai_runtime_rex.core.permissions.policy": "ai_runtime_rex.extras.permissions.policy",
     "ai_runtime_rex.core.permissions.executor": "ai_runtime_rex.extras.permissions.executor",
-    "runtimelib": "ai_runtime_rex.core",
-    "runtimelib.rex": "ai_runtime_rex.extras.rex",
-    "runtimelib.permissions.policy": "ai_runtime_rex.extras.permissions.policy",
-    "runtimelib.tools.base": "ai_runtime_rex.core.tools.base",
 }
 
 # (old package, name) -> new module
@@ -46,10 +38,6 @@ NAME_ALIASES = {
     ("ai_runtime_rex.core.permissions", "DefaultPermissionPolicy"): "ai_runtime_rex.extras.permissions.policy",
     ("ai_runtime_rex.core.permissions", "PermissionCheckingExecutor"): "ai_runtime_rex.extras.permissions.executor",
     ("ai_runtime_rex.core.permissions", "create_permission_executor"): "ai_runtime_rex.extras.permissions.executor",
-    ("orchestrator", "Orchestrator"): "ai_runtime_rex.extras.orchestrator.orchestrator",
-    ("orchestrator", "TaskSpawnTool"): "ai_runtime_rex.extras.orchestrator.taskspawn",
-    ("rex_runtime_lib", "Session"): "ai_runtime_rex.runtime.embed",
-    ("rex_runtime_lib", "GatewayLLM"): "ai_runtime_rex.runtime.embed",
 }
 
 
@@ -87,8 +75,7 @@ def test_unknown_name_still_raises_attribute_error():
         perms.no_such_name  # noqa: B018
 
 
-@pytest.mark.parametrize("old", ["orchestrator", "runtimelib", "rex_runtime_lib", "ai_runtime_rex.core.rex",
-                                 "ai_runtime_rex.core.permissions.policy"])
+@pytest.mark.parametrize("old", ["ai_runtime_rex.core.rex", "ai_runtime_rex.core.permissions.policy"])
 def test_old_path_warns_once_at_the_importer(old):
     code = ("import warnings; warnings.simplefilter('always')\n"
             "with warnings.catch_warnings(record=True) as w:\n"
@@ -140,22 +127,14 @@ def test_versions_agree():
     import ai_runtime_rex.core as core
     import ai_runtime_rex.extras.orchestrator as orch
 
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", DeprecationWarning)
-        import orchestrator
-        import rex_runtime_lib
-        import runtimelib
-
     ver = ai_runtime_rex.__version__
     assert re.fullmatch(r"\d+\.\d+\.\d+", ver)
-    assert core.__version__ == runtimelib.__version__ == rex_runtime_lib.__version__ == ver
-    assert orch.__version__ == orchestrator.__version__ == ver
+    assert core.__version__ == orch.__version__ == ver
     app = (ROOT / "packaging" / "app.toml").read_text(encoding="utf-8")
     assert re.search(r'^version_file = "ai_runtime_rex/__init__.py"$', app, re.M)
     pyproject = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     assert 'version = {attr = "ai_runtime_rex.__version__"}' in pyproject
-    hardcoded = [p.relative_to(ROOT).as_posix() for d in ("ai_runtime_rex", "runtime", "runtimelib",
-                                                           "rex_runtime_lib", "orchestrator")
+    hardcoded = [p.relative_to(ROOT).as_posix() for d in ("ai_runtime_rex", "runtime")
                  for p in (ROOT / d).rglob("*.py")
                  if "__pycache__" not in p.parts and re.search(r"^__version__\s*=", p.read_text(encoding="utf-8"),
                                                                re.M)]
@@ -178,3 +157,13 @@ def test_wheel_package_list_contains_extras():
         assert pkg in found
     assert "policy.yaml.example" in cfg["package-data"]["ai_runtime_rex.extras.orchestrator"]
     assert (ROOT / "ai_runtime_rex" / "extras" / "orchestrator" / "policy.yaml.example").is_file()
+
+
+def test_old_top_level_alias_packages_are_gone():
+    """Step 1b removed ``runtimelib``, ``orchestrator`` and ``rex_runtime_lib``; nothing may bring them back."""
+    out = _run("import importlib.util as u\n"
+               "print([n for n in ('runtimelib', 'orchestrator', 'rex_runtime_lib')"
+               " if (u.find_spec(n) or u).origin not in (None, 'namespace')])")
+    assert out.returncode == 0, out.stderr
+    assert out.stdout.strip() == "[]"
+    assert not [n for n in ("runtimelib", "orchestrator", "rex_runtime_lib") if any((ROOT / n).rglob("*.py"))]

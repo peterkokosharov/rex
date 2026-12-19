@@ -8,7 +8,7 @@ import time
 
 import pytest
 
-from runtimelib.guard import sandbox as sb
+from ai_runtime_rex.core.guard import sandbox as sb
 
 BAD = ["../evil", "a/b", "a\\b", "..", ".", "", "/abs", "x\x00y", "a b", "-rf",
        "abc.", "abc\n", "ägent", "x" * 129]  # trailing dot: Windows drops it (abc. == abc)

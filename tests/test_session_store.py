@@ -11,9 +11,9 @@ import json
 
 import pytest
 
-from runtimelib.llm import ChatMessage
-from runtimelib.llm.messages import ToolCall
-from runtimelib.session import SessionStore
+from ai_runtime_rex.core.llm import ChatMessage
+from ai_runtime_rex.core.llm.messages import ToolCall
+from ai_runtime_rex.core.session import SessionStore
 
 
 def _conversation():

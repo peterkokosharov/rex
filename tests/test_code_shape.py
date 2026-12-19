@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# AI models: claude-opus-5-5
+# AI models: claude-opus-5-5, claude-sonnet-5-5
 # Licensed under MIT License
 
 """The owner's code-shape rules for production code, as a test.
 
-Production code = ``ai_runtime_rex/``, ``runtime/``, ``orchestrator/`` (now a shim), ``scripts/``, ``guard/``,
+Production code = ``ai_runtime_rex/``, ``runtime/``, ``scripts/``, ``guard/``,
 ``rexlib/`` (vendored code and tests excluded). Rules: a file has at most MAX_FILE_LINES lines, a function or method at most MAX_FUNCTION_LINES lines
 (from its ``def`` line to its last line), and at most MAX_PARAMS parameters (``self`` / ``cls`` of a method not
 counted; ``*args`` and ``**kwargs`` count as one each).
@@ -22,7 +22,7 @@ import ast
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-PRODUCTION = ("ai_runtime_rex", "runtime", "orchestrator", "scripts", "guard", "rexlib")
+PRODUCTION = ("ai_runtime_rex", "runtime", "scripts", "guard", "rexlib")
 NO_ALLOWANCE = ("rexlib/",)
 EXCLUDED_PARTS = {"__pycache__", "vendor", "tests"}
 MAX_FILE_LINES = 500

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# LLM: nvidia nemotron ultra, claude-opus-5-5
+# LLM: nvidia nemotron ultra, claude-opus-5-5, claude-sonnet-5-5
 # Licensed under MIT License
 
 """Agent Client Protocol (ACP) server backed by rex's ``--jsonl`` bridge.
@@ -54,7 +54,7 @@ AGENT_VERSION = __version__
 READY_TIMEOUT = 30.0
 CLOSE_TIMEOUT = 5.0
 
-# Directory that contains the ``runtime`` and ``runtimelib`` packages. Needed
+# Directory that contains the ``runtime`` and ``ai_runtime_rex`` packages. Needed
 # when rex is launched straight from a source checkout: IntelliJ starts the
 # bridge with cwd set to the user's project, not to the rex checkout.
 REX_ROOT = Path(__file__).resolve().parents[3]

@@ -12,10 +12,10 @@ import io
 import json
 from types import SimpleNamespace
 
-from runtimelib.agent import create_agent_loop
-from runtimelib.cli import JsonlBridge
-from runtimelib.config import Config
-from runtimelib.llm.client import ChatCompletionChunk, LiteLLMClient, ChatMessage
+from ai_runtime_rex.core.agent import create_agent_loop
+from ai_runtime_rex.core.cli import JsonlBridge
+from ai_runtime_rex.core.config import Config
+from ai_runtime_rex.core.llm.client import ChatCompletionChunk, LiteLLMClient, ChatMessage
 
 
 def _cfg():

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# LLM: nemotron-super
+# LLM: nemotron-super, claude-sonnet-5-5
 # Licensed under MIT License
 
 """Regression tests for Bing and DuckDuckGo HTML parsing (S6019 / S8786 fixes)."""
@@ -10,8 +10,8 @@ from __future__ import annotations
 import time
 from pathlib import Path
 
-from runtimelib.tools.engines.bing import BingEngine
-from runtimelib.tools.engines.duckduckgo import DuckDuckGoEngine
+from ai_runtime_rex.core.tools.engines.bing import BingEngine
+from ai_runtime_rex.core.tools.engines.duckduckgo import DuckDuckGoEngine
 
 
 FIXTURES_DIR = Path(__file__).parent / "fixtures" / "websearch"

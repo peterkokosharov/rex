@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# LLM: claude-opus-5-5
+# LLM: claude-opus-5-5, claude-sonnet-5-5
 # Licensed under MIT License
 
 """Streamed chunks with fields rex does not model must not crash the client."""
@@ -10,8 +10,8 @@ from __future__ import annotations
 
 import json
 
-from runtimelib.llm import messages
-from runtimelib.llm.client import ChatCompletion, ChatCompletionChunk, ChatMessage, LiteLLMClient
+from ai_runtime_rex.core.llm import messages
+from ai_runtime_rex.core.llm.client import ChatCompletion, ChatCompletionChunk, ChatMessage, LiteLLMClient
 
 # Real OpenAI stream shape: system_fingerprint on every chunk, service_tier,
 # and a final usage-only chunk with empty choices (stream_options.include_usage).

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# LLM: claude-opus-5-5
+# LLM: claude-opus-5-5, claude-sonnet-5-5
 # Licensed under MIT License
 
 """Tool mode of scripts/claude_cli_gateway.py: protocol functions, bodies and handler (stub runner)."""
@@ -369,7 +369,7 @@ def test_envelope_schema_is_fixed():
 # ---------------------------------------------------------------- response bodies
 
 def _sse_chunks(events):
-    from runtimelib.llm.client import ChatCompletionChunk, LiteLLMClient
+    from ai_runtime_rex.core.llm.client import ChatCompletionChunk, LiteLLMClient
     parser = LiteLLMClient("http://x", "dummy", "haiku")
     chunks = []
     for raw in events:
@@ -390,7 +390,7 @@ def test_openai_tool_calls_have_fresh_ids_and_string_arguments():
 
 
 def test_sse_tool_turn_parses_with_rex_accumulator():
-    from runtimelib.agent.loop import accumulate_tool_call
+    from ai_runtime_rex.core.agent.loop import accumulate_tool_call
     calls = gw.openai_tool_calls([("fileops", {"operation": "read", "path": "a.txt"}), ("echo", {"text": "x"})])
     events = gw.sse_events("reading", "haiku", calls)
     assert len(events) == 3 and events[-1] == b"data: [DONE]\n\n"
@@ -415,7 +415,7 @@ def test_sse_and_body_without_calls_are_unchanged():
 
 
 def test_completion_body_with_calls_parses_in_rex():
-    from runtimelib.llm.client import ChatCompletion
+    from ai_runtime_rex.core.llm.client import ChatCompletion
     calls = gw.openai_tool_calls([("echo", {"text": "hi"})])
     body = gw.completion_body(None, "haiku", {"input_tokens": 2, "output_tokens": 3}, calls)
     assert body["choices"][0]["finish_reason"] == "tool_calls"

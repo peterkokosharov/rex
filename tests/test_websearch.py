@@ -13,11 +13,11 @@ from pathlib import Path
 
 import pytest
 
-from runtimelib.tools.engines.brave import BraveEngine
-from runtimelib.tools.engines.bing import BingEngine
-from runtimelib.tools.engines.duckduckgo import DuckDuckGoEngine
-from runtimelib.tools.engines.merger import merge_results
-from runtimelib.tools.websearch import WebSearchTool
+from ai_runtime_rex.core.tools.engines.brave import BraveEngine
+from ai_runtime_rex.core.tools.engines.bing import BingEngine
+from ai_runtime_rex.core.tools.engines.duckduckgo import DuckDuckGoEngine
+from ai_runtime_rex.core.tools.engines.merger import merge_results
+from ai_runtime_rex.core.tools.websearch import WebSearchTool
 
 
 FIXTURES_DIR = Path(__file__).parent / "fixtures" / "websearch"
@@ -272,7 +272,7 @@ class TestLiveSearch:
     @async_live
     async def test_brave_live(self):
         """Live test of Brave engine."""
-        from runtimelib.tools.engines.brave import BraveEngine
+        from ai_runtime_rex.core.tools.engines.brave import BraveEngine
 
         engine = BraveEngine()
         results = await engine.search("Python asyncio", max_results=3)
@@ -288,7 +288,7 @@ class TestLiveSearch:
     @pytest.mark.live
     @async_live
     async def test_bing_live(self):
-        from runtimelib.tools.engines.bing import BingEngine
+        from ai_runtime_rex.core.tools.engines.bing import BingEngine
 
         engine = BingEngine()
         results = await engine.search("Python asyncio", max_results=3)
@@ -299,7 +299,7 @@ class TestLiveSearch:
     @pytest.mark.live
     @async_live
     async def test_ddg_live(self):
-        from runtimelib.tools.engines.duckduckgo import DuckDuckGoEngine
+        from ai_runtime_rex.core.tools.engines.duckduckgo import DuckDuckGoEngine
 
         engine = DuckDuckGoEngine()
         results = await engine.search("Python asyncio", max_results=3)
@@ -310,7 +310,7 @@ class TestLiveSearch:
     @pytest.mark.live
     @async_live
     async def test_websearch_tool_live(self):
-        from runtimelib.tools.websearch import WebSearchTool
+        from ai_runtime_rex.core.tools.websearch import WebSearchTool
 
         tool = WebSearchTool()
         result = await tool._execute_async(query="Python asyncio", max_results=3, engines=["brave", "bing"])

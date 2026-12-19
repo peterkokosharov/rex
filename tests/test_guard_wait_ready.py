@@ -11,7 +11,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from runtimelib.guard import GuardClient
+from ai_runtime_rex.core.guard import GuardClient
 
 
 class _Stdin:

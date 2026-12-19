@@ -22,8 +22,8 @@ BAD = ("You have access to the following tools", "Tool use:", "call it", "tool c
 
 
 def _loop(tool_names):
-    from runtimelib.agent import create_agent_loop
-    from runtimelib.config import Config
+    from ai_runtime_rex.core.agent import create_agent_loop
+    from ai_runtime_rex.core.config import Config
     cfg = Config({"liteLLM": {"base_url": "http://dummy:4000", "api_key": "dummy", "model": "m"}})
     return create_agent_loop(cfg, tool_names=tool_names)
 
@@ -41,7 +41,7 @@ def test_no_tools_loop_sends_plain_system_prompt():
 
     loop.llm = Fake()
     loop.state.messages = []
-    from runtimelib.llm import ChatMessage
+    from ai_runtime_rex.core.llm import ChatMessage
     loop.state.messages.append(ChatMessage(role="user", content="Answer only: OK"))
     get_llm_response(loop)
     assert seen["tools"] is None

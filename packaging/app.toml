@@ -13,7 +13,7 @@ version_file = "ai_runtime_rex/__init__.py"
 # The folder inside the install dir stays "rex": the C++ TUI and the Qt GUI look for it.
 dir = "rex"
 # ai_runtime_rex: runtime/__main__.py imports it on every start (missing = the zip did not run).
-include = ["runtime", "runtimelib", "ai_runtime_rex"]
+include = ["runtime", "ai_runtime_rex"]
 # kikolib is not in the repository: packaging/build-win-zip.sh unpacks the pinned PyPI wheel (scripts/kikolib_wheel.py,
 # cached in build/kikolib-wheel) and passes its files as --extra, so they land at <dir>/kikolib and the zip installs
 # offline.

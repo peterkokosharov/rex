@@ -11,11 +11,11 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from runtimelib.config import Config
-from runtimelib.cli.parser import ArgumentParser
-from runtimelib.cli.render import Renderer
-from runtimelib.cli.registry import CommandRegistry
-from runtimelib.cli.readline import READLINE_AVAILABLE
+from ai_runtime_rex.core.config import Config
+from ai_runtime_rex.core.cli.parser import ArgumentParser
+from ai_runtime_rex.core.cli.render import Renderer
+from ai_runtime_rex.core.cli.registry import CommandRegistry
+from ai_runtime_rex.core.cli.readline import READLINE_AVAILABLE
 
 
 class TestConfigSet(unittest.TestCase):

@@ -15,7 +15,7 @@ import pytest
 import runtime.__main__ as cli
 from ai_runtime_rex.runtime import rexconfig as rc
 from ai_runtime_rex.runtime.envconfig import env_config
-from runtimelib.agent.context import resolve_context_window_info
+from ai_runtime_rex.core.agent.context import resolve_context_window_info
 
 TEXT = """\
 [backend]

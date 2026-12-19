@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# AI models: claude-opus-5-5
+# AI models: claude-opus-5-5, claude-sonnet-5-5
 # Licensed under MIT License
 
 """Step 0 of docs/DESIGN-orchestration.md: groundwork for several agents in one process.
@@ -28,15 +28,15 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-import runtimelib.guard as guard_mod
-from runtimelib.agent.gate import PermissionGate, PermissionRequest
-from runtimelib.agent.loop import AgentLoop
-from runtimelib.config import Config
-from runtimelib.guard import GuardClient, get_guard_client
-from runtimelib.hooks import HookEvent
-from runtimelib.permissions.rules import PermissionRules
-from runtimelib.session import SessionManager
-from runtimelib.tools.edit import READ_TRACKER, EditError, ReadTracker
+import ai_runtime_rex.core.guard as guard_mod
+from ai_runtime_rex.core.agent.gate import PermissionGate, PermissionRequest
+from ai_runtime_rex.core.agent.loop import AgentLoop
+from ai_runtime_rex.core.config import Config
+from ai_runtime_rex.core.guard import GuardClient, get_guard_client
+from ai_runtime_rex.core.hooks import HookEvent
+from ai_runtime_rex.core.permissions.rules import PermissionRules
+from ai_runtime_rex.core.session import SessionManager
+from ai_runtime_rex.core.tools.edit import READ_TRACKER, EditError, ReadTracker
 
 BASE = {"liteLLM": {"base_url": "http://x", "api_key": "k", "model": "m"}}
 

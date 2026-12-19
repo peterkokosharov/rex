@@ -25,7 +25,6 @@ g++ -std=c++17 -O2 -fPIC -shared -pthread \
 
 echo "==> Staging Python modules"
 cp -a "$ROOT/runtime" "$PYDIR/"
-cp -a "$ROOT/runtimelib" "$PYDIR/"
 # runtime/__main__.py imports ai_runtime_rex on every start
 cp -a "$ROOT/ai_runtime_rex" "$PYDIR/"
 # kikolib: the pinned PyPI wheel unpacked as the top-level package "kikolib" (+ dist-info); follow-up: a separate
@@ -76,7 +75,7 @@ Replaces: rex (<< 0.4~)
 Breaks: rex (<< 0.4~)
 Description: AI agent runtime with a JSON-lines bridge
  ai-rex is the Python runtime driven by the C++ TUI and other front-ends over stdin/stdout.
- This package installs the 'ai-rex' and 'rex' commands, the runtime/runtimelib/ai_runtime_rex modules, the pinned kikolib $KIKOLIB_VERSION, py_vision_free (the toolkit of rex cli) and the
+ This package installs the 'ai-rex' and 'rex' commands, the runtime/ai_runtime_rex modules, the pinned kikolib $KIKOLIB_VERSION, py_vision_free (the toolkit of rex cli) and the
  optional native helper as /usr/lib/python3/dist-packages/ai_runtime_rex/core/native/librex_native.so.
 EOF
 

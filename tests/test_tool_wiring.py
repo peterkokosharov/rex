@@ -15,12 +15,12 @@ import unittest
 from contextlib import redirect_stderr
 from pathlib import Path
 
-from runtimelib.agent.gate import PermissionRequest
-from runtimelib.agent.loop import AgentLoop
-from runtimelib.config import Config
-from runtimelib.llm import ToolCall
-from runtimelib.permissions.rules import classify
-from runtimelib.tools.mcp_tool import mcp_tool_name
+from ai_runtime_rex.core.agent.gate import PermissionRequest
+from ai_runtime_rex.core.agent.loop import AgentLoop
+from ai_runtime_rex.core.config import Config
+from ai_runtime_rex.core.llm import ToolCall
+from ai_runtime_rex.core.permissions.rules import classify
+from ai_runtime_rex.core.tools.mcp_tool import mcp_tool_name
 
 
 def _tool_msg(text):
@@ -115,7 +115,7 @@ class McpWiring(unittest.TestCase):
     def test_double_underscore_server_and_duplicate_tool_names_skipped(self):
         from types import SimpleNamespace
         from unittest import mock
-        from runtimelib.tools import mcp_tool
+        from ai_runtime_rex.core.tools import mcp_tool
 
         listed = [SimpleNamespace(name=n, description="", input_schema={}) for n in ("a.b", "a_b", "c")]
 

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# AI models: claude-opus-5-5
+# AI models: claude-opus-5-5, claude-sonnet-5-5
 # Licensed under MIT License
 """The bash tool's timeout ends the whole process tree, not only the shell."""
 from __future__ import annotations
@@ -10,8 +10,8 @@ import time
 
 import pytest
 
-from runtimelib.config import Config
-from runtimelib.tools.bash import BashTool, find_bash
+from ai_runtime_rex.core.config import Config
+from ai_runtime_rex.core.tools.bash import BashTool, find_bash
 
 LOCAL = Config({"cli": {"unsafe_local_tools": True}})
 

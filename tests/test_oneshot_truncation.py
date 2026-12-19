@@ -11,8 +11,8 @@ import io
 import pytest
 
 from runtime.oneshot import Options, run_oneshot
-from runtimelib.config import Config
-from runtimelib.llm.client import ChatCompletionChunk
+from ai_runtime_rex.core.config import Config
+from ai_runtime_rex.core.llm.client import ChatCompletionChunk
 
 CFG = Config({"liteLLM": {"base_url": "http://d:4000", "api_key": "k", "model": "m"}, "cli": {"unsafe_local_tools": True}})
 
@@ -60,7 +60,7 @@ def test_truncated_twice_keeps_everything_and_warns(tmp_path, buffered, capsys):
 
 
 def test_loop_returns_the_partial_text_when_the_continuation_is_empty(capsys):
-    from runtimelib.agent import create_agent_loop
+    from ai_runtime_rex.core.agent import create_agent_loop
     loop = create_agent_loop(CFG)
     loop.llm = _Script([[_text("partial", "length")], [_text("")]])
     assert loop.run("go") == "partial"
@@ -73,7 +73,7 @@ def _tool_chunk(name="bash", args='{"command": "echo hi"}'):
 
 
 def test_cut_off_reply_on_the_last_step_keeps_the_text_in_the_result(capsys):
-    from runtimelib.agent import create_agent_loop
+    from ai_runtime_rex.core.agent import create_agent_loop
     loop = create_agent_loop(CFG)
     loop.state.max_steps = 1
     loop.llm = _Script([[_text("half an answer", "length")]])
@@ -82,7 +82,7 @@ def test_cut_off_reply_on_the_last_step_keeps_the_text_in_the_result(capsys):
 
 
 def test_cut_off_text_survives_a_continuation_that_turns_into_tool_calls(capsys):
-    from runtimelib.agent import create_agent_loop
+    from ai_runtime_rex.core.agent import create_agent_loop
     loop = create_agent_loop(CFG)
     loop.llm = _Script([[_text("first part ", "length")], [_tool_chunk()], [_text("the end")]])
     result = loop.run("go")

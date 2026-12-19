@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# LLM: nemotron-super
+# LLM: nemotron-super, claude-sonnet-5-5
 # Licensed under MIT License
 
 """Tests that git subprocess calls no longer block the asyncio event loop."""
@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pytest
 
-from orchestrator import Orchestrator
+from ai_runtime_rex.extras.orchestrator import Orchestrator
 
 
 def _make_repo(tmp: Path) -> None:

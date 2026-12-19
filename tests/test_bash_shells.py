@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# AI models: claude-opus-5-5
+# AI models: claude-opus-5-5, claude-sonnet-5-5
 # Licensed under MIT License
 """The bash tool's shell is chosen explicitly (auto | bash | powershell | cmd), named in the description and the
 result, and a running command ends promptly on Ctrl+C (the loop's interrupt event)."""
@@ -13,13 +13,13 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from runtimelib.agent import create_agent_loop
-from runtimelib.config import Config
-from runtimelib.llm import ChatCompletionChunk
-from runtimelib.session import SessionManager
-from runtimelib.tools import bash as bash_mod
-from runtimelib.tools.base import Tool, ToolSchema
-from runtimelib.tools.bash import BashTool, describe, find_powershell, resolve_shell, shell_choice
+from ai_runtime_rex.core.agent import create_agent_loop
+from ai_runtime_rex.core.config import Config
+from ai_runtime_rex.core.llm import ChatCompletionChunk
+from ai_runtime_rex.core.session import SessionManager
+from ai_runtime_rex.core.tools import bash as bash_mod
+from ai_runtime_rex.core.tools.base import Tool, ToolSchema
+from ai_runtime_rex.core.tools.bash import BashTool, describe, find_powershell, resolve_shell, shell_choice
 
 LOCAL = Config({"cli": {"unsafe_local_tools": True}})
 NT = os.name == "nt"

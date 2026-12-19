@@ -14,7 +14,7 @@ import argparse
 from ai_runtime_rex.core.permissions import skip
 from pathlib import Path
 
-import ai_runtime_rex.core as runtimelib
+import ai_runtime_rex.core as core
 from ai_runtime_rex.core.agent.cli_hints import positive_tokens
 
 
@@ -34,7 +34,7 @@ def create_parser() -> argparse.ArgumentParser:
 
 
 def _add_config_flags(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--version", action="version", version="%(prog)s " + runtimelib.__version__)
+    parser.add_argument("--version", action="version", version="%(prog)s " + core.__version__)
     parser.add_argument("--config", type=Path, default=None, metavar="PATH",
                         help="Settings file: a rex.config (INI; default <install>/rex.config, env AI_REX_CONFIG), "
                              "or an older config.yaml (.yaml/.yml)")

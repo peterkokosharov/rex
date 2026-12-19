@@ -13,9 +13,9 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from runtimelib.config import paths
-from runtimelib.permissions.base import PermissionResult
-from runtimelib.permissions.rules import MODE_GUARD, MODE_LOCAL, PermissionRules
+from ai_runtime_rex.core.config import paths
+from ai_runtime_rex.core.permissions.base import PermissionResult
+from ai_runtime_rex.core.permissions.rules import MODE_GUARD, MODE_LOCAL, PermissionRules
 
 
 class OwnPathTests(unittest.TestCase):

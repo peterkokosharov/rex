@@ -18,8 +18,8 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from runtimelib.tools import diagram
-from runtimelib.tools.diagram import DiagramTool, build_command, find_merman, sanitize_name
+from ai_runtime_rex.core.tools import diagram
+from ai_runtime_rex.core.tools.diagram import DiagramTool, build_command, find_merman, sanitize_name
 
 FAKE = '''import sys
 a = sys.argv[1:]
@@ -229,7 +229,7 @@ def test_find_merman_ignores_binary_in_cwd(ws, monkeypatch, tmp_path):
 
 
 def test_registered_and_described():
-    from runtimelib.permissions.policy import DefaultPermissionPolicy
+    from ai_runtime_rex.core.permissions.policy import DefaultPermissionPolicy
     t = DiagramTool()
     assert t.name == "render_diagram"
     assert "Markdown image" in t.description and t.description.count(".") == 1  # one sentence

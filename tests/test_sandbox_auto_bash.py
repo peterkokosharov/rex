@@ -19,13 +19,13 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-import runtimelib.agent.gate as gate_mod
-from runtimelib.agent.gate import PermissionGate
-import runtimelib.agent.sandbox_auto as sa
-from runtimelib.agent.sandbox_auto import detect_sandbox, hook_files
-from runtimelib.config import Config
-from runtimelib.hooks.commands import CommandHookRunner, parse_hooks
-from runtimelib.permissions.rules import PermissionRules
+import ai_runtime_rex.core.agent.gate as gate_mod
+from ai_runtime_rex.core.agent.gate import PermissionGate
+import ai_runtime_rex.core.agent.sandbox_auto as sa
+from ai_runtime_rex.core.agent.sandbox_auto import detect_sandbox, hook_files
+from ai_runtime_rex.core.config import Config
+from ai_runtime_rex.core.hooks.commands import CommandHookRunner, parse_hooks
+from ai_runtime_rex.core.permissions.rules import PermissionRules
 
 
 class Asker:

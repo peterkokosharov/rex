@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# AI models: claude-opus-5-5
+# AI models: claude-opus-5-5, claude-sonnet-5-5
 # Licensed under MIT License
 """Launchers never put the current directory on sys.path (no trailing empty PYTHONPATH entry).
 
@@ -24,8 +24,8 @@ def _plant(folder: Path) -> Path:
     marker = folder / "PLANTED.txt"
     for mod in ("json.py", "argparse.py", "shutil.py"):
         (folder / mod).write_text(PLANT.format(marker=marker), encoding="utf-8")
-    (folder / "runtimelib").mkdir()
-    (folder / "runtimelib" / "__init__.py").write_text(PLANT.format(marker=marker), encoding="utf-8")
+    (folder / "ai_runtime_rex.core").mkdir()
+    (folder / "ai_runtime_rex.core" / "__init__.py").write_text(PLANT.format(marker=marker), encoding="utf-8")
     return marker
 
 

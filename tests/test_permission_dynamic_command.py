@@ -5,8 +5,8 @@
 
 import pytest
 
-from runtimelib.permissions.base import PermissionResult as R
-from runtimelib.permissions.rules import PermissionRules
+from ai_runtime_rex.core.permissions.base import PermissionResult as R
+from ai_runtime_rex.core.permissions.rules import PermissionRules
 
 DYNAMIC = [
     "$(echo rm) -rf /",

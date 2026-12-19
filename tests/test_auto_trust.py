@@ -19,13 +19,13 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-import runtimelib.agent.gate as gate_mod
-from runtimelib.agent.gate import PermissionGate
-from runtimelib.agent.sandbox_auto import (MINIMAL_ENV, bad_environment, parse_guard_argv, rex_code_paths, trust_guard,
+import ai_runtime_rex.core.agent.gate as gate_mod
+from ai_runtime_rex.core.agent.gate import PermissionGate
+from ai_runtime_rex.core.agent.sandbox_auto import (MINIMAL_ENV, bad_environment, parse_guard_argv, rex_code_paths, trust_guard,
                                            trusted_chain)
-from runtimelib.config import Config, sysconfig
-from runtimelib.hooks.commands import CommandHookRunner, HookCommand, parse_hooks
-from runtimelib.permissions.rules import PermissionRules
+from ai_runtime_rex.core.config import Config, sysconfig
+from ai_runtime_rex.core.hooks.commands import CommandHookRunner, HookCommand, parse_hooks
+from ai_runtime_rex.core.permissions.rules import PermissionRules
 
 PY = "/usr/bin/python3"
 SCRIPT = "/opt/guard/check.py"
