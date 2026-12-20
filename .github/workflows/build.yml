@@ -103,7 +103,7 @@ jobs:
             g++ dpkg-dev zip g++-mingw-w64-x86-64
 
       - name: Fetch the py-vision-free wheel (from PyPI, same pin as the tests job; the scripts never download)
-        run: python3 -m pip download --no-deps --only-binary=:all: -d build/pyvision-wheel py-vision-free==1.0.1
+        run: "python3 -m pip download --no-deps --only-binary=:all: -d build/pyvision-wheel py-vision-free==1.0.1"
 
       - name: Make packaging scripts executable
         run: chmod +x packaging/*.sh
