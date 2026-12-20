@@ -40,6 +40,8 @@ def require_build_tooling() -> None:
 def _tracked_py() -> list[str]:
     out = subprocess.run(["git", "ls-files", "--", *ROOTS], cwd=ROOT, capture_output=True, text=True,
                          timeout=60, stdin=subprocess.DEVNULL)
+    if out.returncode == 128:
+        pytest.skip("not inside a git work tree (export without .git): git ls-files is unavailable")
     assert out.returncode == 0, out.stderr
     return [p for p in out.stdout.splitlines() if p.endswith(".py")]
 

@@ -27,6 +27,9 @@ class Rex:
         self.sent.append(obj)
         return True
 
+    def stop(self):
+        self.running = False
+
 
 # ---- MED-1: a state event first on every stream connect ----
 def test_the_state_event_tells_the_truth_about_the_session():

@@ -9,6 +9,7 @@ from __future__ import annotations
 import os
 import signal
 import subprocess
+import sys
 from collections.abc import Mapping
 from pathlib import Path
 
@@ -28,7 +29,7 @@ SAFE_GIT_FLAGS: tuple[str, ...] = ("-c", "core.fsmonitor=false", "-c", f"core.ho
 
 def popen_group_kwargs() -> dict:
     """Popen kwargs that put the child in its own process group/session, so kill_tree can reach its children."""
-    if os.name == "nt":
+    if sys.platform == "win32":
         return {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP}
     return {"start_new_session": True}
 
@@ -41,7 +42,7 @@ def _system32(name: str) -> str:
 def kill_tree(proc: subprocess.Popen) -> None:
     """Kill the process and its children (taskkill /T on Windows, the process group elsewhere)."""
     try:
-        if os.name == "nt":
+        if sys.platform == "win32":
             subprocess.run(
                 [_system32("taskkill.exe"), "/T", "/F", "/PID", str(proc.pid)],
                 capture_output=True,

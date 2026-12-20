@@ -311,7 +311,7 @@ class RexProcess:
         self._write_lock = threading.Lock()
         self._closed = False
         kw: dict[str, Any] = {}
-        if os.name == "nt":
+        if sys.platform == "win32":
             # Suspended until it is in its job: a child that starts a process at once (a venv python.exe
             # launcher does) must not let that process escape the job (round 5).
             kw["creationflags"] = (subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP
@@ -435,6 +435,10 @@ class RexProcess:
         if job:
             _close_job(job, terminate=True)
         _kill_tree(self.proc)
+        try:
+            self.proc.wait(5)         # reap it: on POSIX poll() stays None until the killed child is waited for
+        except (OSError, subprocess.SubprocessError):
+            pass
 
     def _say_bye(self) -> None:
         if not self._write_lock.acquire(timeout=BYE_WAIT):

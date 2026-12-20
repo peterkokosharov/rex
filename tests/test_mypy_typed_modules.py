@@ -42,7 +42,8 @@ def _mypy(*args: str) -> subprocess.CompletedProcess:
 
 def _file_of(module: str) -> str:
     base = module.replace(".", "/")
-    for cand in (f"{base}.py", f"{base}/__init__.py"):
+    roots = [""] + [f"{p}/" for p in tomllib.loads(CONFIG)["tool"]["mypy"]["mypy_path"].split(",")]   # mypy_path
+    for cand in (f"{r}{base}{tail}" for r in roots for tail in (".py", "/__init__.py")):
         if (ROOT / cand).is_file():
             return cand
     raise AssertionError(f"{module}: no such module in the tree (delete it from the mypy override list)")

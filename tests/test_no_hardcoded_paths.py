@@ -9,6 +9,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parent.parent
 SUFFIXES = {".py", ".sh", ".cmd", ".ps1", ".toml", ".cfg", ".example"}
 BAD = re.compile(r"[A-Za-z]:[\/]+(?:Users|private)\b|/[a-z]/Users\b|/home/[A-Za-z]|/Users/[A-Za-z]|a1bg546136|petark",
@@ -24,8 +26,12 @@ ALLOWED = {
 
 
 def _tracked() -> list[str]:
-    out = subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True, timeout=60,
-                         stdin=subprocess.DEVNULL, check=True).stdout
+    run = subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True, timeout=60,
+                         stdin=subprocess.DEVNULL)
+    if run.returncode == 128:
+        pytest.skip("not inside a git work tree (export without .git): git ls-files is unavailable")
+    run.check_returncode()
+    out = run.stdout
     # vendor/inventory: unmodified machine-inventory (pinned); its catalog lists well-known system folders such as
     # /Library/Java/JavaVirtualMachines/<jdk>/Contents/Home and /home/linuxbrew, which are not user paths.
     return [f for f in out.splitlines() if Path(f).suffix in SUFFIXES

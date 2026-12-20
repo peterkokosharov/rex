@@ -68,14 +68,30 @@ def _golden() -> dict:
     return {}
 
 
-# argparse prints differently before Python 3.13 (option lines "-m MODEL, --model MODEL", unquoted "choose from"
-# values). Those few entries have a second golden "<name>@py<3.13", recorded under 3.12 and only where it differs.
-OLD_ARGPARSE = sys.version_info < (3, 13)
+# argparse prints differently before Python 3.13: option lines "-m MODEL, --model MODEL" (3.13: "-m, --model MODEL"),
+# quoted "choose from 'a', 'b'" values, and a different usage wrap point. The golden is the 3.13+ text; help and
+# argument-error text is compared after normalising exactly those three things (the options, metavars, choices and
+# messages stay pinned word for word).
+ARGPARSE_TEXT = ("help", "argerr")
+
+
+def normalise_argparse(text: str) -> str:
+    text = re.sub(r"(?<![\w-])(-\w) (\S+), (--[\w-]+) \2(?=\s)", r"\1, \3 \2", text)   # "-m M, --model M" -> "-m, --model M"
+    text = re.sub(r"(choose from )('[^']*'(?:, '[^']*')*)", lambda m: m.group(1) + m.group(2).replace("'", ""), text)
+    text = re.sub(r"(\w-)\s+(?=\w)", r"\1", text)             # a line broken after a hyphen ("built-\n in")
+    return " ".join(text.split())                                                       # usage wrapping
 
 
 def expected(name: str):
-    data = _golden()
-    return data.get(name + "@py<3.13", data[name]) if OLD_ARGPARSE else data[name]
+    return _golden()[name]
+
+
+def same_as_golden(name: str, value) -> bool:
+    want = expected(name)
+    if name.startswith(ARGPARSE_TEXT):
+        norm = lambda v: normalise_argparse(v) if isinstance(v, str) else [norm(x) for x in v] if isinstance(v, list) else v  # noqa: E731
+        return norm(value) == norm(want)
+    return value == want
 
 
 def check(name: str, value) -> None:
@@ -83,14 +99,12 @@ def check(name: str, value) -> None:
     value = json.loads(json.dumps(value, default=str))
     if WRITE:
         data = _golden()
-        if OLD_ARGPARSE and name in data and data[name] != value:
-            name += "@py<3.13"  # only differences from the 3.13+ golden are stored
         data[name] = value
         GOLDEN.parent.mkdir(parents=True, exist_ok=True)
         GOLDEN.write_text(json.dumps(data, indent=1, sort_keys=True, ensure_ascii=False) + "\n", encoding="utf-8")
         return
     assert name in _golden(), f"golden entry {name} missing"
-    assert value == expected(name)
+    assert same_as_golden(name, value), f"{name}: differs from the golden"
 
 
 @pytest.fixture(autouse=True)
@@ -159,7 +173,8 @@ def _write_config(tmp_path: Path, name="rex.config", text=REX_CONFIG) -> Path:
 
 # --- --help, --version, argument table -----------------------------------------------------------------------
 
-def test_help_text_in_process():
+def test_help_text_in_process(monkeypatch):
+    monkeypatch.setenv("COLUMNS", "100")
     check("help", cli.create_parser().format_help())
 
 
@@ -169,7 +184,7 @@ def test_help_from_python_m_runtime(tmp_path):
     r = subprocess.run([sys.executable, "-P", "-m", "runtime", "--help"], capture_output=True, env=env,
                        cwd=tmp_path, timeout=60, stdin=subprocess.DEVNULL)
     assert r.returncode == 0
-    assert r.stdout.decode("utf-8").replace("\r\n", "\n") == expected("help") or WRITE
+    assert WRITE or same_as_golden("help", r.stdout.decode("utf-8").replace("\r\n", "\n"))
 
 
 def test_version(monkeypatch, tmp_path):

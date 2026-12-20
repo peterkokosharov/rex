@@ -108,7 +108,6 @@ module = [
     "rexlib.proc",
     "ai_runtime_rex.core.tools.diagram",
     "ai_runtime_rex.core.tools.engines.merger",
-    "ai_runtime_rex.core.tools.mcp_tool",
     "ai_runtime_rex.core.tools.webfetch",
     "ai_runtime_rex.core.tools.websearch",
     "ai_runtime_rex.extras.rex",

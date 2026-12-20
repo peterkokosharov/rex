@@ -984,6 +984,9 @@ def test_the_server_refuses_allow_for_a_deny_only_card():
         def send(self, obj):
             self.sent.append(obj)
             return True
+
+        def stop(self):
+            self.running = False
     ses.rex = Rex()
     ses.push({"type": "permission", "id": "p9", "tool": "bash", "deny_only": True})
     assert "only Deny" in ses.reply("p9", "allow_once")

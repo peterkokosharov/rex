@@ -21,6 +21,8 @@ import re
 import subprocess
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parent.parent
 PRIVATE = (
     "ro" + "ni", "od" + "oo", "tef" + "ter", r"pi\s+so" + "ft", "lay" + "ka", "strel" + "ka", "zm" + "ey",
@@ -35,6 +37,8 @@ EXEMPT: dict[str, str] = {}
 def _tracked() -> list[str]:
     out = subprocess.run(["git", "ls-files", "-z"], cwd=ROOT, capture_output=True, timeout=60,
                          stdin=subprocess.DEVNULL)
+    if out.returncode == 128:
+        pytest.skip("not inside a git work tree (export without .git): git ls-files is unavailable")
     assert out.returncode == 0, out.stderr
     return [p for p in out.stdout.decode("utf-8").split("\0") if p]
 

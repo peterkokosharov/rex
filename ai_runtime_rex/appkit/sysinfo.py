@@ -91,6 +91,10 @@ def _fill_from_db(snap: dict, environ: Optional[Mapping[str, str]]) -> None:
             tool["flags"] = sorted(set(tool.get("flags") or []) | {"version-from-inventory"})
 
 
+def _refuse_to_run(argv: Any, timeout: float) -> Any:
+    raise RuntimeError(f"quick scan runs no command: {argv}")
+
+
 def snapshot(depth: str = "quick", *, tier: str = "P0", environ: Optional[Mapping[str, str]] = None,
              probe: Callable[[str], tuple[bool, str]] = backend.probe, **inventory_kwargs: Any) -> dict:
     """Discover this machine. ``depth``: ``quick`` (lookups only, no command) or ``full`` (versions, containers,
@@ -98,6 +102,8 @@ def snapshot(depth: str = "quick", *, tier: str = "P0", environ: Optional[Mappin
     if depth not in ("quick", "full"):
         raise ValueError(f"depth must be 'quick' or 'full', not {depth!r}")
     full = depth == "full"
+    if not full:                 # quick runs nothing: the vendored containers probe still asks `id -nG` on Linux
+        inventory_kwargs["runner"] = _refuse_to_run
     snap = inventory().snapshot(tier=tier, quick=not full, sections=True, wsl_inside=full,
                                 podman_machines=full, ports=full, **inventory_kwargs)
     if not full:

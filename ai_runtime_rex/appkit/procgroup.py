@@ -17,6 +17,7 @@ from __future__ import annotations
 import os
 import signal
 import subprocess
+import sys
 from typing import Any, Optional
 
 CREATE_NO_WINDOW = 0x08000000
@@ -59,7 +60,7 @@ class Group:
             info = _extended_limits(ctypes)
             ok = k32.SetInformationJobObject(job, JOB_OBJECT_EXTENDED_LIMIT_INFORMATION, ctypes.byref(info),
                                              ctypes.sizeof(info))
-            if ok and k32.AssignProcessToJobObject(job, int(self.proc._handle)):  # noqa: SLF001 - Popen handle
+            if ok and k32.AssignProcessToJobObject(job, int(getattr(self.proc, "_handle"))):  # noqa: SLF001 - Popen handle
                 self._job, self._k32 = job, k32
             else:
                 k32.CloseHandle(job)
@@ -74,7 +75,7 @@ class Group:
     def kill(self) -> None:
         """Kill the child and everything it started; never raises."""
         try:
-            if os.name == "nt":
+            if sys.platform == "win32":
                 self._kill_windows()
             else:
                 os.killpg(self.proc.pid, signal.SIGKILL)

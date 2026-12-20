@@ -47,7 +47,7 @@ def stdin_is_tty() -> bool:
 
 def stdin_ready(wait: float) -> bool:
     """True when another line of input is waiting, or arrives within ``wait`` seconds."""
-    if os.name == "nt":
+    if sys.platform == "win32":
         import msvcrt
         end = time.monotonic() + wait
         while True:
