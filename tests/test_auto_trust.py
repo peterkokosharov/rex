@@ -211,7 +211,7 @@ class T1EnvTests(unittest.TestCase):
             seen = set(json.loads(out.read_text(encoding="utf-8")))
         self.assertNotIn("LD_PRELOAD", seen)
         self.assertNotIn("BASH_ENV", seen)
-        self.assertTrue(seen <= set(MINIMAL_ENV) | {"SYSTEMROOT", "SYSTEMDRIVE", "COMSPEC", "PATHEXT", "WINDIR"} | {"__PYVENV_LAUNCHER__"}, seen)
+        self.assertTrue(seen <= set(MINIMAL_ENV) | {"SYSTEMROOT", "SYSTEMDRIVE", "COMSPEC", "PATHEXT", "WINDIR"} | {"__PYVENV_LAUNCHER__", "__CF_USER_TEXT_ENCODING"}, seen)  # macOS adds the last one to every process
 
 
 class T2CodeTests(unittest.TestCase):
