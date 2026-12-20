@@ -10,3 +10,4 @@
 {"close": true}
 {"out": {"type": "bye"}}
 {"exit": 0}
+{"llm_requests": [{"model": "fake-model", "tools": ["fileops", "bash", "edit", "webfetch", "websearch", "git", "render_diagram", "load_skill", "read_skill_file"], "roles": ["system", "user", "assistant", "user"]}]}

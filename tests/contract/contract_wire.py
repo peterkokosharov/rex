@@ -5,7 +5,8 @@
 
 A transcript is a JSONL file: a header line, then ``{"in": msg}`` (client to engine) and ``{"out": msg}`` (engine
 to client) lines in wire order, then ``{"exit": code}``. Replay starts the engine against a scripted mock model,
-sends each ``in`` message, reads exactly the ``out`` messages recorded after it and compares them. Unstable
+sends each ``in`` message (or ``in_raw`` line), reads exactly the ``out`` messages recorded after it and compares
+them; the final ``llm_requests`` row pins what the engine sent to the model (model, tool names, message roles). Unstable
 values (ports, folders, random ids, timings, token counts, version) are replaced by placeholders on both sides;
 see ``Normaliser``. See README.md in this folder.
 """
@@ -126,6 +127,11 @@ class Engine:
         self.proc.stdin.write(json.dumps(msg, ensure_ascii=False) + "\n")
         self.proc.stdin.flush()
 
+    def send_raw(self, line: str) -> None:
+        """One input line exactly as given (not JSON-encoded): for the error-path scenarios."""
+        self.proc.stdin.write(line + "\n")
+        self.proc.stdin.flush()
+
     def read(self) -> dict | None:
         """The next JSON message of the engine; None at end of output. Anything that is not JSON fails."""
         line = self.lines.get(timeout=READ_TIMEOUT)
@@ -158,6 +164,16 @@ def matches(msg: dict, pattern: dict) -> bool:
         elif got != want:
             return False
     return True
+
+
+def llm_requests(llm: MockLLM, norm: Normaliser) -> list[dict]:
+    """What the engine sent to the model, reduced to what the contract pins: model, tool names, message roles."""
+    out = []
+    for body in llm.requests:
+        tools = [(t.get("function") or {}).get("name") for t in body.get("tools") or []]
+        roles = [m.get("role") for m in body.get("messages") or []]
+        out.append({"model": norm.text(str(body.get("model"))), "tools": tools, "roles": roles})
+    return out
 
 
 def acp_notes(engine: Engine, norm: Normaliser) -> list[str]:
@@ -198,6 +214,9 @@ def replay(path: Path, box: Sandbox) -> list[str]:
         want = next((r["exit"] for r in rows if "exit" in r), None)
         if want is not None and code != want:
             diffs.append(f"exit code {code}, recorded {want}")
+        want_req = next((r["llm_requests"] for r in rows if "llm_requests" in r), None)
+        if want_req is not None and llm_requests(llm, norm) != want_req:
+            diffs.append(f"model requests {llm_requests(llm, norm)!r}\n   recorded       {want_req!r}")
         if "stderr" in header:
             got = acp_notes(engine, norm)
             if got != header["stderr"]:
@@ -213,6 +232,8 @@ def _replay_rows(rows: list[dict], engine: Engine, norm: Normaliser) -> list[str
     for row in rows:
         if "in" in row:
             engine.send(norm.restore(row["in"]))
+        elif "in_raw" in row:
+            engine.send_raw(row["in_raw"])
         elif "close" in row:
             engine.close_stdin()
         elif "out" in row:
@@ -233,6 +254,9 @@ def record(header: dict, steps: list[tuple], box: Sandbox, out_path: Path) -> No
             if step[0] == "send":
                 rows.append({"in": step[1]})
                 engine.send(norm.restore(step[1]))
+            elif step[0] == "raw":
+                rows.append({"in_raw": step[1]})
+                engine.send_raw(step[1])
             elif step[0] == "until":
                 _record_until(engine, norm, step[1], rows)
             elif step[0] == "eof":
@@ -240,6 +264,7 @@ def record(header: dict, steps: list[tuple], box: Sandbox, out_path: Path) -> No
                 engine.close_stdin()
                 _record_until(engine, norm, None, rows)
         rows.append({"exit": engine.close()})
+        rows.append({"llm_requests": llm_requests(llm, norm)})
         header = dict(header)
         if header.pop("record_stderr", False):
             header["stderr"] = acp_notes(engine, norm)

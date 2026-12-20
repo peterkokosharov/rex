@@ -18,7 +18,7 @@ import contract_wire as wire  # noqa: E402
 
 NAMES = sorted(p.stem for p in wire.TRANSCRIPTS.glob("*.jsonl"))
 REQUIRED = {"jsonl_chat_tool_allow", "jsonl_permission_deny", "jsonl_reset_and_model", "jsonl_stop",
-            "jsonl_session_start", "jsonl_session_resume", "jsonl_session_continue",
+            "jsonl_session_start", "jsonl_session_resume", "jsonl_session_continue", "jsonl_errors",
             "acp_prompt_tool_permission", "acp_cancel", "acp_errors"}
 
 
@@ -30,11 +30,14 @@ def test_transcripts_hold_no_machine_specifics():
     """No folders, user names or ports leak into a recorded file (the normaliser must have caught them)."""
     import os
     import re
-    bad = [os.path.expanduser("~"), os.environ.get("USERNAME", "\0"), os.environ.get("USER", "\0")]
+    paths = [os.path.expanduser("~")]
+    names = [n for n in (os.environ.get("USERNAME", ""), os.environ.get("USER", "")) if len(n) >= 4]
     for name in NAMES:
         text = (wire.TRANSCRIPTS / f"{name}.jsonl").read_text(encoding="utf-8")
-        for needle in bad:
+        for needle in paths:
             assert needle.replace("\\", "\\\\") not in text and needle not in text, (name, needle)
+        for user in names:
+            assert not re.search(rf"\b{re.escape(user)}\b", text, re.IGNORECASE), (name, user)
         assert not re.search(r"127\.0\.0\.1:\d+", text), name
         assert not re.search(r"[A-Za-z]:\\\\", text), name
 

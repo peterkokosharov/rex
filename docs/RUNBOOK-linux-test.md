@@ -1,28 +1,25 @@
 # Runbook: run the rex test suite on Linux and report
 
 Executor: a Claude Code session on a Linux machine, started inside a rex clone. Do the steps in order. Do not skip.
-All commands are bash. Run each from the repo root unless it says otherwise. Do NOT fix, edit, commit or push anything.
+Ignore docs/testing/AGENT-START.md and docs/testing/LINUX-RT-RUNBOOK.md - those are live-gateway tests needing
+AI_REX_CONFIG/AI_REX_GATEWAY; this runbook needs no config, no network, no API key (except pip in step 3).
+All commands are bash. Run each from the repo root unless it says otherwise. Do NOT fix, edit, commit, push, fetch, pull or clone anything.
 
 Scratch files used below (all in the repo root, all git-ignored or to be left uncommitted): `.venv-test/`,
 `pytest-full.log`, `pytest-contract.log`, `line-report.log`, `linux-test-result.txt`.
 
-## Step 1. Get the branch
+## Step 1. Check the branch (the owner prepared the clone)
 
-What: be on branch `refactor/rex-layers`, up to date.
-
-If you are NOT yet inside a rex clone (check: `test -f pyproject.toml && grep -q ai-rex pyproject.toml && echo OK`):
+What: confirm you are on branch `refactor/rex-layers`. You never clone, fetch or pull: the owner gets or updates the
+clone himself before starting you.
 ```bash
-git clone https://github.com/peterkokosharov/rex rex && cd rex
-```
-Then, inside the clone:
-```bash
-git fetch origin && git checkout refactor/rex-layers && git pull --ff-only origin refactor/rex-layers
+test -f pyproject.toml && grep -q ai-rex pyproject.toml && echo OK
 git rev-parse --abbrev-ref HEAD && git rev-parse --short HEAD && git status --short
 ```
-Expected: branch prints `refactor/rex-layers`; a short hash; `git status --short` prints nothing.
-If not: if checkout says the branch is unknown, run `git branch -a` and report the output, stop. If `pull --ff-only`
-fails (diverged) or there is no network or auth, report the exact error, stop. If status shows modified files, report
-them and go on (do not clean them).
+Expected: `OK`; branch prints `refactor/rex-layers`; a short hash (print it in the report); `git status --short`
+prints nothing.
+If the branch is not `refactor/rex-layers` or this is not a rex clone: STOP and report the output (the owner fixes the
+clone). If status shows modified files, report them and go on (do not clean them).
 
 ## Step 2. Check Python
 

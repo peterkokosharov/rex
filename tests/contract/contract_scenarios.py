@@ -5,7 +5,7 @@
 
 Each scenario: ``name -> (header, steps)``. ``header`` = engine arguments (after ``python -P``) and the mock
 model's script; ``steps`` = ``("send", msg)``, ``("until", pattern)`` (read engine output up to and including the
-first message that contains ``pattern``) and ``("eof",)`` (read until the engine exits).
+first message that contains ``pattern``), ``("raw", line)`` (send a line as it is, not JSON-encoded) and ``("eof",)`` (read until the engine exits).
 """
 from __future__ import annotations
 
@@ -65,9 +65,20 @@ def scenarios() -> dict[str, tuple[dict, list[tuple]]]:
         _hdr(JSONL, [{"text": "one"}, {"text": "two"}], "chat, reset, model switch (model and command forms), "
              "a bad line, a second chat on the new model"),
         [("until", {"type": "ready"}), *_chat("first"), ("send", {"type": "reset"}), ("until", {"type": "reset_ok"}),
-         ("send", {"type": "model", "model": "other-model"}), ("until", {"type": "model_ok"}),
-         ("send", {"type": "command", "name": "model", "value": "third-model"}), ("until", {"type": "model_ok"}),
-         ("send", {"type": "chat", "text": "second"}), ("until", {"type": "context"}), *_bye()])
+         ("raw", "{not json"), ("until", {"type": "error"}),
+         ("send", {"type": "model", "model": "other-model"}), ("until", {"type": "context", "model": "other-model"}),
+         ("send", {"type": "command", "name": "model", "value": "third-model"}),
+         ("until", {"type": "context", "model": "third-model"}),
+         *_chat("second"), *_bye()])
+    out["jsonl_errors"] = (
+        _hdr(JSONL, [], "error paths: a line that is not JSON, JSON that is not an object, an unknown type, an "
+             "empty chat (error and final), an unknown command and an empty model name"),
+        [("until", {"type": "ready"}), ("raw", "this is not json"), ("until", {"type": "error"}),
+         ("raw", "[1, 2]"), ("until", {"type": "error"}),
+         ("send", {"type": "bogus"}), ("until", {"type": "error"}),
+         ("send", {"type": "chat", "text": ""}), ("until", {"type": "final"}),
+         ("send", {"type": "command", "name": "nope"}), ("until", {"type": "error"}),
+         ("send", {"type": "model", "model": ""}), ("until", {"type": "error"}), *_bye()])
     out["jsonl_stop"] = (
         _hdr(JSONL, [{"hang": "partial"}], "stop during a streaming answer: the turn ends with final, bridge stays alive"),
         [("until", {"type": "ready"}), ("send", {"type": "chat", "text": "go on"}), ("until", {"type": "token"}),
