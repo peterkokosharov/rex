@@ -16,13 +16,13 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "lib-runtime-rex"
 dynamic = ["version"]
-description = "The rex agent runtime as a library: an agent with tools, role profiles and a session store in five lines of Python. Standard library + kikolib + rexlib."
+description = "The rex agent runtime as a library: an agent with tools, role profiles and a session store in five lines of Python. Standard library + kikolib + rexlib + rex-mcp."
 readme = "README-PYPI.md"
 requires-python = ">=3.12"
 license = {text = "MIT"}
 authors = [{ name = "Peter Kokosharov", email = "peter.kokosharov@gmail.com" }]
 keywords = ["llm", "agent", "runtime", "openai", "tools", "stdlib"]
-dependencies = ["kikolib>=0.3.1,<0.4", "rexlib-py>=0.9.0a1,<0.10"]
+dependencies = ["kikolib>=0.3.1,<0.4", "rexlib-py>=0.9.0a1,<0.10", "rex-mcp>=0.1.0,<0.2"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Developers",

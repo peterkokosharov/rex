@@ -111,7 +111,7 @@ def test_hook_child_env_has_no_skip_variable(monkeypatch):
 
 
 def test_mcp_child_env_has_no_skip_variable(monkeypatch):
-    from ai_runtime_rex.core import mcp
+    import rex_mcp as mcp
     seen = {}
 
     def fake_popen(argv, **kwargs):

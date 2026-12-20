@@ -246,6 +246,36 @@ dest = "rexlib/cli/render.py"
 src = "rexlib/rexlib/py.typed"
 dest = "rexlib/py.typed"
 
+# rex_mcp (the MCP client library) goes top level the same way; tests/test_rex_mcp.py keeps this list complete.
+
+[[payload.file]]
+src = "rex_mcp/rex_mcp/__init__.py"
+dest = "rex_mcp/__init__.py"
+
+[[payload.file]]
+src = "rex_mcp/rex_mcp/client.py"
+dest = "rex_mcp/client.py"
+
+[[payload.file]]
+src = "rex_mcp/rex_mcp/config.py"
+dest = "rex_mcp/config.py"
+
+[[payload.file]]
+src = "rex_mcp/rex_mcp/http_transport.py"
+dest = "rex_mcp/http_transport.py"
+
+[[payload.file]]
+src = "rex_mcp/rex_mcp/models.py"
+dest = "rex_mcp/models.py"
+
+[[payload.file]]
+src = "rex_mcp/rex_mcp/stdio_transport.py"
+dest = "rex_mcp/stdio_transport.py"
+
+[[payload.file]]
+src = "rex_mcp/rex_mcp/py.typed"
+dest = "rex_mcp/py.typed"
+
 [[payload.file]]
 src = "packaging/ai-rex.cmd.in"
 dest = "ai-rex.cmd"

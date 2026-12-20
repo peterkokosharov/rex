@@ -18,7 +18,7 @@ import pytest
 
 from ai_runtime_rex.core.agent.loop import AgentLoop
 from ai_runtime_rex.core.config import Config
-from ai_runtime_rex.core.mcp import HttpTransport, MCPClient
+from rex_mcp import HttpTransport, MCPClient
 from ai_runtime_rex.core.mcp.cliconfig import McpConfigError, allow_rule, apply, parse_file, parse_inline
 from ai_runtime_rex.core.tools.mcp_tool import load_mcp_tools
 

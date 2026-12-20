@@ -8,6 +8,8 @@ Licensed under MIT License
 
 ## Unreleased
 
+**rex layers 5: the MCP client is its own library `rex_mcp`** (folder `rex_mcp/`, version 0.1.0, PyPI name `rex-mcp`, not published yet): `McpClient.connect`, `load_servers`, `McpError`, README, examples, tests. `ai_runtime_rex.core.mcp` re-exports it; the ai-rex flags (`ai_runtime_rex.core.mcp.cliconfig`) and the tool adapter (`core/tools/mcp_tool.py`) stay in rex. No behaviour change.
+
 Removed the deprecated alias packages runtimelib, orchestrator, rex_runtime_lib; import ai_runtime_rex.core / ai_runtime_rex.extras.orchestrator / ai_runtime_rex.runtime.embed instead.
 
 **rex web review fixes (S5/S6).** The login cookie no longer returns the API token (the page keeps it in sessionStorage);

@@ -28,11 +28,11 @@ LAYER_RANK = {
 }
 
 # Production roots. scripts/, guard/ (the container entrypoint), tools/, vendor/ and tests/ are not engine code.
-PRODUCTION_ROOTS = ("ai_runtime_rex", "runtime", "lib_runtime_rex", "rexlib/rexlib")
+PRODUCTION_ROOTS = ("ai_runtime_rex", "runtime", "lib_runtime_rex", "rexlib/rexlib", "rex_mcp/rex_mcp")
 # Repo-relative path prefix -> layer; the longest matching prefix wins (spec section 3, "Mapping: today -> target").
 PREFIX_LAYER = {
     "rexlib/rexlib/": "rexlib",
-    "ai_runtime_rex/core/mcp/": "rex_mcp", "ai_runtime_rex/core/mcp/cliconfig.py": "rex_cli",
+    "rex_mcp/rex_mcp/": "rex_mcp", "ai_runtime_rex/core/mcp/cliconfig.py": "rex_cli",  # core/mcp/__init__ = re-export, rex_rt
     "ai_runtime_rex/core/acp/": "rex_acp", "ai_runtime_rex/core/cli/jsonl_bridge.py": "rex_acp",
     "ai_runtime_rex/core/cli/jsonl_": "rex_rt",  # event shaping, session list
     "ai_runtime_rex/core/cli/": "rex_cli",

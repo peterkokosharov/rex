@@ -22,8 +22,8 @@ import sys
 from typing import Any
 
 from .base import INTERNAL_ARGS, Tool, ToolSchema
-from ..mcp import MCPClient, MCPClientManager, MCPServerConfig, tool_result_text
-from ..mcp.cliconfig import valid_server_name
+from rex_mcp import MCPClient, MCPClientManager, tool_result_text, valid_server_name
+from rex_mcp.config import server_config
 
 MAX_NAME = 64
 MAX_OUTPUT = 100_000  # characters of one MCP result handed to the model
@@ -73,32 +73,6 @@ class McpTool(Tool):
         return text
 
 
-def _server_config(name: str, raw: Any) -> MCPServerConfig | None:
-    if not isinstance(raw, dict) or raw.get("enabled", True) is False:
-        return None
-    url = raw.get("url")
-    kind = str(raw.get("type") or raw.get("transport") or "").lower()
-    if url or kind in ("http", "streamable-http", "streamable_http"):
-        if not isinstance(url, str) or not url:
-            raise ValueError("no url configured")
-        headers = raw.get("headers") if isinstance(raw.get("headers"), dict) else {}
-        cfg = MCPServerConfig(name=name, command=[], transport="http", url=url,
-                              headers={str(k): str(v) for k, v in headers.items()})
-    else:
-        command = raw.get("command")
-        if isinstance(command, str):
-            command = [command]
-        if not isinstance(command, list) or not command:
-            raise ValueError("no command configured")
-        env = raw.get("env") if isinstance(raw.get("env"), dict) else {}
-        cfg = MCPServerConfig(name=name, command=[str(c) for c in command], env=env)
-    if raw.get("timeout") is not None:
-        cfg.timeout = float(raw["timeout"])
-    if raw.get("startup_timeout") is not None:
-        cfg.init_timeout = float(raw["startup_timeout"])
-    return cfg
-
-
 def load_mcp_tools(config: Any, workspace: str | None = None) -> tuple[list[Tool], MCPClientManager]:
     """Connect the configured servers (cwd = workspace) and wrap their tools.
 
@@ -116,7 +90,7 @@ def load_mcp_tools(config: Any, workspace: str | None = None) -> tuple[list[Tool
                 # mcp__<server>__<tool> must split unambiguously (rules, hooks, UIs): an allow rule
                 # mcp__x__* must never reach a server "x_".
                 raise ValueError("bad server name (no '__', no '_' at either end)")
-            cfg = _server_config(str(name), raw)
+            cfg = server_config(str(name), raw)
             if cfg is None:
                 continue
             manager.add_server(cfg)

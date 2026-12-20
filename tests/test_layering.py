@@ -28,7 +28,7 @@ from layering_allow import (  # noqa: E402  (the frozen allow-list tables)
     THIRD_PARTY_ALLOWED, THIRD_PARTY_ALLOWED_TOTAL)
 PKG = ROOT / "ai_runtime_rex"
 ENGINE = PKG / "core"
-FIRST_PARTY = {"ai_runtime_rex", "runtime", "kikolib", "guard", "rexlib"}
+FIRST_PARTY = {"ai_runtime_rex", "runtime", "kikolib", "guard", "rexlib", "rex_mcp"}
 UI_PACKAGES = {"ai_runtime_rex.core.cli"}
 # Dependency rank inside core: a module may import its own rank or lower. Upward imports are violations.
 RANK = {
@@ -318,8 +318,8 @@ def _exists(path: Path, want_dir: bool) -> bool:
 def _file_of(mod: str) -> str | None:
     """Repo-relative path of the first-party module ``mod`` (longest existing prefix), or None if not first-party."""
     parts = mod.split(".")
-    if parts[0] == "rexlib":
-        parts = ["rexlib", "rexlib", *parts[1:]]
+    if parts[0] in ("rexlib", "rex_mcp"):  # project folder rexlib/ holds the package rexlib/rexlib
+        parts = [parts[0], parts[0], *parts[1:]]
     while parts:
         base = "/".join(parts)
         if _exists(ROOT / (base + ".py"), False):
@@ -374,7 +374,7 @@ def test_rank_allow_list_has_no_stale_entries():
 
 
 # Stdlib rule: production code imports the standard library, first-party packages and declared dependencies only.
-FIRST_PARTY_ROOTS = {"ai_runtime_rex", "runtime", "lib_runtime_rex", "rexlib"}
+FIRST_PARTY_ROOTS = {"ai_runtime_rex", "runtime", "lib_runtime_rex", "rexlib", "rex_mcp"}
 # Declared in pyproject.toml (dependencies): third-party root -> layers that may use it.
 DECLARED_DEPS = {"kikolib": {"rex_rt", "rex_extras", "rex_appkit", "rex_cli", "rex_tui", "rex_web"},  # until step 13
                  "py_vision_free": {"rex_tui"}}
@@ -406,7 +406,7 @@ def test_production_imports_only_stdlib_first_party_and_declared_dependencies():
 FRONT_ENDS = {"rex_cli", "rex_tui", "rex_web", "rex_gui"}
 ENGINE_LAYERS = {"rex_mcp", "rex_acp", "rex_tools", "rex_rt", "rex_extras"}
 PUBLIC_SURFACE = ("ai_runtime_rex", "ai_runtime_rex.api", "ai_runtime_rex.runtime.embed")  # facades of rex_rt
-PUBLIC_PACKAGES = ("lib_runtime_rex",)  # the lib-rex facade, with its submodules
+PUBLIC_PACKAGES = ("lib_runtime_rex", "rex_mcp")  # the lib-rex facade and the rex_mcp library, with their submodules
 
 
 def front_end_reach() -> dict[tuple[str, str, str], list[str]]:

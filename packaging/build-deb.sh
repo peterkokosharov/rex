@@ -35,6 +35,8 @@ KIKOLIB_VERSION="$("${PYTHON:-python3}" -I "$ROOT/scripts/kikolib_wheel.py" vers
 "${PYTHON:-python3}" -I "$ROOT/scripts/pyvision_local.py" extract "$PYDIR"
 # rexlib as the top-level package "rexlib" (the engine imports it from rexlib step S2 on)
 cp -a "$ROOT/rexlib/rexlib" "$PYDIR/"
+# rex_mcp (the MCP client library), same layout
+cp -a "$ROOT/rex_mcp/rex_mcp" "$PYDIR/"
 find "$PYDIR" -type d -name __pycache__ -prune -exec rm -rf {} +
 
 cat > "$STAGE/usr/bin/ai-rex" <<'EOF'

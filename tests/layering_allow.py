@@ -18,7 +18,6 @@ ALLOWED: dict[tuple[str, str], tuple[int, str]] = {
     ("library-print", "ai_runtime_rex/core/agent/loop.py"): (1, "C5"),
     ("library-print", "ai_runtime_rex/core/config/paths.py"): (3, "C5"),
     ("library-print", "ai_runtime_rex/core/guard/__init__.py"): (1, "C5"),
-    ("library-print", "ai_runtime_rex/core/mcp/cliconfig.py"): (1, "C5"),
     ("library-print", "ai_runtime_rex/core/permissions/allow_buffer.py"): (1, "C5"),
     ("library-print", "ai_runtime_rex/core/profiles/cli.py"): (6, "C5"),
     ("library-print", "ai_runtime_rex/core/skills/cli.py"): (6, "C5"),
@@ -34,15 +33,14 @@ ALLOWED: dict[tuple[str, str], tuple[int, str]] = {
     ("upward-import", "ai_runtime_rex/core/profiles/cli.py"): (1, "C11/C13 layering upside down"),
     ("upward-import", "ai_runtime_rex/core/session/__init__.py"): (1, "C11/C13 layering upside down"),
 }
-ALLOWED_TOTAL = 39  # frozen sum of the counts above: lower it when an entry shrinks, never raise it
+ALLOWED_TOTAL = 38  # frozen sum of the counts above: lower it when an entry shrinks, never raise it
 # (importing layer, imported layer) -> (imports allowed, why). The list may only shrink: a fixed edge must go.
 RANK_ALLOWED: dict[tuple[str, str, str], tuple[int, str]] = {
     ('rex_acp', 'rex_rt', 'ai_runtime_rex/core/acp/server.py'): (2, 'ACP server and the JSONL bridge drive the agent loop and Config directly (steps 7-9 put them behind Session)'),
     ('rex_acp', 'rex_rt', 'ai_runtime_rex/core/cli/jsonl_bridge.py'): (5, 'ACP server and the JSONL bridge drive the agent loop and Config directly (steps 7-9 put them behind Session)'),
     ('rex_cli', 'rex_tui', 'ai_runtime_rex/cli/launch.py'): (4, 'launch.py (the `rex` command) starts the TUI and shows its help text/sysinfo (step 10-11b: launcher stays, TUI behind a function)'),
     ('rex_cli', 'rex_web', 'ai_runtime_rex/cli/launch.py'): (1, 'launch.py starts the web front-end in-process (step 11b: start it as a child)'),
-    ('rex_rt', 'rex_cli', 'ai_runtime_rex/core/__init__.py'): (1, 'core/__init__ imports the REPL package; mcp_tool imports mcp.cliconfig (step 12 cuts both)'),
-    ('rex_rt', 'rex_cli', 'ai_runtime_rex/core/tools/mcp_tool.py'): (1, 'core/__init__ imports the REPL package; mcp_tool imports mcp.cliconfig (step 12 cuts both)'),
+    ('rex_rt', 'rex_cli', 'ai_runtime_rex/core/__init__.py'): (1, 'core/__init__ imports the REPL package (step 12 cuts it)'),
     ('rex_tools', 'rex_rt', 'ai_runtime_rex/core/guard/__init__.py'): (3, 'guard/permissions/tools read core.config, logging and the _shim (step 6: tools take options, not Config)'),
     ('rex_tools', 'rex_rt', 'ai_runtime_rex/core/guard/copyclient.py'): (1, 'guard/permissions/tools read core.config, logging and the _shim (step 6: tools take options, not Config)'),
     ('rex_tools', 'rex_rt', 'ai_runtime_rex/core/guard/engine.py'): (1, 'guard/permissions/tools read core.config, logging and the _shim (step 6: tools take options, not Config)'),
@@ -65,7 +63,7 @@ RANK_ALLOWED: dict[tuple[str, str, str], tuple[int, str]] = {
     ('rex_web', 'rex_cli', 'ai_runtime_rex/web/config.py'): (1, 'web config/rexproc import cli.paths (install paths; step 10 moves them to rex_appkit)'),
     ('rex_web', 'rex_cli', 'ai_runtime_rex/web/rexproc.py'): (1, 'web config/rexproc import cli.paths (install paths; step 10 moves them to rex_appkit)'),
 }
-RANK_ALLOWED_TOTAL = 43  # frozen sum of the counts above: lower it when an entry shrinks, never raise it
+RANK_ALLOWED_TOTAL = 42  # frozen sum of the counts above: lower it when an entry shrinks, never raise it
 # (layer, third-party root) -> (imports allowed, why): optional or soon-to-go uses. May only shrink.
 THIRD_PARTY_ALLOWED: dict[tuple[str, str, str], tuple[int, str]] = {
     ('rex_appkit', 'inventory', 'ai_runtime_rex/appkit/sysinfo.py'): (3, 'vendored `inventory` package, loaded by name with importlib (vendor/ is put on sys.path at run time); stays a third-party name for the scan so any other file using it fails'),

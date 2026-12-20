@@ -16,9 +16,10 @@ from pathlib import Path
 
 import pytest
 
-from ai_runtime_rex.core import mcp as mcp_mod
+import rex_mcp as mcp_mod
+from rex_mcp import http_transport
 from ai_runtime_rex.core.config import Config
-from ai_runtime_rex.core.mcp import HttpTransport, MCPClientManager, MCPServerConfig, StdioTransport
+from rex_mcp import HttpTransport, MCPClientManager, MCPServerConfig, StdioTransport
 from ai_runtime_rex.core.mcp.cliconfig import (McpConfigError, add_cli_flags, allow_rule, apply, parse_file,
                                       parse_inline, valid_server_name)
 from ai_runtime_rex.core.tools.mcp_tool import MAX_DESCRIPTION, McpTool, load_mcp_tools
@@ -212,7 +213,7 @@ def test_http_redirect_is_refused_and_auth_never_leaves():
 
 
 def test_http_reply_size_is_capped(monkeypatch):
-    monkeypatch.setattr(mcp_mod, "MAX_HTTP_REPLY", 1000)
+    monkeypatch.setattr(http_transport, "MAX_HTTP_REPLY", 1000)
 
     class Big(BaseHTTPRequestHandler):
         def log_message(self, *a):

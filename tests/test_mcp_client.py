@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from ai_runtime_rex.core.mcp import (
+from rex_mcp import (
     MCPClient,
     MCPClientManager,
     MCPServerConfig,

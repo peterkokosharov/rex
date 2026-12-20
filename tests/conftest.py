@@ -20,6 +20,10 @@ _REXLIB_PROJECT = str(Path(__file__).resolve().parent.parent / "rexlib")
 # (tests/test_rexlib_installed.py checks where it came from).
 if os.environ.get("REXLIB_TEST_INSTALLED") != "1" and _REXLIB_PROJECT not in sys.path:
     sys.path.insert(0, _REXLIB_PROJECT)
+# rex_mcp (the MCP client library) is laid out the same way: project folder rex_mcp/ holds the package rex_mcp/rex_mcp.
+_REX_MCP_PROJECT = str(Path(__file__).resolve().parent.parent / "rex_mcp")
+if _REX_MCP_PROJECT not in sys.path:
+    sys.path.insert(0, _REX_MCP_PROJECT)
 
 
 @pytest.fixture(autouse=True, scope="session")

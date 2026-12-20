@@ -26,7 +26,7 @@ ROOT = Path(__file__).resolve().parent.parent
 # source folder -> top-level path inside the wheel
 ROOTS = {"ai_runtime_rex": "ai_runtime_rex", "runtime": "runtime",
          "lib_runtime_rex": "lib_runtime_rex",
-         "rexlib/rexlib": "rexlib"}
+         "rexlib/rexlib": "rexlib", "rex_mcp/rex_mcp": "rex_mcp"}
 IGNORE = shutil.ignore_patterns("__pycache__", "*.pyc", "build", "*.egg-info", "dist")
 
 
@@ -79,7 +79,8 @@ def test_root_wheel_builds_with_every_package_top_level(tmp_path):
     assert "Requires-Dist: kikolib<0.4,>=0.3.1" in wheel.read(meta).decode("utf-8").splitlines()
     assert "ai_runtime_rex/core/skills/builtin/" in "\n".join(sorted(names))  # package data still shipped
     assert "ai_runtime_rex/rt/gateway.toml" in names and "rexlib/cli/repl.py" in names  # the bare rex rt prompt
-    assert "rexlib/py.typed" in names  # PEP 561
+    assert "rexlib/py.typed" in names and "rex_mcp/py.typed" in names  # PEP 561
+    assert "rex_mcp/client.py" in names and not [n for n in names if n.startswith("rex_mcp/rex_mcp/")]
     assert "lib_runtime_rex/profiles/hans.toml" in names  # lib-rex built-in role profile
     assert "ai_runtime_rex/web/static/app.js" in names and "ai_runtime_rex/web/lang/en.json" in names  # rex web
     assert "lib_runtime_rex/profiles/agents/roles/hans/LAYER.md" in names

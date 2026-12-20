@@ -39,7 +39,7 @@ SCANNED = ("ai_runtime_rex", "runtime")
 # helpers into core.session; 4010 after the secret masking moved to rexlib.textmask; 4008 after apply_permission_store moved
 # to core.permissions.store for --dangerously-skip-permissions). Target ai-rex
 # <= 1000 (step S17).
-BUDGET = {"ai-rex": 3987, "extras": 1182}
+BUDGET = {"ai-rex": 3889, "extras": 1182}
 CAP = {"rex": 1000}
 TARGET_AI_REX = 1000
 SHIM_MAX = 15
@@ -87,7 +87,6 @@ ENGINE = {
     *_files("ai_runtime_rex/core/hooks", "__init__", "commands", "events"),
     *_files("ai_runtime_rex/core/llm", "__init__", "client", "models"),
     *_files("ai_runtime_rex/core/logging", "__init__"),
-    *_files("ai_runtime_rex/core/mcp", "__init__"),
     *_files("ai_runtime_rex/core/native", "__init__", "_fallback"),
     *_files("ai_runtime_rex/core/permissions", "__init__", "allow_buffer", "memory_buffer", "skip", "secret_paths", "base", "bash_allow", "bash_parse", "bash_words", "git_opts", "git_paths",
              "globs", "own_paths", "path_norm", "real_paths", "rules", "store", "actions", "git_subject", "vcs_remote"),
@@ -102,6 +101,7 @@ ENGINE = {
 
 # Compatibility shims (added by the rexlib moves, removed in arch step 21).
 SHIMS: set[str] = {"ai_runtime_rex/core/llm/messages.py",  # S2
+                   "ai_runtime_rex/core/mcp/__init__.py",  # layering step 5: the MCP client lives in rex_mcp
                    *_files("ai_runtime_rex/core/tools", "base", "executor", "registry")}  # S3
 
 
@@ -177,8 +177,10 @@ def test_counter_and_classifier():
 # numbers; later steps lower them as code is removed (never raise one). Targets of the spec: rex_rt 6k, rex_cli 2.5k,
 # rex_acp 1.2k, rex_tools 9k (spec counts physical lines; these count code lines, so they sit lower).
 # rex_rt 8351 (+3 in step 4): the checkout rexlib path setup moved from core/__init__ to ai_runtime_rex/__init__ so rex web finds rexlib.
-PACKAGE_BUDGET = {"rexlib": 5756, "rex_mcp": 481, "rex_acp": 919, "rex_tools": 7527, "rex_rt": 8351,
-                  "rex_extras": 1180, "rex_appkit": 861, "rex_cli": 3223, "rex_tui": 757, "rex_web": 1552,
+# Step 5 (rex_mcp): rex_mcp 481 -> 683 (the server-list reader left rex_cli, the entry reader left rex_rt, plus
+# connect/load_servers/exports; still under the spec's 0.9k), rex_rt 8351 -> 8332, rex_cli 3223 -> 3125.
+PACKAGE_BUDGET = {"rexlib": 5756, "rex_mcp": 683, "rex_acp": 919, "rex_tools": 7527, "rex_rt": 8332,
+                  "rex_extras": 1180, "rex_appkit": 861, "rex_cli": 3125, "rex_tui": 757, "rex_web": 1552,
                   "rex_gui": 0}
 
 

@@ -22,9 +22,11 @@ from pathlib import Path as _Path
 # A checkout keeps rexlib as the project folder <root>/rexlib (package rexlib/rexlib): put that folder on sys.path
 # so ``import rexlib`` works for every entry point, also those that never import ``core`` (rex web). The wheel,
 # deb and zip carry the package top level; nothing is appended there (same rule as in ``core/__init__``).
-_PROJECT = _Path(__file__).resolve().parent.parent / "rexlib"
-if (_PROJECT / "rexlib" / "__init__.py").is_file() and str(_PROJECT) not in _sys.path:
-    _sys.path.append(str(_PROJECT))
+# rex_mcp (the MCP client library) is laid out the same way: <root>/rex_mcp holds the package rex_mcp/rex_mcp.
+for _lib in ("rexlib", "rex_mcp"):
+    _PROJECT = _Path(__file__).resolve().parent.parent / _lib
+    if (_PROJECT / _lib / "__init__.py").is_file() and str(_PROJECT) not in _sys.path:
+        _sys.path.append(str(_PROJECT))
 
 from . import _shim  # noqa: E402
 
