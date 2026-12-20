@@ -17,11 +17,11 @@ DEB="$DIST/ai-rex_${VERSION}_${ARCH}.deb"
 
 rm -rf "$BUILD"
 mkdir -p "$STAGE/DEBIAN" "$STAGE/usr/bin" \
-         "$PYDIR/ai_runtime_rex/core/native" "$STAGE/usr/share/doc/ai-rex" "$DIST"
+         "$PYDIR/rex_tools/native" "$STAGE/usr/share/doc/ai-rex" "$DIST"
 
 echo "==> Building native helper"
 g++ -std=c++17 -O2 -fPIC -shared -pthread \
-    "$ROOT/native/rex_native.cpp" -o "$PYDIR/ai_runtime_rex/core/native/librex_native.so"
+    "$ROOT/native/rex_native.cpp" -o "$PYDIR/rex_tools/native/librex_native.so"
 
 echo "==> Staging Python modules"
 cp -a "$ROOT/runtime" "$PYDIR/"
@@ -79,8 +79,8 @@ Replaces: rex (<< 0.4~)
 Breaks: rex (<< 0.4~)
 Description: AI agent runtime with a JSON-lines bridge
  ai-rex is the Python runtime driven by the C++ TUI and other front-ends over stdin/stdout.
- This package installs the 'ai-rex' and 'rex' commands, the runtime/ai_runtime_rex modules, the pinned kikolib $KIKOLIB_VERSION, py_vision_free (the toolkit of rex cli) and the
- optional native helper as /usr/lib/python3/dist-packages/ai_runtime_rex/core/native/librex_native.so.
+ This package installs the 'ai-rex' and 'rex' commands, the runtime/ai_runtime_rex/rex_tools modules, the pinned kikolib $KIKOLIB_VERSION, py_vision_free (the toolkit of rex cli) and the
+ optional native helper as /usr/lib/python3/dist-packages/rex_tools/native/librex_native.so.
 EOF
 
 echo "==> Building $DEB"

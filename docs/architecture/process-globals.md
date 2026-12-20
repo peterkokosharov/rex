@@ -38,7 +38,7 @@ child in step 3 runs inline on its parent's thread).
 | Process working directory | `Path.cwd()` in fileops, edit, bash, git, skills, guard mount | The workspace root for every agent. Nothing calls `os.chdir` today. Rule: no agent changes the cwd; a later per-task worktree must pass paths, not `chdir`. |
 | `_sandbox_manager` | `ai_runtime_rex/core/guard/sandbox.py` | Used only by `REX` (`ai_runtime_rex/core/rex.py`), not by the runtime loop. |
 | Tool registry (`_registry`) | `ai_runtime_rex/core/tools/registry.py` | Used only by the `tool` CLI command. |
-| Native backend flags | `ai_runtime_rex/core/native/__init__.py` | Set once at import. |
+| Native backend flags | `rex_tools/rex_tools/native/__init__.py` | Set once at import. |
 
 ## Notes: known issues outside step 0 (not fixed here)
 

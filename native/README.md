@@ -8,8 +8,8 @@ Licensed under MIT License
 
 C++17 source of `rex_native`, a small shared library that speeds up a few hot paths: JSON string escaping and
 lookup, SSE `data:` line parsing, `grep` and `glob` over a folder tree. Python loads it with `ctypes` from
-`ai_runtime_rex/core/native/` (`ai_runtime_rex/core/native/__init__.py`). **It is optional:** when no library is
-found, or it fails to load, the same functions run in pure Python (`ai_runtime_rex/core/native/_fallback.py`) and
+`rex_tools/rex_tools/native/` (`rex_tools/rex_tools/native/__init__.py`). **It is optional:** when no library is
+found, or it fails to load, the same functions run in pure Python (`rex_tools/rex_tools/native/_fallback.py`) and
 ai-rex works unchanged. Releases do not ship a built library.
 
 ## Files
@@ -27,7 +27,7 @@ Machine-specific notes from 2025 (Windows 7 / 10 build machines) are kept in
 
 ## Build
 
-Both builds write the library next to the loader, into `ai_runtime_rex/core/native/`, under one of the names
+Both builds write the library next to the loader, into `rex_tools/rex_tools/native/`, under one of the names
 the loader looks for: `librex_native.so`, `librex_native.dylib`, `rex_native.dll`, `librex_native.dll`.
 
 Linux (g++):
@@ -47,7 +47,7 @@ cmake --build build --config Release
 ctest --test-dir build -C Release --output-on-failure
 ```
 
-With a multi-config generator (Visual Studio) the DLL may land in `ai_runtime_rex/core/native/Release/`; move it
+With a multi-config generator (Visual Studio) the DLL may land in `rex_tools/rex_tools/native/Release/`; move it
 one folder up. The library must match the Python architecture (64-bit Python needs the x64 build).
 
 ## Check from Python
@@ -55,7 +55,7 @@ one folder up. The library must match the Python architecture (64-bit Python nee
 From the repository root:
 
 ```sh
-python -c "import ai_runtime_rex.core.native as n; print(n.backend(), n.NATIVE_AVAILABLE)"
+python -c "import rex_tools.native as n; print(n.backend(), n.NATIVE_AVAILABLE)"
 python -m pytest -q tests/test_native.py tests/test_native_integration.py
 ```
 

@@ -18,8 +18,8 @@ endif()
 
 # put library next to python wrapper
 set_target_properties(rex_native PROPERTIES
-  LIBRARY_OUTPUT_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/../ai_runtime_rex/core/native
-  RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/../ai_runtime_rex/core/native
+  LIBRARY_OUTPUT_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/../rex_tools/rex_tools/native
+  RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/../rex_tools/rex_tools/native
 )
 
 add_executable(rex_native_test test_native.cpp rex_native.cpp)

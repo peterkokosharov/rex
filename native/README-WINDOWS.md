@@ -1,4 +1,4 @@
-> Note (2026-11-29): the paths below still say `runtimelib/native`; the loader folder is now `ai_runtime_rex/core/native` (CMake and the Makefile write there). English build guide: [README.md](README.md).
+> Note (2026-11-29): the paths below still say `runtimelib/native`; the loader folder is now `rex_tools/rex_tools/native` (CMake and the Makefile write there). English build guide: [README.md](README.md).
 
 # Build на `rex_native` за Windows (MSVC)
 
