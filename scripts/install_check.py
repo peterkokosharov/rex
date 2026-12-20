@@ -66,9 +66,14 @@ def guard_engine() -> str:
     if added:
         sys.path.insert(0, str(ROOT))
     try:
+        # ai_runtime_rex.core wires the host (config) of rex_tools; the package init puts <root>/rex_tools on the
+        # path, so rex_tools is the real package and never an empty namespace folder.
+        import ai_runtime_rex.core  # noqa: F401
         from rex_tools.guard.engine import configured_engine
         return configured_engine()
     except Exception:
+        if getattr(sys.modules.get("rex_tools"), "__file__", 1) is None:  # never leave an empty namespace package
+            del sys.modules["rex_tools"]
         return "docker"
     finally:
         if added:

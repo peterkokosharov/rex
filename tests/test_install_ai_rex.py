@@ -142,3 +142,15 @@ def test_install_records_shell_and_install_cmd_redoes_it(tmp_path):
                        text=True, env=env, timeout=60, stdin=subprocess.DEVNULL)
     assert r.returncode == 0, r.stdout + r.stderr
     assert shell() == "cmd"
+
+def test_guard_engine_reads_the_configured_engine(monkeypatch):
+    """A checkout (rex_tools only as <root>/rex_tools/rex_tools): the configured engine is read, not 'docker'."""
+    code = ("import importlib.util as u, sys;"
+            f"s = u.spec_from_file_location('install_check', r'{ROOT / 'scripts' / 'install_check.py'}');"
+            "m = u.module_from_spec(s); s.loader.exec_module(m); print(m.guard_engine())")
+    for engine, expect in (("podman", "podman"), (None, "docker")):
+        env = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "AI_REX_DOCKER_GUARD__ENGINE")}
+        if engine:
+            env["AI_REX_DOCKER_GUARD__ENGINE"] = engine
+        r = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True, env=env, timeout=120)
+        assert r.stdout.strip() == expect, r.stderr

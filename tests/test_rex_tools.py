@@ -147,3 +147,19 @@ def test_library_wheel_builds_outside_the_repo(tmp_path):
 def test_installed_copy_is_used_not_the_checkout():
     assert "site-packages" in Path(rex_tools.__file__).parts or "dist-packages" in Path(rex_tools.__file__).parts
     assert Path(rex_tools.__file__).resolve().parent != PACKAGE.resolve()
+
+
+def test_lazy_getattr_does_not_mask_an_attribute_error_in_a_submodule(monkeypatch):
+    import importlib
+    real = importlib.import_module
+
+    def broken(name, package=None):
+        if name == ".bash":
+            raise AttributeError("boom inside bash")
+        return real(name, package)
+
+    monkeypatch.setattr(importlib, "import_module", broken)
+    with pytest.raises(ImportError, match="boom inside bash"):
+        rex_tools.BashTool
+    with pytest.raises(AttributeError):
+        rex_tools.NoSuchName

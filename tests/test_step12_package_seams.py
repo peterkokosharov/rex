@@ -100,6 +100,19 @@ def test_old_name_warns_once():
     assert out.stdout.strip() == "1"
 
 
+def test_sandbox_manager_old_name_still_works():
+    code = ("import warnings; warnings.simplefilter('always')\n"
+            "import ai_runtime_rex.core\n"
+            "with warnings.catch_warnings(record=True) as w:\n"
+            "    from ai_runtime_rex.core.guard import SandboxManager as A\n"
+            "    from ai_runtime_rex.core.guard import SandboxManager as B\n"
+            "from ai_runtime_rex.extras.sandbox import SandboxManager as N\n"
+            "print(A is N and B is N, sum(issubclass(x.category, DeprecationWarning) for x in w))\n")
+    out = _run(code)
+    assert out.returncode == 0, out.stderr
+    assert out.stdout.strip() == "True 1"
+
+
 def test_own_code_paths_import_no_old_path():
     code = ("import sys, warnings\n"
             "warnings.filterwarnings('error', message='.*is deprecated; import ai_runtime_rex', "

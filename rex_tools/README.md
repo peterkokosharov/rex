@@ -47,7 +47,7 @@ print(verdict.decision.value, verdict.source)      # -> deny deny
 
 | Name | What it is |
 |---|---|
-| `PermissionRules(config, workspace, store_dir=None, persist=True)` | rule set of one workspace; `config` has optional `allow`, `ask`, `deny` lists and `defaults`; bad rule texts are skipped and listed in `.errors` |
+| `PermissionRules(config, workspace, *, store_dir=None, persist=True)` | rule set of one workspace; `config` has optional `allow`, `ask`, `deny` lists and `defaults`; bad rule texts are skipped and listed in `.errors` |
 | `rules.evaluate(tool, args, mode)` | decides one call; mode is `"local"`, `"guard"` or `"sandbox"`; returns a `RuleVerdict` (alias `Verdict`) |
 | `RuleVerdict` | `decision` (`PermissionResult.ALLOW` / `ASK` / `DENY`), `kind`, `source` (`deny`, `ask`, `allow`, `unsafe`, `default`, `buffer`), `rule`, `reason` |
 | `parse_rule(text, decision)` / `RuleParseError` | one rule such as `bash(rm -rf *)`; a broken rule raises `RuleParseError` (a `ValueError`) |
@@ -89,9 +89,14 @@ Work from the repository root (the folder that holds `rex_tools/`, `rexlib/` and
 
    Expected output: `01` prints `bad rule rejected: RuleParseError`, `good rule: bash(ls *)` and seven lines
    `'<command>' -> allow|ask|deny (...)`, for example `'git push origin main' -> deny (deny)`. `02` prints
-   `read:` with three numbered lines, `outside: PermissionError`, `secret name: True` and two lines "(permissions
-   off)" that list only `notes.txt`. `03` prints `Guard is GuardClient: True` and ends with a sentence that starts
-   `the Docker guard engine 'podman'`.
+   `read:` with one line (a list of three numbered lines), `grep:` (a list with `.ssh/id_demo` and `notes.txt`),
+   `outside: PermissionError`, `secret name: True`, and two lines "list (permissions off)" and "grep (permissions
+   off)" that list only `notes.txt`. `03` prints `Guard is GuardClient: True`, `engine name: docker` (the name
+   taken from the path `...\docker.exe` that the example passes in), four lines `default|explicit,
+   installed=True|False: problem=..., explicit=...` (a missing engine is a problem in both cases; `explicit` is
+   True only when `docker_guard.engine` is set) and a closing sentence that starts `the Docker guard engine
+   'podman'`. It names podman, not docker, because that last call passes an explicit
+   `{"docker_guard.engine": "podman"}` config; the engine name line is a separate call on a Docker path.
 
 2. Run the tests (needs `pytest`; if `python -m pytest --version` fails, run `python -m pip install pytest` first).
 

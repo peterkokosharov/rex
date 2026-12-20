@@ -11,10 +11,7 @@ use (so ``import rex_tools`` stays light and does not depend on the order of the
 ``Guard`` are short names for ``RuleVerdict`` and ``GuardClient``.
 """
 
-from __future__ import annotations
-
 import importlib
-from typing import Any
 
 from .version import __version__
 
@@ -29,14 +26,16 @@ _LAZY = {
 }
 # public name -> (module, real name); "Alias=Real" in the table above
 _WHERE = {item.split("=")[0]: (module, item.split("=")[-1]) for module, names in _LAZY.items()
-          for item in names.split()}
-__all__ = ["__version__", "host", "native", *_WHERE]
+          for item in names.split()} | {n: (f".{n}", "") for n in ("host", "native")}
+__all__ = ["__version__", *_WHERE]
 
 
-def __getattr__(name: str) -> Any:
-    if name in ("host", "native"):
-        return importlib.import_module(f".{name}", __name__)
-    if name in _WHERE:
-        module, real = _WHERE[name]
-        return getattr(importlib.import_module(module, __name__), real)
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+def __getattr__(name: str) -> object:
+    if name not in _WHERE:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    module, real = _WHERE[name]
+    try:  # an AttributeError raised inside the submodule must not look like a missing name of this package
+        m = importlib.import_module(module, __name__)
+        return getattr(m, real) if real else m
+    except AttributeError as exc:
+        raise ImportError(f"cannot load {name!r}: importing {module[1:]} failed with {exc!r}") from exc

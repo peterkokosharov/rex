@@ -53,6 +53,7 @@ MOVED_NAMES: dict[tuple[str, str], str] = {
     (_PERMISSIONS, "DefaultPermissionPolicy"): "ai_runtime_rex.extras.permissions.policy",
     (_PERMISSIONS, "PermissionCheckingExecutor"): _EXECUTOR,
     (_PERMISSIONS, "create_permission_executor"): _EXECUTOR,
+    (_LIB + "guard", "SandboxManager"): "ai_runtime_rex.extras.sandbox",  # step 6b; served by the alias loader
     # step 13: the task tool is orchestration (one implementation, in the orchestrator)
     **{(pkg, n): "ai_runtime_rex.extras.orchestrator.taskspawn"
        for pkg in ("ai_runtime_rex.core", "ai_runtime_rex.core.tools")
@@ -82,6 +83,7 @@ class _AliasLoader(importlib.abc.Loader):
             deprecated(self._old, self._target)
         module = importlib.import_module(self._target)
         self._real_spec = module.__spec__
+        vars(module).update({"__getattr__": lambda n: moved_name(self._old, n)} if self._old == _LIB + "guard" else {})
         return module
 
     def exec_module(self, module: Any) -> None:
@@ -99,9 +101,7 @@ class AliasFinder(importlib.abc.MetaPathFinder):
     """
 
     def __init__(self, table: dict[str, str], warn_all: bool = True, warn: bool = True) -> None:
-        self.table = dict(table)
-        self.warn_all = warn_all
-        self.warn = warn
+        self.table, self.warn_all, self.warn = dict(table), warn_all, warn
 
     def find_spec(self, name: str, path: Any = None, target: Any = None) -> Any:
         for old, new in self.table.items():
