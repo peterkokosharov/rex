@@ -4,6 +4,9 @@
 # Licensed under MIT License
 """``rex`` modes: help, doctor, the availability rules (no display -> no ui, no TTY -> no cli), ui not built,
 ``rex web`` (the browser UI)."""
+import subprocess
+import sys
+
 import pytest
 
 from ai_runtime_rex.cli import launch
@@ -169,8 +172,14 @@ def test_repl_doctor_lists_the_modes(monkeypatch, capsys):
     assert "modes:" in out and "rex wizard" in out and "rex doctor works" in out
 
 
-def test_show_config_has_a_short_timeout_and_no_orphan():
+def test_show_config_has_a_short_timeout_and_no_orphan(monkeypatch):
     from ai_runtime_rex.appkit import backend
-    rows, error = backend.show_config(timeout=0.01)  # Python needs longer to start: the child is killed
+    real_popen = subprocess.Popen  # a child that surely outlives the timeout: a fast runner could finish the real one in 10 ms
+
+    def slow_popen(_cmd, **kwargs):
+        return real_popen([sys.executable, "-c", "import time; time.sleep(30)"], **kwargs)
+
+    monkeypatch.setattr(backend.subprocess, "Popen", slow_popen)
+    rows, error = backend.show_config(timeout=0.5)
     assert rows == {} and error.startswith("timed out")
     assert launch.show_config is backend.show_config and backend.show_config.__defaults__ == (10.0,)
