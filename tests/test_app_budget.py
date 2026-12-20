@@ -184,7 +184,7 @@ PACKAGE_BUDGET = {"rexlib": 5756, "rex_mcp": 481, "rex_acp": 919, "rex_tools": 7
 def test_package_budgets_only_go_down(capsys):
     counts = line_report.lines_per_layer(ROOT)
     with capsys.disabled():
-        print("\n" + line_report.report(ROOT))  # visible with -s
+        print("\n" + line_report.report(ROOT))  # capsys.disabled(): printed live even without -s
     assert set(counts) <= set(PACKAGE_BUDGET), f"unmapped files: {sorted(set(counts) - set(PACKAGE_BUDGET))}"
     for pkg, budget in PACKAGE_BUDGET.items():
         lines = counts.get(pkg, 0)

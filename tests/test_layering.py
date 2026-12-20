@@ -71,6 +71,7 @@ ALLOWED: dict[tuple[str, str], tuple[int, str]] = {
     ("library-print", "ai_runtime_rex/core/tools/mcp_tool.py"): (2, "C5"),
     ("library-print", "ai_runtime_rex/core/trust.py"): (1, "C5"),
     ("library-signal.signal", "ai_runtime_rex/core/agent/sigint.py"): (1, "C3"),
+    ("third-party-import", "ai_runtime_rex/appkit/sysinfo.py"): (3, "vendored `inventory` loaded by name via importlib"),
     ("third-party-import", "ai_runtime_rex/core/cli/readline.py"): (1, "C17 / optional Windows readline"),
     ("third-party-import", "ai_runtime_rex/core/guard/sandbox.py"): (1, "C17 / optional Windows readline"),
     ("upward-import", "ai_runtime_rex/core/acp/server.py"): (1, "C11/C13 layering upside down"),
@@ -79,6 +80,7 @@ ALLOWED: dict[tuple[str, str], tuple[int, str]] = {
     ("upward-import", "ai_runtime_rex/core/profiles/cli.py"): (1, "C11/C13 layering upside down"),
     ("upward-import", "ai_runtime_rex/core/session/__init__.py"): (1, "C11/C13 layering upside down"),
 }
+ALLOWED_TOTAL = 39  # frozen sum of the counts above: lower it when an entry shrinks, never raise it
 
 
 def _modules(base: Path):
@@ -94,12 +96,27 @@ def _dotted(path: Path) -> str:
     return ".".join(parts)
 
 
+def _string_import(node: ast.Call) -> str | None:
+    """The module name of ``importlib.import_module("x.y")`` / ``import_module("x.y")`` / ``__import__("x.y")``
+    when the first argument is a string literal (a computed name cannot be seen by a static scan)."""
+    f = node.func
+    name = f.attr if isinstance(f, ast.Attribute) else f.id if isinstance(f, ast.Name) else ""
+    if name not in {"import_module", "__import__"} or not node.args:
+        return None
+    arg = node.args[0]
+    return arg.value if isinstance(arg, ast.Constant) and isinstance(arg.value, str) else None
+
+
 def _imports(path: Path):
-    """Yield (absolute module name, lineno) for every import, lazy ones included."""
+    """Yield (absolute module name, lineno) for every import, lazy and string-literal ones included."""
     tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
     pkg = _dotted(path) if path.name == "__init__.py" else _dotted(path).rpartition(".")[0]
     for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
+        if isinstance(node, ast.Call):
+            literal = _string_import(node)
+            if literal:
+                yield literal, node.lineno
+        elif isinstance(node, ast.Import):
             for alias in node.names:
                 yield alias.name, node.lineno
         elif isinstance(node, ast.ImportFrom):
@@ -216,6 +233,27 @@ def test_no_new_layering_violations():
     assert not problems, "new layering violations:\n" + "\n".join(problems)
 
 
+def _check_total(name: str, table: dict, total: int) -> None:
+    """Shrink-only: the sum of an allow-list must equal its frozen total (so it can neither grow nor stay loose)."""
+    now = sum(n for n, _ in table.values())
+    assert now <= total, f"{name} grew to {now} (frozen total {total}): fix the violation, do not allow it"
+    assert now == total, f"{name} shrank to {now}: lower {name}_TOTAL from {total} to {now}"
+
+
+def test_allow_list_totals_only_shrink():
+    _check_total("ALLOWED", ALLOWED, ALLOWED_TOTAL)
+    _check_total("RANK_ALLOWED", RANK_ALLOWED, RANK_ALLOWED_TOTAL)
+    _check_total("THIRD_PARTY_ALLOWED", THIRD_PARTY_ALLOWED, THIRD_PARTY_ALLOWED_TOTAL)
+    _check_total("FRONT_END_ALLOWED", FRONT_END_ALLOWED, FRONT_END_ALLOWED_TOTAL)
+
+
+def test_total_check_fails_on_growth_and_on_slack():
+    with pytest.raises(AssertionError, match="grew"):
+        _check_total("X", {"a": (2, "")}, 1)
+    with pytest.raises(AssertionError, match="shrank"):
+        _check_total("X", {"a": (1, "")}, 2)
+
+
 def test_allow_list_has_no_stale_entries():
     found = scan()
     stale = [f"{k}: allows {n}, found {len(found.get(k, []))}" for k, (n, _) in ALLOWED.items()
@@ -323,16 +361,16 @@ def _import_targets(path: Path) -> list[tuple[str, int]]:
     return [(m, ln) for m, ln in found if not any(m2.startswith(m + ".") and l2 == ln for m2, l2 in found)]
 
 
-def layer_edges() -> dict[tuple[str, str], list[str]]:
-    """("src_layer -> dst_layer") for every first-party import that goes outside its own layer -> places."""
-    edges: dict[tuple[str, str], list[str]] = {}
+def layer_edges() -> dict[tuple[str, str, str], list[str]]:
+    """(src layer, dst layer, importing file) for every first-party import that goes outside its own layer."""
+    edges: dict[tuple[str, str, str], list[str]] = {}
     for rel, path in line_report.production_files(ROOT):
         src = line_report.layer_of(rel)
         for mod, line in _import_targets(path):
             target = _file_of(mod)
             dst = line_report.layer_of(target) if target else None
             if src and dst and src != dst:
-                edges.setdefault((src, dst), []).append(f"{rel}:{line} -> {mod}")
+                edges.setdefault((src, dst, rel), []).append(f"{rel}:{line} -> {mod}")
     return edges
 
 
@@ -341,19 +379,40 @@ def goes_up(src: str, dst: str) -> bool:
 
 
 # (importing layer, imported layer) -> (imports allowed, why). The list may only shrink: a fixed edge must go.
-RANK_ALLOWED: dict[tuple[str, str], tuple[int, str]] = {
-    ("rex_acp", "rex_rt"): (7, "ACP server and the JSONL bridge drive the agent loop and Config directly (steps 7-9 put them behind Session)"),
-    ("rex_cli", "rex_tui"): (4, "launch.py (the `rex` command) starts the TUI and shows its help text/sysinfo (step 10-11b: launcher stays, TUI behind a function)"),
-    ("rex_cli", "rex_web"): (1, "launch.py starts the web front-end in-process (step 11b: start it as a child)"),
-    ("rex_rt", "rex_cli"): (2, "core/__init__ imports the REPL package; mcp_tool imports mcp.cliconfig (step 12 cuts both)"),
-    ("rex_tools", "rex_rt"): (20, "guard/permissions/tools read core.config, logging and the _shim (step 6: tools take options, not Config)"),
-    ("rex_tui", "rex_cli"): (7, "TUI uses launch.py and paths.py of the `rex` launcher (step 10 moves paths to rex_appkit)"),
-    ("rex_web", "rex_cli"): (2, "web config/rexproc import cli.paths (install paths; step 10 moves them to rex_appkit)"),
+RANK_ALLOWED: dict[tuple[str, str, str], tuple[int, str]] = {
+    ('rex_acp', 'rex_rt', 'ai_runtime_rex/core/acp/server.py'): (2, 'ACP server and the JSONL bridge drive the agent loop and Config directly (steps 7-9 put them behind Session)'),
+    ('rex_acp', 'rex_rt', 'ai_runtime_rex/core/cli/jsonl_bridge.py'): (5, 'ACP server and the JSONL bridge drive the agent loop and Config directly (steps 7-9 put them behind Session)'),
+    ('rex_cli', 'rex_tui', 'ai_runtime_rex/cli/launch.py'): (4, 'launch.py (the `rex` command) starts the TUI and shows its help text/sysinfo (step 10-11b: launcher stays, TUI behind a function)'),
+    ('rex_cli', 'rex_web', 'ai_runtime_rex/cli/launch.py'): (1, 'launch.py starts the web front-end in-process (step 11b: start it as a child)'),
+    ('rex_rt', 'rex_cli', 'ai_runtime_rex/core/__init__.py'): (1, 'core/__init__ imports the REPL package; mcp_tool imports mcp.cliconfig (step 12 cuts both)'),
+    ('rex_rt', 'rex_cli', 'ai_runtime_rex/core/tools/mcp_tool.py'): (1, 'core/__init__ imports the REPL package; mcp_tool imports mcp.cliconfig (step 12 cuts both)'),
+    ('rex_tools', 'rex_rt', 'ai_runtime_rex/core/guard/__init__.py'): (3, 'guard/permissions/tools read core.config, logging and the _shim (step 6: tools take options, not Config)'),
+    ('rex_tools', 'rex_rt', 'ai_runtime_rex/core/guard/copyclient.py'): (1, 'guard/permissions/tools read core.config, logging and the _shim (step 6: tools take options, not Config)'),
+    ('rex_tools', 'rex_rt', 'ai_runtime_rex/core/guard/engine.py'): (1, 'guard/permissions/tools read core.config, logging and the _shim (step 6: tools take options, not Config)'),
+    ('rex_tools', 'rex_rt', 'ai_runtime_rex/core/guard/sandbox.py'): (1, 'guard/permissions/tools read core.config, logging and the _shim (step 6: tools take options, not Config)'),
+    ('rex_tools', 'rex_rt', 'ai_runtime_rex/core/permissions/__init__.py'): (1, 'guard/permissions/tools read core.config, logging and the _shim (step 6: tools take options, not Config)'),
+    ('rex_tools', 'rex_rt', 'ai_runtime_rex/core/permissions/own_paths.py'): (2, 'guard/permissions/tools read core.config, logging and the _shim (step 6: tools take options, not Config)'),
+    ('rex_tools', 'rex_rt', 'ai_runtime_rex/core/permissions/skip.py'): (3, 'guard/permissions/tools read core.config, logging and the _shim (step 6: tools take options, not Config)'),
+    ('rex_tools', 'rex_rt', 'ai_runtime_rex/core/permissions/store.py'): (2, 'guard/permissions/tools read core.config, logging and the _shim (step 6: tools take options, not Config)'),
+    ('rex_tools', 'rex_rt', 'ai_runtime_rex/core/tools/__init__.py'): (2, 'guard/permissions/tools read core.config, logging and the _shim (step 6: tools take options, not Config)'),
+    ('rex_tools', 'rex_rt', 'ai_runtime_rex/core/tools/bash.py'): (1, 'guard/permissions/tools read core.config, logging and the _shim (step 6: tools take options, not Config)'),
+    ('rex_tools', 'rex_rt', 'ai_runtime_rex/core/tools/edit.py'): (1, 'guard/permissions/tools read core.config, logging and the _shim (step 6: tools take options, not Config)'),
+    ('rex_tools', 'rex_rt', 'ai_runtime_rex/core/tools/fileops.py'): (1, 'guard/permissions/tools read core.config, logging and the _shim (step 6: tools take options, not Config)'),
+    ('rex_tools', 'rex_rt', 'ai_runtime_rex/core/tools/git.py'): (1, 'guard/permissions/tools read core.config, logging and the _shim (step 6: tools take options, not Config)'),
+    ('rex_tui', 'rex_cli', 'ai_runtime_rex/cli/actions.py'): (2, 'TUI uses launch.py and paths.py of the `rex` launcher (step 10 moves paths to rex_appkit)'),
+    ('rex_tui', 'rex_cli', 'ai_runtime_rex/cli/app.py'): (1, 'TUI uses launch.py and paths.py of the `rex` launcher (step 10 moves paths to rex_appkit)'),
+    ('rex_tui', 'rex_cli', 'ai_runtime_rex/cli/chat.py'): (1, 'TUI uses launch.py and paths.py of the `rex` launcher (step 10 moves paths to rex_appkit)'),
+    ('rex_tui', 'rex_cli', 'ai_runtime_rex/cli/helptext.py'): (1, 'TUI uses launch.py and paths.py of the `rex` launcher (step 10 moves paths to rex_appkit)'),
+    ('rex_tui', 'rex_cli', 'ai_runtime_rex/cli/main.py'): (1, 'TUI uses launch.py and paths.py of the `rex` launcher (step 10 moves paths to rex_appkit)'),
+    ('rex_tui', 'rex_cli', 'ai_runtime_rex/cli/sysinfo.py'): (1, 'TUI uses launch.py and paths.py of the `rex` launcher (step 10 moves paths to rex_appkit)'),
+    ('rex_web', 'rex_cli', 'ai_runtime_rex/web/config.py'): (1, 'web config/rexproc import cli.paths (install paths; step 10 moves them to rex_appkit)'),
+    ('rex_web', 'rex_cli', 'ai_runtime_rex/web/rexproc.py'): (1, 'web config/rexproc import cli.paths (install paths; step 10 moves them to rex_appkit)'),
 }
+RANK_ALLOWED_TOTAL = 43  # frozen sum of the counts above: lower it when an entry shrinks, never raise it
 
 
-def _rank_violations() -> dict[tuple[str, str], list[str]]:
-    return {e: v for e, v in layer_edges().items() if goes_up(*e)}
+def _rank_violations() -> dict[tuple[str, str, str], list[str]]:
+    return {e: v for e, v in layer_edges().items() if goes_up(e[0], e[1])}
 
 
 def test_no_import_goes_up_a_rank():
@@ -375,22 +434,25 @@ FIRST_PARTY_ROOTS = {"ai_runtime_rex", "runtime", "lib_runtime_rex", "rexlib"}
 DECLARED_DEPS = {"kikolib": {"rex_rt", "rex_extras", "rex_appkit", "rex_cli", "rex_tui", "rex_web"},  # until step 13
                  "py_vision_free": {"rex_tui"}}
 # (layer, third-party root) -> (imports allowed, why): optional or soon-to-go uses. May only shrink.
-THIRD_PARTY_ALLOWED: dict[tuple[str, str], tuple[int, str]] = {
-    ("rex_tools", "kikolib"): (2, "web fetch/search use kikolib.http (step 6/13: pass an http function in)"),
-    ("rex_tools", "redis"): (1, "guard sandbox talks to Redis in a lazy import, only in the container (step 6)"),
-    ("rex_cli", "pyreadline3"): (1, "optional Windows readline, imported in a try block"),
+THIRD_PARTY_ALLOWED: dict[tuple[str, str, str], tuple[int, str]] = {
+    ('rex_appkit', 'inventory', 'ai_runtime_rex/appkit/sysinfo.py'): (3, 'vendored `inventory` package, loaded by name with importlib (vendor/ is put on sys.path at run time); stays a third-party name for the scan so any other file using it fails'),
+    ('rex_cli', 'pyreadline3', 'ai_runtime_rex/core/cli/readline.py'): (1, 'optional Windows readline, imported in a try block'),
+    ('rex_tools', 'kikolib', 'ai_runtime_rex/core/tools/engines/base.py'): (1, 'web fetch/search use kikolib.http (step 6/13: pass an http function in)'),
+    ('rex_tools', 'kikolib', 'ai_runtime_rex/core/tools/webfetch.py'): (1, 'web fetch/search use kikolib.http (step 6/13: pass an http function in)'),
+    ('rex_tools', 'redis', 'ai_runtime_rex/core/guard/sandbox.py'): (1, 'guard sandbox talks to Redis in a lazy import, only in the container (step 6)'),
 }
+THIRD_PARTY_ALLOWED_TOTAL = 7  # frozen sum of the counts above: lower it when an entry shrinks, never raise it
 
 
-def third_party_imports() -> dict[tuple[str, str], list[str]]:
-    found: dict[tuple[str, str], list[str]] = {}
+def third_party_imports() -> dict[tuple[str, str, str], list[str]]:
+    found: dict[tuple[str, str, str], list[str]] = {}
     for rel, path in line_report.production_files(ROOT):
         layer = line_report.layer_of(rel) or "?"
         for mod, line in _import_targets(path):
             top = mod.split(".")[0]
             if top and top not in sys.stdlib_module_names and top not in FIRST_PARTY_ROOTS:
                 if layer not in DECLARED_DEPS.get(top, ()):
-                    found.setdefault((layer, top), []).append(f"{rel}:{line} -> {mod}")
+                    found.setdefault((layer, top, rel), []).append(f"{rel}:{line} -> {mod}")
     return found
 
 
@@ -410,30 +472,64 @@ ENGINE_LAYERS = {"rex_mcp", "rex_acp", "rex_tools", "rex_rt", "rex_extras"}
 PUBLIC_SURFACE = ("ai_runtime_rex", "ai_runtime_rex.api", "ai_runtime_rex.runtime.embed")  # facades of rex_rt
 PUBLIC_PACKAGES = ("lib_runtime_rex",)  # the lib-rex facade, with its submodules
 # (front-end layer, engine module) -> (imports allowed, why). May only shrink; rex_tui, rex_web and rex_gui take none.
-FRONT_END_ALLOWED: dict[tuple[str, str], tuple[int, str]] = {
-    ("rex_cli", "ai_runtime_rex.core"): (7, "Config, cli and package-level names of the engine; step 10 puts the REPL on rex_rt.Session"),
-    ("rex_cli", "ai_runtime_rex.core.acp"): (2, "ACP server start for `--acp`; step 10 puts the REPL on rex_rt.Session"),
-    ("rex_cli", "ai_runtime_rex.core.agent"): (11, "line REPL builds and drives the agent loop and gate directly; step 10 puts the REPL on rex_rt.Session"),
-    ("rex_cli", "ai_runtime_rex.core.cli"): (3, "REPL pieces (render, parser) of the old core/cli; step 10 puts the REPL on rex_rt.Session"),
-    ("rex_cli", "ai_runtime_rex.core.config"): (6, "settings and paths for the REPL, setup and one-shot; step 10 puts the REPL on rex_rt.Session"),
-    ("rex_cli", "ai_runtime_rex.core.guard"): (5, "sandbox choice in the REPL and one-shot; step 10 puts the REPL on rex_rt.Session"),
-    ("rex_cli", "ai_runtime_rex.core.hooks"): (1, "REPL hook listing; step 10 puts the REPL on rex_rt.Session"),
-    ("rex_cli", "ai_runtime_rex.core.llm"): (5, "REPL model registry and client; step 10 puts the REPL on rex_rt.Session"),
-    ("rex_cli", "ai_runtime_rex.core.permissions"): (13, "REPL permission prompts, rules, allow buffer; step 10 puts the REPL on rex_rt.Session"),
-    ("rex_cli", "ai_runtime_rex.core.profiles"): (1, "profile CLI sub-command; step 10 puts the REPL on rex_rt.Session"),
-    ("rex_cli", "ai_runtime_rex.core.session"): (2, "session store for --continue; step 10 puts the REPL on rex_rt.Session"),
-    ("rex_cli", "ai_runtime_rex.core.skills"): (1, "skills CLI sub-command; step 10 puts the REPL on rex_rt.Session"),
-    ("rex_cli", "ai_runtime_rex.core.tools"): (11, "REPL builds the tool list; step 10 puts the REPL on rex_rt.Session"),
-    ("rex_cli", "ai_runtime_rex.core.trust"): (1, "folder trust prompt; step 10 puts the REPL on rex_rt.Session"),
-    ("rex_cli", "ai_runtime_rex.extras.orchestrator"): (1, "REPL orchestrator command; step 10 puts the REPL on rex_rt.Session"),
-    ("rex_cli", "ai_runtime_rex.runtime.envconfig"): (1, "AI_REX_* env parsing; step 10 puts the REPL on rex_rt.Session"),
-    ("rex_cli", "ai_runtime_rex.runtime.providers"): (1, "backend choice; step 10 puts the REPL on rex_rt.Session"),
-    ("rex_cli", "ai_runtime_rex.runtime.rexconfig"): (5, "rex.config reading; step 10 puts the REPL on rex_rt.Session"),
+FRONT_END_ALLOWED: dict[tuple[str, str, str], tuple[int, str]] = {
+    ('rex_cli', 'ai_runtime_rex.core', 'ai_runtime_rex/rt/__init__.py'): (1, 'Config, cli and package-level names of the engine; step 10 puts the REPL on rex_rt.Session'),
+    ('rex_cli', 'ai_runtime_rex.core', 'runtime/__main__.py'): (2, 'Config, cli and package-level names of the engine; step 10 puts the REPL on rex_rt.Session'),
+    ('rex_cli', 'ai_runtime_rex.core', 'runtime/cli_args.py'): (1, 'Config, cli and package-level names of the engine; step 10 puts the REPL on rex_rt.Session'),
+    ('rex_cli', 'ai_runtime_rex.core', 'runtime/commands.py'): (1, 'Config, cli and package-level names of the engine; step 10 puts the REPL on rex_rt.Session'),
+    ('rex_cli', 'ai_runtime_rex.core', 'runtime/repl_commands.py'): (1, 'Config, cli and package-level names of the engine; step 10 puts the REPL on rex_rt.Session'),
+    ('rex_cli', 'ai_runtime_rex.core', 'runtime/setup.py'): (1, 'Config, cli and package-level names of the engine; step 10 puts the REPL on rex_rt.Session'),
+    ('rex_cli', 'ai_runtime_rex.core.acp', 'runtime/__main__.py'): (2, 'ACP server start for `--acp`; step 10 puts the REPL on rex_rt.Session'),
+    ('rex_cli', 'ai_runtime_rex.core.agent', 'ai_runtime_rex/core/profiles/cli.py'): (1, 'line REPL builds and drives the agent loop and gate directly; step 10 puts the REPL on rex_rt.Session'),
+    ('rex_cli', 'ai_runtime_rex.core.agent', 'ai_runtime_rex/rt/parts.py'): (1, 'line REPL builds and drives the agent loop and gate directly; step 10 puts the REPL on rex_rt.Session'),
+    ('rex_cli', 'ai_runtime_rex.core.agent', 'runtime/__main__.py'): (1, 'line REPL builds and drives the agent loop and gate directly; step 10 puts the REPL on rex_rt.Session'),
+    ('rex_cli', 'ai_runtime_rex.core.agent', 'runtime/cli_args.py'): (1, 'line REPL builds and drives the agent loop and gate directly; step 10 puts the REPL on rex_rt.Session'),
+    ('rex_cli', 'ai_runtime_rex.core.agent', 'runtime/commands.py'): (1, 'line REPL builds and drives the agent loop and gate directly; step 10 puts the REPL on rex_rt.Session'),
+    ('rex_cli', 'ai_runtime_rex.core.agent', 'runtime/oneshot.py'): (2, 'line REPL builds and drives the agent loop and gate directly; step 10 puts the REPL on rex_rt.Session'),
+    ('rex_cli', 'ai_runtime_rex.core.agent', 'runtime/repl_commands.py'): (2, 'line REPL builds and drives the agent loop and gate directly; step 10 puts the REPL on rex_rt.Session'),
+    ('rex_cli', 'ai_runtime_rex.core.agent', 'runtime/setup.py'): (2, 'line REPL builds and drives the agent loop and gate directly; step 10 puts the REPL on rex_rt.Session'),
+    ('rex_cli', 'ai_runtime_rex.core.cli', 'ai_runtime_rex/core/cli/__init__.py'): (1, 'REPL pieces (render, parser) of the old core/cli; step 10 puts the REPL on rex_rt.Session'),
+    ('rex_cli', 'ai_runtime_rex.core.cli', 'ai_runtime_rex/rt/__main__.py'): (1, 'REPL pieces (render, parser) of the old core/cli; step 10 puts the REPL on rex_rt.Session'),
+    ('rex_cli', 'ai_runtime_rex.core.cli', 'runtime/__main__.py'): (1, 'REPL pieces (render, parser) of the old core/cli; step 10 puts the REPL on rex_rt.Session'),
+    ('rex_cli', 'ai_runtime_rex.core.config', 'ai_runtime_rex/rt/parts.py'): (2, 'settings and paths for the REPL, setup and one-shot; step 10 puts the REPL on rex_rt.Session'),
+    ('rex_cli', 'ai_runtime_rex.core.config', 'runtime/__main__.py'): (2, 'settings and paths for the REPL, setup and one-shot; step 10 puts the REPL on rex_rt.Session'),
+    ('rex_cli', 'ai_runtime_rex.core.config', 'runtime/repl_commands.py'): (2, 'settings and paths for the REPL, setup and one-shot; step 10 puts the REPL on rex_rt.Session'),
+    ('rex_cli', 'ai_runtime_rex.core.guard', 'ai_runtime_rex/core/cli/render.py'): (1, 'sandbox choice in the REPL and one-shot; step 10 puts the REPL on rex_rt.Session'),
+    ('rex_cli', 'ai_runtime_rex.core.guard', 'runtime/__main__.py'): (1, 'sandbox choice in the REPL and one-shot; step 10 puts the REPL on rex_rt.Session'),
+    ('rex_cli', 'ai_runtime_rex.core.guard', 'runtime/commands.py'): (2, 'sandbox choice in the REPL and one-shot; step 10 puts the REPL on rex_rt.Session'),
+    ('rex_cli', 'ai_runtime_rex.core.guard', 'runtime/setup.py'): (1, 'sandbox choice in the REPL and one-shot; step 10 puts the REPL on rex_rt.Session'),
+    ('rex_cli', 'ai_runtime_rex.core.hooks', 'runtime/__main__.py'): (1, 'REPL hook listing; step 10 puts the REPL on rex_rt.Session'),
+    ('rex_cli', 'ai_runtime_rex.core.llm', 'runtime/oneshot.py'): (1, 'REPL model registry and client; step 10 puts the REPL on rex_rt.Session'),
+    ('rex_cli', 'ai_runtime_rex.core.llm', 'runtime/repl_commands.py'): (3, 'REPL model registry and client; step 10 puts the REPL on rex_rt.Session'),
+    ('rex_cli', 'ai_runtime_rex.core.llm', 'runtime/repl_helpers.py'): (1, 'REPL model registry and client; step 10 puts the REPL on rex_rt.Session'),
+    ('rex_cli', 'ai_runtime_rex.core.permissions', 'ai_runtime_rex/rt/__main__.py'): (1, 'REPL permission prompts, rules, allow buffer; step 10 puts the REPL on rex_rt.Session'),
+    ('rex_cli', 'ai_runtime_rex.core.permissions', 'ai_runtime_rex/rt/parts.py'): (1, 'REPL permission prompts, rules, allow buffer; step 10 puts the REPL on rex_rt.Session'),
+    ('rex_cli', 'ai_runtime_rex.core.permissions', 'runtime/__main__.py'): (2, 'REPL permission prompts, rules, allow buffer; step 10 puts the REPL on rex_rt.Session'),
+    ('rex_cli', 'ai_runtime_rex.core.permissions', 'runtime/cli_args.py'): (1, 'REPL permission prompts, rules, allow buffer; step 10 puts the REPL on rex_rt.Session'),
+    ('rex_cli', 'ai_runtime_rex.core.permissions', 'runtime/repl_commands.py'): (4, 'REPL permission prompts, rules, allow buffer; step 10 puts the REPL on rex_rt.Session'),
+    ('rex_cli', 'ai_runtime_rex.core.permissions', 'runtime/setup.py'): (4, 'REPL permission prompts, rules, allow buffer; step 10 puts the REPL on rex_rt.Session'),
+    ('rex_cli', 'ai_runtime_rex.core.profiles', 'ai_runtime_rex/core/profiles/cli.py'): (1, 'profile CLI sub-command; step 10 puts the REPL on rex_rt.Session'),
+    ('rex_cli', 'ai_runtime_rex.core.session', 'runtime/commands.py'): (1, 'session store for --continue; step 10 puts the REPL on rex_rt.Session'),
+    ('rex_cli', 'ai_runtime_rex.core.session', 'runtime/oneshot.py'): (1, 'session store for --continue; step 10 puts the REPL on rex_rt.Session'),
+    ('rex_cli', 'ai_runtime_rex.core.skills', 'ai_runtime_rex/core/skills/cli.py'): (1, 'skills CLI sub-command; step 10 puts the REPL on rex_rt.Session'),
+    ('rex_cli', 'ai_runtime_rex.core.tools', 'ai_runtime_rex/core/cli/shell.py'): (1, 'REPL builds the tool list; step 10 puts the REPL on rex_rt.Session'),
+    ('rex_cli', 'ai_runtime_rex.core.tools', 'ai_runtime_rex/rt/parts.py'): (3, 'REPL builds the tool list; step 10 puts the REPL on rex_rt.Session'),
+    ('rex_cli', 'ai_runtime_rex.core.tools', 'ai_runtime_rex/runtime/shellsetup.py'): (1, 'REPL builds the tool list; step 10 puts the REPL on rex_rt.Session'),
+    ('rex_cli', 'ai_runtime_rex.core.tools', 'runtime/commands.py'): (5, 'REPL builds the tool list; step 10 puts the REPL on rex_rt.Session'),
+    ('rex_cli', 'ai_runtime_rex.core.tools', 'runtime/repl_commands.py'): (1, 'REPL builds the tool list; step 10 puts the REPL on rex_rt.Session'),
+    ('rex_cli', 'ai_runtime_rex.core.trust', 'ai_runtime_rex/core/profiles/cli.py'): (1, 'folder trust prompt; step 10 puts the REPL on rex_rt.Session'),
+    ('rex_cli', 'ai_runtime_rex.extras.orchestrator', 'runtime/commands.py'): (1, 'REPL orchestrator command; step 10 puts the REPL on rex_rt.Session'),
+    ('rex_cli', 'ai_runtime_rex.runtime.envconfig', 'runtime/setup.py'): (1, 'AI_REX_* env parsing; step 10 puts the REPL on rex_rt.Session'),
+    ('rex_cli', 'ai_runtime_rex.runtime.providers', 'runtime/repl_commands.py'): (1, 'backend choice; step 10 puts the REPL on rex_rt.Session'),
+    ('rex_cli', 'ai_runtime_rex.runtime.rexconfig', 'ai_runtime_rex/runtime/shellsetup.py'): (2, 'rex.config reading; step 10 puts the REPL on rex_rt.Session'),
+    ('rex_cli', 'ai_runtime_rex.runtime.rexconfig', 'runtime/cli_args.py'): (1, 'rex.config reading; step 10 puts the REPL on rex_rt.Session'),
+    ('rex_cli', 'ai_runtime_rex.runtime.rexconfig', 'runtime/setup.py'): (2, 'rex.config reading; step 10 puts the REPL on rex_rt.Session'),
 }
+FRONT_END_ALLOWED_TOTAL = 77  # frozen sum of the counts above: lower it when an entry shrinks, never raise it
 
 
-def front_end_reach() -> dict[tuple[str, str], list[str]]:
-    found: dict[tuple[str, str], list[str]] = {}
+def front_end_reach() -> dict[tuple[str, str, str], list[str]]:
+    found: dict[tuple[str, str, str], list[str]] = {}
     for rel, path in line_report.production_files(ROOT):
         if line_report.layer_of(rel) not in FRONT_ENDS:
             continue
@@ -444,7 +540,7 @@ def front_end_reach() -> dict[tuple[str, str], list[str]]:
             dotted = target.removesuffix(".py").removesuffix("/__init__").replace("/", ".")
             if dotted in PUBLIC_SURFACE:
                 continue
-            key = (line_report.layer_of(rel), ".".join(dotted.split(".")[:3]))
+            key = (line_report.layer_of(rel), ".".join(dotted.split(".")[:3]), rel)
             found.setdefault(key, []).append(f"{rel}:{line} -> {mod}")
     return found
 
@@ -465,11 +561,43 @@ def test_every_production_file_maps_to_a_layer():
     assert not unmapped, "add these files to PREFIX_LAYER in tools/line_report.py:\n" + "\n".join(unmapped)
 
 
-def test_rank_scanner_catches_planted_imports(tmp_path, monkeypatch):
-    """A planted upward import and a planted third-party import in function-local position are both seen."""
-    monkeypatch.setattr(sys.modules[__name__], "ROOT", tmp_path)  # _imports names modules relative to ROOT
-    bad = tmp_path / "bad.py"
-    bad.write_text("def f():\n    import requests\n    from ai_runtime_rex.core.agent import loop\n")
-    assert {m for m, _ in _import_targets(bad)} == {"requests", "ai_runtime_rex.core.agent"}
+def _plant_tree(root: Path) -> None:
+    """A tiny repo: the four production roots, a target module, and three offenders inside rex_tools."""
+    for top in line_report.PRODUCTION_ROOTS:
+        (root / top).mkdir(parents=True, exist_ok=True)
+    tools = root / "ai_runtime_rex" / "core" / "tools"
+    (root / "ai_runtime_rex" / "core" / "agent").mkdir(parents=True)
+    tools.mkdir(parents=True)
+    (root / "ai_runtime_rex" / "core" / "agent" / "loop.py").write_text("X = 1\n")
+    (tools / "up.py").write_text("def f():\n    from ai_runtime_rex.core.agent import loop\n")
+    (tools / "stringy.py").write_text("import importlib\nimportlib.import_module('ai_runtime_rex.core.agent.loop')\n"
+                                      "__import__('ai_runtime_rex.core.agent.loop')\n")
+    (tools / "third.py").write_text("def f():\n    import requests\n    importlib.import_module('inventory.x')\n")
+
+
+def test_scanners_catch_planted_violations_end_to_end(tmp_path, monkeypatch):
+    """An upward import, string imports and third-party imports in a temp tree are found by the real scanners."""
+    monkeypatch.setattr(sys.modules[__name__], "ROOT", tmp_path)  # _imports and _file_of work relative to ROOT
+    _plant_tree(tmp_path)
+    base = "ai_runtime_rex/core/tools/"
+    edges = _rank_violations()
+    assert len(edges[("rex_tools", "rex_rt", base + "up.py")]) == 1
+    assert len(edges[("rex_tools", "rex_rt", base + "stringy.py")]) == 2  # import_module and __import__ literals
+    assert not set(edges) - {("rex_tools", "rex_rt", base + "up.py"), ("rex_tools", "rex_rt", base + "stringy.py")}
+    assert all(k not in RANK_ALLOWED for k in edges)  # so the real test would fail on every one of them
+    third = third_party_imports()
+    assert {k: len(v) for k, v in third.items()} == {("rex_tools", "requests", base + "third.py"): 1,
+                                                     ("rex_tools", "inventory", base + "third.py"): 1}
+    assert all(k not in THIRD_PARTY_ALLOWED for k in third)
+
+
+def test_string_import_scan_ignores_computed_names(tmp_path, monkeypatch):
+    monkeypatch.setattr(sys.modules[__name__], "ROOT", tmp_path)
+    mod = tmp_path / "m.py"
+    mod.write_text("import importlib\nname = 'x'\nimportlib.import_module(name)\n__import__(name)\nimport_module('a.b')\n")
+    assert list(_imports(mod)) == [("importlib", 1), ("a.b", 5)]
+
+
+def test_rank_helpers_know_the_order():
     assert goes_up("rex_tools", "rex_rt") and goes_up("rex_mcp", "rex_tools") and not goes_up("rex_rt", "rexlib")
     assert goes_up("rexlib", "rex_mcp") and not goes_up("rex_appkit", "rex_rt") and goes_up("rex_tui", "rex_web")

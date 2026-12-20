@@ -163,7 +163,7 @@ def test_old_top_level_alias_packages_are_gone():
     """Step 1b removed ``runtimelib``, ``orchestrator`` and ``rex_runtime_lib``; nothing may bring them back."""
     out = _run("import importlib.util as u\n"
                "print([n for n in ('runtimelib', 'orchestrator', 'rex_runtime_lib')"
-               " if (u.find_spec(n) or u).origin not in (None, 'namespace')])")
+               " if u.find_spec(n) is not None and u.find_spec(n).origin not in (None, 'namespace')])")
     assert out.returncode == 0, out.stderr
     assert out.stdout.strip() == "[]"
     assert not [n for n in ("runtimelib", "orchestrator", "rex_runtime_lib") if any((ROOT / n).rglob("*.py"))]

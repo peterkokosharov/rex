@@ -68,6 +68,8 @@ def code_lines(text: str) -> int:
 def production_files(root: Path = ROOT):
     """Yield (repo-relative posix path, absolute Path) of every production .py file."""
     for top in PRODUCTION_ROOTS:
+        if not (root / top).is_dir():  # a renamed or moved root must not silently shrink the report and the budgets
+            raise FileNotFoundError(f"production root {top!r} is missing under {root} (fix PRODUCTION_ROOTS)")
         for path in sorted((root / top).rglob("*.py")):
             if "__pycache__" not in path.parts:
                 yield path.relative_to(root).as_posix(), path

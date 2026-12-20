@@ -5,7 +5,7 @@
 
 """The owner's code-shape rules for production code, as a test.
 
-Production code = ``ai_runtime_rex/``, ``runtime/``, ``scripts/``, ``guard/``,
+Production code = ``ai_runtime_rex/``, ``runtime/``, ``lib_runtime_rex/``, ``scripts/``, ``guard/``,
 ``rexlib/`` (vendored code and tests excluded). Rules: a file has at most MAX_FILE_LINES lines, a function or method at most MAX_FUNCTION_LINES lines
 (from its ``def`` line to its last line), and at most MAX_PARAMS parameters (``self`` / ``cls`` of a method not
 counted; ``*args`` and ``**kwargs`` count as one each).
@@ -19,10 +19,11 @@ entry is lowered or deleted (so the list only ever gets shorter). ``rexlib/`` ne
 from __future__ import annotations
 
 import ast
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-PRODUCTION = ("ai_runtime_rex", "runtime", "scripts", "guard", "rexlib")
+PRODUCTION = ("ai_runtime_rex", "runtime", "lib_runtime_rex", "scripts", "guard", "rexlib")
 NO_ALLOWANCE = ("rexlib/",)
 EXCLUDED_PARTS = {"__pycache__", "vendor", "tests"}
 MAX_FILE_LINES = 500
@@ -132,3 +133,16 @@ def test_scanner_counts_lines_and_parameters():
                      ("function-params", "x.py::K.wide"): 8,
                      ("function-params", "x.py::K.wide.inner"): 8}
     assert scan_source("big.py", "x = 1\n" * (MAX_FILE_LINES + 1)) == {("file-lines", "big.py"): MAX_FILE_LINES + 1}
+
+
+def test_planted_61_line_function_is_found_end_to_end(tmp_path, monkeypatch):
+    """A 61-line function (and a 501-line file) under a production root of a temp tree is reported by scan()."""
+    monkeypatch.setattr(sys.modules[__name__], "ROOT", tmp_path)
+    pkg = tmp_path / "lib_runtime_rex"
+    pkg.mkdir()
+    body = "\n".join(f"    x{i} = {i}" for i in range(MAX_FUNCTION_LINES))
+    (pkg / "long.py").write_text(f"def long():\n{body}\n")  # def line + 60 body lines = 61
+    (pkg / "fits.py").write_text(f"def fits():\n{body.rsplit(chr(10), 1)[0]}\n")  # 60 lines in all
+    found = scan()
+    assert found == {("function-lines", "lib_runtime_rex/long.py::long"): MAX_FUNCTION_LINES + 1}
+    assert all(v > ALLOWED.get(k, 0) for k, v in found.items())  # the real test would fail on it
