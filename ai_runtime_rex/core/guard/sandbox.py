@@ -19,7 +19,7 @@ from typing import Any, Optional
 
 from . import GuardClient, get_guard_client
 from ..config import Config
-from ..procutil import SAFE_GIT_FLAGS
+from rexlib.proc import SAFE_GIT_FLAGS
 
 
 # ASCII only, max 128 chars, no leading dot/dash, no trailing dot (Windows drops it: "abc." == "abc").

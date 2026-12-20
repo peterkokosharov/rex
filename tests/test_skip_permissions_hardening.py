@@ -14,7 +14,7 @@ from ai_runtime_rex.core.agent.gate import ALLOW_ONCE, PermissionGate
 from ai_runtime_rex.core.config import Config
 from ai_runtime_rex.core.hooks import commands as hook_commands
 from ai_runtime_rex.core.permissions import secret_paths, skip
-from ai_runtime_rex.core.procutil import SKIP_ENV, drop_skip_env
+from rexlib.proc import SKIP_ENV, drop_skip_env
 from ai_runtime_rex.core.tools.bash_util import scrubbed_env
 from runtime.setup import UsageError, apply_tool_mode
 

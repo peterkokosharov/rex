@@ -160,9 +160,9 @@ class Config:
         raise NotImplementedError("YAML config is read-only")
 
 
-# The secret-name rule and the URL masking live in ai_runtime_rex.textmask (shared with rex web); the old
+# The secret-name rule and the URL masking live in rexlib.textmask (shared with rex web); the old
 # names stay importable from here.
-from ai_runtime_rex.textmask import (  # noqa: E402,F401
+from rexlib.textmask import (  # noqa: E402,F401
     MASK, SECRET_WORDS, _mask_all, _URL_USERINFO_RE, is_secret_key, mask_url_credentials)
 
 

@@ -2,11 +2,11 @@
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
 # AI models: claude-opus-5-5, claude-sonnet-5-5
 # Licensed under MIT License
-"""ai_runtime_rex.textmask: what a UI shows and a session file keeps has secret-looking values masked
+"""rexlib.textmask: what a UI shows and a session file keeps has secret-looking values masked
 (rex web review M2 / M-a). A guard rail, not a guarantee: each case below is one shape seen in tool output."""
 import pytest
 
-from ai_runtime_rex.textmask import MASK, mask_deep, mask_text
+from rexlib.textmask import MASK, mask_deep, mask_text
 
 CHUNK = 16 * 1024   # the old piece size: long text is still tested around it, now masked in one pass
 PEM = ("-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEAsecretbody\nline2abc==\n-----END RSA PRIVATE KEY-----")
@@ -378,7 +378,7 @@ def test_round10_the_other_display_cuts_mask_first_too():
 
 
 def test_round10_huge_text_is_masked_to_8_mb_and_cut_with_a_marker():
-    from ai_runtime_rex.textmask import CUT_MARK, MAX_MASK_CHARS, mask_bounded
+    from rexlib.textmask import CUT_MARK, MAX_MASK_CHARS, mask_bounded
     text = "API_KEY=abc " * (MAX_MASK_CHARS // 12 + 50000)
     out = mask_bounded(text)
     assert out.endswith(CUT_MARK) and "abc" not in out and len(out) < len(text)

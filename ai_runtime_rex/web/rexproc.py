@@ -31,7 +31,7 @@ from typing import Any, Callable, Mapping, Optional
 from urllib.parse import urlsplit
 
 from ai_runtime_rex.cli.paths import install_dir
-from ai_runtime_rex.textmask import mask_text
+from rexlib.textmask import mask_text
 from ai_runtime_rex.web import findexe
 
 log = logging.getLogger("rex.web")

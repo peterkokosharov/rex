@@ -16,7 +16,7 @@ import logging
 from pathlib import Path
 from typing import Any
 
-from ai_runtime_rex.textmask import mask_bounded, mask_deep
+from rexlib.textmask import mask_bounded, mask_deep
 
 from . import HookEvent
 from .commands import HOST

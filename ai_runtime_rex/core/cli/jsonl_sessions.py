@@ -27,7 +27,7 @@ from __future__ import annotations
 import os
 from typing import Any, Optional
 
-from ai_runtime_rex.textmask import mask_bounded
+from rexlib.textmask import mask_bounded
 from ..agent.context_status import announce_resume
 from ..agent.gate import TRUNCATED_MARK
 from ..session import SessionStore, open_session, save_session, sessions_dir

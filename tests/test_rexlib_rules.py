@@ -23,8 +23,8 @@ Scans ``rexlib/rexlib/**/*.py``. There is NO allow list: every rule holds from t
   (``sys.excepthook`` ...), ``global``, module-level mutable containers (``__all__`` excepted; also inside
   ``if``/``try``/``with``/``for`` and in tuple targets) and class-level mutable attributes. ``os.environ`` /
   ``os.getenv`` only under ``settings/``, in ``container/probe.py`` (``Probe.real`` reads the environment) and in
-  ``gateway/keys.py`` (the router reads the variables named by ``key_env``, at call time);
-  ``Path.cwd()`` / ``os.getcwd()`` only in ``api.py``; ``sqlite3`` only
+  ``gateway/keys.py`` (the router reads the variables named by ``key_env``, at call time) and ``proc.py`` (PATH/PATHEXT
+  lookup of ``safe_which``); ``Path.cwd()`` / ``os.getcwd()`` only in ``api.py`` and ``proc.py``; ``sqlite3`` only
   under ``storage/`` (R11).
 - Names resolve through each file's imports (``import os as o``, ``from sys import path``, ``builtins.print``).
 """
@@ -40,9 +40,9 @@ PACKAGE = ROOT / "rexlib" / "rexlib"
 CORE = {"__init__", "messages", "tools", "wire", "providers", "loop", "testing", "storage", "container"}
 GATEWAY = {"gateway", "proxy"}
 APP = {"cli", "app"}
-ENV_READERS = ("settings/", "container/probe.py", "gateway/keys.py")
+ENV_READERS = ("settings/", "container/probe.py", "gateway/keys.py", "proc.py")
 SQLITE_USERS = ("storage/",)
-CWD_READERS = ("api.py",)
+CWD_READERS = ("api.py", "proc.py")
 MUTABLE_CALLS = {"list", "dict", "set", "bytearray", "defaultdict", "OrderedDict", "deque", "Counter", "ChainMap",
                  "WeakValueDictionary", "WeakKeyDictionary", "WeakSet", "SimpleNamespace"}
 SYS_PATH_EDITS = {"insert", "append", "extend", "remove", "pop", "clear", "reverse", "sort", "__setitem__",

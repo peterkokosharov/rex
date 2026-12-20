@@ -38,7 +38,7 @@ import json
 import re
 from typing import Any
 
-from ai_runtime_rex.textmask import mask_deep, mask_text
+from rexlib.textmask import mask_deep, mask_text
 from .jsonl_reveal import BADGE, collapse_padding, nonascii_command_name, reveal
 from .jsonl_inner import shell_risks
 from .jsonl_segments import LINE_BREAKS_RE, Command, analyse, last_line, last_segment

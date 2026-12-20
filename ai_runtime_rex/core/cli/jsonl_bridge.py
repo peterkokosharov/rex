@@ -71,7 +71,7 @@ from ..agent import create_agent_loop
 from ..agent.context_status import switch_model
 from ..agent.gate import (ALLOW_ALWAYS, INTERNAL_ARGS, ALLOW_ALWAYS_FOLDER, ALLOW_ONCE, DENY, MAX_DETAIL_CHARS, TRUNCATED_MARK,
                           PermissionRequest)
-from ai_runtime_rex.textmask import mask_bounded, mask_deep, mask_text
+from rexlib.textmask import mask_bounded, mask_deep, mask_text
 from .jsonl_card import approval_card, start_args
 from .jsonl_sessions import JsonlSessions
 

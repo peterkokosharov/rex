@@ -18,7 +18,7 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-from ..procutil import kill_tree, popen_group_kwargs, safe_which
+from rexlib.proc import kill_tree, popen_group_kwargs, safe_which
 from .base import Tool, ToolSchema
 from .fileops import resolve_in_workspace
 

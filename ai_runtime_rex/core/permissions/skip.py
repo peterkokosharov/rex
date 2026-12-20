@@ -18,7 +18,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from ...textmask import mask_text
+from rexlib.textmask import mask_text
 from ..config.boolean import parse_bool
 
 KEY = "cli.skip_permissions"

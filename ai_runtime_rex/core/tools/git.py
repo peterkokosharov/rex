@@ -18,7 +18,7 @@ from .base import Tool, ToolSchema
 from ..guard import get_guard_client
 from ..guard.copyhooks import sync_before_git
 from ..config import Config
-from ..procutil import safe_which
+from rexlib.proc import safe_which
 
 
 _PARAMETERS: dict[str, Any] = {

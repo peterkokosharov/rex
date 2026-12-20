@@ -47,7 +47,7 @@ from pathlib import Path
 from typing import Any, IO, Optional
 
 from .. import __version__
-from ..procutil import drop_skip_env
+from rexlib.proc import drop_skip_env
 
 PROTOCOL_VERSION = 1
 AGENT_VERSION = __version__

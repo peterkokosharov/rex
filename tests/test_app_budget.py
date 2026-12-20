@@ -36,7 +36,7 @@ SCANNED = ("ai_runtime_rex", "runtime")
 # and api.py, which are engine code here: Session, AgentEvent and GatewayLLM move to rexlib.api and api.Agent
 # becomes the facade over rexlib.Agent in step S11, and the TUI E-steps still grow both until then (measured
 # 4169 at 685f0f8; 4054 after rexlib step S5 moved the Anthropic wire; 4035 after rex web S2 moved the session
-# helpers into core.session; 4010 after the secret masking moved to ai_runtime_rex.textmask; 4008 after apply_permission_store moved
+# helpers into core.session; 4010 after the secret masking moved to rexlib.textmask; 4008 after apply_permission_store moved
 # to core.permissions.store for --dangerously-skip-permissions). Target ai-rex
 # <= 1000 (step S17).
 BUDGET = {"ai-rex": 3987, "extras": 1182}
@@ -72,7 +72,7 @@ AI_REX = {
 }
 
 ENGINE = {
-    *_files("ai_runtime_rex", "__init__", "_shim", "api", "textmask"),
+    *_files("ai_runtime_rex", "__init__", "_shim", "api"),
     *_files("ai_runtime_rex/runtime", "__init__", "embed"),
     *_files("ai_runtime_rex/core", "__init__", "procutil", "trust", "yaml_lite"),
     *_files("ai_runtime_rex/core/acp", "__init__", "server"),
@@ -176,7 +176,8 @@ def test_counter_and_classifier():
 # Per-package budgets of the layering refactor (spec 0.1; same code-line count as above). They start at today's
 # numbers; later steps lower them as code is removed (never raise one). Targets of the spec: rex_rt 6k, rex_cli 2.5k,
 # rex_acp 1.2k, rex_tools 9k (spec counts physical lines; these count code lines, so they sit lower).
-PACKAGE_BUDGET = {"rexlib": 5756, "rex_mcp": 481, "rex_acp": 919, "rex_tools": 7527, "rex_rt": 8348,
+# rex_rt 8351 (+3 in step 4): the checkout rexlib path setup moved from core/__init__ to ai_runtime_rex/__init__ so rex web finds rexlib.
+PACKAGE_BUDGET = {"rexlib": 5756, "rex_mcp": 481, "rex_acp": 919, "rex_tools": 7527, "rex_rt": 8351,
                   "rex_extras": 1180, "rex_appkit": 861, "rex_cli": 3223, "rex_tui": 757, "rex_web": 1552,
                   "rex_gui": 0}
 

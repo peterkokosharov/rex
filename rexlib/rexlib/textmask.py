@@ -27,10 +27,10 @@ import re
 from bisect import bisect_left, bisect_right
 from typing import Any, Callable
 
-SECRET_WORDS = {
+SECRET_WORDS = frozenset({
     "key", "apikey", "token", "secret", "password", "passwd", "credential", "credentials",
     "secrets", "passwords", "authorization", "auth", "pat", "cookie", "cookies", "pass", "passphrase",
-}
+})
 # One-word names that end in a secret word: PGPASSWORD, MYSQLPASSWD (checked by suffix).
 _SECRET_SUFFIXES = ("password", "passwd", "secret", "token", "apikey")
 MASK = "***"

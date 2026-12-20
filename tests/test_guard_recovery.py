@@ -24,7 +24,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from ai_runtime_rex.core.guard import GuardClient
-from ai_runtime_rex.core.procutil import popen_group_kwargs
+from rexlib.proc import popen_group_kwargs
 from ai_runtime_rex.core.tools.bash import BashTool, run_tree
 
 pytestmark = pytest.mark.usefixtures("plain_guard")

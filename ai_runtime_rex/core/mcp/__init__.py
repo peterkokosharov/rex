@@ -19,8 +19,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, AsyncIterator, Iterator, Optional
 
-from .. import procutil
-from ..procutil import drop_skip_env
+from rexlib import proc as procutil
+from rexlib.proc import drop_skip_env
 
 MAX_PAGES = 100  # safety bound for cursor paging
 MAX_HTTP_REPLY = 8 * 1024 * 1024  # bytes of one HTTP reply

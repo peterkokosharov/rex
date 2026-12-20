@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from ..procutil import kill_tree
+from rexlib.proc import kill_tree
 
 
 _CREATE_SUSPENDED = 0x00000004

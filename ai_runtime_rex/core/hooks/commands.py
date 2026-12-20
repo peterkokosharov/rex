@@ -43,8 +43,8 @@ import subprocess
 from dataclasses import dataclass, field
 from typing import Any, Mapping, Optional, Sequence
 
-from .. import procutil
-from ..procutil import drop_skip_env
+from rexlib import proc as procutil
+from rexlib.proc import drop_skip_env
 
 log = logging.getLogger(__name__)
 

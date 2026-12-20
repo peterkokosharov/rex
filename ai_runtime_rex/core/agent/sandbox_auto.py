@@ -135,7 +135,7 @@ def detect_sandbox(platform: Optional[str] = None, lstat: Callable[[str], Any] =
 
 def _program(argv: tuple[str, ...], workspace: str) -> Optional[str]:
     """The absolute path of the hook program (a bare name is looked up on PATH, never in the workspace)."""
-    from .. import procutil
+    from rexlib import proc as procutil
     first = argv[0]
     if os.path.dirname(first):
         return first if os.path.isabs(first) else None

@@ -14,7 +14,7 @@ import os
 from collections.abc import Mapping
 from typing import Any
 
-from ..procutil import drop_skip_env
+from rexlib.proc import drop_skip_env
 
 # Variables that look like credentials are never passed to agent commands.
 # This scrub and the `git push` check below are guard rails against accidents,

@@ -150,7 +150,7 @@ class GuardClient(GuardMethods, CopyClientMixin):
         only, so it interrupts ai-rex (which then stops the running call itself) and never kills the guard
         behind its back (that left a dead pipe: every later tool call failed with "Broken pipe").
         """
-        from ..procutil import popen_group_kwargs
+        from rexlib.proc import popen_group_kwargs
         with self._lock:
             if self._started:
                 return

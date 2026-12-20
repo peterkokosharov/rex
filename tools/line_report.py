@@ -32,7 +32,6 @@ PRODUCTION_ROOTS = ("ai_runtime_rex", "runtime", "lib_runtime_rex", "rexlib/rexl
 # Repo-relative path prefix -> layer; the longest matching prefix wins (spec section 3, "Mapping: today -> target").
 PREFIX_LAYER = {
     "rexlib/rexlib/": "rexlib",
-    "ai_runtime_rex/core/procutil.py": "rexlib", "ai_runtime_rex/textmask.py": "rexlib",
     "ai_runtime_rex/core/mcp/": "rex_mcp", "ai_runtime_rex/core/mcp/cliconfig.py": "rex_cli",
     "ai_runtime_rex/core/acp/": "rex_acp", "ai_runtime_rex/core/cli/jsonl_bridge.py": "rex_acp",
     "ai_runtime_rex/core/cli/jsonl_": "rex_rt",  # event shaping, session list
@@ -55,6 +54,10 @@ PREFIX_LAYER = {
 }
 
 
+# Compatibility copies of moved files (kept equal to the original by a test); counted once, at the original.
+COPIES = {"ai_runtime_rex/core/procutil.py"}  # copy of rexlib/rexlib/proc.py, loaded by path by scripts/cgw/process.py
+
+
 def layer_of(rel: str) -> str | None:
     """Layer of a repo-relative posix path, or None for files outside the production roots."""
     best = max((p for p in PREFIX_LAYER if rel.startswith(p)), key=len, default=None)
@@ -71,7 +74,7 @@ def production_files(root: Path = ROOT):
         if not (root / top).is_dir():  # a renamed or moved root must not silently shrink the report and the budgets
             raise FileNotFoundError(f"production root {top!r} is missing under {root} (fix PRODUCTION_ROOTS)")
         for path in sorted((root / top).rglob("*.py")):
-            if "__pycache__" not in path.parts:
+            if "__pycache__" not in path.parts and path.relative_to(root).as_posix() not in COPIES:
                 yield path.relative_to(root).as_posix(), path
 
 

@@ -18,7 +18,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Optional
 
-from ai_runtime_rex.textmask import mask_deep, mask_text
+from rexlib.textmask import mask_deep, mask_text
 from ..llm import ChatMessage
 from ..agent.state import AgentState, CheckpointManager
 

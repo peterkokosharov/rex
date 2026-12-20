@@ -265,7 +265,7 @@ def test_posix_shell_command_is_non_interactive(monkeypatch):
 
 
 def test_posix_children_get_their_own_session(monkeypatch):
-    from ai_runtime_rex.core import procutil
+    from rexlib import proc as procutil
     monkeypatch.setattr(procutil.os, "name", "posix")
     assert procutil.popen_group_kwargs() == {"start_new_session": True}
 

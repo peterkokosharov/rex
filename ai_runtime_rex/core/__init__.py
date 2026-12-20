@@ -23,8 +23,7 @@ _ROOT = _Path(__file__).resolve().parent.parent.parent
 # with the package rexlib/rexlib: append that folder then. The wheel, deb, zip and installer carry the package top
 # level (<root>/rexlib/__init__.py, importable already); appending that folder would make its sub-modules
 # importable as top-level modules (a second class identity).
-if (_ROOT / "rexlib" / "rexlib" / "__init__.py").is_file() and str(_ROOT / "rexlib") not in _sys.path:
-    _sys.path.append(str(_ROOT / "rexlib"))
+# (done in ai_runtime_rex/__init__.py, which runs first: every entry point, also rex web, needs it)
 
 
 KIKOLIB_NEED = "kikolib>=0.3.1,<0.4"

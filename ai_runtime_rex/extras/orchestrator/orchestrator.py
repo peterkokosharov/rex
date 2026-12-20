@@ -27,7 +27,7 @@ import shutil
 from datetime import datetime
 from contextlib import asynccontextmanager
 
-from ai_runtime_rex.core.procutil import SAFE_GIT_FLAGS
+from rexlib.proc import SAFE_GIT_FLAGS
 from .policy import RolePolicy, get_role_policy
 
 DEFAULT_LITELLM_URL = "http://127.0.0.1:4000"  # NOSONAR S5332 - loopback gateway default

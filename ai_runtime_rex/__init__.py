@@ -16,6 +16,16 @@ engine never imports ``extras``. The old top-level packages (``runtimelib``, ``r
 
 __version__ = "0.4.0"
 
+import sys as _sys
+from pathlib import Path as _Path
+
+# A checkout keeps rexlib as the project folder <root>/rexlib (package rexlib/rexlib): put that folder on sys.path
+# so ``import rexlib`` works for every entry point, also those that never import ``core`` (rex web). The wheel,
+# deb and zip carry the package top level; nothing is appended there (same rule as in ``core/__init__``).
+_PROJECT = _Path(__file__).resolve().parent.parent / "rexlib"
+if (_PROJECT / "rexlib" / "__init__.py").is_file() and str(_PROJECT) not in _sys.path:
+    _sys.path.append(str(_PROJECT))
+
 from . import _shim  # noqa: E402
 
 _shim.install(_shim.MOVED_MODULES)

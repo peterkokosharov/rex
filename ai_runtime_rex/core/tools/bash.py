@@ -22,7 +22,7 @@ from .bash_util import (  # noqa: F401  (scrub names are re-exported)
 from .base import Tool, ToolSchema
 from ..guard import get_guard_client
 from ..config import Config
-from ..procutil import kill_tree, popen_group_kwargs, safe_which
+from rexlib.proc import kill_tree, popen_group_kwargs, safe_which
 from .winjob import _CREATE_SUSPENDED, _WinJob  # moved out (cleanup step 11); bash._WinJob stays
 
 _BIN_SH = "/bin/sh"

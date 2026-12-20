@@ -279,7 +279,7 @@ SECRET_TEXT = "PATH=/usr/bin\nAI_REX_API_KEY=sk-live-123\nexport GITHUB_TOKEN = 
 
 
 def test_mask_text_hides_secret_assignments_and_url_credentials():
-    from ai_runtime_rex.textmask import mask_text
+    from rexlib.textmask import mask_text
     masked = mask_text(SECRET_TEXT)
     assert "sk-live-123" not in masked and "ghp_abc" not in masked and "u:pw" not in masked
     assert "PATH=/usr/bin" in masked and "AI_REX_API_KEY=***" in masked

@@ -25,7 +25,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from ..procutil import safe_which
+from rexlib.proc import safe_which
 from .copynames import check_member_name, has_git_component
 from .copyvol import CopyError
 
