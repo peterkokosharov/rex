@@ -33,7 +33,7 @@ from html.parser import HTMLParser
 from typing import Any, Callable, Optional
 from urllib.parse import urljoin, urlsplit
 
-from .base import Tool, ToolSchema
+from rexlib.tools.base import Tool, ToolSchema
 from rex_tools.host import ca_context
 
 TIMEOUT = 20.0

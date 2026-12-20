@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# AI models: claude-opus-5-5
+# AI models: claude-opus-5-5, claude-sonnet-5-5
 # Licensed under MIT License
 """Install-time shell choice for Windows, kept in the install folder's ``rex.config`` (``[tools]``).
 
@@ -244,7 +244,7 @@ def posix_tools(environ: Optional[Mapping[str, str]] = None, platform: Optional[
                 which: Optional[Callable[[str], Any]] = None) -> Optional[dict[str, str]]:
     """Linux / macOS / BSD: ``{"shell": "bash", "shell_path": ..., "shell_label": ...}`` from ``SHELL`` (an
     executable absolute path), else the per-OS default; None when no shell is found at all."""
-    from ai_runtime_rex.core.tools.bash import login_shell, posix_default, shell_family
+    from rex_tools.bash import login_shell, posix_default, shell_family
     kwargs = {"executable": executable} if executable is not None else {}
     path = login_shell(environ if environ is not None else os.environ, isfile, **kwargs)
     how = "login shell $SHELL"

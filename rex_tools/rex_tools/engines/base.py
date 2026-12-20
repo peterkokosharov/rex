@@ -14,14 +14,14 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from typing import Any
 
-# The HTTP client comes from the host (rex_tools.host.http; kikolib.http when rex wires it in).
+# The HTTP client comes from the host (rex_tools.host.http; the program that hosts the tools wires its own in).
 from rex_tools.host import http
 
 # Honest, non-impersonating default User-Agent. A caller may override it with a
 # configured value (see WebSearchTool). We do not pretend to be Chrome.
 DEFAULT_USER_AGENT = "rex-websearch/1.0 (+https://github.com/; stdlib http)"
 
-# Base request headers. No Accept-Encoding: kikolib.http does not
+# Base request headers. No Accept-Encoding: the HTTP client does not
 # decompress, and it already forces "Accept-Encoding: identity", so asking for
 # gzip would only yield undecodable bytes.
 DEFAULT_HEADERS = {
@@ -31,7 +31,7 @@ DEFAULT_HEADERS = {
     "Upgrade-Insecure-Requests": "1",
 }
 
-# kikolib timeouts are in SECONDS, not milliseconds.
+# HTTP client timeouts are in SECONDS, not milliseconds.
 REQUEST_TIMEOUT = 10.0  # seconds
 
 

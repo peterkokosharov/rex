@@ -42,7 +42,7 @@ class HttpResponse(Protocol):
 
 
 class HttpClient(Protocol):
-    """One ``request`` call; ``rexlib``'s StdlibHttp and ``kikolib.http`` clients both fit."""
+    """One ``request`` call; ``rexlib``'s StdlibHttp and the host's own client both fit."""
 
     def request(self, method: str, url: str, headers: Any = None, body: Any = None,
                 timeout: Any = None, stream: bool = False) -> HttpResponse: ...

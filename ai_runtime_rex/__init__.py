@@ -31,4 +31,5 @@ for _lib in ("rexlib", "rex_mcp", "rex_tools"):
 
 from . import _shim  # noqa: E402
 
+_shim.install(_shim.LIBRARY_MODULES, warn=False)  # first: MOVED_MODULES below takes precedence
 _shim.install(_shim.MOVED_MODULES)

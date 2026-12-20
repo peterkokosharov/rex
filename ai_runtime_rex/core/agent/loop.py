@@ -17,19 +17,23 @@ from typing import Any, Callable, Optional
 
 from ..config import Config
 from ..llm import LiteLLMClient, ChatMessage, ChatCompletionChunk, ToolCall
-from ..tools import FileOpsTool, BashTool, GitTool, DiagramTool, WebSearchTool
-from ..tools.edit import EditTool, ReadTracker
+from rex_tools.fileops import FileOpsTool
+from rex_tools.bash import BashTool
+from rex_tools.git import GitTool
+from rex_tools.diagram import DiagramTool
+from rex_tools.websearch import WebSearchTool
+from rex_tools.edit import EditTool, ReadTracker
 from ..tools.mcp_tool import load_mcp_tools
-from ..permissions.rules import ALLOW, parse_rule
-from ..tools.webfetch import WebFetchTool
+from rex_tools.permissions.rules import ALLOW, parse_rule
+from rex_tools.webfetch import WebFetchTool
 from ..tools.skills import LoadSkillTool, ReadSkillFileTool
 from ..skills import discover_skills
 from ..trust import trust_workspace
 from .instructions import Instructions, load_instructions
 from ..profiles import Profile, build_profile
 from ..tools.base import Tool, ToolResult
-from ..guard import get_guard_client
-from ..guard.copyhooks import turn_end
+from rex_tools.guard import get_guard_client
+from rex_tools.guard.copyhooks import turn_end
 from ..session import SessionManager, create_session_manager
 from ..hooks import HookEngine, HookEvent, get_hook_engine
 from ..hooks.events import announce_start, announce_stop, publish, safe_text

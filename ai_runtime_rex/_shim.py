@@ -30,6 +30,22 @@ MOVED_MODULES: dict[str, str] = {
     "ai_runtime_rex.core.guard.sandbox": "ai_runtime_rex.extras.sandbox",  # step 6b (single user: not a library part)
 }
 
+# The library parts (step 6): old module path -> its place in ``rex_tools``. The same module object, no warning (the
+# engine still serves these paths: ``core.tools`` and ``core.permissions`` stay as shim packages). A prefix entry
+# also maps every sub-module below it. ``MOVED_MODULES`` is installed after this table and so wins
+# (``core.guard.sandbox`` is in ``extras``, not in the library).
+_LIB = "ai_runtime_rex.core."
+LIBRARY_MODULES: dict[str, str] = {
+    **{_LIB + a: "rex_tools." + a for a in ("guard", "native", "security")},
+    _LIB + "tools.engines": "rex_tools.engines",
+    **{_LIB + "tools." + n: "rex_tools." + n for n in (
+        "bash", "bash_util", "diagram", "edit", "fileops", "git", "regex_guard", "webfetch", "websearch", "winjob")},
+    **{_LIB + "permissions." + n: "rex_tools.permissions." + n for n in (
+        "actions", "allow_buffer", "base", "bash_allow", "bash_parse", "bash_words", "git_opts", "git_paths",
+        "git_subject", "globs", "memory_buffer", "own_paths", "path_norm", "real_paths", "rules", "secret_paths",
+        "skip", "store", "vcs_remote")},
+}
+
 # (old package, name) -> new module that defines the name: re-exports that a package served before the move.
 MOVED_NAMES: dict[tuple[str, str], str] = {
     **{("ai_runtime_rex.core", n): "ai_runtime_rex.extras.rex"
@@ -82,22 +98,23 @@ class AliasFinder(importlib.abc.MetaPathFinder):
     such as a package-level shim warns once in its own ``__init__``).
     """
 
-    def __init__(self, table: dict[str, str], warn_all: bool = True) -> None:
+    def __init__(self, table: dict[str, str], warn_all: bool = True, warn: bool = True) -> None:
         self.table = dict(table)
         self.warn_all = warn_all
+        self.warn = warn
 
     def find_spec(self, name: str, path: Any = None, target: Any = None) -> Any:
         for old, new in self.table.items():
             if name == old or name.startswith(old + "."):
                 return importlib.util.spec_from_loader(
-                    name, _AliasLoader(name, new + name[len(old):], self.warn_all or name == old))
+                    name, _AliasLoader(name, new + name[len(old):], self.warn and (self.warn_all or name == old)))
         return None
 
 
-def install(table: dict[str, str], warn_all: bool = True) -> None:
-    """Put one alias finder for ``table`` first on ``sys.meta_path`` (idempotent per table)."""
+def install(table: dict[str, str], warn_all: bool = True, warn: bool = True) -> None:
+    """Put one alias finder for ``table`` first on ``sys.meta_path`` (idempotent per table); ``warn=False``: silent."""
     if not any(isinstance(f, AliasFinder) and f.table == table for f in sys.meta_path):
-        sys.meta_path.insert(0, AliasFinder(table, warn_all))
+        sys.meta_path.insert(0, AliasFinder(table, warn_all, warn))
 
 
 def moved_name(package: str, name: str) -> Any:

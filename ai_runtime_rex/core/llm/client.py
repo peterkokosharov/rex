@@ -91,7 +91,7 @@ class LiteLLMClient:
             return None
         data: Any = line[6:].strip()
         try:
-            from ..native import parse_sse_data
+            from rex_tools.native import parse_sse_data
             parsed = parse_sse_data(line)
         except Exception:
             parsed = None

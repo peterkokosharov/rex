@@ -19,7 +19,7 @@ import asyncio
 import urllib.parse
 from typing import Any
 
-from .base import Tool, ToolSchema
+from rexlib.tools.base import Tool, ToolSchema
 from .engines import DEFAULT_ENGINES, ENGINE_WEIGHTS
 from .engines.base import DEFAULT_USER_AGENT
 from .engines.merger import merge_results

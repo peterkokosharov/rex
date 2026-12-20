@@ -6,7 +6,7 @@
 """The owner's code-shape rules for production code, as a test.
 
 Production code = ``ai_runtime_rex/``, ``runtime/``, ``lib_runtime_rex/``, ``scripts/``, ``guard/``,
-``rexlib/`` (vendored code and tests excluded). Rules: a file has at most MAX_FILE_LINES lines, a function or method at most MAX_FUNCTION_LINES lines
+``rexlib/``, ``rex_tools/rex_tools`` (vendored code and tests excluded). Rules: a file has at most MAX_FILE_LINES lines, a function or method at most MAX_FUNCTION_LINES lines
 (from its ``def`` line to its last line), and at most MAX_PARAMS parameters (``self`` / ``cls`` of a method not
 counted; ``*args`` and ``**kwargs`` count as one each).
 
@@ -23,7 +23,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-PRODUCTION = ("ai_runtime_rex", "runtime", "lib_runtime_rex", "scripts", "guard", "rexlib")
+PRODUCTION = ("ai_runtime_rex", "runtime", "lib_runtime_rex", "scripts", "guard", "rexlib", "rex_tools/rex_tools")
 NO_ALLOWANCE = ("rexlib/",)
 EXCLUDED_PARTS = {"__pycache__", "vendor", "tests"}
 MAX_FILE_LINES = 500
@@ -36,8 +36,8 @@ ALLOWED: dict[tuple[str, str], int] = {
     ("file-lines", "ai_runtime_rex/core/acp/server.py"): 597,
     ("function-lines", "ai_runtime_rex/core/llm/models.py::ModelRegistry._register_defaults"): 290,
     ("function-params", "ai_runtime_rex/core/mcp/cliconfig.py::apply"): 8,
-    ("file-lines", "ai_runtime_rex/core/tools/bash.py"): 603,
-    ("function-params", "ai_runtime_rex/core/tools/bash.py::resolve_shell"): 11,
+    ("file-lines", "rex_tools/rex_tools/bash.py"): 603,
+    ("function-params", "rex_tools/rex_tools/bash.py::resolve_shell"): 11,
     ("file-lines", "ai_runtime_rex/extras/orchestrator/orchestrator.py"): 532,
     ("function-params", "ai_runtime_rex/runtime/embed.py::Session.__init__"): 11,
     ("function-params", "ai_runtime_rex/runtime/embed.py::serve_acp"): 9,

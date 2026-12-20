@@ -66,7 +66,7 @@ def guard_engine() -> str:
     if added:
         sys.path.insert(0, str(ROOT))
     try:
-        from ai_runtime_rex.core.guard.engine import configured_engine
+        from rex_tools.guard.engine import configured_engine
         return configured_engine()
     except Exception:
         return "docker"

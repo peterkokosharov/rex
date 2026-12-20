@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# AI models: nvidia nemotron ultra, claude-opus-5-5
+# AI models: nvidia nemotron ultra, claude-opus-5-5, claude-sonnet-5-5
 # Licensed under MIT License
 
 """Explicit shell escape for the CLI: a prompt starting with ``!`` runs locally.
@@ -67,7 +67,7 @@ def run_shell(command: str, cwd: Optional[Path] = None, timeout: Optional[float]
     if not command.strip():
         return ShellResult(command=command, stderr="[shell: empty command]", exit_code=1)
     import os
-    from ..tools.bash import config_shell, run_tree, shell_choice
+    from rex_tools.bash import config_shell, run_tree, shell_choice
     shell = config_shell(config)
     if shell is None:
         return ShellResult(command, "", f"[shell: no shell found for '{shell_choice(config)}']", 1)

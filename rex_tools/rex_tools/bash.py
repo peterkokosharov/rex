@@ -19,8 +19,8 @@ from .bash_util import (  # noqa: F401  (scrub names are re-exported)
     _NOT_SECRET_NAMES, _SECRET_NAME_PARTS, _SECRET_PREFIXES, _SECRET_SUFFIXES, clamp_timeout, is_secret_env,
     is_secret_env_name, path_fits_choice, scrubbed_env,
 )
-from .base import Tool, ToolSchema
-from ..guard import get_guard_client
+from rexlib.tools.base import Tool, ToolSchema
+from .guard import get_guard_client
 from rex_tools.host import Config
 from rexlib.proc import kill_tree, popen_group_kwargs, safe_which
 from .winjob import _CREATE_SUSPENDED, _WinJob  # moved out (cleanup step 11); bash._WinJob stays

@@ -29,7 +29,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from ai_runtime_rex.core.permissions.actions import PROFILE_BASH_ALLOW
+from rex_tools.permissions.actions import PROFILE_BASH_ALLOW
 
 from .config import ConfigError
 
@@ -101,7 +101,7 @@ def _check(data: dict[str, Any], where: str) -> None:
     allow = data.get("allow", [])
     if not isinstance(allow, list) or not all(isinstance(r, str) and r.strip() for r in allow):
         raise ConfigError(f"profile {where}: allow must be a list of rule strings")
-    from ai_runtime_rex.core.permissions.rules import RuleParseError, parse_rule
+    from rex_tools.permissions.rules import RuleParseError, parse_rule
 
     for text in allow:
         try:

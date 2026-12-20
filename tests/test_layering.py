@@ -181,7 +181,7 @@ def scan() -> dict[tuple[str, str], list[str]]:
     for path in _modules(PKG / "web"):
         for rule, where in web_rule_hits(_imports(path)):
             add(rule, path, where)
-    for path in _modules(ENGINE):
+    for path in [*_modules(ENGINE), *_modules(ROOT / "rex_mcp" / "rex_mcp"), *_modules(ROOT / "rex_tools" / "rex_tools")]:
         me = _area(_dotted(path))
         for mod, line in _imports(path):
             if me != "cli" and any(mod == u or mod.startswith(u + ".") for u in UI_PACKAGES):
@@ -406,7 +406,7 @@ def test_production_imports_only_stdlib_first_party_and_declared_dependencies():
 FRONT_ENDS = {"rex_cli", "rex_tui", "rex_web", "rex_gui"}
 ENGINE_LAYERS = {"rex_mcp", "rex_acp", "rex_tools", "rex_rt", "rex_extras"}
 PUBLIC_SURFACE = ("ai_runtime_rex", "ai_runtime_rex.api", "ai_runtime_rex.runtime.embed")  # facades of rex_rt
-PUBLIC_PACKAGES = ("lib_runtime_rex", "rex_mcp")  # the lib-rex facade and the rex_mcp library, with their submodules
+PUBLIC_PACKAGES = ("lib_runtime_rex", "rex_mcp", "rex_tools")  # the lib-rex facade and the rex_mcp / rex_tools libraries
 
 
 def front_end_reach() -> dict[tuple[str, str, str], list[str]]:
@@ -443,12 +443,12 @@ def test_every_production_file_maps_to_a_layer():
 
 
 def _plant_tree(root: Path) -> None:
-    """A tiny repo: the four production roots, a target module, and three offenders inside rex_tools."""
+    """A tiny repo: the production roots, a target module, and three offenders inside rex_tools."""
     for top in line_report.PRODUCTION_ROOTS:
         (root / top).mkdir(parents=True, exist_ok=True)
-    tools = root / "ai_runtime_rex" / "core" / "tools"
+    tools = root / "rex_tools" / "rex_tools"  # the offenders live in the library folder (made above with the roots)
     (root / "ai_runtime_rex" / "core" / "agent").mkdir(parents=True)
-    tools.mkdir(parents=True)
+    tools.mkdir(parents=True, exist_ok=True)
     (root / "ai_runtime_rex" / "core" / "agent" / "loop.py").write_text("X = 1\n")
     (tools / "up.py").write_text("def f():\n    from ai_runtime_rex.core.agent import loop\n")
     (tools / "stringy.py").write_text("import importlib\nimportlib.import_module('ai_runtime_rex.core.agent.loop')\n"
@@ -460,7 +460,7 @@ def test_scanners_catch_planted_violations_end_to_end(tmp_path, monkeypatch):
     """An upward import, string imports and third-party imports in a temp tree are found by the real scanners."""
     monkeypatch.setattr(sys.modules[__name__], "ROOT", tmp_path)  # _imports and _file_of work relative to ROOT
     _plant_tree(tmp_path)
-    base = "ai_runtime_rex/core/tools/"
+    base = "rex_tools/rex_tools/"
     edges = _rank_violations()
     assert len(edges[("rex_tools", "rex_rt", base + "up.py")]) == 1
     assert len(edges[("rex_tools", "rex_rt", base + "stringy.py")]) == 2  # import_module and __import__ literals

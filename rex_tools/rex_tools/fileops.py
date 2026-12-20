@@ -13,12 +13,12 @@ import time
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any, Iterator, Optional
 
-from .base import Tool, ToolSchema
+from rexlib.tools.base import Tool, ToolSchema
 from .regex_guard import DEADLINE_SECONDS, LINE_LIMIT, compile_safe
 from .edit import READ_TRACKER, GuardFile, LocalFile, ReadTracker, apply_edit, sha256_bytes, sha256_text
-from ..guard import get_guard_client
+from .guard import get_guard_client
 from rex_tools.host import Config
-from ..permissions import secret_paths, skip
+from .permissions import secret_paths, skip
 
 READ_LIMIT = 2000  # lines per read unless the model asks for fewer
 LINE_CAP = 2000  # characters per line in read output
@@ -340,7 +340,7 @@ class FileOpsTool(Tool):
         pattern = kwargs["pattern"]
         _check_pattern(pattern)
         base = resolve_in_workspace(kwargs.get("root", "."), root)
-        from ..native import glob as native_glob, _fallback
+        from .native import glob as native_glob, _fallback
         try:
             found = native_glob(str(base), pattern)
         except Exception:

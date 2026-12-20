@@ -28,7 +28,7 @@ LAYER_RANK = {
 }
 
 # Production roots. scripts/, guard/ (the container entrypoint), tools/, vendor/ and tests/ are not engine code.
-PRODUCTION_ROOTS = ("ai_runtime_rex", "runtime", "lib_runtime_rex", "rexlib/rexlib", "rex_mcp/rex_mcp")
+PRODUCTION_ROOTS = ("ai_runtime_rex", "runtime", "lib_runtime_rex", "rexlib/rexlib", "rex_mcp/rex_mcp", "rex_tools/rex_tools")
 # Repo-relative path prefix -> layer; the longest matching prefix wins (spec section 3, "Mapping: today -> target").
 PREFIX_LAYER = {
     "rexlib/rexlib/": "rexlib",
@@ -36,10 +36,7 @@ PREFIX_LAYER = {
     "ai_runtime_rex/core/acp/": "rex_acp", "ai_runtime_rex/core/cli/jsonl_bridge.py": "rex_acp",
     "ai_runtime_rex/core/cli/jsonl_": "rex_rt",  # event shaping, session list
     "ai_runtime_rex/core/cli/": "rex_cli",
-    "ai_runtime_rex/core/tools/": "rex_tools", "ai_runtime_rex/core/tools/mcp_tool.py": "rex_rt",
-    "ai_runtime_rex/core/tools/skills.py": "rex_rt",
-    "ai_runtime_rex/core/permissions/": "rex_tools", "ai_runtime_rex/core/guard/": "rex_tools",
-    "ai_runtime_rex/core/native/": "rex_tools", "ai_runtime_rex/core/security/": "rex_tools",
+    "rex_tools/rex_tools/": "rex_tools",  # core/tools and core/permissions keep only shims and glue (rex_rt, below)
     "ai_runtime_rex/core/skills/cli.py": "rex_cli", "ai_runtime_rex/core/profiles/cli.py": "rex_cli",
     "ai_runtime_rex/core/": "rex_rt",  # agent, hooks, skills, config, session, llm, logging, profiles, trust, ...
     "ai_runtime_rex/runtime/": "rex_rt", "ai_runtime_rex/runtime/shellsetup.py": "rex_cli",

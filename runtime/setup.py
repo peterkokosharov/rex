@@ -22,8 +22,8 @@ from typing import Any, Callable, Optional
 
 from ai_runtime_rex.core import Config
 from ai_runtime_rex.core.agent.cli_hints import print_context_window
-from ai_runtime_rex.core.permissions import skip
-from ai_runtime_rex.core.permissions.store import apply_permission_store
+from rex_tools.permissions import skip
+from rex_tools.permissions.store import apply_permission_store
 
 # Config keys used in several places (Sonar S1192).
 KEY_MODEL = "liteLLM.model"
@@ -178,7 +178,7 @@ def apply_shell_choice(config: Config, flag: Optional[str] = None, seams: Option
         return "default (login shell)"  # Linux, macOS, BSD: auto = the login shell (SHELL) first
     from ai_runtime_rex.runtime.shellsetup import SETTINGS_NAME, apply_recorded_shell
     if install == "detect":
-        from ai_runtime_rex.core.permissions.allow_buffer import install_dir
+        from rex_tools.permissions.allow_buffer import install_dir
         install = install_dir()
     kwargs = {"isfile": isfile} if isfile is not None else {}
     if apply_recorded_shell(config, install, **kwargs):
@@ -204,7 +204,7 @@ def apply_tool_mode(config: Config, flag: bool, env_only: bool, docker: Optional
     config.set(KEY_LOCAL_TOOLS, False)
     if not env_only or config.get("permissions.mode"):
         return None
-    from ai_runtime_rex.core.guard.engine import engine_problem
+    from rex_tools.guard.engine import engine_problem
     problem, explicit = engine_problem(config, docker)
     if problem is None:
         return None
@@ -241,7 +241,7 @@ def apply_allow_buffer(config: Config, flag: Any = None, env_only: bool = True, 
     Outside env-only mode (YAML ``--config``, bridges) the buffer is on only when the flag, the variable or a
     config file sets it. Raises ValueError for a value outside 0..1000000.
     """
-    from ai_runtime_rex.core.permissions.allow_buffer import DEFAULT_SIZE, ENV_SIZE, parse_size
+    from rex_tools.permissions.allow_buffer import DEFAULT_SIZE, ENV_SIZE, parse_size
     env = os.environ if environ is None else environ
     if flag is not None:
         config.set(KEY_ALLOW_BUFFER, parse_size(flag))

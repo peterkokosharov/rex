@@ -18,7 +18,7 @@ import threading
 from pathlib import Path
 from typing import Any
 
-from .base import Tool, ToolSchema
+from rexlib.tools.base import Tool, ToolSchema
 from rex_tools.host import Config
 
 MAX_DIFF_LINES = 400
@@ -274,7 +274,7 @@ class EditTool(Tool):
             root = Path.cwd().resolve()
             return LocalFile(path, resolve_in_workspace(path, root))
         if self._guard is None:
-            from ..guard import get_guard_client
+            from .guard import get_guard_client
             self._guard = get_guard_client(self._config)
         return GuardFile(self._guard, path)
 

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# AI models: claude-opus-5-5
+# AI models: claude-opus-5-5, claude-sonnet-5-5
 # Licensed under MIT License
 """``rex.config``: the settings file of an ai-rex install (INI, read with the stdlib ``configparser``).
 
@@ -95,7 +95,7 @@ def is_legacy(path: Path | str) -> bool:
 
 
 def _install_dir() -> Optional[Path]:
-    from ai_runtime_rex.core.permissions.allow_buffer import install_dir
+    from rex_tools.permissions.allow_buffer import install_dir
     return install_dir()
 
 
@@ -190,7 +190,7 @@ def _check_bool(at: str, key: str, value: str) -> bool:
 
 
 def _check_buffer_size(at: str, value: str) -> int:
-    from ai_runtime_rex.core.permissions.allow_buffer import parse_size
+    from rex_tools.permissions.allow_buffer import parse_size
     try:
         return parse_size(value)
     except ValueError as exc:

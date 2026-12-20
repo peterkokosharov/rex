@@ -12,7 +12,7 @@ from functools import partial
 from typing import Any, Callable
 
 from ai_runtime_rex.core import Config, CommandRegistry
-from ai_runtime_rex.core.guard.copyhooks import sync_command
+from rex_tools.guard.copyhooks import sync_command
 
 
 CommandHandler = Callable[[dict[str, Any]], int]
@@ -30,7 +30,7 @@ def register_runtime_commands(registry: CommandRegistry, config: Config) -> None
 def _cmd_guard(config: Config, args: dict[str, Any]) -> int:
     action = args.get("_0", "status")
     if action in ("start", "stop"):
-        from ai_runtime_rex.core.guard import get_guard_client
+        from rex_tools.guard import get_guard_client
         client = get_guard_client(config)
         if action == "start":
             client.start()
@@ -61,11 +61,11 @@ def _cmd_agent(config: Config, args: dict[str, Any]) -> int:
 
 
 def _register_default_tools(tool_registry: Any, config: Config) -> None:
-    from ai_runtime_rex.core.tools.fileops import create_fileops_tool
-    from ai_runtime_rex.core.tools.bash import create_bash_tool
+    from rex_tools.fileops import create_fileops_tool
+    from rex_tools.bash import create_bash_tool
     from ai_runtime_rex.extras.orchestrator.taskspawn import create_taskspawn_tool
-    from ai_runtime_rex.core.tools.websearch import create_websearch_tool
-    from ai_runtime_rex.core.tools.git import create_git_tool
+    from rex_tools.websearch import create_websearch_tool
+    from rex_tools.git import create_git_tool
 
     tool_registry.register(create_fileops_tool(config))
     tool_registry.register(create_bash_tool(config))

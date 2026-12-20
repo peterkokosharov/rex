@@ -23,7 +23,7 @@ from ai_runtime_rex.core.agent.state import CheckpointManager
 from ai_runtime_rex.core.config import Config, get_config
 from ai_runtime_rex.extras.sandbox import SandboxManager, get_sandbox_manager, WorktreeHandle
 from ai_runtime_rex.core.hooks import HookEngine, HookEvent, HookContext, get_hook_engine
-from ai_runtime_rex.core.permissions import PermissionPolicy
+from rex_tools.permissions import PermissionPolicy
 from ai_runtime_rex.core.session import SessionManager, create_session_manager
 from ai_runtime_rex.core.tools import ToolExecutor, ToolResult
 from ai_runtime_rex.core.tools.base import Tool

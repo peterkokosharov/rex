@@ -42,7 +42,7 @@ def state_home(environ: "os._Environ[str] | dict[str, str] | None" = None) -> Pa
     explicit = env.get("AI_REX_STATE_DIR")
     if explicit:
         return Path(explicit).expanduser()
-    from ..permissions.allow_buffer import install_dir
+    from rex_tools.permissions.allow_buffer import install_dir
     install = install_dir()
     if install is not None:
         return install / "state"

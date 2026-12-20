@@ -83,7 +83,7 @@ class CopyPlan:
 
 
 def _git_env(workspace: Path) -> tuple[str | None, dict[str, str]]:
-    from ..tools.git import ALWAYS_CONFIG, git_env  # lazy: tools.git imports this package
+    from ..git import ALWAYS_CONFIG, git_env  # lazy: tools.git imports this package
     return safe_which("git", exclude=(workspace,)), git_env(list(ALWAYS_CONFIG), read_only=True)
 
 

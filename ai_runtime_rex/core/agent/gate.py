@@ -40,17 +40,17 @@ from typing import Any, Callable, Mapping, Optional, Protocol
 
 from ..hooks.commands import CommandHookRunner
 from .sandbox_auto import MINIMAL_ENV, bad_environment, detect_sandbox, hook_files, rex_code_paths, trust_guard
-from ..permissions.actions import PROFILE_BASH_ALLOW, SecurityManager, action_for
-from ..permissions import skip
-from ..permissions.base import PermissionResult
-from ..permissions.rules import (
+from rex_tools.permissions.actions import PROFILE_BASH_ALLOW, SecurityManager, action_for
+from rex_tools.permissions import skip
+from rex_tools.permissions.base import PermissionResult
+from rex_tools.permissions.rules import (
     MODE_GUARD,
     MODE_LOCAL,
     MODE_SANDBOX,
     PermissionRules,
     _host,
 )
-from ..permissions.rules import buffer_target
+from rex_tools.permissions.rules import buffer_target
 from ..tools.base import INTERNAL_ARGS, Tool, default_describe
 
 ALLOW_ONCE = "allow_once"
@@ -144,8 +144,8 @@ def attach_allow_buffer(rules: PermissionRules, config: Any, workspace: str,
     raw = config.get("permissions.allow_buffer_size") if config is not None else None
     if raw is None:
         return
-    from ..permissions.allow_buffer import get_buffer, parse_size
-    from ..permissions.memory_buffer import MemoryAllowBuffer
+    from rex_tools.permissions.allow_buffer import get_buffer, parse_size
+    from rex_tools.permissions.memory_buffer import MemoryAllowBuffer
     keep = config.get("permissions.allow_buffer_persist", True)
     try:
         size = parse_size(raw)

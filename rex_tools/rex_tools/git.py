@@ -14,9 +14,9 @@ import re
 from pathlib import Path
 from typing import Any
 
-from .base import Tool, ToolSchema
-from ..guard import get_guard_client
-from ..guard.copyhooks import sync_before_git
+from rexlib.tools.base import Tool, ToolSchema
+from .guard import get_guard_client
+from .guard.copyhooks import sync_before_git
 from rex_tools.host import Config
 from rexlib.proc import safe_which
 

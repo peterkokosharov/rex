@@ -40,7 +40,7 @@ def current_approver() -> Approver | None:
 
 
 def _active() -> tuple[Any, CopySession] | None:
-    import ai_runtime_rex.core.guard as guard
+    import rex_tools.guard as guard
     client = getattr(guard, "_guard_client", None)
     session = getattr(client, "copy_session", None) if client is not None else None
     return (client, session) if session is not None else None

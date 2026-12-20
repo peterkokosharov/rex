@@ -22,7 +22,7 @@ from typing import Any, Callable
 
 from ai_runtime_rex.core import Config
 from ai_runtime_rex.core.agent import compact_report, switch_model
-from ai_runtime_rex.core.permissions import skip
+from rex_tools.permissions import skip
 from ai_runtime_rex.core.cli import CommandRegistry, print_shell_result, run_shell, shell_command
 
 from runtime import repl_state
@@ -55,13 +55,13 @@ def current_allow_buffer(config: Config) -> Any:
     raw = config.get("permissions.allow_buffer_size")
     if raw is None:
         return None
-    from ai_runtime_rex.core.permissions.allow_buffer import get_buffer, parse_size
+    from rex_tools.permissions.allow_buffer import get_buffer, parse_size
     return get_buffer(str(Path.cwd()), parse_size(raw))
 
 
 def print_allow_buffer(config: Config) -> int:  # NOSONAR S3516 - exit-code protocol
     """``--allow-buffer-list``: print the workspace's allow buffer and exit."""
-    from ai_runtime_rex.core.permissions.allow_buffer import format_entries
+    from rex_tools.permissions.allow_buffer import format_entries
     buf = current_allow_buffer(config)
     if buf is None:
         print("allow buffer: not configured (set --allow-buffer N or AI_REX_ALLOW_BUFFER)")
@@ -76,7 +76,7 @@ def print_allow_buffer(config: Config) -> int:  # NOSONAR S3516 - exit-code prot
 def run_allow_command(config: Config, text: str) -> int:
     """``/allow list | remove <path> | clear | size [N]`` with the raw argument text (Windows paths keep their
     backslashes)."""
-    from ai_runtime_rex.core.permissions.allow_buffer import allow_command
+    from rex_tools.permissions.allow_buffer import allow_command
     code, lines = allow_command(current_allow_buffer(config), text,
                                 set_size=lambda n: config.set("permissions.allow_buffer_size", n))
     for line in lines:
@@ -116,7 +116,7 @@ def mcp_status_lines(config: Config, loop: Any) -> list[str]:
 
 def shell_banner(config: Config) -> str:
     """One line: which shell runs the bash tool and ! commands."""
-    from ai_runtime_rex.core.tools.bash import config_shell, shell_choice
+    from rex_tools.bash import config_shell, shell_choice
     choice = shell_choice(config)
     shell = config_shell(config)
     if shell is None:

@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from ai_runtime_rex.core.config import Config
-from ai_runtime_rex.core.guard import GuardClient, get_guard_client
+from rex_tools.guard import GuardClient, get_guard_client
 from rexlib.proc import SAFE_GIT_FLAGS
 
 

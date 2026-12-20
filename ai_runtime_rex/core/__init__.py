@@ -89,14 +89,14 @@ from .llm import LiteLLMClient, ChatMessage, ToolCall, ChatCompletionChunk, Chat
 from .llm.models import ModelRegistry, ModelInfo, ModelClass, get_registry
 
 # Guard
-from .guard import GuardClient, get_guard_client
+from rex_tools.guard import GuardClient, get_guard_client
 
 # Tools
 from .tools import Tool, ToolSchema, ToolResult, ToolRegistry, ToolExecutor
-from .tools.fileops import FileOpsTool, create_fileops_tool
-from .tools.bash import BashTool, create_bash_tool
-from .tools.websearch import WebSearchTool, create_websearch_tool
-from .tools.git import GitTool, create_git_tool
+from rex_tools.fileops import FileOpsTool, create_fileops_tool
+from rex_tools.bash import BashTool, create_bash_tool
+from rex_tools.websearch import WebSearchTool, create_websearch_tool
+from rex_tools.git import GitTool, create_git_tool
 
 # Agent
 from .agent import AgentLoop, AgentPolicy, AgentState, LoopOptions, create_agent_loop

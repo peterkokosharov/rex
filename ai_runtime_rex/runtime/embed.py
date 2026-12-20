@@ -23,7 +23,7 @@ from ai_runtime_rex.core.agent import create_agent_loop
 from ai_runtime_rex.core.agent.context_status import switch_model
 from ai_runtime_rex.core.agent.gate import resolve_mode
 from ai_runtime_rex.core.config.config import MASK
-from ai_runtime_rex.core.tools.bash import config_shell
+from rex_tools.bash import config_shell
 from ai_runtime_rex.core.agent.gate import DENY, DenyAsker, PermissionRequest, strip_internal
 from ai_runtime_rex.core.config import Config, get_config
 from ai_runtime_rex.core.llm.client import ChatCompletion, ChatCompletionChunk, ChatMessage

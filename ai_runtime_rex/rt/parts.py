@@ -50,7 +50,7 @@ def config_path(environ: Any = None, install: Path | None = None) -> Path:
     if env.get(GATEWAY_ENV):
         return Path(env[GATEWAY_ENV]).expanduser()
     if install is None:
-        from ai_runtime_rex.core.permissions.allow_buffer import install_dir
+        from rex_tools.permissions.allow_buffer import install_dir
         install = install_dir()
     if install is not None and (install / "gateway.toml").is_file():
         return install / "gateway.toml"
@@ -85,9 +85,12 @@ def default_tools(gate: Any = None) -> list[Tool]:
     """The rex tools, running on this machine (``cli.unsafe_local_tools``) behind the permission question. With a
     ``gate`` (``rex_gate()``) webfetch checks each redirect to another host against its rules."""
     from ai_runtime_rex.core.config import Config
-    from ai_runtime_rex.core.tools import BashTool, FileOpsTool, GitTool, WebSearchTool
-    from ai_runtime_rex.core.tools.edit import EditTool
-    from ai_runtime_rex.core.tools.webfetch import WebFetchTool
+    from rex_tools.bash import BashTool
+    from rex_tools.fileops import FileOpsTool
+    from rex_tools.git import GitTool
+    from rex_tools.websearch import WebSearchTool
+    from rex_tools.edit import EditTool
+    from rex_tools.webfetch import WebFetchTool
 
     config = Config({"cli": {"unsafe_local_tools": True}})
     webfetch = WebFetchTool()

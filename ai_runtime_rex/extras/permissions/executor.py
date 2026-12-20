@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from ai_runtime_rex.core.permissions import (
+from rex_tools.permissions import (
     PermissionAskError, PermissionDeniedError, PermissionPolicy, PermissionResult,
 )
 from ai_runtime_rex.core.tools import Tool, ToolExecutor, ToolResult

@@ -31,16 +31,17 @@ version = {attr = "ai_runtime_rex.__version__"}
 packages = [
     "ai_runtime_rex", "ai_runtime_rex.appkit", "ai_runtime_rex.cli", "ai_runtime_rex.core", "ai_runtime_rex.core.acp",
     "ai_runtime_rex.core.agent", "ai_runtime_rex.core.cli", "ai_runtime_rex.core.config",
-    "ai_runtime_rex.core.guard", "ai_runtime_rex.core.hooks", "ai_runtime_rex.core.llm",
-    "ai_runtime_rex.core.logging", "ai_runtime_rex.core.mcp", "ai_runtime_rex.core.native",
-    "ai_runtime_rex.core.permissions", "ai_runtime_rex.core.profiles", "ai_runtime_rex.core.security",
+    "ai_runtime_rex.core.hooks", "ai_runtime_rex.core.llm",
+    "ai_runtime_rex.core.logging", "ai_runtime_rex.core.mcp",
+    "ai_runtime_rex.core.permissions", "ai_runtime_rex.core.profiles",
     "ai_runtime_rex.core.session", "ai_runtime_rex.core.skills", "ai_runtime_rex.core.tools",
-    "ai_runtime_rex.core.tools.engines", "ai_runtime_rex.extras", "ai_runtime_rex.extras.orchestrator",
+    "ai_runtime_rex.extras", "ai_runtime_rex.extras.orchestrator",
     "ai_runtime_rex.extras.permissions", "ai_runtime_rex.rt", "ai_runtime_rex.runtime", "ai_runtime_rex.web",
     "runtime", "lib_runtime_rex",
     "rexlib", "rexlib.cli", "rexlib.container", "rexlib.gateway", "rexlib.loop", "rexlib.providers", "rexlib.storage",
     "rexlib.tools", "rexlib.wire",
-    "rex_mcp", "rex_tools",
+    "rex_mcp", "rex_tools", "rex_tools.engines", "rex_tools.guard", "rex_tools.native", "rex_tools.permissions",
+    "rex_tools.security",
 ]
 
 [tool.setuptools.package-dir]
@@ -86,7 +87,7 @@ python_version = "3.12"
 # rexlib: the project folder is a package base, so rexlib/rexlib is the module `rexlib` (strict from step S1 on).
 mypy_path = "rexlib,rex_mcp,rex_tools"
 explicit_package_bases = true
-files = ["ai_runtime_rex", "runtime", "rexlib/rexlib"]
+files = ["ai_runtime_rex", "runtime", "rexlib/rexlib", "rex_tools/rex_tools"]
 follow_imports = "silent"
 # kikolib from PyPI ships no py.typed marker: analyse it anyway (as when it was a vendored source folder).
 follow_untyped_imports = true
@@ -101,16 +102,16 @@ module = [
     "ai_runtime_rex.core.cli.tty",
     "ai_runtime_rex.core.config.config",
     "ai_runtime_rex.core.config.sources",
-    "ai_runtime_rex.core.guard",
-    "ai_runtime_rex.core.guard.methods",
+    "rex_tools.guard",
+    "rex_tools.guard.methods",
     "ai_runtime_rex.extras.sandbox",
     "ai_runtime_rex.core.llm.client",
-    "ai_runtime_rex.core.native",
-    "ai_runtime_rex.core.native._fallback",
-    "ai_runtime_rex.core.tools.diagram",
-    "ai_runtime_rex.core.tools.engines.merger",
-    "ai_runtime_rex.core.tools.webfetch",
-    "ai_runtime_rex.core.tools.websearch",
+    "rex_tools.native",
+    "rex_tools.native._fallback",
+    "rex_tools.diagram",
+    "rex_tools.engines.merger",
+    "rex_tools.webfetch",
+    "rex_tools.websearch",
     "ai_runtime_rex.extras.rex",
     "runtime.__main__",
     "runtime.repl_helpers",

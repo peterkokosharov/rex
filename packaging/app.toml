@@ -276,7 +276,7 @@ dest = "rex_mcp/stdio_transport.py"
 src = "rex_mcp/rex_mcp/py.typed"
 dest = "rex_mcp/py.typed"
 
-# rex_tools (permission rules, guard and tools) goes top level the same way; the step-6 moves add its other files.
+# rex_tools (permission rules, guard and tools) goes top level the same way; every file is listed.
 
 [[payload.file]]
 src = "rex_tools/rex_tools/__init__.py"
@@ -303,6 +303,7 @@ src = "packaging/ai-rex.cmd.in"
 dest = "ai-rex.cmd"
 
 # "rex cli", "rex doctor", "rex rt" after the install: same mechanism as ai-rex.cmd (PYTHONPATH = this folder).
+
 [[payload.file]]
 src = "packaging/rex.cmd.in"
 dest = "rex.cmd"
@@ -312,6 +313,7 @@ src = "rex.config.example"
 dest = "rex.config.example"
 
 # Marks rex/ as a portable install: rex/rex.config is read and state is kept in rex/state (not ~/.config/ai-rex).
+
 [[payload.file]]
 src = "packaging/ai-rex-install.marker"
 dest = ".ai-rex-install"
@@ -327,3 +329,219 @@ cmd = ["rex/ai-rex.cmd", "--version"]
 
 [readme]
 extra = "packaging/README-win.txt"
+
+[[payload.file]]
+src = "rex_tools/rex_tools/bash.py"
+dest = "rex_tools/bash.py"
+
+[[payload.file]]
+src = "rex_tools/rex_tools/bash_util.py"
+dest = "rex_tools/bash_util.py"
+
+[[payload.file]]
+src = "rex_tools/rex_tools/diagram.py"
+dest = "rex_tools/diagram.py"
+
+[[payload.file]]
+src = "rex_tools/rex_tools/edit.py"
+dest = "rex_tools/edit.py"
+
+[[payload.file]]
+src = "rex_tools/rex_tools/engines/__init__.py"
+dest = "rex_tools/engines/__init__.py"
+
+[[payload.file]]
+src = "rex_tools/rex_tools/engines/base.py"
+dest = "rex_tools/engines/base.py"
+
+[[payload.file]]
+src = "rex_tools/rex_tools/engines/bing.py"
+dest = "rex_tools/engines/bing.py"
+
+[[payload.file]]
+src = "rex_tools/rex_tools/engines/brave.py"
+dest = "rex_tools/engines/brave.py"
+
+[[payload.file]]
+src = "rex_tools/rex_tools/engines/duckduckgo.py"
+dest = "rex_tools/engines/duckduckgo.py"
+
+[[payload.file]]
+src = "rex_tools/rex_tools/engines/merger.py"
+dest = "rex_tools/engines/merger.py"
+
+[[payload.file]]
+src = "rex_tools/rex_tools/fileops.py"
+dest = "rex_tools/fileops.py"
+
+[[payload.file]]
+src = "rex_tools/rex_tools/git.py"
+dest = "rex_tools/git.py"
+
+[[payload.file]]
+src = "rex_tools/rex_tools/guard/__init__.py"
+dest = "rex_tools/guard/__init__.py"
+
+[[payload.file]]
+src = "rex_tools/rex_tools/guard/changeset.py"
+dest = "rex_tools/guard/changeset.py"
+
+[[payload.file]]
+src = "rex_tools/rex_tools/guard/copyapply.py"
+dest = "rex_tools/guard/copyapply.py"
+
+[[payload.file]]
+src = "rex_tools/rex_tools/guard/copyclean.py"
+dest = "rex_tools/guard/copyclean.py"
+
+[[payload.file]]
+src = "rex_tools/rex_tools/guard/copyclient.py"
+dest = "rex_tools/guard/copyclient.py"
+
+[[payload.file]]
+src = "rex_tools/rex_tools/guard/copyhooks.py"
+dest = "rex_tools/guard/copyhooks.py"
+
+[[payload.file]]
+src = "rex_tools/rex_tools/guard/copyin.py"
+dest = "rex_tools/guard/copyin.py"
+
+[[payload.file]]
+src = "rex_tools/rex_tools/guard/copynames.py"
+dest = "rex_tools/guard/copynames.py"
+
+[[payload.file]]
+src = "rex_tools/rex_tools/guard/copyprompt.py"
+dest = "rex_tools/guard/copyprompt.py"
+
+[[payload.file]]
+src = "rex_tools/rex_tools/guard/copyreview.py"
+dest = "rex_tools/guard/copyreview.py"
+
+[[payload.file]]
+src = "rex_tools/rex_tools/guard/copyvol.py"
+dest = "rex_tools/guard/copyvol.py"
+
+[[payload.file]]
+src = "rex_tools/rex_tools/guard/engine.py"
+dest = "rex_tools/guard/engine.py"
+
+[[payload.file]]
+src = "rex_tools/rex_tools/guard/methods.py"
+dest = "rex_tools/guard/methods.py"
+
+[[payload.file]]
+src = "rex_tools/rex_tools/guard/sync.py"
+dest = "rex_tools/guard/sync.py"
+
+[[payload.file]]
+src = "rex_tools/rex_tools/native/__init__.py"
+dest = "rex_tools/native/__init__.py"
+
+[[payload.file]]
+src = "rex_tools/rex_tools/native/_fallback.py"
+dest = "rex_tools/native/_fallback.py"
+
+[[payload.file]]
+src = "rex_tools/rex_tools/permissions/__init__.py"
+dest = "rex_tools/permissions/__init__.py"
+
+[[payload.file]]
+src = "rex_tools/rex_tools/permissions/actions.py"
+dest = "rex_tools/permissions/actions.py"
+
+[[payload.file]]
+src = "rex_tools/rex_tools/permissions/allow_buffer.py"
+dest = "rex_tools/permissions/allow_buffer.py"
+
+[[payload.file]]
+src = "rex_tools/rex_tools/permissions/base.py"
+dest = "rex_tools/permissions/base.py"
+
+[[payload.file]]
+src = "rex_tools/rex_tools/permissions/bash_allow.py"
+dest = "rex_tools/permissions/bash_allow.py"
+
+[[payload.file]]
+src = "rex_tools/rex_tools/permissions/bash_parse.py"
+dest = "rex_tools/permissions/bash_parse.py"
+
+[[payload.file]]
+src = "rex_tools/rex_tools/permissions/bash_words.py"
+dest = "rex_tools/permissions/bash_words.py"
+
+[[payload.file]]
+src = "rex_tools/rex_tools/permissions/git_opts.py"
+dest = "rex_tools/permissions/git_opts.py"
+
+[[payload.file]]
+src = "rex_tools/rex_tools/permissions/git_paths.py"
+dest = "rex_tools/permissions/git_paths.py"
+
+[[payload.file]]
+src = "rex_tools/rex_tools/permissions/git_subject.py"
+dest = "rex_tools/permissions/git_subject.py"
+
+[[payload.file]]
+src = "rex_tools/rex_tools/permissions/globs.py"
+dest = "rex_tools/permissions/globs.py"
+
+[[payload.file]]
+src = "rex_tools/rex_tools/permissions/memory_buffer.py"
+dest = "rex_tools/permissions/memory_buffer.py"
+
+[[payload.file]]
+src = "rex_tools/rex_tools/permissions/own_paths.py"
+dest = "rex_tools/permissions/own_paths.py"
+
+[[payload.file]]
+src = "rex_tools/rex_tools/permissions/path_norm.py"
+dest = "rex_tools/permissions/path_norm.py"
+
+[[payload.file]]
+src = "rex_tools/rex_tools/permissions/real_paths.py"
+dest = "rex_tools/permissions/real_paths.py"
+
+[[payload.file]]
+src = "rex_tools/rex_tools/permissions/rules.py"
+dest = "rex_tools/permissions/rules.py"
+
+[[payload.file]]
+src = "rex_tools/rex_tools/permissions/secret_paths.py"
+dest = "rex_tools/permissions/secret_paths.py"
+
+[[payload.file]]
+src = "rex_tools/rex_tools/permissions/skip.py"
+dest = "rex_tools/permissions/skip.py"
+
+[[payload.file]]
+src = "rex_tools/rex_tools/permissions/store.py"
+dest = "rex_tools/permissions/store.py"
+
+[[payload.file]]
+src = "rex_tools/rex_tools/permissions/vcs_remote.py"
+dest = "rex_tools/permissions/vcs_remote.py"
+
+[[payload.file]]
+src = "rex_tools/rex_tools/regex_guard.py"
+dest = "rex_tools/regex_guard.py"
+
+[[payload.file]]
+src = "rex_tools/rex_tools/security/__init__.py"
+dest = "rex_tools/security/__init__.py"
+
+[[payload.file]]
+src = "rex_tools/rex_tools/security/sanitizer.py"
+dest = "rex_tools/security/sanitizer.py"
+
+[[payload.file]]
+src = "rex_tools/rex_tools/webfetch.py"
+dest = "rex_tools/webfetch.py"
+
+[[payload.file]]
+src = "rex_tools/rex_tools/websearch.py"
+dest = "rex_tools/websearch.py"
+
+[[payload.file]]
+src = "rex_tools/rex_tools/winjob.py"
+dest = "rex_tools/winjob.py"

@@ -82,29 +82,22 @@ ENGINE = {
              "instructions", "llm_turn", "loop", "markup", "policy", "prompt", "sandbox_auto", "sigint", "state",
              "tool_calls", "compaction", "startctx"),
     *_files("ai_runtime_rex/core/cli", "jsonl_bridge", "jsonl_sessions", "jsonl_card", "jsonl_reveal", "jsonl_segments", "jsonl_inner"),
-    *_files("ai_runtime_rex/core/guard", "__init__", "engine", "methods",
-             "changeset", "copyapply", "copyclean", "copyclient", "copyhooks", "copyin", "copynames", "copyprompt", "copyreview",
-             "copyvol", "sync"),
     *_files("ai_runtime_rex/core/config", "boolean", "guardfields", "sysconfig"),
     *_files("ai_runtime_rex/core/hooks", "__init__", "commands", "events"),
     *_files("ai_runtime_rex/core/llm", "__init__", "client", "models"),
     *_files("ai_runtime_rex/core/logging", "__init__"),
-    *_files("ai_runtime_rex/core/native", "__init__", "_fallback"),
-    *_files("ai_runtime_rex/core/permissions", "__init__", "allow_buffer", "memory_buffer", "skip", "secret_paths", "base", "bash_allow", "bash_parse", "bash_words", "git_opts", "git_paths",
-             "globs", "own_paths", "path_norm", "real_paths", "rules", "store", "actions", "git_subject", "vcs_remote"),
     *_files("ai_runtime_rex/core/profiles", "__init__"),
-    *_files("ai_runtime_rex/core/security", "__init__", "sanitizer"),
     *_files("ai_runtime_rex/core/session", "__init__"),
     *_files("ai_runtime_rex/core/skills", "__init__"),
-    *_files("ai_runtime_rex/core/tools", "__init__", "bash", "bash_util", "diagram", "edit", "fileops", "git", "mcp_tool",
-             "regex_guard", "skills", "webfetch", "websearch", "winjob"),
-    *_files("ai_runtime_rex/core/tools/engines", "__init__", "base", "bing", "brave", "duckduckgo", "merger"),
+    *_files("ai_runtime_rex/core/tools", "mcp_tool", "skills"),
 }
 
 # Compatibility shims (added by the rexlib moves, removed in arch step 21).
 SHIMS: set[str] = {"ai_runtime_rex/core/llm/messages.py",  # S2
                    "ai_runtime_rex/core/mcp/__init__.py",  # layering step 5: the MCP client lives in rex_mcp
-                   *_files("ai_runtime_rex/core/tools", "base", "executor", "registry")}  # S3
+                   # layering step 6: the tools, permissions, guard, native and security code lives in rex_tools
+                   "ai_runtime_rex/core/permissions/__init__.py",
+                   *_files("ai_runtime_rex/core/tools", "__init__", "base", "executor", "registry")}  # S3
 
 
 def code_lines(text: str) -> int:
@@ -184,8 +177,14 @@ def test_counter_and_classifier():
 # connect/load_servers/exports; still under the spec's 0.9k), rex_rt 8351 -> 8332, rex_cli 3223 -> 3125.
 # Audit fixes before the 0.9.1 / 0.1.0 releases (security hardening, not features): rexlib 5756 -> 5761 (kill_tree guard),
 # rex_mcp 608 -> 649 (line caps, error-message cleaning, malformed-result checks, timeout validation; spec budget 0.9k).
-PACKAGE_BUDGET = {"rexlib": 5761, "rex_mcp": 649, "rex_acp": 919, "rex_tools": 7294, "rex_rt": 8325,
-                  "rex_extras": 1403, "rex_appkit": 861, "rex_cli": 3125, "rex_tui": 757, "rex_web": 1552,
+# Step 6c (the move): the rex_tools folder is now a production root, so its new files (host, boolean, version,
+# __init__) are counted for the first time, and the tool glue that stays in the engine (core/tools: __init__, base,
+# executor, registry; core/permissions/__init__ and the alias table in _shim) moves from the rex_tools to the rex_rt
+# count: rex_tools 7294 -> 7365 (under the 7527 of the plan), rex_rt 8325 -> 8385. Accounting of existing code,
+# no code was added (rex_cli 3125 -> 3128: rt/parts.py imports each tool from its own module instead of the
+# package, 3 more import lines); all code lines 30643 -> 30777 (the host seam, counted for the first time).
+PACKAGE_BUDGET = {"rexlib": 5761, "rex_mcp": 649, "rex_acp": 919, "rex_tools": 7365, "rex_rt": 8385,
+                  "rex_extras": 1403, "rex_appkit": 861, "rex_cli": 3128, "rex_tui": 757, "rex_web": 1552,
                   "rex_gui": 0}
 
 

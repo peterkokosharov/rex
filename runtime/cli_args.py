@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import argparse
 
-from ai_runtime_rex.core.permissions import skip
+from rex_tools.permissions import skip
 from pathlib import Path
 
 import ai_runtime_rex.core as core

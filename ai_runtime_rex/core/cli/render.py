@@ -17,7 +17,7 @@ import textwrap  # noqa: F401 - kept for callers that import it from here
 from typing import Any
 
 from . import ansi
-from ..guard import configured_name
+from rex_tools.guard import configured_name
 
 ESC = "\x1b"
 BEL = "\x07"

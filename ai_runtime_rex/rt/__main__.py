@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# AI models: claude-opus-5-5
+# AI models: claude-opus-5-5, claude-sonnet-5-5
 # Licensed under MIT License
 """``rex rt`` with no arguments: the rexlib prompt (``rexlib.cli``) with the rex banner, tools and rules."""
 
@@ -9,7 +9,7 @@ import sys
 from rexlib import GatewayConfig, cli, detect_container
 
 from ai_runtime_rex.core.cli.jsonl_bridge import force_utf8_stdio
-from ai_runtime_rex.core.permissions.skip import FLAG as SKIP_FLAG
+from rex_tools.permissions.skip import FLAG as SKIP_FLAG
 from ai_runtime_rex.rt.parts import banner, config_path, default_tools, first_base_url, options, rex_gate
 
 

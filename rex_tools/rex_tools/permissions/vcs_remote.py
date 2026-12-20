@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import re
 
-from ..tools.git import READ_OPS
+from ..git import READ_OPS
 from .bash_parse import PREFIX_SCAN_CHARS, deny_subjects, dynamic_command_word, too_complex
 
 PUSH = "vcs.push"

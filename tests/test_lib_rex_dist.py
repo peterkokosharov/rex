@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# AI models: claude-opus-5-5
+# AI models: claude-opus-5-5, claude-sonnet-5-5
 # Licensed under MIT License
 """The lib-runtime-rex wheel (packaging/lib-rex-dist + tools/lib_rex_dist.py) builds offline and carries only the
 library: ``lib_runtime_rex`` + the engine, never the apps, the aliases, rexlib or kikolib (plan section 3)."""
@@ -47,5 +47,5 @@ def test_wheel_builds_with_the_library_only(tmp_path):
     assert "Name: lib-runtime-rex" in lines
     assert sorted(ln for ln in lines if ln.startswith("Requires-Dist:")) == [
         "Requires-Dist: kikolib<0.4,>=0.3.1", "Requires-Dist: rex-mcp<0.2,>=0.1.0",
-        "Requires-Dist: rexlib-py<0.10,>=0.9.1"]
+        "Requires-Dist: rex-tools<0.2,>=0.1.0", "Requires-Dist: rexlib-py<0.10,>=0.9.1"]
     assert not [n for n in names if n.endswith("entry_points.txt")]  # commands stay in the ai-rex distribution

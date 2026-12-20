@@ -84,7 +84,7 @@ def install_dir(start: Optional[Path] = None) -> Optional[Path]:
     Same rule as the allow buffer and rex.config lookup: ``DEST/lib/ai_runtime_rex/...`` (install_ai_rex.py) and
     ``<install>/rex/ai_runtime_rex/...`` with the marker in ``rex`` (the Windows zip) are both found.
     """
-    from ..permissions.allow_buffer import install_dir as find
+    from rex_tools.permissions.allow_buffer import install_dir as find
     return find(start or Path(__file__))
 
 

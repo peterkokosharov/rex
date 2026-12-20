@@ -24,7 +24,7 @@ from urllib.parse import urlsplit
 
 import ai_runtime_rex.core as core
 from ai_runtime_rex.rt.banner import needs_ascii, startup_banner
-from ai_runtime_rex.core.permissions import skip
+from rex_tools.permissions import skip
 from ai_runtime_rex.core import Config, get_config
 from ai_runtime_rex.core.agent.cli_hints import unknown_option_error
 from ai_runtime_rex.core.config.paths import migrate_legacy_config, set_quiet
@@ -141,7 +141,7 @@ def _main() -> int:
         print(f"ai-rex: {exc}", file=sys.stderr)
         return 2
     finally:
-        from ai_runtime_rex.core.guard.copyhooks import session_end
+        from rex_tools.guard.copyhooks import session_end
         from ai_runtime_rex.core.hooks.events import safe_stop
         session_end()  # copy mode: last sync, held files saved, volume removed; mount mode: git control files check
         safe_stop(repl_state._REPL_LOOP)  # after it, so a failing stop hook cannot skip it; publishes ``stop``
@@ -156,7 +156,7 @@ def _env_only_mode(argv: list[str]) -> bool:
     env_only = not (protocol_mode or legacy_flag or any(a == "--env-file" or a.startswith("--env-file=") for a in argv)
                     or (argv and argv[0] in ("acp", "skills", "profile")))
     if not env_only and not (argv and argv[0] in ("skills", "profile")):
-        from ai_runtime_rex.core.permissions.allow_buffer import install_dir as _install_dir
+        from rex_tools.permissions.allow_buffer import install_dir as _install_dir
         if _install_dir() is None:  # a portable install writes nothing outside its folder
             migrate_legacy_config()  # one-time copy ~/.config/runtime -> ~/.config/ai-rex (old dir is kept)
     return env_only

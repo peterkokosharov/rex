@@ -4,36 +4,14 @@
 # LLM: nvidia nemotron ultra, claude-opus-5-5
 # Licensed under MIT License
 
-"""Permission policy engine for REX Runtime."""
+"""The permission rules moved to ``rex_tools.permissions``; this path is an alias (see ``ai_runtime_rex._shim``)."""
 
-from __future__ import annotations
-
+# ruff: noqa: F401
 from typing import Any
 
-from .base import (
-    PermissionResult,
-    PermissionRule,
-    PermissionPolicy,
-    PermissionDeniedError,
-    PermissionAskError,
-)
-from .rules import PermissionRules, Rule, RuleParseError, RuleVerdict, parse_rule
+from rex_tools.permissions import PermissionResult, PermissionRule, PermissionPolicy, PermissionDeniedError
+from rex_tools.permissions import PermissionAskError, PermissionRules, Rule, RuleParseError, RuleVerdict, parse_rule
 
-__all__ = [
-    "PermissionResult",
-    "PermissionRule",
-    "PermissionPolicy",
-    "PermissionDeniedError",
-    "PermissionAskError",
-    "DefaultPermissionPolicy",
-    "PermissionCheckingExecutor",
-    "create_permission_executor",
-    "PermissionRules",
-    "Rule",
-    "RuleParseError",
-    "RuleVerdict",
-    "parse_rule",
-]
 
 def __getattr__(name: str) -> Any:
     """Deprecated re-exports moved to ``ai_runtime_rex.extras.permissions`` in cleanup step 12."""

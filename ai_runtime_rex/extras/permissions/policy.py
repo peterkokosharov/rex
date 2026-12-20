@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from ai_runtime_rex.core.permissions.base import PermissionPolicy, PermissionResult, PermissionRule
+from rex_tools.permissions.base import PermissionPolicy, PermissionResult, PermissionRule
 
 
 class DefaultPermissionPolicy(PermissionPolicy):

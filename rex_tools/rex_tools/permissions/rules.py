@@ -104,7 +104,7 @@ def classify(tool: str, args: dict[str, Any]) -> str:
     if tool == "fileops":
         return KIND_READ if _fileops_op(args) in _READ_FILE_OPS else KIND_WRITE
     if tool == "git":
-        from ..tools.git import READ_OPS  # the git tool owns the list of read operations
+        from ..git import READ_OPS  # the git tool owns the list of read operations
         return KIND_READ if str(args.get("operation", "")) in READ_OPS else KIND_WRITE
     if tool in ("webfetch", "websearch"):
         return KIND_NETWORK
