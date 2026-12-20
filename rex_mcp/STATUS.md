@@ -5,7 +5,7 @@
 | Design | done (spec `2026-12-20-rex-layers-spec.md`, section 2) |
 | Built | 0.1.0, moved from `ai_runtime_rex/core/mcp` (stdio and streamable HTTP, tools, server lists) |
 | Reviewed | pending (independent review by a stronger model after step 5) |
-| Published | no (PyPI name `rex-mcp`, checked free on 2026-12-20; release comes after an audit) |
+| Published | release prepared (workflow `publish-rex-mcp.yml`, tag `rex-mcp-v0.1.0` after `rexlib-py` 0.9.1 is on PyPI; PyPI name `rex-mcp` checked free on 2026-12-20) |
 | Haiku README run | 2026-12-20, Haiku (`claude -p --model haiku`, README path only, no edits): the three examples exit 0 and `python -m pytest tests/test_rex_mcp.py tests/test_mcp_client.py tests/test_mcp_hardening.py -q` gives 67 passed, 1 skipped |
 
 Size: 608 code lines in `rex_mcp/` (budget in `tests/test_app_budget.py`: PACKAGE_BUDGET["rex_mcp"]).

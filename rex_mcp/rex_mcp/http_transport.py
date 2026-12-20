@@ -12,7 +12,7 @@ import json
 import threading
 from typing import Any
 
-from .stdio_transport import McpTransport
+from .stdio_transport import MAX_ERROR_MESSAGE, McpTransport, clean_tail
 from .models import McpError
 
 MAX_HTTP_REPLY = 8 * 1024 * 1024  # bytes of one HTTP reply
@@ -114,7 +114,8 @@ class HttpTransport(McpTransport):
             if msg.get("id") == rid and "method" not in msg:
                 if "error" in msg:
                     err = msg["error"]
-                    raise McpError(f"MCP error: {err.get('message', err) if isinstance(err, dict) else err}")
+                    message = err.get("message", err) if isinstance(err, dict) else err
+                    raise McpError(f"MCP error: {clean_tail(str(message), MAX_ERROR_MESSAGE)}")
                 return msg.get("result")
         raise McpError(f"MCP server sent no answer to {method}")
 

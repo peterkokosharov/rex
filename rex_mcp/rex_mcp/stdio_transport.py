@@ -22,6 +22,9 @@ from rexlib.proc import drop_skip_env
 
 from .models import McpError
 
+MAX_LINE = 8 * 1024 * 1024  # bytes of one JSON-RPC line from a server's stdout (longer: the transport fails)
+MAX_STDERR_LINE = 64 * 1024  # bytes kept of one stderr line (the rest of a longer line is dropped)
+MAX_ERROR_MESSAGE = 500  # characters of a server-supplied JSON-RPC error message shown in an error
 MAX_STDERR_TAIL = 2000  # characters of a server's stderr shown in an error (and so in logs)
 _UNSAFE_CHARS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]")
 
@@ -79,6 +82,7 @@ class StdioTransport(McpTransport):
         self._pending: dict[int, _Pending] = {}
         self._request_id = 0
         self._eof = False
+        self._fail_reason = ""
         self._stderr: deque[str] = deque(maxlen=self.STDERR_LINES)
         self._reader = threading.Thread(target=self._read_loop, daemon=True)
         self._stderr_thread = threading.Thread(target=self._drain_stderr, daemon=True)
@@ -89,7 +93,15 @@ class StdioTransport(McpTransport):
 
     def _read_loop(self) -> None:
         try:
-            for raw in self._proc.stdout:  # type: ignore[union-attr]
+            stdout = self._proc.stdout
+            while True:
+                raw = stdout.readline(MAX_LINE + 1)  # type: ignore[union-attr]
+                if not raw:
+                    break
+                if len(raw) > MAX_LINE and not raw.endswith(b"\n"):
+                    self._fail_reason = f"MCP server sent a stdout line longer than {MAX_LINE} bytes"
+                    procutil.kill_tree(self._proc)
+                    break
                 line = raw.decode("utf-8", errors="replace").strip()
                 if not line:
                     continue
@@ -136,7 +148,16 @@ class StdioTransport(McpTransport):
 
     def _drain_stderr(self) -> None:
         try:
-            for raw in self._proc.stderr:  # type: ignore[union-attr]
+            stderr = self._proc.stderr
+            while True:
+                raw = stderr.readline(MAX_STDERR_LINE)  # type: ignore[union-attr]
+                if not raw:
+                    break
+                if not raw.endswith(b"\n"):  # over-long line: keep its head, drop the rest of it
+                    while True:
+                        rest = stderr.readline(MAX_STDERR_LINE)  # type: ignore[union-attr]
+                        if not rest or rest.endswith(b"\n"):
+                            break
                 self._stderr.append(raw.decode("utf-8", errors="replace").rstrip("\r\n"))
         except (OSError, ValueError):
             pass
@@ -185,7 +206,7 @@ class StdioTransport(McpTransport):
             if "error" in pending.response:
                 err = pending.response["error"]
                 message = err.get("message", err) if isinstance(err, dict) else err
-                raise McpError(f"MCP error: {message}")
+                raise McpError(f"MCP error: {clean_tail(str(message), MAX_ERROR_MESSAGE)}")
             return pending.response.get("result")
         finally:
             with self._lock:
@@ -193,7 +214,7 @@ class StdioTransport(McpTransport):
 
     def _gone_message(self) -> str:
         tail = clean_tail(self.stderr_tail())
-        msg = "MCP server exited"
+        msg = self._fail_reason or "MCP server exited"
         return f"{msg}; stderr: {tail}" if tail else msg
 
     def close(self, grace: float = 5.0) -> None:

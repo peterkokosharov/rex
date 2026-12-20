@@ -13,7 +13,7 @@ no network is needed for the examples and tests.
 It returns tools as plain objects (`name`, `description`, `input_schema`, `read_only`) and calls as one function,
 `call_tool(name, arguments)`. It knows nothing about any agent's tool class: you wrap them yourself.
 
-- Install (not on PyPI yet): `pip install rex-mcp` later; today use the checkout. Python >= 3.12. Status 0.1.0, alpha.
+- Install: `pip install rex-mcp` (it pulls `rexlib-py`). Python >= 3.12. Status 0.1.0, alpha.
 - Folder in the rex repository: `rex_mcp/` (package `rex_mcp/rex_mcp/`, examples `rex_mcp/examples/`).
 
 ## Use it
@@ -76,4 +76,4 @@ Nothing has to be installed for the examples: they find `rex_mcp` and `rexlib` i
 
 ## Status
 
-See `STATUS.md` and `CHANGES.md`. Not published yet.
+See `STATUS.md` and `CHANGES.md`.

@@ -11,7 +11,7 @@ from __future__ import annotations
 from typing import Any
 
 from .http_transport import HttpTransport
-from .stdio_transport import McpTransport, StdioTransport, clean_tail
+from .stdio_transport import MAX_ERROR_MESSAGE, MAX_STDERR_TAIL, McpTransport, StdioTransport, clean_tail
 from .models import McpError, McpServerConfig, McpTool, __version__
 
 MAX_PAGES = 100  # safety bound for cursor paging
@@ -46,8 +46,9 @@ class McpClient:
                 transport.close(grace=0.5)  # it never answered: do not wait long for a polite exit
             else:
                 client.close()
-            detail = "\n" + tail if tail and tail not in str(exc) else ""
-            raise McpError(f"MCP server '{config.name}' failed to start: {exc}{detail}") from exc
+            reason = clean_tail(str(exc), MAX_STDERR_TAIL + MAX_ERROR_MESSAGE)
+            detail = "\n" + tail if tail and tail not in reason else ""
+            raise McpError(f"MCP server '{config.name}' failed to start: {reason}{detail}") from exc
         return client
 
     def initialize(self) -> dict[str, Any]:
@@ -68,15 +69,20 @@ class McpClient:
         for _ in range(MAX_PAGES):
             params = {"cursor": cursor} if cursor else {}
             result = self.transport.call("tools/list", params, timeout=self.timeout) or {}
+            if not isinstance(result, dict) or not isinstance(result.get("tools", []), list):
+                raise McpError("MCP server sent a malformed tools/list result")
             for t in result.get("tools", []):
+                if not isinstance(t, dict) or not isinstance(t.get("name"), str) or not t["name"]:
+                    continue  # a broken entry is skipped, the good tools stay usable
+                annotations = t.get("annotations")
                 tools.append(McpTool(
                     name=t["name"],
-                    description=t.get("description", ""),
-                    input_schema=t.get("inputSchema", {}),
-                    read_only=bool((t.get("annotations") or {}).get("readOnlyHint")),
+                    description=str(t.get("description") or ""),
+                    input_schema=t.get("inputSchema") if isinstance(t.get("inputSchema"), dict) else {},
+                    read_only=bool(annotations.get("readOnlyHint")) if isinstance(annotations, dict) else False,
                 ))
             cursor = result.get("nextCursor")
-            if not cursor:
+            if not cursor or not isinstance(cursor, str):
                 break
         self._tools = tools
         return tools

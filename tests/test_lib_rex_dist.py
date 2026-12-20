@@ -47,5 +47,5 @@ def test_wheel_builds_with_the_library_only(tmp_path):
     assert "Name: lib-runtime-rex" in lines
     assert sorted(ln for ln in lines if ln.startswith("Requires-Dist:")) == [
         "Requires-Dist: kikolib<0.4,>=0.3.1", "Requires-Dist: rex-mcp<0.2,>=0.1.0",
-        "Requires-Dist: rexlib-py<0.10,>=0.9.0a1"]
+        "Requires-Dist: rexlib-py<0.10,>=0.9.1"]
     assert not [n for n in names if n.endswith("entry_points.txt")]  # commands stay in the ai-rex distribution

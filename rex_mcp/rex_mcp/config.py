@@ -19,6 +19,7 @@ one way only (an allow rule for server ``x`` must never cover a server ``x_``).
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import sys
@@ -158,12 +159,26 @@ def server_config(name: str, raw: Any) -> McpServerConfig | None:
         if not isinstance(command, list) or not command:
             raise ValueError("no command configured")
         env = raw.get("env") if isinstance(raw.get("env"), dict) else {}
-        cfg = McpServerConfig(name=name, command=[str(c) for c in command], env=env)
+        cfg = McpServerConfig(name=name, command=[str(c) for c in command],
+                              env={str(k): str(v) for k, v in env.items()})
     if raw.get("timeout") is not None:
-        cfg.timeout = float(raw["timeout"])
+        cfg.timeout = _seconds(raw["timeout"], "timeout")
     if raw.get("startup_timeout") is not None:
-        cfg.init_timeout = float(raw["startup_timeout"])
+        cfg.init_timeout = _seconds(raw["startup_timeout"], "startup_timeout")
     return cfg
+
+
+def _seconds(value: Any, key: str) -> float:
+    """A timeout from a config file: a finite number > 0 (bool, list, dict, NaN, inf, negative: ValueError)."""
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+        raise ValueError(f"{key} must be a number of seconds")
+    try:
+        seconds = float(value)
+    except ValueError:
+        raise ValueError(f"{key} must be a number of seconds") from None
+    if not math.isfinite(seconds) or seconds <= 0:
+        raise ValueError(f"{key} must be a finite number of seconds above 0")
+    return seconds
 
 
 def load_servers(paths: Sequence[str | os.PathLike[str]], environ: Mapping[str, str] | None = None,

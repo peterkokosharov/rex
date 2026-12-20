@@ -44,7 +44,7 @@ def _isolated(code: str, *paths: Path) -> subprocess.CompletedProcess:
 def test_version_is_the_single_source():
     import rexlib
 
-    assert rexlib.__version__ == "0.9.0a1"
+    assert rexlib.__version__ == "0.9.1"
     cfg = tomllib.loads((PROJECT / "pyproject.toml").read_text(encoding="utf-8"))
     assert cfg["tool"]["setuptools"]["dynamic"]["version"] == {"attr": "rexlib.__version__"}
     assert DIST != "rexlib" and "version" in cfg["project"]["dynamic"]  # "rexlib" is taken on PyPI
@@ -102,8 +102,8 @@ def _build_wheel(tmp_path: Path) -> Path:
 
 def test_wheel_contents_and_isolated_import(tmp_path):
     wheel = _build_wheel(tmp_path)
-    assert wheel.name == f"{WHEEL_STEM}-0.9.0a1-py3-none-any.whl"
-    info = f"{WHEEL_STEM}-0.9.0a1.dist-info/"
+    assert wheel.name == f"{WHEEL_STEM}-0.9.1-py3-none-any.whl"
+    info = f"{WHEEL_STEM}-0.9.1.dist-info/"
     names = zipfile.ZipFile(wheel).namelist()
     package = sorted(p.relative_to(PROJECT).as_posix() for p in (PROJECT / "rexlib").rglob("*.py")
                      if "__pycache__" not in p.parts)
@@ -120,4 +120,4 @@ def test_wheel_contents_and_isolated_import(tmp_path):
     out = _isolated(code, site)
     assert out.returncode == 0, out.stderr
     version, origin, kikolib_loaded = out.stdout.splitlines()
-    assert version == "0.9.0a1" and Path(origin).parent == site / "rexlib" and kikolib_loaded == "False"
+    assert version == "0.9.1" and Path(origin).parent == site / "rexlib" and kikolib_loaded == "False"

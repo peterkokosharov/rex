@@ -40,7 +40,7 @@ if TYPE_CHECKING:  # static types for the lazy names below; never runs (tests/te
     from rexlib.tools import Tool as Tool, ToolRegistry as ToolRegistry, ToolResult as ToolResult
     from rexlib.tools import ToolSchema as ToolSchema, function_tool as function_tool
 
-__version__ = "0.9.0a1"
+__version__ = "0.9.1"
 
 # public name -> sub-module that defines it
 _EXPORTS: MappingProxyType[str, str] = MappingProxyType({

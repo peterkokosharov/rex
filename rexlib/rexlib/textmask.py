@@ -12,6 +12,9 @@ single-quoted Python reprs), ``Authorization: <scheme> <value>``, a bare ``Beare
 user:pass``, ``mysql -pPASS``, PEM private-key blocks, well-known token shapes and URL credentials. Names are judged
 by :func:`is_secret_key`. A guard rail, not a guarantee.
 
+This module masks secrets only. It does NOT strip terminal escapes or control characters (that is
+``rexlib.cli.console.clean``); :func:`maskable` only tells whether a span may be masked.
+
 One rule for shell text (an approval card must never hide what a command does): a masked span is ONE word - a
 :data:`SHELL_VALUE` or the inside of a closed quoted string - with no shell metacharacter (``; & | < > ( ) ` $``),
 whitespace, quote, backslash or newline, and no ``/..``. When a candidate span breaks the rule it is NOT masked: a
@@ -104,7 +107,7 @@ def is_secret_key(name: str) -> bool:
             or (words[-1] == "pwd" and len(words) > 1))  # MYSQL_PWD, DB_PWD; PWD alone is the working folder
 
 
-def clean(span: str) -> bool:
+def maskable(span: str) -> bool:
     """True when ``span`` may be masked (the one rule of this module): it is a single word without a shell
     metacharacter, whitespace, quote or backslash (bash may split or join what a regex thinks is one quoted value),
     and it holds no ``/..`` (a path, not a secret)."""
@@ -114,8 +117,8 @@ def clean(span: str) -> bool:
 def _value(value: str) -> str:
     """MASK for a value, keeping its quotes; the value itself unchanged when it may not be masked."""
     if value[:1] in "\"'":
-        return f"{value[0]}{MASK}{value[0]}" if clean(value[1:-1]) else value
-    return MASK if clean(value) else value
+        return f"{value[0]}{MASK}{value[0]}" if maskable(value[1:-1]) else value
+    return MASK if maskable(value) else value
 
 
 def mask_url_credentials(text: str) -> str:
@@ -139,7 +142,7 @@ def _pairs(text: str) -> str:
     def pair(quote: str, spaced: bool = True) -> Callable[[re.Match[str]], str]:
         # JSON escapes (\n, \", \u00e9) inside the value are part of the value, not shell syntax
         return lambda m: (f"{quote}{m.group(1)}{quote}{m.group(2)}{quote}{MASK}{quote}"
-                          if is_secret_key(m.group(1)) and clean(_JSON_ESCAPE_RE.sub("", m.group(3)))
+                          if is_secret_key(m.group(1)) and maskable(_JSON_ESCAPE_RE.sub("", m.group(3)))
                           and (spaced or " " not in m.group(3)) else m.group(0))
     text = _JSON_PAIR_RE.sub(pair('"'), text)
     text = _ESCAPED_PAIR_RE.sub(pair('\\"', spaced=False), text)
@@ -170,7 +173,7 @@ def _xml_attribute(m: re.Match[str]) -> bool:
 
 def _headers(text: str) -> str:
     text = _HEADER_QUOTED_RE.sub(lambda m: "".join(m.group(i) for i in range(1, 6)) + MASK + m.group(3)
-                                 if is_secret_key(m.group(4)) and clean(m.group(6)) else m.group(0), text)
+                                 if is_secret_key(m.group(4)) and maskable(m.group(6)) else m.group(0), text)
     return _HEADER_WORD_RE.sub(lambda m: "".join(m.group(i) for i in range(1, 5)) + MASK
                                if is_secret_key(m.group(4)) else m.group(0), text)
 
@@ -197,7 +200,7 @@ def _userpass(text: str) -> str:
             return m.group(0)
         head = m.group(1) + (m.group(2) or "")
         if m.group(3):
-            return f"{head}{m.group(3)}{m.group(4)}:{MASK}{m.group(3)}" if clean(m.group(5)) else m.group(0)
+            return f"{head}{m.group(3)}{m.group(4)}:{MASK}{m.group(3)}" if maskable(m.group(5)) else m.group(0)
         return f"{head}{m.group(6)}:{MASK}"
     return _USERPASS_RE.sub(sub, text)
 
@@ -227,9 +230,9 @@ def _mask_piece(text: str) -> str:
     text = _BEARER_RE.sub(lambda m: m.group(1) + MASK, text)
     text = _pairs(text)
     text = _XML_SETTING_RE.sub(lambda m: m.group(1) + m.group(4) + MASK + m.group(4)
-                               if is_secret_key(m.group(3)) and clean(m.group(5)) else m.group(0), text)
+                               if is_secret_key(m.group(3)) and maskable(m.group(5)) else m.group(0), text)
     text = _XML_SETTING_REV_RE.sub(lambda m: m.group(1) + m.group(2) + MASK + m.group(2) + m.group(4)
-                                   if is_secret_key(m.group(6)) and clean(m.group(3)) else m.group(0), text)
+                                   if is_secret_key(m.group(6)) and maskable(m.group(3)) else m.group(0), text)
     text = _PS_ASSIGN_RE.sub(lambda m: m.group(1) + m.group(2) + m.group(3) + _value(m.group(4))
                              if _assignable(m.group(2)) else m.group(0), text)
     text = _assignments(text)
@@ -238,7 +241,7 @@ def _mask_piece(text: str) -> str:
     text = _userpass(text)
     text = _mysql(text)
     text = _spaced_p(text)
-    text = _TAG_RE.sub(lambda m: f"<{m.group(1)}>{MASK}</{m.group(1)}>" if clean(m.group(2)) else m.group(0), text)
+    text = _TAG_RE.sub(lambda m: f"<{m.group(1)}>{MASK}</{m.group(1)}>" if maskable(m.group(2)) else m.group(0), text)
     text = _TOKEN_RE.sub(MASK, text)
     text = _MASK_TAIL_RE.sub(MASK, text)    # the rest of a token that was glued to the masked one
     return mask_url_credentials(text)
@@ -251,8 +254,9 @@ def _pem(m: re.Match[str]) -> str:
 def mask_text(text: str) -> str:
     """``text`` with secret-looking values replaced by ``***`` (see the module docstring for the shapes and the rule).
     The whole text is masked in one go (every pattern is linear, repeated until nothing changes, at most MAX_PASSES
-    times), so no cut can leak a secret or change the text around it: without a secret the output equals the input,
-    and ``mask_text(mask_text(x)) == mask_text(x)``."""
+    times), so no cut can leak a secret or change the text around it, and ``mask_text(mask_text(x)) == mask_text(x)``.
+    Text without a secret shape comes back unchanged, with one exception: a ``***`` directly followed by 16 or more
+    token characters (the leftover of a token glued to a masked one) is cut down to ``***``."""
     if not isinstance(text, str) or not text:
         return text
     text = _PEM_RE.sub(_pem, text)

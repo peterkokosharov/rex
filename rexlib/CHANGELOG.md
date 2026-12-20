@@ -6,6 +6,44 @@ Licensed under MIT License
 
 # rexlib changelog
 
+## 0.9.1 (2026-12-20)
+
+First non-alpha release (still 0.x: the 1.0 stability promise is not given yet). Standard library only, no
+dependencies.
+
+**New modules.** Neither is in `rexlib.__all__` (checked), so neither is part of the future 1.0 promise; import them
+by module name (`from rexlib.proc import kill_tree`); they may change in any 0.x release.
+
+- `rexlib.proc`: small process helpers moved from `ai_runtime_rex`. Public names: `SKIP_ENV`, `SAFE_GIT_FLAGS`,
+  `drop_skip_env(env)` (copy of an environment without the skip-permissions variable), `popen_group_kwargs()`,
+  `kill_tree(proc)` (taskkill /T on Windows, the process group elsewhere; the group kill is skipped for pid <= 1, so
+  `killpg(1)` can never be sent), `safe_path_entries(exclude)` and `safe_which(name, exclude)` (PATH search that
+  never finds a binary in the current directory or an excluded directory).
+- `rexlib.textmask`: masks secret-looking values in text and data (`NAME=value`, JSON fields, Authorization and
+  Bearer values, key/token flags, PEM blocks, URL credentials, well-known token shapes). Public names:
+  `mask_text`, `mask_bounded`, `mask_deep`, `mask_url_credentials`, `is_secret_key`, `maskable` (named `clean` before; it only tests whether a span may be masked), plus constants such as
+  `SECRET_WORDS`. A guard rail, not a guarantee; a span that would hide a shell command is left unmasked. `textmask` does NOT strip
+  terminal escapes or control characters (that is `rexlib.cli.console.clean`).
+
+**Changes since 0.9.0a1.**
+
+- `rexlib.proc.kill_tree` does nothing for a process that was already reaped (`proc.poll()` is not None): its pid may
+  have been reused by an unrelated process group.
+- `rexlib.tools.base`: the first line of a bash summary goes through the same control-character badges as `cwd` and
+  `env` (a `\r` or escape in a command cannot rewrite the line).
+- Development status classifier: Beta.
+- `rexlib.tools.base`: permission cards show more, not less. Argument values in "other arguments" are no longer cut
+  at 80 characters. Only the app's own keys (`INTERNAL_ARGS`: `_role`, `_agent_id`) are hidden; any other key,
+  including a model-supplied `_overwrite`, is shown. A control character in a bash `cwd` or `env` is shown as a
+  visible `⟦U+XXXX⟧` badge (it could fake extra lines in the question). New `collapse_padding(text)` replaces
+  runs of 3+ blank lines and 40+ spaces or tabs with a badge (`⟦400 blank lines⟧`); the bash summary line uses it
+  before it is clipped, so padding cannot push a command out of sight.
+- `rexlib.cli`: new `paste_input`, an `input_fn` that reads a multi-line paste as one prompt (bracketed paste, or
+  lines arriving within a few milliseconds; real terminals only). Added to `rexlib.cli.__all__`. The default
+  `input_fn` is unchanged.
+- `rexlib.providers.transport.is_loopback`: an IPv4-mapped IPv6 loopback address (`::ffff:127.0.0.1`) now counts
+  as loopback.
+
 ## 0.9.0a1 (2026-11-30)
 
 First public pre-release (alpha) on PyPI as `rexlib-py`; `import rexlib`. Python >= 3.12, standard library only,

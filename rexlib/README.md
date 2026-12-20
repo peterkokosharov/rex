@@ -11,8 +11,8 @@ Stdlib-only building blocks for Python AI apps: chat messages, tools, OpenAI-com
 fallback, cooldown, daily cost caps, prices, audit events), SQLite storage for costs and audit, a container probe,
 and a line-based prompt (`rexlib.cli`). No dependencies outside the Python standard library.
 
-- Install: `pip install --pre rexlib-py` (the import name is `rexlib`). Python >= 3.12. Status: **0.9.0a1**, an
-  alpha: names and behaviour may still change before 1.0.
+- Install: `pip install rexlib-py` (the import name is `rexlib`). Python >= 3.12. Status: **0.9.1**, still 0.x:
+  names and behaviour may still change before 1.0.
 - `import rexlib` loads no sub-module; public names are re-exported lazily and typed (`py.typed`).
 - Promise: from 1.0 the names in `rexlib.__all__` (core and gateway) follow SemVer. `rexlib.cli` and the later
   agent tier, app kit and bridges stay 0.x (reachable by module name, may change in any minor release).
@@ -197,6 +197,13 @@ gateway, stdlib only, no curses. It streams answers, runs tools behind permissio
 `/tools`, `/cost` (today per class and this session), `/model NAME` (or `/class`), `/reset` and `/quit`. Ctrl-C
 cancels an answer; a second Ctrl-C at the prompt (or Ctrl-D) quits. When `container.interactive` is false there
 are no colours, each line read is echoed, and a tool call that would ask is denied. Keys are never printed.
+
+`paste_input` (in `rexlib.cli`) is an `input_fn` that reads a multi-line paste as one prompt (bracketed paste, or
+lines arriving within a few milliseconds; real terminals only).
+
+Outside the 1.0 promise (import by module name, may change in any 0.x release): `rexlib.proc` (`kill_tree`,
+`safe_which`, `drop_skip_env`: small process helpers) and `rexlib.textmask` (`mask_text`, `mask_deep`: masks
+secret-looking values; it does NOT strip terminal escapes, `rexlib.cli.console.clean` does that).
 
 ```python
 from rexlib import GatewayConfig, cli, detect_container

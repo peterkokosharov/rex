@@ -44,7 +44,7 @@ def _clip(text: Any, limit: int = 200) -> str:
 
 
 def _leftovers(args: dict[str, Any], used: set[str]) -> str:
-    """The arguments a summary did not show, one ``name=value`` line each (values clipped), so nothing the tool
+    """The arguments a summary did not show, one ``name=value`` line each (values shown in full), so nothing the tool
     receives is invisible in the question (values are shown in full: a card that cuts an argument is Deny-only)."""
     rest = [(k, v) for k, v in args.items() if k not in used]
     if not rest:
@@ -69,7 +69,7 @@ def default_describe(name: str, args: dict[str, Any]) -> tuple[str, str]:
     args = {k: v for k, v in args.items() if k not in INTERNAL_ARGS}
     if name == "bash":
         command = str(args.get("command", ""))
-        first = collapse_padding(command.split("\n")[0])[0]   # collapse BEFORE the clip: true sizes
+        first = _flat(collapse_padding(command.split("\n")[0])[0])   # collapse BEFORE the clip: true sizes
         summary = "bash: " + _clip(first, 120)
         detail = command
         cwd = args.get("cwd")

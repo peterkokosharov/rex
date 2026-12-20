@@ -1019,7 +1019,7 @@ def test_other_line_separators_are_badged_and_counted(command, badge):
 def test_the_summary_is_built_from_the_first_newline_line_only():
     from rexlib.tools.base import default_describe
     summary, _ = default_describe("bash", {"command": "echo hello\x0b$(rm -rf ~)"})
-    assert summary == "bash: echo hello\x0b$(rm -rf ~)"      # the whole \n line (the card badges the separator)
+    assert summary == "bash: echo hello⟦U+000B⟧$(rm -rf ~)"      # the whole \n line, control characters badged
 
 
 def _flags(command: str) -> dict:

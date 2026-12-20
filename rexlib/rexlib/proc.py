@@ -38,7 +38,11 @@ def _system32(name: str) -> str:
 
 
 def kill_tree(proc: subprocess.Popen) -> None:
-    """Kill the process and its children (taskkill /T on Windows, the process group elsewhere)."""
+    """Kill the process and its children (taskkill /T on Windows, the process group elsewhere).
+
+    Does nothing for a process that has already been reaped: its pid (and so its group id) may be reused."""
+    if proc.poll() is not None:
+        return
     try:
         if sys.platform == "win32":
             subprocess.run(

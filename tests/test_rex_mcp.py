@@ -129,5 +129,5 @@ def test_library_wheel_builds_outside_the_repo(tmp_path):
     names = zipfile.ZipFile(wheel).namelist()
     assert "rex_mcp/client.py" in names and "rex_mcp/py.typed" in names
     meta = zipfile.ZipFile(wheel).read(next(n for n in names if n.endswith("METADATA"))).decode()
-    assert "Name: rex-mcp" in meta and "Requires-Dist: rexlib-py<0.10,>=0.9.0a1" in meta
+    assert "Name: rex-mcp" in meta and "Requires-Dist: rexlib-py<0.10,>=0.9.1" in meta
     assert "License-Expression: MIT" in meta and "Author-email: Peter Kokosharov <peter.kokosharov@gmail.com>" in meta
