@@ -6,16 +6,17 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from py_vision_free import Rect
 from py_vision_free.views import Grow
 from py_vision_free.widgets import ScrollBar, TranscriptView
 from py_vision_free.window import Window
 
 
-def show_report(app, title: str, text: str) -> Window:
+def show_report(app: Any, title: str, text: str) -> Window:
     """Open a window filling most of the desktop with TEXT (PgUp/PgDn, arrows and the mouse wheel scroll)."""
-    area = app.desktop.bounds
-    w, h = max(20, area.width - 4), max(6, area.height - 2)
+    w, h = max(20, app.desktop.bounds.width - 4), max(6, app.desktop.bounds.height - 2)
     win = Window(Rect(2, 1, 2 + w, 1 + h), title, closeable=True, resizable=True, movable=True, tileable=True)
     bar = ScrollBar(Rect(w - 1, 1, w, h - 1), ScrollBar.VERTICAL)
     bar.grow_mode = Grow.LO_X | Grow.HI_X | Grow.HI_Y

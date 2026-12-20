@@ -8,7 +8,9 @@ backend and a URL printable without credentials. Used by ``rex doctor`` and by t
 from __future__ import annotations
 
 import subprocess
+from collections.abc import Callable
 import sys
+from urllib.parse import urlsplit
 
 from . import procgroup
 
@@ -42,7 +44,6 @@ def show_config(timeout: float = 10.0) -> tuple[dict[str, str], str]:
 
 def display_url(url: str) -> str:
     """URL for printing: scheme://host:port/path only (no user:password@, no query or fragment)."""
-    from urllib.parse import urlsplit
     try:
         u = urlsplit(url)
         host = u.hostname or ""
@@ -59,7 +60,6 @@ def probe(base_url: str, timeout: float = 3.0) -> tuple[bool, str]:
     """(reachable, detail) for ``<base_url without /v1>/health``. Any HTTP answer counts: a server is there."""
     import urllib.error
     import urllib.request
-    from urllib.parse import urlsplit
     u = urlsplit(base_url)
     if u.scheme not in ("http", "https") or not u.netloc:
         return False, f"{display_url(base_url)!r} is not an http(s) URL"
@@ -76,7 +76,7 @@ def probe(base_url: str, timeout: float = 3.0) -> tuple[bool, str]:
         return False, f"{url}: {getattr(exc, 'reason', exc)}"
 
 
-def external_kiko(base_url: str, probe_fn=probe) -> bool:
+def external_kiko(base_url: str, probe_fn: Callable[[str], tuple[bool, str]] = probe) -> bool:
     """True when BASE_URL points at a RUNNING kiko on this machine (loopback and ``/health`` answers): the one
     detection behind the kiko line of ``rex sysinfo``, the ``rex rt`` prompt and the banner label."""
     from .engine_child import is_loopback
@@ -88,6 +88,6 @@ def external_kiko(base_url: str, probe_fn=probe) -> bool:
         return False
 
 
-def product_name(base_url: str, probe_fn=probe) -> str:
+def product_name(base_url: str, probe_fn: Callable[[str], tuple[bool, str]] = probe) -> str:
     """``ai-rex`` with an external kiko (the engine talks to a service), else ``rex`` (direct providers, embedded)."""
     return "ai-rex" if external_kiko(base_url, probe_fn) else "rex"

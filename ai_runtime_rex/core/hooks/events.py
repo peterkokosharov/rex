@@ -43,7 +43,7 @@ def safe_args(args: dict[str, Any]) -> dict[str, Any]:
         if isinstance(v, list):
             return [cut(x) for x in v]
         return v
-    return cut(mask_deep(args, bound=True))
+    return dict(cut(mask_deep(args, bound=True)))
 
 
 def build_payload(loop: Any, event: HookEvent, **fields: Any) -> dict[str, Any]:

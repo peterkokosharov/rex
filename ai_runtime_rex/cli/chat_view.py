@@ -8,7 +8,7 @@ draw and call back; ``chat.py`` decides. Grow modes keep the shape when the term
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Callable, Optional
+from typing import Any, Callable, Optional
 
 from py_vision_free import Rect
 from py_vision_free.events import Event, EventKind, Mod
@@ -40,7 +40,7 @@ class Rule(View):
 class ChatPrompt(PromptMemo):
     """Enter sends, Alt+Enter breaks the line; Esc, Ctrl+C (no selection) stop; PgUp/PgDn scroll the transcript."""
 
-    def __init__(self, bounds: Rect, **kwargs) -> None:
+    def __init__(self, bounds: Rect, **kwargs: Any) -> None:
         super().__init__(bounds, **kwargs)
         self.on_stop: Optional[Callable[[], None]] = None
         self.on_scroll: Optional[Callable[[Event], None]] = None

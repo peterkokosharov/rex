@@ -10,7 +10,7 @@ The menu is a plain table here; step T12 replaces it with the ``CommandSpec`` ta
 
 from __future__ import annotations
 
-from typing import Optional
+from typing import Any, Callable, Optional, cast
 
 from py_vision_free import CMD_USER, Application, Command, Rect
 from py_vision_free.events import Event
@@ -86,7 +86,7 @@ def status_line(width: int, height: int) -> StatusLine:
 class RexApp(Application):
     """The rex application: menu bar, desktop, status line and (with a launcher) the chat."""
 
-    def __init__(self, terminal, launcher: Optional[ChildLauncher] = None, theme: str = "classic") -> None:
+    def __init__(self, terminal: Any, launcher: Optional[ChildLauncher] = None, theme: str = "classic") -> None:
         self.launcher = launcher
         self.chat: Optional[ChatController] = None
         super().__init__(terminal, theme)
@@ -100,7 +100,7 @@ class RexApp(Application):
             self.desktop.insert(views.window)
             views.window.zoom()  # stays zoomed: it follows the terminal size
             self.desktop.focus_child(views.window)
-            self.chat = ChatController(self, views, self.status_line, self.launcher)
+            self.chat = ChatController(self, views, cast(StatusLine, self.status_line), self.launcher)
 
     def run(self) -> None:
         """Run the loop; the engine child is stopped when it ends."""
@@ -112,7 +112,7 @@ class RexApp(Application):
             if self.chat is not None:
                 self.chat.close()
 
-    def show_text(self, title: str, make) -> None:
+    def show_text(self, title: str, make: Callable[[], str]) -> None:
         """Run MAKE() -> text and show it in a scrollable window; a failure is shown, never raised."""
         try:
             text = make()

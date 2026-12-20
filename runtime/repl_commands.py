@@ -240,7 +240,7 @@ def _cmd_model(config: Config, args: dict[str, Any]) -> int:  # NOSONAR S3516 - 
         return 0
     loop = repl_state._REPL_LOOP
     # The one model switch (config, client, new window, ``model_changed`` event).
-    status = switch_model(loop, config, name)["context"] if loop is not None else config.set(KEY_MODEL, name)
+    status = switch_model(loop, config, name)["context"]  # loop may be None (no REPL yet): config only
     print(f"Model: {name}")
     if status:
         print(f"Context {status['percent']}% of {_fmt_tokens(status['limit'])} ({status['source']})")

@@ -110,7 +110,7 @@ def snapshot(depth: str = "quick", *, tier: str = "P0", environ: Optional[Mappin
         _fill_from_db(snap, environ)
     snap["rex"] = _rex_part(environ, probe)
     snap["depth"] = depth
-    return snap
+    return dict(snap)
 
 
 def save(snap: dict, environ: Optional[Mapping[str, str]] = None) -> dict:
@@ -167,7 +167,7 @@ def missing(snap: dict) -> dict:
 
 def scrub(snap: dict) -> dict:
     """A copy for display: host name, user name and home folder replaced, secret shapes refused."""
-    return importlib.import_module("inventory.privacy").Scrubber.from_environment().data(snap)
+    return dict(importlib.import_module("inventory.privacy").Scrubber.from_environment().data(snap))
 
 
 def refresh(depth: str = "quick", *, tier: str = "P0", save_it: bool = True,
