@@ -11,35 +11,33 @@ from __future__ import annotations
 from typing import Any
 
 from .http_transport import HttpTransport
-from .stdio_transport import MCPTransport, StdioTransport, clean_tail
-from .models import MCPPrompt, MCPResource, MCPServerConfig, MCPTool, McpError
+from .stdio_transport import McpTransport, StdioTransport, clean_tail
+from .models import McpError, McpServerConfig, McpTool, __version__
 
 MAX_PAGES = 100  # safety bound for cursor paging
 
 
-class MCPClient:
+class McpClient:
     """MCP client for connecting to MCP servers."""
 
-    def __init__(self, transport: MCPTransport, timeout: float = 60.0,
+    def __init__(self, transport: McpTransport, timeout: float = 60.0,
                  init_timeout: float = 5.0) -> None:
         self.transport = transport
         self.timeout = timeout
         self.init_timeout = init_timeout
         self._initialized = False
-        self._tools: list[MCPTool] = []
-        self._resources: list[MCPResource] = []
-        self._prompts: list[MCPPrompt] = []
+        self._tools: list[McpTool] = []
 
     @classmethod
-    def connect(cls, config: MCPServerConfig, cwd: str | None = None) -> MCPClient:
+    def connect(cls, config: McpServerConfig, cwd: str | None = None) -> McpClient:
         """Start or reach the server of ``config`` and do the handshake; raises :class:`McpError` if it fails."""
         if config.transport == "http":
-            transport: MCPTransport = HttpTransport(config.url, config.headers, timeout=config.init_timeout)
+            transport: McpTransport = HttpTransport(config.url, config.headers, timeout=config.init_timeout)
         elif config.transport == "stdio":
             transport = StdioTransport(config.command + config.args, config.env, cwd=cwd)
         else:
             raise NotImplementedError(f"Transport {config.transport} not supported (stdio and http only)")
-        client = MCPClient(transport, timeout=config.timeout, init_timeout=config.init_timeout)
+        client = cls(transport, timeout=config.timeout, init_timeout=config.init_timeout)
         try:
             client.initialize()
         except Exception as exc:
@@ -56,21 +54,14 @@ class MCPClient:
         """Initialize MCP connection."""
         result = self.transport.call("initialize", {
             "protocolVersion": "2024-11-05",
-            "capabilities": {
-                "tools": {},
-                "resources": {},
-                "prompts": {},
-            },
-            "clientInfo": {
-                "name": "runtime-ai",
-                "version": "0.1.0",
-            },
+            "capabilities": {"tools": {}},
+            "clientInfo": {"name": "rex-mcp", "version": __version__},
         }, timeout=self.init_timeout)
         self.transport.notify("notifications/initialized")
         self._initialized = True
         return result
 
-    def list_tools(self) -> list[MCPTool]:
+    def list_tools(self) -> list[McpTool]:
         """List available tools from MCP server."""
         tools = []
         cursor: str | None = None
@@ -78,7 +69,7 @@ class MCPClient:
             params = {"cursor": cursor} if cursor else {}
             result = self.transport.call("tools/list", params, timeout=self.timeout) or {}
             for t in result.get("tools", []):
-                tools.append(MCPTool(
+                tools.append(McpTool(
                     name=t["name"],
                     description=t.get("description", ""),
                     input_schema=t.get("inputSchema", {}),
@@ -90,33 +81,6 @@ class MCPClient:
         self._tools = tools
         return tools
 
-    def list_resources(self) -> list[MCPResource]:
-        """List available resources from MCP server."""
-        result = self.transport.call("resources/list", {}, timeout=self.timeout)
-        resources = []
-        for r in result.get("resources", []):
-            resources.append(MCPResource(
-                uri=r["uri"],
-                name=r["name"],
-                description=r.get("description", ""),
-                mime_type=r.get("mimeType", ""),
-            ))
-        self._resources = resources
-        return resources
-
-    def list_prompts(self) -> list[MCPPrompt]:
-        """List available prompts from MCP server."""
-        result = self.transport.call("prompts/list", {}, timeout=self.timeout)
-        prompts = []
-        for p in result.get("prompts", []):
-            prompts.append(MCPPrompt(
-                name=p["name"],
-                description=p.get("description", ""),
-                arguments=p.get("arguments", []),
-            ))
-        self._prompts = prompts
-        return prompts
-
     def call_tool(self, name: str, arguments: dict[str, Any]) -> Any:
         """Call an MCP tool."""
         return self.transport.call("tools/call", {
@@ -124,36 +88,22 @@ class MCPClient:
             "arguments": arguments,
         }, timeout=self.timeout)
 
-    def read_resource(self, uri: str) -> Any:
-        """Read an MCP resource."""
-        return self.transport.call("resources/read", {"uri": uri}, timeout=self.timeout)
-
-    def get_prompt(self, name: str, arguments: dict[str, Any] | None = None) -> Any:
-        """Get an MCP prompt."""
-        return self.transport.call("prompts/get", {
-            "name": name,
-            "arguments": arguments or {},
-        }, timeout=self.timeout)
-
     def close(self) -> None:
         self.transport.close()
 
 
-McpClient = MCPClient  # the names of the public API (the MCP* names are the older spelling)
-
-
-class MCPClientManager:
+class McpClientManager:
     """Manages multiple MCP server connections."""
 
     def __init__(self) -> None:
-        self._clients: dict[str, MCPClient] = {}
-        self._configs: dict[str, MCPServerConfig] = {}
+        self._clients: dict[str, McpClient] = {}
+        self._configs: dict[str, McpServerConfig] = {}
 
-    def add_server(self, config: MCPServerConfig) -> None:
+    def add_server(self, config: McpServerConfig) -> None:
         """Add an MCP server configuration."""
         self._configs[config.name] = config
 
-    def connect(self, name: str, cwd: str | None = None) -> MCPClient:
+    def connect(self, name: str, cwd: str | None = None) -> McpClient:
         """Connect to an MCP server; ``cwd`` (the workspace) is its working directory."""
         if name in self._clients:
             return self._clients[name]
@@ -162,11 +112,11 @@ class MCPClientManager:
         if not config:
             raise ValueError(f"MCP server not configured: {name}")
 
-        client = MCPClient.connect(config, cwd=cwd)
+        client = McpClient.connect(config, cwd=cwd)
         self._clients[name] = client
         return client
 
-    def get_client(self, name: str) -> MCPClient | None:
+    def get_client(self, name: str) -> McpClient | None:
         return self._clients.get(name)
 
     def disconnect(self, name: str) -> None:
@@ -180,7 +130,7 @@ class MCPClientManager:
             client.close()
         self._clients.clear()
 
-    def get_all_tools(self) -> dict[str, list[MCPTool]]:
+    def get_all_tools(self) -> dict[str, list[McpTool]]:
         """Get tools from all connected servers."""
         return {name: client._tools for name, client in self._clients.items()}
 
@@ -201,12 +151,3 @@ def tool_result_text(result: Any) -> tuple[str, bool]:
             parts.append("[" + str(block.get("type", "unknown")) + "]")
     return "\n".join(parts), bool(result.get("isError"))
 
-
-# Global manager
-_manager: MCPClientManager | None = None
-
-
-def get_mcp_manager() -> MCPClientManager:
-    global _manager
-    if _manager is None:
-        _manager = MCPClientManager()

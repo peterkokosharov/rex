@@ -19,18 +19,14 @@ It does not know any agent's tool class: wrap ``list_tools()`` and ``call_tool()
 
 from __future__ import annotations
 
-from .client import MCPClient, MCPClientManager, McpClient, get_mcp_manager, tool_result_text
+from .client import McpClient, McpClientManager, tool_result_text
 from .config import McpConfigError, load_servers, parse_file, valid_server_name
 from .http_transport import HttpTransport
-from .models import MCPPrompt, MCPResource, MCPServerConfig, MCPTool, McpError, McpServerConfig
-from .stdio_transport import MAX_STDERR_TAIL, MCPTransport, StdioTransport, clean_tail
+from .models import McpError, McpServerConfig, McpTool, __version__
+from .stdio_transport import MAX_STDERR_TAIL, McpTransport, StdioTransport, clean_tail
 
-__version__ = "0.1.0"
-
-# The first line is the public API; the rest are the older spellings and the transports rex and its tests use.
 __all__ = [
-    "McpServerConfig", "McpClient", "McpError", "McpConfigError", "load_servers",
-    "MCPTool", "MCPResource", "MCPPrompt", "tool_result_text", "valid_server_name", "__version__",
-    "MCPServerConfig", "MCPClient", "MCPClientManager", "MCPTransport", "StdioTransport", "HttpTransport",
-    "get_mcp_manager", "clean_tail", "MAX_STDERR_TAIL", "parse_file",
+    "McpServerConfig", "McpClient", "McpClientManager", "McpTool", "McpError", "McpConfigError",
+    "load_servers", "parse_file", "tool_result_text", "valid_server_name", "__version__",
+    "McpTransport", "StdioTransport", "HttpTransport", "clean_tail", "MAX_STDERR_TAIL",
 ]

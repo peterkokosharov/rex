@@ -7,5 +7,5 @@
 """The MCP client moved to the library ``rex_mcp``; this path re-exports it (``cliconfig`` stays: ai-rex flags)."""
 
 from rex_mcp import *  # noqa: F401,F403
-from rex_mcp import (HttpTransport, MCPClient, MCPClientManager, MCPPrompt, MCPResource, MCPServerConfig,  # noqa: F401
-                     MCPTool, MCPTransport, StdioTransport, clean_tail, get_mcp_manager, tool_result_text)
+from rex_mcp import McpClient as MCPClient, McpClientManager as MCPClientManager  # noqa: F401  (older spellings;
+from rex_mcp import McpServerConfig as MCPServerConfig, McpTool as MCPTool, McpTransport as MCPTransport  # noqa: F401

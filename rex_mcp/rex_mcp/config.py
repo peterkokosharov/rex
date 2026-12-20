@@ -26,7 +26,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-from .models import McpError, MCPServerConfig
+from .models import McpError, McpServerConfig
 
 _VAR = re.compile(r"\$\{([A-Za-z_]\w*)(?::-([^}]*))?\}", re.ASCII)
 _NAME = re.compile(r"^[A-Za-z0-9_-]+$")
@@ -34,10 +34,6 @@ _NAME = re.compile(r"^[A-Za-z0-9_-]+$")
 
 class McpConfigError(McpError, ValueError):
     """A bad server list: unreadable file, bad JSON, bad name or entry (one line, for the user)."""
-
-
-def _stderr_warn(message: str) -> None:
-    sys.stderr.write(message + "\n")
 
 
 def _expand(value: Any, environ: Mapping[str, str], unset: set[str] | None = None) -> Any:
@@ -125,7 +121,7 @@ def parse_file(path: str | os.PathLike[str], environ: Mapping[str, str] | None =
     names already reported across files).
     """
     env = os.environ if environ is None else environ
-    warn = warn or _stderr_warn
+    warn = warn or (lambda m: print(m, file=sys.stderr))
     warned = set() if warned is None else warned
     out: dict[str, dict[str, Any]] = {}
     for name, raw in _read_servers(path).items():
@@ -138,12 +134,12 @@ def parse_file(path: str | os.PathLike[str], environ: Mapping[str, str] | None =
         raw = _expand(raw, env, unset)
         for var in sorted(unset - warned):
             warned.add(var)
-            warn(f"ai-rex: MCP config {path}: server {name!r}: ${{{var}}} is not set; using an empty value")
+            warn(f"rex-mcp: MCP config {path}: server {name!r}: ${{{var}}} is not set; using an empty value")
         out[str(name)] = _server_entry(f"MCP config {path}: server {name!r}", raw)
     return out
 
 
-def server_config(name: str, raw: Any) -> MCPServerConfig | None:
+def server_config(name: str, raw: Any) -> McpServerConfig | None:
     """One ``mcp.servers`` entry -> settings; None when disabled; ValueError when it names no command or url."""
     if not isinstance(raw, dict) or raw.get("enabled", True) is False:
         return None
@@ -153,7 +149,7 @@ def server_config(name: str, raw: Any) -> MCPServerConfig | None:
         if not isinstance(url, str) or not url:
             raise ValueError("no url configured")
         headers = raw.get("headers") if isinstance(raw.get("headers"), dict) else {}
-        cfg = MCPServerConfig(name=name, command=[], transport="http", url=url,
+        cfg = McpServerConfig(name=name, command=[], transport="http", url=url,
                               headers={str(k): str(v) for k, v in headers.items()})
     else:
         command = raw.get("command")
@@ -162,7 +158,7 @@ def server_config(name: str, raw: Any) -> MCPServerConfig | None:
         if not isinstance(command, list) or not command:
             raise ValueError("no command configured")
         env = raw.get("env") if isinstance(raw.get("env"), dict) else {}
-        cfg = MCPServerConfig(name=name, command=[str(c) for c in command], env=env)
+        cfg = McpServerConfig(name=name, command=[str(c) for c in command], env=env)
     if raw.get("timeout") is not None:
         cfg.timeout = float(raw["timeout"])
     if raw.get("startup_timeout") is not None:
@@ -171,7 +167,7 @@ def server_config(name: str, raw: Any) -> MCPServerConfig | None:
 
 
 def load_servers(paths: Sequence[str | os.PathLike[str]], environ: Mapping[str, str] | None = None,
-                 warn: Any = None) -> dict[str, MCPServerConfig]:
+                 warn: Any = None) -> dict[str, McpServerConfig]:
     """Read ``mcpServers`` files in order (a later file wins per server name); disabled servers are left out.
 
     Raises :class:`McpConfigError` for an unreadable file or a bad entry.

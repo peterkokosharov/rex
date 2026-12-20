@@ -19,7 +19,7 @@ import pytest
 import rex_mcp as mcp_mod
 from rex_mcp import http_transport
 from ai_runtime_rex.core.config import Config
-from rex_mcp import HttpTransport, MCPClientManager, MCPServerConfig, StdioTransport
+from rex_mcp import HttpTransport, McpClientManager, McpServerConfig, StdioTransport
 from ai_runtime_rex.core.mcp.cliconfig import (McpConfigError, add_cli_flags, allow_rule, apply, parse_file,
                                       parse_inline, valid_server_name)
 from ai_runtime_rex.core.tools.mcp_tool import MAX_DESCRIPTION, McpTool, load_mcp_tools
@@ -151,8 +151,8 @@ def test_stderr_tail_capped_and_cleaned(tmp_path):
     script = tmp_path / "noisy.py"
     script.write_text("import sys\nsys.stderr.write(('\\u202e\\x1b[2Jbad ' + 'y' * 300 + '\\n') * 40)\n"
                       "sys.stderr.flush()\nsys.exit(1)\n", encoding="utf-8")
-    m = MCPClientManager()
-    m.add_server(MCPServerConfig(name="noisy", command=[sys.executable, str(script)], init_timeout=10))
+    m = McpClientManager()
+    m.add_server(McpServerConfig(name="noisy", command=[sys.executable, str(script)], init_timeout=10))
     with pytest.raises(RuntimeError) as exc:
         m.connect("noisy")
     text = str(exc.value)

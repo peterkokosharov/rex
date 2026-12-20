@@ -10,30 +10,27 @@ from __future__ import annotations
 
 import json
 import threading
-from typing import Any, Optional
+from typing import Any
 
-from .stdio_transport import MCPTransport
+from .stdio_transport import McpTransport
 from .models import McpError
 
 MAX_HTTP_REPLY = 8 * 1024 * 1024  # bytes of one HTTP reply
 
 
-class _NoRedirect:
-    """urllib redirect handler that refuses every redirect: a redirect to another host would carry the
-    configured headers (Authorization) along."""
+def _no_redirect_opener() -> Any:
+    """An opener that refuses every redirect: a redirect to another host would carry the configured headers
+    (Authorization) along."""
+    import urllib.request
 
-    @staticmethod
-    def opener() -> Any:
-        import urllib.request
+    class Refuse(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: ANN001
+            return None  # urllib then raises HTTPError with the 3xx code
 
-        class Refuse(urllib.request.HTTPRedirectHandler):
-            def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: ANN001
-                return None  # urllib then raises HTTPError with the 3xx code
-
-        return urllib.request.build_opener(Refuse)
+    return urllib.request.build_opener(Refuse)
 
 
-class HttpTransport(MCPTransport):
+class HttpTransport(McpTransport):
     """Streamable HTTP transport: every message is a POST; the reply is JSON or a short SSE stream.
 
     Blocking (urllib, stdlib), one request at a time. Keeps the ``Mcp-Session-Id`` the server hands out and
@@ -49,7 +46,7 @@ class HttpTransport(MCPTransport):
         self._session: str | None = None
         self._request_id = 0
         self._lock = threading.Lock()
-        self._opener = _NoRedirect.opener()
+        self._opener = _no_redirect_opener()
 
     alive = True
 
@@ -100,9 +97,6 @@ class HttpTransport(MCPTransport):
 
     def send(self, message: dict[str, Any]) -> None:
         self._post(message, self._timeout)
-
-    def receive(self) -> Optional[dict[str, Any]]:
-        return None
 
     def notify(self, method: str, params: dict[str, Any] | None = None) -> None:
         msg: dict[str, Any] = {"jsonrpc": "2.0", "method": method}

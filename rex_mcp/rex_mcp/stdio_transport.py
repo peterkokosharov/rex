@@ -15,7 +15,7 @@ import subprocess
 import threading
 from abc import ABC, abstractmethod
 from collections import deque
-from typing import Any, Optional
+from typing import Any
 
 from rexlib import proc as procutil
 from rexlib.proc import drop_skip_env
@@ -32,7 +32,7 @@ def clean_tail(text: str, limit: int = MAX_STDERR_TAIL) -> str:
     return text if len(text) <= limit else "..." + text[-limit:]
 
 
-class MCPTransport(ABC):
+class McpTransport(ABC):
     """Abstract transport for MCP communication."""
 
     @abstractmethod
@@ -40,15 +40,11 @@ class MCPTransport(ABC):
         pass
 
     @abstractmethod
-    def receive(self) -> Optional[dict[str, Any]]:
-        pass
-
-    @abstractmethod
     def close(self) -> None:
         pass
 
 
-class StdioTransport(MCPTransport):
+class StdioTransport(McpTransport):
     """Stdio transport for local MCP servers (newline-delimited JSON-RPC 2.0).
 
     A reader thread routes responses to waiting callers by id, answers requests the server
@@ -163,10 +159,6 @@ class StdioTransport(MCPTransport):
                 self._proc.stdin.flush()  # type: ignore[union-attr]
             except (OSError, ValueError) as exc:
                 raise McpError(f"MCP server is gone: {exc}") from exc
-
-    def receive(self) -> Optional[dict[str, Any]]:
-        # Responses are routed by call(); there is no free-standing receive.
-        return None
 
     def notify(self, method: str, params: dict[str, Any] | None = None) -> None:
         """Send a notification (no id, no response)."""

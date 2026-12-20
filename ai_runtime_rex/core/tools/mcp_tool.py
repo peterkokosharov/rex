@@ -22,7 +22,7 @@ import sys
 from typing import Any
 
 from .base import INTERNAL_ARGS, Tool, ToolSchema
-from rex_mcp import MCPClient, MCPClientManager, tool_result_text, valid_server_name
+from rex_mcp import McpClient, McpClientManager, tool_result_text, valid_server_name
 from rex_mcp.config import server_config
 
 MAX_NAME = 64
@@ -44,7 +44,7 @@ def mcp_tool_name(server: str, tool: str) -> str:
 class McpTool(Tool):
     """One tool of one MCP server."""
 
-    def __init__(self, server: str, client: MCPClient, name: str, description: str,
+    def __init__(self, server: str, client: McpClient, name: str, description: str,
                  input_schema: dict[str, Any], read_only: bool = False) -> None:
         self.server = server
         self.read_only = read_only  # the server's own readOnlyHint claim; the loop turns it into an allow rule
@@ -73,12 +73,12 @@ class McpTool(Tool):
         return text
 
 
-def load_mcp_tools(config: Any, workspace: str | None = None) -> tuple[list[Tool], MCPClientManager]:
+def load_mcp_tools(config: Any, workspace: str | None = None) -> tuple[list[Tool], McpClientManager]:
     """Connect the configured servers (cwd = workspace) and wrap their tools.
 
     Returns ``(tools, manager)``; the caller disconnects the manager on exit.
     """
-    manager = MCPClientManager()
+    manager = McpClientManager()
     tools: list[Tool] = []
     servers = config.get("mcp.servers", {}) if config is not None else {}
     if not isinstance(servers, dict):

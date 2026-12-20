@@ -108,7 +108,7 @@ from .session import SessionManager, SessionEntry, create_session_manager
 from .hooks import HookEngine, HookRegistry, Hook, HookEvent, HookContext, get_hook_engine
 
 # MCP
-from rex_mcp import MCPClient, MCPClientManager, MCPServerConfig, MCPTool, MCPResource, MCPPrompt, get_mcp_manager
+from .mcp import MCPClient, MCPClientManager, MCPServerConfig, MCPTool
 
 # Logging
 from .logging import setup_logging, get_logger, AuditLogger, set_trace_id, set_session_id, clear_context
@@ -197,9 +197,6 @@ __all__ = [
     "MCPClientManager",
     "MCPServerConfig",
     "MCPTool",
-    "MCPResource",
-    "MCPPrompt",
-    "get_mcp_manager",
 
     # Logging
     "setup_logging",

@@ -134,7 +134,7 @@ class McpWiring(unittest.TestCase):
 
         servers = {"bad__name": {"command": ["x"]}, "bad..dots": {"command": ["x"]}, "ok": {"command": ["x"]}}
         err = io.StringIO()
-        with mock.patch.object(mcp_tool, "MCPClientManager", FakeManager), redirect_stderr(err):
+        with mock.patch.object(mcp_tool, "McpClientManager", FakeManager), redirect_stderr(err):
             tools, manager = mcp_tool.load_mcp_tools(Config({"mcp": {"servers": servers}}))
         self.assertEqual(manager.added, ["ok"])
         self.assertEqual([t.name for t in tools], ["mcp__ok__a_b", "mcp__ok__c"])

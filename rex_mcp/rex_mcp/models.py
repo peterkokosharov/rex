@@ -4,7 +4,7 @@
 # AI models: nvidia nemotron ultra, claude-sonnet-5-5, claude-opus-5-5
 # Licensed under MIT License
 
-"""Plain data the client hands out: server settings, tools, resources, prompts, and the error base."""
+"""Plain data the client hands out: server settings, tools, and the error base."""
 
 from __future__ import annotations
 
@@ -12,12 +12,15 @@ from dataclasses import dataclass, field
 from typing import Any
 
 
+__version__ = "0.1.0"
+
+
 class McpError(RuntimeError):
     """A server or its configuration failed (start, protocol, timeout of the server, bad config file)."""
 
 
 @dataclass
-class MCPServerConfig:
+class McpServerConfig:
     """MCP server configuration."""
     name: str
     command: list[str]
@@ -30,30 +33,11 @@ class MCPServerConfig:
     init_timeout: float = 5.0  # initialize handshake timeout in seconds
 
 
-McpServerConfig = MCPServerConfig  # the name of the public API (MCPServerConfig is the older spelling)
-
-
 @dataclass
-class MCPTool:
+class McpTool:
     """MCP tool definition."""
     name: str
     description: str
     input_schema: dict[str, Any]
     read_only: bool = False  # annotations.readOnlyHint, as the server claims it
 
-
-@dataclass
-class MCPResource:
-    """MCP resource definition."""
-    uri: str
-    name: str
-    description: str = ""
-    mime_type: str = ""
-
-
-@dataclass
-class MCPPrompt:
-    """MCP prompt template."""
-    name: str
-    description: str
-    arguments: list[dict[str, Any]] = field(default_factory=list)

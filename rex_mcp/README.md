@@ -33,14 +33,13 @@ client.close()
 |---|---|
 | `McpServerConfig(name, command, args, env, transport, url, headers, timeout, init_timeout)` | settings of one server; `transport` is `"stdio"` (default, uses `command`) or `"http"` (uses `url`, `headers`) |
 | `McpClient.connect(config, cwd=None)` | start/reach the server and do the handshake; raises `McpError` if it does not answer |
-| `client.list_tools()` | list of `MCPTool` (`name`, `description`, `input_schema`, `read_only`) |
+| `client.list_tools()` | list of `McpTool` (`name`, `description`, `input_schema`, `read_only`) |
 | `client.call_tool(name, arguments)` | the raw `tools/call` result; `tool_result_text(result)` flattens it to `(text, is_error)` |
 | `client.close()` | stop the server |
 | `load_servers(paths)` | read `{"mcpServers": {...}}` JSON files (the Claude Code format), later file wins, disabled servers left out; returns `{name: McpServerConfig}` |
 | `McpError` | base of the library's errors (a `RuntimeError`); `McpConfigError` (also a `ValueError`) is a bad server list |
 
-Also there: `client.list_resources()`, `client.list_prompts()`, `client.read_resource(uri)`, `client.get_prompt(name)`,
-and `MCPClientManager` (several named servers). Details are in the docstrings.
+Also there: `McpClientManager` (several named servers). Details are in the docstrings.
 
 Good to know: a command that does not exist raises `FileNotFoundError` (an `OSError`), not `McpError`. A tool that
 reports a failure is not an exception: check `is_error`. `${VAR}` and `${VAR:-default}` in a server file are

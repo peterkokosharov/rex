@@ -18,7 +18,7 @@ import pytest
 
 from ai_runtime_rex.core.agent.loop import AgentLoop
 from ai_runtime_rex.core.config import Config
-from rex_mcp import HttpTransport, MCPClient
+from rex_mcp import HttpTransport, McpClient
 from ai_runtime_rex.core.mcp.cliconfig import McpConfigError, allow_rule, apply, parse_file, parse_inline
 from ai_runtime_rex.core.tools.mcp_tool import load_mcp_tools
 
@@ -355,7 +355,7 @@ def test_http_server_via_config():
 def test_http_transport_rejects_non_http_url():
     with pytest.raises(ValueError):
         HttpTransport("file:///etc/passwd")
-    assert MCPClient  # imported for the type only
+    assert McpClient  # imported for the type only
 
 
 def test_http_server_down_is_one_line(capsys):
