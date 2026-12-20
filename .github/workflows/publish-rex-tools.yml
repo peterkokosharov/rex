@@ -60,17 +60,19 @@ jobs:
           print("rex-tools", version.__version__, "smoke test passed")
           PY
 
-      - name: Wheel test (minimal smoke import)
-        # TODO(6e): replace by "pytest -q tests/test_rex_tools.py" once that file exists (it is created in step 6e);
-        # conftest then must not put the checkout copy of rex_tools on sys.path (REX_TOOLS_TEST_INSTALLED).
+      - name: Run tests/test_rex_tools.py with the wheel installed
+        # rexlib-py is installed from PyPI. The test file also runs the examples from the checkout
+        # (rex_tools/examples), but conftest does not put the checkout copy of rex_tools on sys.path (REX_TOOLS_TEST_INSTALLED).
         env:
           REXLIB_TEST_INSTALLED: "1"
           REX_TOOLS_TEST_INSTALLED: "1"
         run: |
           python -m venv /tmp/wheeltests
           /tmp/wheeltests/bin/python -m pip install dist/*.whl
+          /tmp/wheeltests/bin/python -m pytest -q tests/test_rex_tools.py
+          # one example against the installed wheel, run from /tmp (the example finds the installed copy first)
           cd /tmp
-          /tmp/wheeltests/bin/python -I -c "import rex_tools.guard, rex_tools.native, rex_tools.permissions.rules; print(rex_tools.native.backend())"
+          /tmp/wheeltests/bin/python "${GITHUB_WORKSPACE}/rex_tools/examples/01_rules.py"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

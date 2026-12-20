@@ -4,6 +4,7 @@
 name = "rex-tools"
 dynamic = ["version"]
 description = "Permission rules, command guard and the file, shell, git and web tools of rex (stdlib plus rexlib)"
+readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{name = "Peter Kokosharov", email = "peter.kokosharov@gmail.com"}]

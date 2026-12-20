@@ -183,7 +183,9 @@ def test_counter_and_classifier():
 # count: rex_tools 7294 -> 7365 (under the 7527 of the plan), rex_rt 8325 -> 8385. Accounting of existing code,
 # no code was added (rex_cli 3125 -> 3128: rt/parts.py imports each tool from its own module instead of the
 # package, 3 more import lines); all code lines 30643 -> 30777 (the host seam, counted for the first time).
-PACKAGE_BUDGET = {"rexlib": 5761, "rex_mcp": 649, "rex_acp": 919, "rex_tools": 7365, "rex_rt": 8385,
+# Step 6e: rex_tools 7365 -> 7388 (+23): the library's public names (lazy table in rex_tools/__init__.py, required by
+# the spec's definition of done 0.3); no other production file changed.
+PACKAGE_BUDGET = {"rexlib": 5761, "rex_mcp": 649, "rex_acp": 919, "rex_tools": 7388, "rex_rt": 8385,
                   "rex_extras": 1403, "rex_appkit": 861, "rex_cli": 3128, "rex_tui": 757, "rex_web": 1552,
                   "rex_gui": 0}
 
