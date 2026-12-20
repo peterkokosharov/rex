@@ -96,7 +96,7 @@ def test_load_servers_rejects_bad_files(tmp_path, content):
 
 def test_version_matches_pyproject():
     text = (ROOT / "rex_mcp" / "pyproject.toml").read_text(encoding="utf-8")
-    assert 'version = {attr = "rex_mcp.__version__"}' in text and rex_mcp.__version__ == "0.1.0"
+    assert 'version = {attr = "rex_mcp.models.__version__"}' in text and rex_mcp.__version__ == "0.1.0"
 
 
 def test_zip_payload_lists_every_rex_mcp_file():

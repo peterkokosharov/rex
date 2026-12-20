@@ -1,4 +1,4 @@
-# rex_mcp: a small MCP (Model Context Protocol) client. Own version; single source: rex_mcp/__init__.py (read below).
+# rex_mcp: a small MCP (Model Context Protocol) client. Own version; single source: rex_mcp/models.py (read below).
 [project]
 # Distribution name on PyPI; the import name is `rex_mcp`.
 name = "rex-mcp"
@@ -37,7 +37,7 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools.dynamic]
-version = {attr = "rex_mcp.__version__"}
+version = {attr = "rex_mcp.models.__version__"}
 
 [tool.setuptools.packages.find]
 where = ["."]
