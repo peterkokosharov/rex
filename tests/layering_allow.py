@@ -26,7 +26,7 @@ ALLOWED: dict[tuple[str, str], tuple[int, str]] = {
     ("library-signal.signal", "ai_runtime_rex/core/agent/sigint.py"): (1, "C3"),
     ("third-party-import", "ai_runtime_rex/appkit/sysinfo.py"): (3, "vendored `inventory` loaded by name via importlib"),
     ("third-party-import", "ai_runtime_rex/core/cli/readline.py"): (1, "C17 / optional Windows readline"),
-    ("third-party-import", "ai_runtime_rex/core/guard/sandbox.py"): (1, "C17 / optional Windows readline"),
+    ("third-party-import", "ai_runtime_rex/extras/sandbox.py"): (1, "C17 / lazy redis import for the distributed merge lock"),
     ("upward-import", "ai_runtime_rex/core/acp/server.py"): (1, "C11/C13 layering upside down"),
     ("upward-import", "ai_runtime_rex/core/config/paths.py"): (1, "C11/C13 layering upside down"),
     ("upward-import", "ai_runtime_rex/core/hooks/__init__.py"): (1, "C11/C13 layering upside down"),
@@ -41,7 +41,6 @@ RANK_ALLOWED: dict[tuple[str, str, str], tuple[int, str]] = {
     ('rex_cli', 'rex_tui', 'ai_runtime_rex/cli/launch.py'): (4, 'launch.py (the `rex` command) starts the TUI and shows its help text/sysinfo (step 10-11b: launcher stays, TUI behind a function)'),
     ('rex_cli', 'rex_web', 'ai_runtime_rex/cli/launch.py'): (1, 'launch.py starts the web front-end in-process (step 11b: start it as a child)'),
     ('rex_rt', 'rex_cli', 'ai_runtime_rex/core/__init__.py'): (1, 'core/__init__ imports the REPL package (step 12 cuts it)'),
-    ('rex_tools', 'rex_rt', 'ai_runtime_rex/core/guard/sandbox.py'): (1, 'guard/permissions/tools read core.config, logging and the _shim (step 6: tools take options, not Config)'),
     ('rex_tools', 'rex_rt', 'ai_runtime_rex/core/permissions/__init__.py'): (1, 'guard/permissions/tools read core.config, logging and the _shim (step 6: tools take options, not Config)'),
     ('rex_tools', 'rex_rt', 'ai_runtime_rex/core/tools/__init__.py'): (2, 'guard/permissions/tools read core.config, logging and the _shim (step 6: tools take options, not Config)'),
     ('rex_tui', 'rex_cli', 'ai_runtime_rex/cli/actions.py'): (2, 'TUI uses launch.py and paths.py of the `rex` launcher (step 10 moves paths to rex_appkit)'),
@@ -53,12 +52,12 @@ RANK_ALLOWED: dict[tuple[str, str, str], tuple[int, str]] = {
     ('rex_web', 'rex_cli', 'ai_runtime_rex/web/config.py'): (1, 'web config/rexproc import cli.paths (install paths; step 10 moves them to rex_appkit)'),
     ('rex_web', 'rex_cli', 'ai_runtime_rex/web/rexproc.py'): (1, 'web config/rexproc import cli.paths (install paths; step 10 moves them to rex_appkit)'),
 }
-RANK_ALLOWED_TOTAL = 26  # frozen sum of the counts above: lower it when an entry shrinks, never raise it
+RANK_ALLOWED_TOTAL = 25  # frozen sum of the counts above: lower it when an entry shrinks, never raise it
 # (layer, third-party root) -> (imports allowed, why): optional or soon-to-go uses. May only shrink.
 THIRD_PARTY_ALLOWED: dict[tuple[str, str, str], tuple[int, str]] = {
     ('rex_appkit', 'inventory', 'ai_runtime_rex/appkit/sysinfo.py'): (3, 'vendored `inventory` package, loaded by name with importlib (vendor/ is put on sys.path at run time); stays a third-party name for the scan so any other file using it fails'),
     ('rex_cli', 'pyreadline3', 'ai_runtime_rex/core/cli/readline.py'): (1, 'optional Windows readline, imported in a try block'),
-    ('rex_tools', 'redis', 'ai_runtime_rex/core/guard/sandbox.py'): (1, 'guard sandbox talks to Redis in a lazy import, only in the container (step 6)'),
+    ('rex_extras', 'redis', 'ai_runtime_rex/extras/sandbox.py'): (1, 'sandbox merge lock talks to Redis in a lazy import, only in the container'),
 }
 THIRD_PARTY_ALLOWED_TOTAL = 5  # frozen sum of the counts above: lower it when an entry shrinks, never raise it
 # (front-end layer, engine module) -> (imports allowed, why). May only shrink; rex_tui, rex_web and rex_gui take none.

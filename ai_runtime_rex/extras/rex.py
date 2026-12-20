@@ -21,7 +21,7 @@ from typing import Any, Callable, Optional
 from ai_runtime_rex.core.agent import AgentLoop, create_agent_loop
 from ai_runtime_rex.core.agent.state import CheckpointManager
 from ai_runtime_rex.core.config import Config, get_config
-from ai_runtime_rex.core.guard import SandboxManager, get_sandbox_manager, WorktreeHandle
+from ai_runtime_rex.extras.sandbox import SandboxManager, get_sandbox_manager, WorktreeHandle
 from ai_runtime_rex.core.hooks import HookEngine, HookEvent, HookContext, get_hook_engine
 from ai_runtime_rex.core.permissions import PermissionPolicy
 from ai_runtime_rex.core.session import SessionManager, create_session_manager

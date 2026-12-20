@@ -12,7 +12,6 @@ engine (``ai_runtime_rex.core``) never names ``ai_runtime_rex.extras`` itself.
 
 from __future__ import annotations
 
-import importlib
 import importlib.abc
 import importlib.util
 import sys
@@ -28,6 +27,7 @@ MOVED_MODULES: dict[str, str] = {
     "ai_runtime_rex.core.permissions.policy": "ai_runtime_rex.extras.permissions.policy",
     "ai_runtime_rex.core.permissions.executor": _EXECUTOR,
     "ai_runtime_rex.core.tools.taskspawn": "ai_runtime_rex.extras.orchestrator.taskspawn",  # step 13
+    "ai_runtime_rex.core.guard.sandbox": "ai_runtime_rex.extras.sandbox",  # step 6b (single user: not a library part)
 }
 
 # (old package, name) -> new module that defines the name: re-exports that a package served before the move.

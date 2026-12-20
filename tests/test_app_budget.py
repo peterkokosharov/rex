@@ -41,7 +41,7 @@ SCANNED = ("ai_runtime_rex", "runtime")
 # helpers into core.session; 4010 after the secret masking moved to rexlib.textmask; 4008 after apply_permission_store moved
 # to core.permissions.store for --dangerously-skip-permissions). Target ai-rex
 # <= 1000 (step S17).
-BUDGET = {"ai-rex": 3889, "extras": 1182}
+BUDGET = {"ai-rex": 3889, "extras": 1403}
 CAP = {"rex": 1000}
 TARGET_AI_REX = 1000
 SHIM_MAX = 15
@@ -82,7 +82,7 @@ ENGINE = {
              "instructions", "llm_turn", "loop", "markup", "policy", "prompt", "sandbox_auto", "sigint", "state",
              "tool_calls", "compaction", "startctx"),
     *_files("ai_runtime_rex/core/cli", "jsonl_bridge", "jsonl_sessions", "jsonl_card", "jsonl_reveal", "jsonl_segments", "jsonl_inner"),
-    *_files("ai_runtime_rex/core/guard", "__init__", "engine", "methods", "sandbox",
+    *_files("ai_runtime_rex/core/guard", "__init__", "engine", "methods",
              "changeset", "copyapply", "copyclean", "copyclient", "copyhooks", "copyin", "copynames", "copyprompt", "copyreview",
              "copyvol", "sync"),
     *_files("ai_runtime_rex/core/config", "boolean", "guardfields", "sysconfig"),
@@ -184,8 +184,8 @@ def test_counter_and_classifier():
 # connect/load_servers/exports; still under the spec's 0.9k), rex_rt 8351 -> 8332, rex_cli 3223 -> 3125.
 # Audit fixes before the 0.9.1 / 0.1.0 releases (security hardening, not features): rexlib 5756 -> 5761 (kill_tree guard),
 # rex_mcp 608 -> 649 (line caps, error-message cleaning, malformed-result checks, timeout validation; spec budget 0.9k).
-PACKAGE_BUDGET = {"rexlib": 5761, "rex_mcp": 649, "rex_acp": 919, "rex_tools": 7525, "rex_rt": 8325,
-                  "rex_extras": 1180, "rex_appkit": 861, "rex_cli": 3125, "rex_tui": 757, "rex_web": 1552,
+PACKAGE_BUDGET = {"rexlib": 5761, "rex_mcp": 649, "rex_acp": 919, "rex_tools": 7294, "rex_rt": 8325,
+                  "rex_extras": 1403, "rex_appkit": 861, "rex_cli": 3125, "rex_tui": 757, "rex_web": 1552,
                   "rex_gui": 0}
 
 
