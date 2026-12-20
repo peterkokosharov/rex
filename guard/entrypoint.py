@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# LLM: nvidia nemotron ultra
+# LLM: nvidia nemotron ultra, claude-opus-5-5, claude-sonnet-5-5
 # Licensed under MIT License
 
 """Docker Guard - JSON-RPC entrypoint for sandboxed tool execution."""
@@ -13,22 +13,25 @@ import os
 import sys
 import subprocess
 import threading
-import time
 from pathlib import Path
 from typing import Any, Callable
 
-try:  # kikolib: pinned copy in <repo>/vendor/kikolib (/app/vendor in the image); a system copy wins
-    import kikolib  # noqa: F401
-except ImportError:
-    sys.path.append(str(Path(__file__).resolve().parent.parent / "vendor"))
+import kikolib as _kikolib  # from PyPI: pip install in the image (Dockerfile), a venv on the host
 
-import kikolib as _kikolib  # noqa: E402
-
+# kikolib>=0.3.1,<0.4 only, like ai_runtime_rex.core._check_kikolib.
 _kv = str(getattr(_kikolib, "__version__", "unknown"))
-if _kv.split(".")[:2] != ["0", "2"]:
-    raise ImportError(f"rex needs kikolib 0.2.x; found {_kv} at {getattr(_kikolib, '__file__', '?')}")
+_kp = _kv.split(".")
+if _kp[:2] != ["0", "3"] or not (len(_kp) > 2 and _kp[2].isdigit() and int(_kp[2]) >= 1):
+    raise ImportError(f"rex needs kikolib>=0.3.1,<0.4; found {_kv} at {getattr(_kikolib, '__file__', '?')}")
 
 from kikolib import factory, posix  # noqa: E402
+
+from guard.wsstate import WorkspaceError, _CopyState  # noqa: E402
+
+try:  # the image copies the one regex guard next to this file (Dockerfile); on the host it is the package module
+    from guard.regex_guard import compile_safe  # noqa: E402
+except ImportError:
+    from ai_runtime_rex.core.tools.regex_guard import compile_safe  # noqa: E402
 
 
 class GuardError(Exception):
@@ -116,41 +119,70 @@ class JSONRPCServer:
 
 def _safe_path(base: Path, path: str) -> Path:
     """Resolve path relative to base, ensure it's within base."""
-    target = (base / path).resolve()
-    if not str(target).startswith(str(base.resolve())):
-        raise GuardError(-32001, f"Path traversal attempt: {path}")
+    root = base.resolve()
+    target = (root / path).resolve()
+    try:
+        target.relative_to(root)  # component-wise: /workspace2 is NOT inside /workspace
+    except ValueError:
+        raise GuardError(-32001, f"Path traversal attempt: {path}") from None
     return target
 
 
 def _check_network_policy(url: str) -> bool:
     """Check if network access is allowed for URL."""
-    # TODO: implement policy check
-    allowed_domains = os.environ.get("GUARD_ALLOWED_DOMAINS", "").split(",")
-    if not allowed_domains or allowed_domains == [""]:
+    # "*.x.org" / ".x.org" / "x.org." all mean x.org and its subdomains; FQDN trailing dots are dropped
+    allowed_domains = [d.strip().lstrip("*.").rstrip(".").lower()
+                       for d in os.environ.get("GUARD_ALLOWED_DOMAINS", "").split(",")]
+    allowed_domains = [d for d in allowed_domains if d]  # an empty entry must never match
+    if not allowed_domains:
         return False
     from urllib.parse import urlparse
-    host = urlparse(url).hostname
-    return any(host and host.endswith(domain) for domain in allowed_domains)
+    host = (urlparse(url).hostname or "").lower().rstrip(".")
+    # exact host or a real subdomain (dot boundary): evilexample.com must not match example.com
+    return any(host == d or host.endswith("." + d) for d in allowed_domains)
 
 
-def create_server(workspace: Path) -> JSONRPCServer:
-    """Create configured JSON-RPC server."""
-    server = JSONRPCServer()
+def _proc_result(proc: subprocess.CompletedProcess) -> dict[str, Any]:
+    return {"exit_code": proc.returncode, "stdout": proc.stdout, "stderr": proc.stderr}
 
-    @server.register("bash.exec")
-    def bash_exec(command: str, timeout: int = 30, cwd: str = ".", env: dict[str, str] | None = None) -> dict[str, Any]:
-        work_dir = _safe_path(workspace, cwd)
+
+class _Tools:
+    """The JSON-RPC methods of the guard, confined to ``workspace`` (one method per RPC name, see METHODS)."""
+
+    METHODS = {
+        "bash.exec": "bash_exec", "fs.read": "fs_read", "fs.write": "fs_write", "fs.edit": "fs_edit",
+        "fs.list": "fs_list", "fs.glob": "fs_glob", "fs.grep": "fs_grep", "net.fetch": "net_fetch",
+        "ws.changes": "ws_changes", "ws.ack": "ws_ack",
+    }
+
+    def __init__(self, workspace: Path) -> None:
+        self.workspace = workspace
+        state = os.environ.get("GUARD_STATE_DIR")
+        self.copy = _CopyState(workspace, Path(state) if state else None)
+
+    def ws_changes(self, max_file_bytes: int = 4 << 20) -> dict[str, Any]:
+        """Copy mode: files added, modified or deleted since the last ack (see :class:`_CopyState`)."""
+        try:
+            return {"changes": self.copy.changes(int(max_file_bytes))}
+        except WorkspaceError as e:
+            raise GuardError(e.code, e.message) from None
+
+    def ws_ack(self, entries: list[dict[str, Any]]) -> dict[str, Any]:
+        """Copy mode: the host dealt with these listed entries."""
+        try:
+            return {"acked": self.copy.ack(entries)}
+        except WorkspaceError as e:
+            raise GuardError(e.code, e.message) from None
+
+    def bash_exec(self, command: str, timeout: int = 30, cwd: str = ".", env: dict[str, str] | None = None) -> dict[str, Any]:
+        work_dir = _safe_path(self.workspace, cwd)
         run_env = {**os.environ, **(env or {})}
         try:
             proc = subprocess.run(
-                command, shell=True, cwd=work_dir, env=run_env,
+                command, shell=True, cwd=work_dir, env=run_env, stdin=subprocess.DEVNULL,
                 capture_output=True, text=True, timeout=timeout
             )
-            return {
-                "exit_code": proc.returncode,
-                "stdout": proc.stdout,
-                "stderr": proc.stderr,
-            }
+            return _proc_result(proc)
         except subprocess.TimeoutExpired as e:
             return {
                 "exit_code": -1,
@@ -160,9 +192,8 @@ def create_server(workspace: Path) -> JSONRPCServer:
         except Exception as e:
             raise GuardError(-32002, f"Bash execution failed: {e}")
 
-    @server.register("fs.read")
-    def fs_read(path: str, encoding: str = "utf-8") -> dict[str, Any]:
-        target = _safe_path(workspace, path)
+    def fs_read(self, path: str, encoding: str = "utf-8") -> dict[str, Any]:
+        target = _safe_path(self.workspace, path)
         try:
             content = target.read_text(encoding=encoding)
             return {"content": content}
@@ -171,9 +202,8 @@ def create_server(workspace: Path) -> JSONRPCServer:
         except Exception as e:
             raise GuardError(-32004, f"Read failed: {e}")
 
-    @server.register("fs.write")
-    def fs_write(path: str, content: str, mode: int = 0o644) -> dict[str, Any]:
-        target = _safe_path(workspace, path)
+    def fs_write(self, path: str, content: str, mode: int = 0o644) -> dict[str, Any]:
+        target = _safe_path(self.workspace, path)
         target.parent.mkdir(parents=True, exist_ok=True)
         try:
             target.write_text(content, encoding="utf-8")
@@ -182,9 +212,8 @@ def create_server(workspace: Path) -> JSONRPCServer:
         except Exception as e:
             raise GuardError(-32005, f"Write failed: {e}")
 
-    @server.register("fs.edit")
-    def fs_edit(path: str, old_str: str, new_str: str, replace_all: bool = False) -> dict[str, Any]:
-        target = _safe_path(workspace, path)
+    def fs_edit(self, path: str, old_str: str, new_str: str, replace_all: bool = False) -> dict[str, Any]:
+        target = _safe_path(self.workspace, path)
         try:
             content = target.read_text(encoding="utf-8")
             if old_str not in content:
@@ -199,26 +228,21 @@ def create_server(workspace: Path) -> JSONRPCServer:
         except Exception as e:
             raise GuardError(-32008, f"Edit failed: {e}")
 
-    @server.register("fs.list")
-    def fs_list(path: str = ".", recursive: bool = False) -> dict[str, Any]:
-        target = _safe_path(workspace, path)
+    def fs_list(self, path: str = ".", recursive: bool = False) -> dict[str, Any]:
+        target = _safe_path(self.workspace, path)
         try:
             if recursive:
                 files = []
-                for root, dirs, filenames in os.walk(target):
-                    for f in filenames:
-                        rel = Path(root).relative_to(target) / f
-                        files.append(str(rel))
+                for root, _dirs, filenames in os.walk(target):
+                    files.extend(str(Path(root).relative_to(target) / f) for f in filenames)
                 return {"files": files}
-            else:
-                return {"files": [f.name for f in target.iterdir()]}
+            return {"files": [f.name for f in target.iterdir()]}
         except Exception as e:
             raise GuardError(-32009, f"List failed: {e}")
 
-    @server.register("fs.glob")
-    def fs_glob(pattern: str, root: str = ".") -> dict[str, Any]:
+    def fs_glob(self, pattern: str, root: str = ".") -> dict[str, Any]:
         import glob
-        target = _safe_path(workspace, root)
+        target = _safe_path(self.workspace, root)
         try:
             matches = glob.glob(str(target / pattern), recursive="**" in pattern)
             rel_matches = [str(Path(m).relative_to(target)) for m in matches]
@@ -226,34 +250,22 @@ def create_server(workspace: Path) -> JSONRPCServer:
         except Exception as e:
             raise GuardError(-32010, f"Glob failed: {e}")
 
-    @server.register("fs.grep")
-    def fs_grep(pattern: str, path: str = ".", include: str | None = None, exclude: str | None = None) -> dict[str, Any]:
+    def fs_grep(self, pattern: str, path: str = ".", include: str | None = None, exclude: str | None = None) -> dict[str, Any]:
         import re
-        target = _safe_path(workspace, path)
+        target = _safe_path(self.workspace, path)
         try:
-            regex = re.compile(pattern)
-            matches = []
-            for root, dirs, filenames in os.walk(target):
+            regex = compile_safe(pattern)
+            matches: list[dict[str, Any]] = []
+            for root, _dirs, filenames in os.walk(target):
                 for f in filenames:
-                    if include and not Path(f).match(include):
+                    if (include and not Path(f).match(include)) or (exclude and Path(f).match(exclude)):
                         continue
-                    if exclude and Path(f).match(exclude):
-                        continue
-                    filepath = Path(root) / f
-                    try:
-                        content = filepath.read_text(encoding="utf-8", errors="ignore")
-                        for i, line in enumerate(content.splitlines(), 1):
-                            if regex.search(line):
-                                rel = filepath.relative_to(target)
-                                matches.append({"file": str(rel), "line": i, "content": line.strip()})
-                    except Exception:
-                        continue
+                    _grep_one(Path(root) / f, target, regex, matches)
             return {"matches": matches}
         except Exception as e:
             raise GuardError(-32011, f"Grep failed: {e}")
 
-    @server.register("net.fetch")
-    def net_fetch(url: str, method: str = "GET", headers: dict[str, str] | None = None,
+    def net_fetch(self, url: str, method: str = "GET", headers: dict[str, str] | None = None,
                   body: str | None = None, timeout: int = 30) -> dict[str, Any]:
         if not _check_network_policy(url):
             raise GuardError(-32012, f"Network access denied for: {url}")
@@ -271,129 +283,27 @@ def create_server(workspace: Path) -> JSONRPCServer:
         except Exception as e:
             raise GuardError(-32013, f"Network fetch failed: {e}")
 
-    # --- Git methods ---
 
-    @server.register("git.status")
-    def git_status(cwd: str = ".") -> dict[str, Any]:
-        """Get git status."""
-        work_dir = _safe_path(workspace, cwd)
-        try:
-            proc = subprocess.run(
-                ["git", "status", "--porcelain"], cwd=work_dir,
-                capture_output=True, text=True, timeout=10
-            )
-            return {
-                "exit_code": proc.returncode,
-                "stdout": proc.stdout,
-                "stderr": proc.stderr,
-            }
-        except Exception as e:
-            raise GuardError(-32020, f"Git status failed: {e}")
+def _grep_one(filepath: Path, target: Path, regex: Any, matches: list[dict[str, Any]]) -> None:
+    """Append the matching lines of one file; an unreadable file is skipped."""
+    try:
+        content = filepath.read_text(encoding="utf-8", errors="ignore")
+        for i, line in enumerate(content.splitlines(), 1):
+            if regex.search(line):
+                rel = filepath.relative_to(target)
+                matches.append({"file": str(rel), "line": i, "content": line.strip()})
+    except Exception:
+        return
 
-    @server.register("git.diff")
-    def git_diff(cwd: str = ".", staged: bool = False, files: list[str] | None = None) -> dict[str, Any]:
-        """Get git diff."""
-        work_dir = _safe_path(workspace, cwd)
-        cmd = ["git", "diff"]
-        if staged:
-            cmd.append("--cached")
-        if files:
-            cmd.extend(["--"] + files)
-        try:
-            proc = subprocess.run(cmd, cwd=work_dir, capture_output=True, text=True, timeout=10)
-            return {
-                "exit_code": proc.returncode,
-                "stdout": proc.stdout,
-                "stderr": proc.stderr,
-            }
-        except Exception as e:
-            raise GuardError(-32021, f"Git diff failed: {e}")
 
-    @server.register("git.add")
-    def git_add(files: list[str], cwd: str = ".") -> dict[str, Any]:
-        """Stage files for commit."""
-        work_dir = _safe_path(workspace, cwd)
-        cmd = ["git", "add"] + files
-        try:
-            proc = subprocess.run(cmd, cwd=work_dir, capture_output=True, text=True, timeout=10)
-            return {
-                "exit_code": proc.returncode,
-                "stdout": proc.stdout,
-                "stderr": proc.stderr,
-            }
-        except Exception as e:
-            raise GuardError(-32022, f"Git add failed: {e}")
-
-    @server.register("git.commit")
-    def git_commit(message: str, cwd: str = ".", author: str | None = None) -> dict[str, Any]:
-        """Create a commit."""
-        work_dir = _safe_path(workspace, cwd)
-        cmd = ["git", "commit", "-m", message]
-        if author:
-            cmd.extend(["--author", author])
-        try:
-            proc = subprocess.run(cmd, cwd=work_dir, capture_output=True, text=True, timeout=10)
-            return {
-                "exit_code": proc.returncode,
-                "stdout": proc.stdout,
-                "stderr": proc.stderr,
-            }
-        except Exception as e:
-            raise GuardError(-32023, f"Git commit failed: {e}")
-
-    @server.register("git.log")
-    def git_log(cwd: str = ".", max_count: int = 10, oneline: bool = True) -> dict[str, Any]:
-        """Get git log."""
-        work_dir = _safe_path(workspace, cwd)
-        cmd = ["git", "log"]
-        if oneline:
-            cmd.append("--oneline")
-        cmd.extend(["-n", str(max_count)])
-        try:
-            proc = subprocess.run(cmd, cwd=work_dir, capture_output=True, text=True, timeout=10)
-            return {
-                "exit_code": proc.returncode,
-                "stdout": proc.stdout,
-                "stderr": proc.stderr,
-            }
-        except Exception as e:
-            raise GuardError(-32024, f"Git log failed: {e}")
-
-    @server.register("git.branch")
-    def git_branch(cwd: str = ".", all_branches: bool = False) -> dict[str, Any]:
-        """List branches."""
-        work_dir = _safe_path(workspace, cwd)
-        cmd = ["git", "branch"]
-        if all_branches:
-            cmd.append("-a")
-        try:
-            proc = subprocess.run(cmd, cwd=work_dir, capture_output=True, text=True, timeout=10)
-            return {
-                "exit_code": proc.returncode,
-                "stdout": proc.stdout,
-                "stderr": proc.stderr,
-            }
-        except Exception as e:
-            raise GuardError(-32025, f"Git branch failed: {e}")
-
-    @server.register("git.checkout")
-    def git_checkout(branch: str, create: bool = False, cwd: str = ".") -> dict[str, Any]:
-        """Checkout or create branch."""
-        work_dir = _safe_path(workspace, cwd)
-        cmd = ["git", "checkout"]
-        if create:
-            cmd.append("-b")
-        cmd.append(branch)
-        try:
-            proc = subprocess.run(cmd, cwd=work_dir, capture_output=True, text=True, timeout=10)
-            return {
-                "exit_code": proc.returncode,
-                "stdout": proc.stdout,
-                "stderr": proc.stderr,
-            }
-        except Exception as e:
-            raise GuardError(-32026, f"Git checkout failed: {e}")
-
+def create_server(workspace: Path, copy_mode: bool = False) -> JSONRPCServer:
+    """Create configured JSON-RPC server. ``copy_mode``: the workspace is a copy; record its state first."""
+    server = JSONRPCServer()
+    tools = _Tools(workspace)
+    if copy_mode:
+        tools.copy.ensure_snapshot(first=os.environ.get("GUARD_COPY_FIRST", "1") == "1")
+    for name, attr in _Tools.METHODS.items():
+        server.register(name)(getattr(tools, attr))
     return server
 
 
@@ -402,7 +312,12 @@ def main() -> int:
     workspace = Path(os.environ.get("GUARD_WORKSPACE", "/workspace")).resolve()
     workspace.mkdir(parents=True, exist_ok=True)
 
-    server = create_server(workspace)
+    # PID 1 in a container ignores SIGTERM without a handler: `docker stop` and the client's terminate()
+    # would wait for the kill timeout.
+    import signal
+    signal.signal(signal.SIGTERM, lambda signum, frame: sys.exit(143))
+
+    server = create_server(workspace, copy_mode=os.environ.get("GUARD_COPY") == "1")
     server.serve_stdio()
     return 0
 

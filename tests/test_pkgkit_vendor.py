@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Author: Peter Kokosharov <peter.kokosharov@gmail.com>
-# AI models: claude-sonnet-5-5
+# AI models: claude-sonnet-5-5, claude-opus-5-5
 """packaging/vendor/pkgkit must be the pinned, unmodified release copy (kiko-src, tag pkgkit-v0.1.0)."""
 
 from __future__ import annotations
@@ -30,8 +30,8 @@ def test_pinned_version():
 def test_app_toml_is_consistent():
     cfg = tomllib.loads((ROOT / "packaging" / "app.toml").read_text(encoding="utf-8"))
     assert cfg["app"]["name"] == "ai-rex"
-    assert cfg["payload"]["dir"] == "rex"  # Layka and Sisi look for the folder "rex"
-    assert cfg["app"]["min_python"] == "3.11"
+    assert cfg["payload"]["dir"] == "rex"  # external front-ends look for the folder "rex"
+    assert cfg["app"]["min_python"] == "3.12"
     assert f'>={cfg["app"]["min_python"]}' == tomllib.loads(
         (ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["requires-python"]
     for inc in cfg["payload"]["include"]:

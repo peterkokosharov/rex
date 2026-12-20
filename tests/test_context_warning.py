@@ -16,18 +16,18 @@ from unittest.mock import MagicMock
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from runtimelib.agent import (
+from ai_runtime_rex.core.agent import (
     compact_messages,
     context_tokens,
     create_agent_loop,
     resolve_context_window,
 )
-from runtimelib.agent.context import clamp_ratio, overhead_tokens, resolve_context_window_info
-from runtimelib.cli.jsonl_bridge import JsonlBridge
-from runtimelib.config import Config
-from runtimelib.llm import ChatCompletionChunk, ChatMessage
-from runtimelib.llm.client import LiteLLMClient
-from runtimelib.session import SessionManager
+from ai_runtime_rex.core.agent.context import clamp_ratio, overhead_tokens, resolve_context_window_info
+from ai_runtime_rex.core.cli.jsonl_bridge import JsonlBridge
+from ai_runtime_rex.core.config import Config
+from ai_runtime_rex.core.llm import ChatCompletionChunk, ChatMessage
+from ai_runtime_rex.core.llm.client import LiteLLMClient
+from ai_runtime_rex.core.session import SessionManager
 
 
 class FakeLLM:
@@ -144,8 +144,8 @@ def test_window_priority_chain():
     assert resolve_context_window_info("claude-sonnet-4-0", _config(), endpoint=probe) == (123_000, "endpoint")
     assert resolve_context_window_info("claude-sonnet-4-0", _config()) == (200_000, "table")
     assert resolve_context_window_info("our-1m-model", _config()) == (1_000_000, "name")
-    assert resolve_context_window_info("mystery", _config()) == (32_000, "default")
-    assert resolve_context_window("mystery", _config(), endpoint=lambda m: None) == 32_000
+    assert resolve_context_window_info("mystery", _config()) == (200_000, "default")
+    assert resolve_context_window("mystery", _config(), endpoint=lambda m: None) == 200_000
     # old keys still override
     assert resolve_context_window_info("mystery", _config(agent={"context_window": 9000})) == (9000, "config")
 

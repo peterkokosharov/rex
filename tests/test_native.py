@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-"""Tests for runtimelib.native (C++ native with Python fallback)."""
+"""Tests for ai_runtime_rex.core.native (C++ native with Python fallback)."""
 
 from __future__ import annotations
 
@@ -8,8 +8,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from runtimelib.native import _fallback
-import runtimelib.native as native
+from ai_runtime_rex.core.native import _fallback
+import ai_runtime_rex.core.native as native
 
 
 class TestNativeBackend(unittest.TestCase):
@@ -125,8 +125,8 @@ class TestMalformedNativeOutput(unittest.TestCase):
             self.assertEqual(len(hits), 1)
 
     def test_fileops_glob_falls_back(self):
-        from runtimelib.config import Config
-        from runtimelib.tools.fileops import FileOpsTool
+        from ai_runtime_rex.core.config import Config
+        from ai_runtime_rex.core.tools.fileops import FileOpsTool
         with tempfile.TemporaryDirectory() as td:
             Path(td, "a.py").write_text("x\n", encoding="utf-8")
             old = os.getcwd()

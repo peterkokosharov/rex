@@ -1,0 +1,3 @@
+# rexlib Rust kit (rust/): gate logs, the pinned kiko worktree and cargo output are never committed.
+run/
+native/target/

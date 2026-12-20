@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# AI models: claude-opus-5-5
+# AI models: claude-opus-5-5, claude-sonnet-5-5
 # Licensed under MIT License
 
 """Step 0 of docs/DESIGN-orchestration.md: groundwork for several agents in one process.
@@ -28,15 +28,15 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-import runtimelib.guard as guard_mod
-from runtimelib.agent.gate import PermissionGate, PermissionRequest
-from runtimelib.agent.loop import AgentLoop
-from runtimelib.config import Config
-from runtimelib.guard import GuardClient, get_guard_client
-from runtimelib.hooks import HookEvent
-from runtimelib.permissions.rules import PermissionRules
-from runtimelib.session import SessionManager
-from runtimelib.tools.edit import READ_TRACKER, EditError, ReadTracker
+import ai_runtime_rex.core.guard as guard_mod
+from ai_runtime_rex.core.agent.gate import PermissionGate, PermissionRequest
+from ai_runtime_rex.core.agent.loop import AgentLoop
+from ai_runtime_rex.core.config import Config
+from ai_runtime_rex.core.guard import GuardClient, get_guard_client
+from ai_runtime_rex.core.hooks import HookEvent
+from ai_runtime_rex.core.permissions.rules import PermissionRules
+from ai_runtime_rex.core.session import SessionManager
+from ai_runtime_rex.core.tools.edit import READ_TRACKER, EditError, ReadTracker
 
 BASE = {"liteLLM": {"base_url": "http://x", "api_key": "k", "model": "m"}}
 
@@ -69,6 +69,9 @@ def make_loop(depth=0, hooks=None, config=None, **kwargs):
                          hook_engine=hooks or _Hooks(), depth=depth, tool_names=["fileops", "edit"], **kwargs)
 
 
+from ai_runtime_rex.core.agent.sigint import sigint_scope  # noqa: E402
+
+
 class TopLevelOnly(unittest.TestCase):
     def setUp(self):
         self.saved = signal.getsignal(signal.SIGINT)
@@ -80,9 +83,13 @@ class TopLevelOnly(unittest.TestCase):
         make_loop(depth=1)
         self.assertIs(signal.getsignal(signal.SIGINT), sentinel)
 
-    def test_top_level_on_main_thread_takes_sigint(self):
+    def test_top_level_on_main_thread_takes_sigint_only_during_run(self):
+        before = signal.getsignal(signal.SIGINT)
         loop = make_loop(depth=0)
-        self.assertEqual(signal.getsignal(signal.SIGINT), loop._handle_interrupt)
+        self.assertIs(signal.getsignal(signal.SIGINT), before)  # not at construction
+        with sigint_scope(loop):
+            self.assertEqual(signal.getsignal(signal.SIGINT), loop._handle_interrupt)
+        self.assertIs(signal.getsignal(signal.SIGINT), before)  # restored afterwards
 
     def test_top_level_off_main_thread_builds_without_signal(self):
         before = signal.getsignal(signal.SIGINT)

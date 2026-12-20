@@ -31,7 +31,7 @@ deleted or changed; remove it yourself when you are happy. `RUNTIME_*` variables
    `sudo apt install ./ai-rex_<ver>_amd64.deb`. From a checkout: `pip install -e .` (the command is now `ai-rex`).
 2. Rebuild the guard image: `docker build -t ai-rex-guard:latest .`; if your config sets `docker_guard.image`, change it.
 3. Rename `RUNTIME_*` variables to `AI_REX_*` at your leisure; move `.rex/skills` to `.ai-rex/skills`.
-4. Editor/front-end configs that start `rex acp` must now start `ai-rex acp`. Front-ends (Layka, Sisi, Lassie) that look
+4. Editor/front-end configs that start `rex acp` must now start `ai-rex acp`. Front-ends (the C++ TUI, the Qt GUI, the web front-end) that look
    for a `rex` command or a `rex` folder next to them need the same one-word change in their own repos.
 
 ## Left as "rex" (internal, never a command or top-level import)

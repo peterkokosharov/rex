@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# LLM: claude-opus-5-5
+# LLM: claude-opus-5-5, claude-sonnet-5-5
 # Licensed under MIT License
 
 """MCP server processes must not leak: /reset, the REX facade and close_mcp."""
@@ -14,9 +14,9 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-from runtimelib.agent.loop import AgentLoop
-from runtimelib.config import Config
-from runtimelib.tools.base import Tool, ToolSchema
+from ai_runtime_rex.core.agent.loop import AgentLoop
+from ai_runtime_rex.core.config import Config
+from ai_runtime_rex.core.tools.base import Tool, ToolSchema
 
 CFG = {"liteLLM": {"base_url": "http://x", "api_key": "k", "model": "m"}}
 
@@ -53,7 +53,7 @@ def test_close_mcp_unregisters_exit_hook_and_is_idempotent():
     manager = FakeManager()
     loop._mcp_manager = manager
     atexit.register(loop.close_mcp)
-    with mock.patch("runtimelib.agent.loop.atexit.unregister", wraps=atexit.unregister) as unreg:
+    with mock.patch("ai_runtime_rex.core.agent.loop.atexit.unregister", wraps=atexit.unregister) as unreg:
         loop.close_mcp()
         loop.close_mcp()
     assert manager.disconnects == 1
@@ -62,7 +62,7 @@ def test_close_mcp_unregisters_exit_hook_and_is_idempotent():
 
 def test_repl_reset_keeps_loop_and_mcp():
     import runtime.__main__ as main
-    from runtimelib.cli import CommandRegistry
+    from ai_runtime_rex.core.cli import CommandRegistry
 
     loop = make_loop()
     manager = FakeManager()
@@ -83,11 +83,11 @@ def test_repl_reset_keeps_loop_and_mcp():
 
 
 def test_rex_facade_closes_loop_mcp():
-    from runtimelib import rex as rexmod
-    from runtimelib.permissions.policy import DefaultPermissionPolicy
+    from ai_runtime_rex.core import rex as rexmod
+    from ai_runtime_rex.core.permissions.policy import DefaultPermissionPolicy
 
-    from runtimelib.agent import loop as loopmod
-    from runtimelib.llm import ChatCompletionChunk
+    from ai_runtime_rex.core.agent import loop as loopmod
+    from ai_runtime_rex.core.llm import ChatCompletionChunk
 
     class FakeLLM:
         default_model = "m"

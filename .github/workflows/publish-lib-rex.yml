@@ -1,0 +1,102 @@
+# Publish lib-runtime-rex (lib-rex) to PyPI when a tag lib-rex-vX.Y.Z is pushed. Plan: docs/design/2026-12-04-lib-rex.md.
+# Author: Peter Kokosharov <peter.kokosharov@gmail.com>
+# AI models: claude-opus-5-5
+#
+# Trusted publishing (OIDC): no API token is stored anywhere. One-time setup on pypi.org (pending publisher):
+# project lib-runtime-rex, owner peterkokosharov, repository rex, workflow publish-lib-rex.yml, environment pypi.
+# Actions are pinned to commit SHAs (the release tag is in the comment); build and twine to exact versions.
+# The version has one source: ai_runtime_rex/__init__.py. rexlib-py and kikolib come from PyPI (never carried).
+name: publish-lib-rex
+
+on:
+  push:
+    tags: ["lib-rex-v*"]
+
+permissions: {}
+
+jobs:
+  build:
+    name: build and check lib-runtime-rex
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Tag matches ai_runtime_rex.__version__
+        run: |
+          want="${GITHUB_REF_NAME#lib-rex-v}"
+          grep -qxF "__version__ = \"${want}\"" ai_runtime_rex/__init__.py || {
+            echo "tag ${GITHUB_REF_NAME} does not match ai_runtime_rex/__init__.py:"
+            grep -n "^__version__" ai_runtime_rex/__init__.py
+            exit 1
+          }
+
+      - name: Stage and build sdist and wheel
+        run: |
+          python -m pip install build==1.3.0 twine==6.2.0
+          python tools/lib_rex_dist.py stage /tmp/lib-rex-stage
+          python -m build /tmp/lib-rex-stage --outdir dist
+
+      - name: Check the distributions
+        run: python -m twine check --strict dist/*
+
+      - name: Smoke test - the README five-line example in a fresh venv against a mock endpoint
+        run: |
+          python -m venv /tmp/smoke
+          /tmp/smoke/bin/python -m pip install dist/*.whl
+          cd /tmp
+          /tmp/smoke/bin/python -I - "$GITHUB_WORKSPACE/packaging/lib-rex-dist/README-PYPI.md" <<'PY'
+          import json, re, sys, threading
+          from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+          import lib_runtime_rex
+          assert lib_runtime_rex.__file__.startswith("/tmp/smoke/"), lib_runtime_rex.__file__
+          class Mock(BaseHTTPRequestHandler):
+              def log_message(self, *a):
+                  pass
+              def do_POST(self):
+                  body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                  text = "Hans: " + [m for m in body["messages"] if m["role"] == "user"][-1]["content"]
+                  self.send_response(200)
+                  self.send_header("Content-Type", "text/event-stream")
+                  self.end_headers()
+                  for d in ({"content": text}, {}):
+                      self.wfile.write(f"data: {json.dumps({'choices': [{'index': 0, 'delta': d}]})}\n\n".encode())
+                  self.wfile.write(b"data: [DONE]\n\n")
+          srv = ThreadingHTTPServer(("127.0.0.1", 0), Mock)
+          threading.Thread(target=srv.serve_forever, daemon=True).start()
+          readme = open(sys.argv[1], encoding="utf-8").read().split("## Five lines", 1)[1]
+          code = re.search(r"```python\n(.*?)```", readme, re.S).group(1)
+          code = code.replace("port=4000", f"port={srv.server_address[1]}").replace('"~/.rex/hans.db"', '"/tmp/hans.db"')
+          exec(compile(code, "README-PYPI.md", "exec"), {})
+          print("lib-runtime-rex", lib_runtime_rex.__version__, "smoke test passed")
+          PY
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lib-rex-dist
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    name: publish to PyPI
+    needs: build
+    runs-on: ubuntu-24.04
+    environment:
+      name: pypi
+      url: https://pypi.org/p/lib-runtime-rex
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: lib-rex-dist
+          path: dist/
+
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3

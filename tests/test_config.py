@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# LLM: nvidia nemotron ultra
+# LLM: nvidia nemotron ultra, claude-sonnet-5-5
 # Licensed under MIT License
 
 """Tests for config module."""
@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from runtimelib.config import Config
+from ai_runtime_rex.core.config import Config
 
 
 def test_config_load_yaml():

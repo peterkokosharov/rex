@@ -8,9 +8,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from runtimelib.config import Config
-from runtimelib.tools.fileops import FileOpsTool
-from runtimelib.llm.client import LiteLLMClient
+from ai_runtime_rex.core.config import Config
+from ai_runtime_rex.core.tools.fileops import FileOpsTool
+from ai_runtime_rex.core.llm.client import LiteLLMClient
 
 
 class TestFileOpsNative(unittest.TestCase):

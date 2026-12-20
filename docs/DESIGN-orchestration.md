@@ -11,11 +11,11 @@ Date: 2026-11-24. Revision 2 (after the independent review
 **Revision 3 (2026-11-25): sub-agents are OS processes, not threads — owner decisions recorded in section 1.2.
 This changes step 0's thread model; the REX API names and D1-D4 are unchanged.**
 Status: step 0 (groundwork) implemented; its globals list is `docs/architecture/process-globals.md`. Steps 1-7 not started.
-Scope: ai-rex runtime plus the shared protocol that Layka, Sisi and
-Lassie render. Front-end work is described only as far as the protocol needs it; each front-end repository gets
+Scope: ai-rex runtime plus the shared protocol that the C++ TUI, the Qt GUI and
+the web front-end render. Front-end work is described only as far as the protocol needs it; each front-end repository gets
 its own small plan later.
 
-Builds on: `docs/plans/2026-11-23-rex-gaps.md` (permission gate, rules, hooks), Layka
+Builds on: `docs/plans/2026-11-23-rex-gaps.md` (permission gate, rules, hooks), the C++ TUI
 `docs/REVIEW-2026-11-24.md` sections F2 (approval mode) and F3 (background tasks panel). Where this document
 differs from F2/F3 it says so and why.
 
@@ -34,7 +34,7 @@ Goal, in four parts:
    line), like the Claude Code background tasks table.
 3. Approval modes (`ask`, `edits`, `auto`, `full`) with a clear permission model for writes and shell commands,
    safe defaults, and one way for a front-end to show a pending approval, also when it comes from a sub-agent.
-4. One event protocol (the existing JSONL bridge, extended, opt-in) so Layka, Sisi and Lassie render tasks and
+4. One event protocol (the existing JSONL bridge, extended, opt-in) so the C++ TUI, the Qt GUI and the web front-end render tasks and
    approvals identically.
 
 Non-goals for this feature: sub-agents that spawn sub-agents (depth > 1), background tasks that write files, git
@@ -78,9 +78,9 @@ the stdlib-only rule holds.)
   the general instructions file (`AGENTS.md` / `CLAUDE.md`), never a role file. This pairs with the role-based
   permissions rex already has (ORCHESTRATOR/CODER/TESTER, README P1).
   - **Location:** `<workspace>/.ai-rex/roles/<role>.md` (project), then `~/.config/ai-rex/roles/<role>.md` (user).
-    This sits beside the existing `~/.config/ai-rex/roles/<role>.yaml` role configs (README "Role Configs"): the
+    This sits beside the existing `~/.config/ai-rex/roles/<role>.yaml` role configs (`docs/USAGE.md` "Role configs", formerly in the README): the
     `.yaml` carries permissions/config, the `.md` carries the prompt + tools + rules text.
-  - **Precedence** with the existing instructions loading (README "Standing instructions"): a spawned role process
+  - **Precedence** with the existing instructions loading (`docs/USAGE.md` "Standing instructions", formerly in the README): a spawned role process
     loads, in order, (1) user `AGENTS.md`, (2) workspace `AGENTS.md` (trust-gated and 16 KB-capped as today),
     then (3) its `<role>.md` **last**, so the role text wins for that agent. The top session loads only (1)+(2)
     and no role file. A project `<role>.md` is trust-gated exactly like a project `AGENTS.md`.
@@ -102,7 +102,7 @@ the stdlib-only rule holds.)
   and the tables of section 5 are unchanged — a child **process** asks over the same JSONL `permission` messages.
   The REX API names stay; only the execution mechanism under `spawn_subagent` changes thread -> process.
 
-- **R5. IDE integration is unaffected.** rex already plugs into IntelliJ/VS Code via ACP (README "Agent Client
+- **R5. IDE integration is unaffected.** rex already plugs into IntelliJ/VS Code via ACP (`docs/PROTOCOLS.md` "Agent Client
   Protocol"), so this orchestration is internal: the IDE sees a single rex, and the process tree of sub-agents
   stays hidden behind it.
 
@@ -120,9 +120,9 @@ the stdlib-only rule holds.)
 | Permission gate | `runtimelib/agent/gate.py` | V. Order: deny rule > hook deny > ask (rule, mode default, hook) to the asker > allow. A hook `ask` sets the decision to ASK while `verdict.source` stays as it was (`:169-170`). Request ids are `perm-<counter>` per gate (`:181-183`). |
 | Rules and kinds | `runtimelib/permissions/rules.py` | V. `classify` (`:882`): unknown tools (so also `task*`) are WRITE (`:896`). `mode_default` (`:999`): read allow; network/MCP ask; write/exec: guard allow, sandbox ask (configurable), local ask. The `unsafe` source is produced **only** when the verdict would otherwise be ALLOW (`:1200-1208`); in local/sandbox a pipe, too-deep nesting or extra `env` leaves `source == "default"`. `normalize_path` (`:862`) is lexical (no symlink resolution). |
 | Workspace confinement | `tools/fileops.py:147-170`, `edit.py:270`, `bash.py:112-114`, `diagram.py:119` | V. `resolve_in_workspace` refuses paths outside the workspace for files and for the bash `cwd`. Bash command *arguments* are not confined (`cat /etc/x` is a valid command). |
-| Where tools run | `gate.py:90-96` | V. `guard` (Docker container, writes/exec allowed by default), `sandbox` (same container, writes/exec ask by default), `local` (`--local-tools`, on the host). Layka always starts ai-rex with `--local-tools` (Layka review F2). |
+| Where tools run | `gate.py:90-96` | V. `guard` (Docker container, writes/exec allowed by default), `sandbox` (same container, writes/exec ask by default), `local` (`--local-tools`, on the host). The C++ TUI always starts ai-rex with `--local-tools` (the C++ TUI review F2). |
 | JSONL bridge | `runtimelib/cli/jsonl_bridge.py` | V. Main thread runs `loop.run`; a reader thread handles `stop`, `bye`, `permission_reply`. `JsonlAsker` keeps a dict of pending questions, so several blocked askers already work, but its interrupt check looks only at the parent loop (`:76`) and `stop` denies every open question (`:259-261`). `emit` holds a lock while writing to stdout. |
-| Front-ends | Sisi `src/rexbridge.cpp`, Lassie `lassie/server.py`, Layka `src/main.cpp` | V (by grep). All three speak the JSONL bridge; Lassie relays it over SSE and tracks pending permission ids. Their rendering code was not read in detail. |
+| Front-ends | the Qt GUI `src/rexbridge.cpp`, the web front-end `web-ui/server.py`, the C++ TUI `src/main.cpp` | V (by grep). All three speak the JSONL bridge; the web front-end relays it over SSE and tracks pending permission ids. Their rendering code was not read in detail. |
 | ACP server | `runtimelib/acp/server.py` | V. One `--jsonl` child per ACP session; permission questions are denied at once. |
 | Read tracker | `tools/edit.py:65`, `fileops.py:23`, `:80` | V. One global `READ_TRACKER` (locked); `EditTool` and `FileOpsTool` both accept a tracker, `loop.py:194` passes none to fileops. |
 | Guard client | `guard/__init__.py:171-195`, `guard/entrypoint.py:106` | V. The lock covers only the request id; `stdin.write` + `flush` run **unlocked**, so two threads can interleave bytes. The guard server handles one request at a time: a long `bash` in one agent makes another agent's call hit its 30 s timeout. |
@@ -136,7 +136,7 @@ the stdlib-only rule holds.)
 ## 3. Design overview
 
 ```
-            UI (Layka / Sisi / Lassie)
+            UI (the C++ TUI / the Qt GUI / the web front-end)
                  |  JSONL; protocol 2 only after the UI's "hello"
           +------+----------------------------------+
           | JsonlBridge                              |
@@ -289,7 +289,7 @@ Rules for `apply_approval(verdict, tool, args, tool_mode)`:
 4. Protected paths ask in every mode and every tool mode (a behaviour change for guard, where they are allowed
    today).
 
-Names differ from Layka F2 (`default | accept-edits | auto`): `ask` says what it does, and F2 had no `full`.
+Names differ from the C++ TUI F2 (`default | accept-edits | auto`): `ask` says what it does, and F2 had no `full`.
 Claude Code equivalents: `ask` = default, `edits` = acceptEdits, `full` = bypassPermissions.
 
 ### 5.2 Call classes
@@ -315,7 +315,7 @@ user adds them through `allow_always` or an allow rule.
 Cells: today's verdict -> verdict per mode. "today" is the mode default without rules; `n/a` = the tool is not
 registered today. Explicit allow/ask/deny rules and hooks apply on top of every cell as today.
 
-**local (on the host; Layka's mode)**
+**local (on the host; the C++ TUI's mode)**
 
 | Class | today | ask | edits | auto | full |
 |---|---|---|---|---|---|
@@ -393,7 +393,7 @@ Two run modes:
 
 - **(A) Docker automode:** tool execution runs inside the Docker guard sandbox, so it is contained and may auto-run
   (the `auto` / `full` approval modes apply).
-- **(B) Host mode (no Docker):** tools run directly on the host behind a path guard, the same model roni uses today.
+- **(B) Host mode (no Docker):** tools run directly on the host behind a path guard, the same model the orchestrator uses today.
 
 The host guard:
 
@@ -407,7 +407,7 @@ The host guard:
   under `REX_HOME/state`. Deleting the `REX_HOME` folder also clears the remembered permissions (code, config and
   state in one folder; delete the folder = clean machine).
 - `bash`, `git` and any operation whose touched paths cannot be statically proven to stay inside an allowed root:
-  the guard cannot prove containment, so it asks (allow once / every time / deny), the same rule roni's guard uses
+  the guard cannot prove containment, so it asks (allow once / every time / deny), the same rule the orchestrator's guard uses
   for commands it cannot analyse. `bash` is the main hole a pure path check cannot close (a command can `cd` out or
   follow a symlink), which is why unprovable commands fall through to the prompt.
 - This maps onto the existing `PermissionPolicy` (ALLOW/DENY/ASK, fnmatch): the host guard is the ASK verdict plus
@@ -489,7 +489,7 @@ Rules:
 ```
 
 `approval` and `task_stop` are handled on the reader thread, like `stop`. `permission_reply` is unchanged except
-for the longer ids. Later, when Lassie needs reconnects: `task_list` -> a snapshot event.
+for the longer ids. Later, when the web front-end needs reconnects: `task_list` -> a snapshot event.
 
 ### 7.4 Other surfaces
 
@@ -609,7 +609,7 @@ modes.
    question, when tools run without Docker? Options were 1) no, 2) only after a config switch, 3) yes.)
 2. Stop after step 3 (foreground tasks and approval modes) and use it for a while before building background
    tasks? (yes/no; recommended: yes)
-3. Which front-end gets the tasks panel and the approval switch first? 1) Layka, 2) Sisi, 3) Lassie.
+3. Which front-end gets the tasks panel and the approval switch first? 1) the C++ TUI, 2) the Qt GUI, 3) the web front-end.
    (recommended: 1, the review already designed its F4 panel)
 
 ---
@@ -642,8 +642,8 @@ Review: `docs/reviews/DESIGN-orchestration-review-fable.md`. Every finding was c
 | Minor 9 | Applied: `~/.config/ai-rex/**` protected (5.4). |
 | Cut: `queued` and queue | Applied: at the cap the tool returns an error. |
 | Cut: `lost`, `waiting` for `task_wait` | Applied. |
-| Cut: free `agent` label | Rejected: the owner's reference panel (Layka review F3) has an agent column; it is one string with no logic. |
-| Cut: `task_get`/`task_result`, `tasks` snapshot | Applied: both removed; snapshot noted as "later, when Lassie needs reconnects". |
+| Cut: free `agent` label | Rejected: the owner's reference panel (the C++ TUI review F3) has an agent column; it is one string with no logic. |
+| Cut: `task_get`/`task_result`, `tasks` snapshot | Applied: both removed; snapshot noted as "later, when the web front-end needs reconnects". |
 | Cut: `tasks.max_tokens`, `pending` counter | Applied: both removed. |
 | Cut: `REX.spawn_subagent` rebuild | Applied: deprecated in step 7. |
 | Steps: split step 4 | Applied: 4a, 4b, 4c; step 0 ends with a written globals list. |

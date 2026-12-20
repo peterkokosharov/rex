@@ -12,8 +12,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from runtimelib.permissions.base import PermissionResult as R
-from runtimelib.permissions.rules import (
+from ai_runtime_rex.core.permissions.base import PermissionResult as R
+from ai_runtime_rex.core.permissions.rules import (
     PermissionRules,
     RuleParseError,
     normalize_path,
@@ -354,7 +354,7 @@ class BashTests(unittest.TestCase):
                 self.assertEqual(self._timed(pr, cmd).decision, R.DENY)
 
     def test_complexity_limits(self):
-        from runtimelib.permissions.rules import too_complex
+        from ai_runtime_rex.core.permissions.rules import too_complex
         self.assertEqual(too_complex("echo hi; ls"), "")
         self.assertIn("KB", too_complex("x" * (16 * 1024 + 1)))
         self.assertIn("parts", too_complex(";".join(["a"] * 257)))
@@ -435,7 +435,7 @@ class BashTests(unittest.TestCase):
                 self.assertEqual(pr.evaluate("bash", bash(cmd), "local").decision, R.ALLOW)
 
     def test_heredoc_bodies(self):
-        from runtimelib.permissions.rules import scan_bash
+        from ai_runtime_rex.core.permissions.rules import scan_bash
         s = scan_bash("cat <<EOF > out\nit's fine; x\nEOF\nls")
         self.assertEqual((s.parts, s.heredocs, s.unparseable), (["cat <<EOF > out", "ls"], ["it's fine; x"], False))
         s = scan_bash("cat <<-'END'\n\tbody\n\tEND\n")

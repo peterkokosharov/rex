@@ -1,0 +1,75 @@
+# Prices in USD per 1M tokens, "what it would cost" at list price. Checked 2026-12-01.
+# A model is found by its exact table name, then by `aliases`, then by `match` (substring of the model name).
+# Missing input/output = no price: the cost column shows "-" for that model. Never invent a price; fill in the
+# slots marked "fill in" yourself, with the source URL and date. cache_write missing = input price is used.
+
+[meta]
+checked = "2026-12-01"
+unit = "USD per 1M tokens"
+
+[models."opus-5-5"]
+aliases = ["claude-opus-5-5"]
+input = 4.0
+output = 20.0
+cache_write = 5.0
+cache_read = 0.20
+source = "https://platform.claude.com/docs/en/about-claude/pricing"
+checked = "2026-12-01"
+
+[models."sonnet-5-5"]
+aliases = ["claude-sonnet-5-5"]
+input = 2.0
+output = 10.0
+cache_write = 2.5
+cache_read = 0.10
+source = "https://platform.claude.com/docs/en/about-claude/pricing"
+checked = "2026-12-01"
+
+[models."opus-4-7"]
+aliases = ["claude-opus-4-7"]
+input = 5.0
+output = 25.0
+cache_write = 6.25
+cache_read = 0.50
+source = "https://platform.claude.com/docs/en/about-claude/pricing"
+checked = "2026-12-01"
+
+[models."sonnet-4-6"]
+aliases = ["claude-sonnet-4-6"]
+input = 3.0
+output = 15.0
+cache_write = 3.75
+cache_read = 0.30
+source = "https://platform.claude.com/docs/en/about-claude/pricing"
+checked = "2026-12-01"
+
+# NVIDIA publishes no per-token price for Nemotron (free trial API; paid route is per GPU). The cost basis is the
+# market price of other hosts: what it would cost, not what was paid.
+[models."nemotron-ultra"]
+aliases = ["nvidia/nemotron-3-ultra-550b-a55b"]
+input = 0.50
+output = 2.20
+cache_write = 0.625
+cache_read = 0.10
+source = "https://deepinfra.com/nvidia/NVIDIA-Nemotron-3-Ultra-550B-A55B"
+checked = "2026-12-01"
+note = "market price (DeepInfra); OpenRouter hosts range 0.25-0.75 in / 1.76-3.30 out"
+
+[models."nemotron-super"]
+aliases = ["nvidia/nemotron-3.5-super-vl-120b-a12b"]
+input = 0.15
+output = 0.50
+cache_read = 0.02
+source = "https://www.together.ai/pricing"
+checked = "2026-12-01"
+note = "market price (Together AI / DeepInfra, Super VL); cache write not published"
+
+[models."gemini"]
+match = ["gemini"]
+source = "https://ai.google.dev/gemini-api/docs/pricing"
+note = "fill in: Google Gemini prices unknown on 2026-12-01; add input/output/cache_read/cache_write per model"
+
+[models."gpt"]
+match = ["gpt"]
+source = "https://openai.com/api/pricing/"
+note = "fill in: OpenAI GPT prices unknown on 2026-12-01; add input/output/cache_read/cache_write per model"

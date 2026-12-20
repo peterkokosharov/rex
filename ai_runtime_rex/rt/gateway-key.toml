@@ -1,0 +1,23 @@
+# The built-in gateway file of "rex rt" when kiko needs a key: the same as gateway.toml, but every model names the
+# variable KIKO_API_KEY. Chosen automatically when that variable is set (rex rt reads it, never writes it).
+# Author: Peter Kokosharov <peter.kokosharov@gmail.com>
+# AI models: claude-sonnet-5-5
+#
+# Used when neither AI_REX_GATEWAY=PATH nor <install folder>/gateway.toml exists. Keys are never written here.
+
+[models.sonnet]
+preset = "kiko"
+key_env = "KIKO_API_KEY"
+
+[models.haiku]
+preset = "kiko"
+key_env = "KIKO_API_KEY"
+
+[models.opus]
+preset = "kiko"
+key_env = "KIKO_API_KEY"
+
+[classes]
+main = ["sonnet", "haiku"]
+small = ["haiku"]
+large = ["opus", "sonnet"]

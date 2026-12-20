@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
+# AI models: claude-opus-5-5
+# KIT-OWNED. The protected part of rust/native/Cargo.toml (crate rex-fs, R05): its [lints*] and [profile.release]
+# sections must be exactly these lines (check_kit.py compares them; the same values as the kiko kernel crate).
+# Everything else in that Cargo.toml (package, lib, dependencies) is the implementer's; no build=, rustflags,
+# cargo-features or [target.*] anywhere in it.
+[lints.rust]
+# unsafe only inside src/ffi/ (one #![allow(unsafe_code)] in src/ffi/mod.rs; the gate checks that).
+unsafe_code = "deny"
+unsafe_op_in_unsafe_fn = "deny"
+
+[lints.clippy]
+too_many_lines = "warn"
+too_many_arguments = "warn"
+undocumented_unsafe_blocks = "warn"
+unwrap_used = "warn"
+expect_used = "warn"
+
+[profile.release]
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+# "unwind", not "abort": every exported function catches panics (catch_unwind) and returns an error code.
+# With "abort" a bug would kill the whole Python process.
+panic = "unwind"
+strip = true

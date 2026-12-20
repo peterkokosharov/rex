@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# LLM: claude-opus-5-5
+# LLM: claude-opus-5-5, claude-sonnet-5-5
 # Licensed under MIT License
 
 """Gateway tool mode end to end: a fake `claude` binary (real subprocess) and rex's AgentLoop."""
@@ -19,10 +19,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from runtimelib.agent.loop import AgentLoop
-from runtimelib.config import Config
-from runtimelib.llm.client import LiteLLMClient
-from runtimelib.tools.base import Tool, ToolSchema
+from ai_runtime_rex.core.agent.loop import AgentLoop
+from ai_runtime_rex.core.config import Config
+from ai_runtime_rex.core.llm.client import LiteLLMClient
+from ai_runtime_rex.core.tools.base import Tool, ToolSchema
 
 _PATH = Path(__file__).resolve().parent.parent / "scripts" / "claude_cli_gateway.py"
 _spec = importlib.util.spec_from_file_location("claude_cli_gateway_e2e", _PATH)
@@ -136,7 +136,7 @@ def test_tool_mode_argv_stays_toolless(fake, gateway, flags):
         assert "--strict-mcp-config" in argv and "--safe-mode" in argv
         assert "--mcp-config" not in argv and "--setting-sources" not in argv
         assert not any(a.startswith("--allowed") or a.startswith("--permission") for a in argv)
-    assert ("--json-schema" in tool_call["argv"]) == ("--json-schema" in flags)
+    assert "--json-schema" not in tool_call["argv"]  # opt-in only since 2026-11-28
     assert ("--system-prompt" in tool_call["argv"]) == ("--system-prompt" in flags)
     assert "--json-schema" not in chat_call["argv"] and "--system-prompt" not in chat_call["argv"]
     if "--system-prompt" in flags:
@@ -158,7 +158,7 @@ def test_bad_then_good_through_fake(fake, gateway):
 
 
 def test_timeout_during_retry_kills_and_504(fake, gateway, monkeypatch):
-    monkeypatch.setattr(gw, "MIN_RETRY_SECONDS", 0.5)
+    monkeypatch.setattr(gw.turn, "MIN_RETRY_SECONDS", 0.5)  # owner module since step 15
     fake.script("{oops", {"result": FINAL, "sleep": 30})
     _srv, base = gateway({"--safe-mode"}, timeout=3.0)
     with pytest.raises(urllib.error.HTTPError) as ei:
@@ -241,7 +241,7 @@ def test_agent_loop_round_trip(fake, gateway, flags):
 
 @pytest.mark.skipif(os.environ.get("REX_LIVE_CLAUDE") != "1",
                     reason="live test: set REX_LIVE_CLAUDE=1 (uses the logged-in claude CLI, model haiku)")
-@pytest.mark.parametrize("use_schema", [True, False], ids=["json-schema", "plain-parser"])
+@pytest.mark.parametrize("use_schema", [False], ids=["plain-parser"])  # --json-schema: opt-in, known to lose calls
 def test_live_echo_round_trip(use_schema, monkeypatch):
     for key, value in _REAL_HOME.items():  # undo the conftest home isolation: the CLI needs its login
         monkeypatch.setenv(key, value)

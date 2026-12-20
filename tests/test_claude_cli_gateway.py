@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# LLM: claude-opus-5-5
+# LLM: claude-opus-5-5, claude-sonnet-5-5
 # Licensed under MIT License
 
 """Tests for scripts/claude_cli_gateway.py (claude subprocess mocked)."""
@@ -121,7 +121,7 @@ def test_default_model_used(server):
 
 
 def test_stream_sse_matches_rex_client(server):
-    from runtimelib.llm.client import ChatCompletionChunk, LiteLLMClient
+    from ai_runtime_rex.core.llm.client import ChatCompletionChunk, LiteLLMClient
 
     with _post(server, {"model": "haiku", "stream": True,
                         "messages": [{"role": "user", "content": "say ok"}]}) as r:
@@ -212,7 +212,7 @@ def test_run_claude_never_probes_help():
 ])
 def test_run_claude_errors(kwargs, status):
     with mock.patch.object(gw.subprocess, "Popen", fake_popen(**kwargs)), \
-            mock.patch.object(gw, "kill_tree"):
+            mock.patch.object(gw.process, "kill_tree"):
         with pytest.raises(gw.GatewayError) as ei:
             gw.run_claude("x", "haiku", "claude", 1)
     assert ei.value.status == status
@@ -228,7 +228,7 @@ def test_run_claude_start_failure():
 def test_timeout_kills_process_tree():
     with mock.patch.object(gw.subprocess, "Popen",
                            fake_popen(raises=subprocess.TimeoutExpired(cmd="claude", timeout=1))), \
-            mock.patch.object(gw, "kill_tree") as kill:
+            mock.patch.object(gw.process, "kill_tree") as kill:
         with pytest.raises(gw.GatewayError) as ei:
             gw.run_claude("x", "haiku", "claude", 1)
     assert ei.value.status == 504
@@ -237,7 +237,7 @@ def test_timeout_kills_process_tree():
 
 def test_rex_client_end_to_end(server):
     """rex's own LiteLLMClient (real kikolib HTTP backend) against the gateway."""
-    from runtimelib.llm.client import ChatMessage, LiteLLMClient
+    from ai_runtime_rex.core.llm.client import ChatMessage, LiteLLMClient
 
     client = LiteLLMClient(_url(server, ""), "dummy", "haiku", timeout=10)
     assert "haiku" in [m["id"] for m in client.list_models()]
@@ -362,7 +362,7 @@ def test_tempdir_removed_on_timeout():
 
     with mock.patch.object(gw.subprocess, "Popen",
                            fake_popen(raises=subprocess.TimeoutExpired("c", 1), on_start=on_start)), \
-            mock.patch.object(gw, "kill_tree"):
+            mock.patch.object(gw.process, "kill_tree"):
         with pytest.raises(gw.GatewayError):
             gw.run_claude("x", "haiku", "claude-test-bin2", 1)
     assert not Path(seen["cwd"]).exists()
@@ -625,3 +625,59 @@ def test_resolve_token_new_env_name_wins_and_old_name_falls_back():
     assert gw.resolve_token(None, None, both) == "new"
     assert gw.resolve_token(None, None, {"REX_GATEWAY_TOKEN": "old"}) == "old"
     assert gw.resolve_token(None, None, {}) is None
+
+
+@pytest.mark.parametrize("ctype", ["text/plain", None])
+def test_early_errors_still_reach_the_client_with_a_large_body(server, ctype):
+    """An error sent before the body is read (415, 401, 403) used to leave the body unread; on Windows the
+    close then resets the connection and the client sees no answer (flaky test_post_requires_json_content_type).
+    The server reads the body (bounded) and closes after the answer."""
+    hdrs = {"Host": "127.0.0.1"}
+    if ctype:
+        hdrs["Content-Type"] = ctype
+    big = b"x" * (2 * 1024 * 1024)
+    for _ in range(5):
+        status, data = _raw(server, "POST", "/v1/chat/completions", hdrs, big)
+        assert status == 415 and b"application/json" in data
+    status, _ = _raw(server, "POST", "/v1/chat/completions", {"Host": "evil.example"}, big)
+    assert status == 403
+    status, _ = _raw(server, "POST", "/v1/nope", {"Host": "127.0.0.1", "Content-Type": "application/json"}, big)
+    assert status == 404
+
+
+def test_401_with_a_large_body_reaches_the_client():
+    srv = gw.make_server(port=0, claude_bin="claude", token="s3cret", runner=lambda *a: {"text": "ok", "usage": {}})
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    try:
+        big = b"x" * (2 * 1024 * 1024)
+        for _ in range(3):
+            assert _raw(srv, "POST", "/v1/chat/completions", {"Host": "127.0.0.1", "Content-Type": "application/json"},
+                        big)[0] == 401
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_handler_has_a_read_timeout():
+    assert gw.GatewayHandler.timeout == 30
+
+
+def test_a_body_above_the_drain_limit_is_not_read_and_does_not_hang(server):
+    """Beyond ERROR_DRAIN_MAX an error closes without reading: the client gets the answer or a closed connection,
+    quickly, never a hang."""
+    import time
+    big = b"x" * (gw_server_module().ERROR_DRAIN_MAX + 1024 * 1024)
+    t0 = time.monotonic()
+    try:
+        status, _ = _raw(server, "POST", "/v1/chat/completions", {"Host": "127.0.0.1", "Content-Type": "text/plain"},
+                         big)
+        assert status == 415
+    except OSError:
+        pass
+    assert time.monotonic() - t0 < 10
+
+
+def gw_server_module():
+    import sys
+    return sys.modules[gw.GatewayHandler.__module__]

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# LLM: nvidia nemotron ultra
+# LLM: nvidia nemotron ultra, claude-sonnet-5-5
 # Licensed under MIT License
 
 """Tests for shared context across requests and model-aware auto-compaction."""
@@ -14,7 +14,7 @@ from unittest.mock import MagicMock
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from runtimelib.agent import (
+from ai_runtime_rex.core.agent import (
     compact_messages,
     compact_threshold,
     context_tokens,
@@ -22,9 +22,9 @@ from runtimelib.agent import (
     estimate_tokens,
     resolve_context_window,
 )
-from runtimelib.config import Config
-from runtimelib.llm import ChatMessage, ChatCompletionChunk, ToolCall
-from runtimelib.session import SessionManager
+from ai_runtime_rex.core.config import Config
+from ai_runtime_rex.core.llm import ChatMessage, ChatCompletionChunk, ToolCall
+from ai_runtime_rex.core.session import SessionManager
 
 
 class FakeLLM:
@@ -60,7 +60,7 @@ def test_threshold_follows_model_window():
     assert resolve_context_window("claude-sonnet-4-0") == 200_000
     assert compact_threshold(resolve_context_window("claude-sonnet-4-0")) == 180_000
     assert resolve_context_window("gemini-1.5-flash") == 1_000_000
-    assert compact_threshold(resolve_context_window("gemini-1.5-flash")) == 900_000
+    assert compact_threshold(resolve_context_window("gemini-1.5-flash")) == 400_000
 
 
 def test_model_name_hint_and_config_override():
@@ -69,7 +69,7 @@ def test_model_name_hint_and_config_override():
     assert resolve_context_window("claude-sonnet-4-0", _config(agent={"context_window": 32000})) == 32000
     cfg = _config(agent={"context_windows": {"custom-ctx": 500000}})
     assert resolve_context_window("custom-ctx", cfg) == 500000
-    assert resolve_context_window("unknown-model") == 32_000
+    assert resolve_context_window("unknown-model") == 200_000
 
 
 def test_estimate_tokens():

@@ -1,0 +1,13 @@
+{"transcript": 1, "argv": ["-m", "runtime", "--jsonl", "--local-tools"], "llm": [{"hang": "partial"}], "note": "stop during a streaming answer: the turn ends with final, bridge stays alive"}
+{"out": {"type": "ready", "model": "fake-model"}}
+{"in": {"type": "chat", "text": "go on"}}
+{"out": {"type": "token", "text": "partial"}}
+{"in": {"type": "stop"}}
+{"out": {"type": "final", "text": "[Interrupted by the user]"}}
+{"out": {"type": "usage", "turn": {"input_tokens": 0, "output_tokens": 0}, "session": {"input_tokens": 0, "output_tokens": 0}, "estimated": true}}
+{"out": {"type": "context", "used": 0, "limit": 200000, "percent": 0, "model": "fake-model", "source": "default", "guessed": true, "notice": "Context size of model fake-model is unknown (default 200k); set models.fake-model.context_window in the configuration."}}
+{"in": {"type": "bye"}}
+{"close": true}
+{"out": {"type": "bye"}}
+{"exit": 0}
+{"llm_requests": [{"model": "fake-model", "tools": ["fileops", "bash", "edit", "webfetch", "websearch", "git", "render_diagram", "load_skill", "read_skill_file"], "roles": ["system", "user"]}]}

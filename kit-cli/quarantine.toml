@@ -1,0 +1,530 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
+# AI models: claude-opus-5-5
+#
+# Quarantine list of the rex CLI kit (plan K1c): pre-existing rex tests the base gate does not run on a platform,
+# each with the real cause. KIT-OWNED; read by kit-cli/tools/quarantine.py (format and rules there).
+# Only a machine cause qualifies (a platform, a tool or service the machine lacks); a real failure is fixed in a
+# "BASE: fix <test file> - <cause>" commit instead. budgets.toml [base] pytest_skipped_max stays 0.
+# Ids are pytest node ids exactly as `pytest --collect-only -q` prints them (literal strings: backslashes as printed).
+#
+# Source of the linux/darwin entries: the skip markers in tests/ matched against the 8e0f532 Mint run (52 skipped:
+# 41 Windows-only, 3 live, 6 dev tools, 2 installed-wheel/native); all 52 are listed, derived from the source and
+# the Windows run below, NOT yet seen on Mint: the next Mint base-gate run must show "BASE:" with 55 deselected
+# (52 - the ignored cognitive_complexity module + the 4 "live" ones) and no SKIPPED line (K1c, next job).
+# The win32 entries come from a run on Opus's Windows 11 machine (Python 3.14, .venv-test) on 2026-12-11.
+
+# ---- Windows-only tests on Linux / macOS (41) --------------------------------------------------------------------
+[[test]]
+id = 'tests/test_allow_buffer.py::test_other_drive_and_unc_are_outside[Z:\\data]'
+reason = "Windows drive letters and UNC paths exist only on Windows (skipif os.name != nt)"
+platform = ["linux", "darwin"]
+lift_when = "never on this platform: the test runs on Windows"
+
+[[test]]
+id = 'tests/test_allow_buffer.py::test_other_drive_and_unc_are_outside[Z:data]'
+reason = "Windows drive letters and UNC paths exist only on Windows (skipif os.name != nt)"
+platform = ["linux", "darwin"]
+lift_when = "never on this platform: the test runs on Windows"
+
+[[test]]
+id = 'tests/test_allow_buffer.py::test_other_drive_and_unc_are_outside[\\\\server\\share\\x]'
+reason = "Windows drive letters and UNC paths exist only on Windows (skipif os.name != nt)"
+platform = ["linux", "darwin"]
+lift_when = "never on this platform: the test runs on Windows"
+
+[[test]]
+id = 'tests/test_allow_buffer.py::test_other_drive_and_unc_are_outside[//server/share/x]'
+reason = "Windows drive letters and UNC paths exist only on Windows (skipif os.name != nt)"
+platform = ["linux", "darwin"]
+lift_when = "never on this platform: the test runs on Windows"
+
+[[test]]
+id = 'tests/test_allow_buffer.py::test_other_drive_and_unc_are_outside[\\\\?\\Z:\\x]'
+reason = "Windows drive letters and UNC paths exist only on Windows (skipif os.name != nt)"
+platform = ["linux", "darwin"]
+lift_when = "never on this platform: the test runs on Windows"
+
+[[test]]
+id = 'tests/test_allow_buffer.py::test_case_insensitive_on_windows'
+reason = "needs a case-insensitive file system (skipif os.name != nt)"
+platform = ["linux", "darwin"]
+lift_when = "never on this platform: the test runs on Windows"
+
+[[test]]
+id = 'tests/test_bash_shells.py::test_live_cmd_slash_c_works_from_git_bash'
+reason = "Git Bash path conversion of cmd /c exists only on Windows (skipif not NT)"
+platform = ["linux", "darwin"]
+lift_when = "never on this platform: the test runs on Windows"
+
+[[test]]
+id = 'tests/test_bash_shells.py::test_live_cmd'
+reason = "cmd.exe exists only on Windows (skipif not NT)"
+platform = ["linux", "darwin"]
+lift_when = "never on this platform: the test runs on Windows"
+
+[[test]]
+id = 'tests/test_bash_shells.py::test_live_powershell'
+reason = "no PowerShell on the Linux machine (skipif find_powershell() is None)"
+platform = ["linux", "darwin"]
+lift_when = "pwsh is installed on the Linux gate machine and in CI"
+
+[[test]]
+id = 'tests/test_install_ai_rex.py::test_uninstall_cmd_handles_odd_paths[a (x86) b]'
+reason = "runs uninstall.cmd through cmd.exe, Windows only (skipif sys.platform != win32)"
+platform = ["linux", "darwin"]
+lift_when = "never on this platform: the test runs on Windows"
+
+[[test]]
+id = 'tests/test_install_ai_rex.py::test_uninstall_cmd_handles_odd_paths[a&b]'
+reason = "runs uninstall.cmd through cmd.exe, Windows only (skipif sys.platform != win32)"
+platform = ["linux", "darwin"]
+lift_when = "never on this platform: the test runs on Windows"
+
+[[test]]
+id = 'tests/test_install_ai_rex.py::test_uninstall_cmd_handles_odd_paths[100%PATH%x]'
+reason = "runs uninstall.cmd through cmd.exe, Windows only (skipif sys.platform != win32)"
+platform = ["linux", "darwin"]
+lift_when = "never on this platform: the test runs on Windows"
+
+[[test]]
+id = 'tests/test_install_ai_rex.py::test_uninstall_cmd_handles_odd_paths[x&echo INJECTED&rem x]'
+reason = "runs uninstall.cmd through cmd.exe, Windows only (skipif sys.platform != win32)"
+platform = ["linux", "darwin"]
+lift_when = "never on this platform: the test runs on Windows"
+
+[[test]]
+id = 'tests/test_install_ai_rex.py::test_uninstall_cmd_handles_odd_paths[c^d!e]'
+reason = "runs uninstall.cmd through cmd.exe, Windows only (skipif sys.platform != win32)"
+platform = ["linux", "darwin"]
+lift_when = "never on this platform: the test runs on Windows"
+
+[[test]]
+id = 'tests/test_install_ai_rex.py::test_uninstall_cmd_refuses_without_marker[plain]'
+reason = "runs uninstall.cmd through cmd.exe, Windows only (skipif sys.platform != win32)"
+platform = ["linux", "darwin"]
+lift_when = "never on this platform: the test runs on Windows"
+
+[[test]]
+id = 'tests/test_install_ai_rex.py::test_uninstall_cmd_refuses_without_marker[a (x86) b]'
+reason = "runs uninstall.cmd through cmd.exe, Windows only (skipif sys.platform != win32)"
+platform = ["linux", "darwin"]
+lift_when = "never on this platform: the test runs on Windows"
+
+[[test]]
+id = 'tests/test_install_ai_rex.py::test_uninstall_cmd_refuses_without_marker[a&b]'
+reason = "runs uninstall.cmd through cmd.exe, Windows only (skipif sys.platform != win32)"
+platform = ["linux", "darwin"]
+lift_when = "never on this platform: the test runs on Windows"
+
+[[test]]
+id = 'tests/test_install_ai_rex.py::test_install_records_shell_and_install_cmd_redoes_it'
+reason = "the installer records the shell on Windows only (skipif sys.platform != win32)"
+platform = ["linux", "darwin"]
+lift_when = "never on this platform: the test runs on Windows"
+
+[[test]]
+id = 'tests/test_install_rex.py::test_rex_on_path_from_cmd_and_powershell[rex --version-rex 0.4.0-cmd]'
+reason = "cmd and PowerShell name lookup is Windows only (skipif not WIN)"
+platform = ["linux", "darwin"]
+lift_when = "never on this platform: the test runs on Windows"
+
+[[test]]
+id = 'tests/test_install_rex.py::test_rex_on_path_from_cmd_and_powershell[rex --version-rex 0.4.0-powershell]'
+reason = "cmd and PowerShell name lookup is Windows only (skipif not WIN)"
+platform = ["linux", "darwin"]
+lift_when = "never on this platform: the test runs on Windows"
+
+[[test]]
+id = 'tests/test_install_rex.py::test_rex_on_path_from_cmd_and_powershell[rex help-rex doctor-cmd]'
+reason = "cmd and PowerShell name lookup is Windows only (skipif not WIN)"
+platform = ["linux", "darwin"]
+lift_when = "never on this platform: the test runs on Windows"
+
+[[test]]
+id = 'tests/test_install_rex.py::test_rex_on_path_from_cmd_and_powershell[rex help-rex doctor-powershell]'
+reason = "cmd and PowerShell name lookup is Windows only (skipif not WIN)"
+platform = ["linux", "darwin"]
+lift_when = "never on this platform: the test runs on Windows"
+
+[[test]]
+id = 'tests/test_install_rex.py::test_rex_on_path_from_cmd_and_powershell[rex doctor-modes:-cmd]'
+reason = "cmd and PowerShell name lookup is Windows only (skipif not WIN)"
+platform = ["linux", "darwin"]
+lift_when = "never on this platform: the test runs on Windows"
+
+[[test]]
+id = 'tests/test_install_rex.py::test_rex_on_path_from_cmd_and_powershell[rex doctor-modes:-powershell]'
+reason = "cmd and PowerShell name lookup is Windows only (skipif not WIN)"
+platform = ["linux", "darwin"]
+lift_when = "never on this platform: the test runs on Windows"
+
+[[test]]
+id = 'tests/test_install_rex.py::test_rex_on_path_from_cmd_and_powershell[rex rt --help-usage-cmd]'
+reason = "cmd and PowerShell name lookup is Windows only (skipif not WIN)"
+platform = ["linux", "darwin"]
+lift_when = "never on this platform: the test runs on Windows"
+
+[[test]]
+id = 'tests/test_install_rex.py::test_rex_on_path_from_cmd_and_powershell[rex rt --help-usage-powershell]'
+reason = "cmd and PowerShell name lookup is Windows only (skipif not WIN)"
+platform = ["linux", "darwin"]
+lift_when = "never on this platform: the test runs on Windows"
+
+[[test]]
+id = 'tests/test_install_rex.py::test_rex_rt_on_path_equals_ai_rex_on_path'
+reason = "cmd lookup is Windows only (skipif not WIN)"
+platform = ["linux", "darwin"]
+lift_when = "never on this platform: the test runs on Windows"
+
+[[test]]
+id = 'tests/test_install_rex.py::test_install_with_path_then_uninstall_cleans_up'
+reason = "the installer's --path step (registry PATH) runs on Windows only (pytest.skip if not WIN)"
+platform = ["linux", "darwin"]
+lift_when = "never on this platform: the test runs on Windows"
+
+[[test]]
+id = 'tests/test_install_rex.py::test_install_survives_a_failing_registry_write'
+reason = "the installer's --path step (registry PATH) runs on Windows only (pytest.skip if not WIN)"
+platform = ["linux", "darwin"]
+lift_when = "never on this platform: the test runs on Windows"
+
+[[test]]
+id = 'tests/test_local_safety.py::test_fileops_rejects_junction_escape'
+reason = "directory junctions exist only on Windows (skipif os.name != nt)"
+platform = ["linux", "darwin"]
+lift_when = "never on this platform: the test runs on Windows"
+
+[[test]]
+id = 'tests/test_local_safety.py::test_windows_bash_receives_command_unchanged[@pay2]'
+reason = "Git Bash command-line re-parsing is Windows only (skipif os.name != nt)"
+platform = ["linux", "darwin"]
+lift_when = "never on this platform: the test runs on Windows"
+
+[[test]]
+id = 'tests/test_local_safety.py::test_windows_bash_receives_command_unchanged["@pay2"]'
+reason = "Git Bash command-line re-parsing is Windows only (skipif os.name != nt)"
+platform = ["linux", "darwin"]
+lift_when = "never on this platform: the test runs on Windows"
+
+[[test]]
+id = 'tests/test_local_safety.py::test_windows_bash_receives_command_unchanged[a"b]'
+reason = "Git Bash command-line re-parsing is Windows only (skipif os.name != nt)"
+platform = ["linux", "darwin"]
+lift_when = "never on this platform: the test runs on Windows"
+
+[[test]]
+id = 'tests/test_local_safety.py::test_windows_bash_receives_command_unchanged[x\\y]'
+reason = "Git Bash command-line re-parsing is Windows only (skipif os.name != nt)"
+platform = ["linux", "darwin"]
+lift_when = "never on this platform: the test runs on Windows"
+
+[[test]]
+id = 'tests/test_local_safety.py::test_windows_bash_receives_command_unchanged[%PATH%]'
+reason = "Git Bash command-line re-parsing is Windows only (skipif os.name != nt)"
+platform = ["linux", "darwin"]
+lift_when = "never on this platform: the test runs on Windows"
+
+[[test]]
+id = 'tests/test_local_safety.py::test_windows_bash_receives_command_unchanged[!x]'
+reason = "Git Bash command-line re-parsing is Windows only (skipif os.name != nt)"
+platform = ["linux", "darwin"]
+lift_when = "never on this platform: the test runs on Windows"
+
+[[test]]
+id = 'tests/test_rex_rt.py::test_rex_rt_matches_ai_rex_from_powershell[help]'
+reason = "the PowerShell launcher check is for Windows (skipif not WIN or no PowerShell)"
+platform = ["linux", "darwin"]
+lift_when = "never on this platform: the test runs on Windows"
+
+[[test]]
+id = 'tests/test_rex_rt.py::test_rex_rt_matches_ai_rex_from_powershell[version]'
+reason = "the PowerShell launcher check is for Windows (skipif not WIN or no PowerShell)"
+platform = ["linux", "darwin"]
+lift_when = "never on this platform: the test runs on Windows"
+
+[[test]]
+id = 'tests/test_rex_rt.py::test_rex_rt_matches_ai_rex_from_powershell[bad-flag]'
+reason = "the PowerShell launcher check is for Windows (skipif not WIN or no PowerShell)"
+platform = ["linux", "darwin"]
+lift_when = "never on this platform: the test runs on Windows"
+
+[[test]]
+id = 'tests/test_rex_rt.py::test_typed_in_the_checkout_folder_finds_rex_cmd[cmd]'
+reason = "cmd name lookup is Windows only (skipif not WIN)"
+platform = ["linux", "darwin"]
+lift_when = "never on this platform: the test runs on Windows"
+
+[[test]]
+id = 'tests/test_rex_rt.py::test_typed_in_the_checkout_folder_finds_rex_cmd[powershell]'
+reason = "PowerShell name lookup is Windows only (skipif not WIN)"
+platform = ["linux", "darwin"]
+lift_when = "never on this platform: the test runs on Windows"
+
+# ---- live services (3 skipped + the 4 tests pyproject's addopts deselects as marker "live") -------------------
+[[test]]
+id = 'tests/test_claude_cli_gateway_e2e.py::test_live_echo_round_trip[plain-parser]'
+reason = "live test: needs a logged-in claude CLI (skipif REX_LIVE_CLAUDE != 1); the gate machine has none"
+platform = ["linux", "darwin", "win32"]
+lift_when = "never in the base gate: live tests run by hand with REX_LIVE_CLAUDE=1"
+
+[[test]]
+id = 'tests/test_claude_cli_gateway_relay.py::test_live_cli_session_has_no_tools'
+reason = "live test: needs a logged-in claude CLI (skipif REX_LIVE_CLAUDE != 1); the gate machine has none"
+platform = ["linux", "darwin", "win32"]
+lift_when = "never in the base gate: live tests run by hand with REX_LIVE_CLAUDE=1"
+
+[[test]]
+id = 'tests/test_diagram.py::test_real_merman'
+reason = "needs the merman binary (skipif MERMAN_HOME not set); the gate machine has none"
+platform = ["linux", "darwin", "win32"]
+lift_when = "merman (vendor binary) is provided to the gate machine and CI with MERMAN_HOME set"
+
+[[test]]
+id = 'tests/test_websearch.py::TestLiveSearch::test_brave_live'
+reason = "live web search over the network (marker live; pyproject addopts deselects it as well)"
+platform = ["linux", "darwin", "win32"]
+lift_when = "never in the base gate: network tests stay out of it"
+
+[[test]]
+id = 'tests/test_websearch.py::TestLiveSearch::test_bing_live'
+reason = "live web search over the network (marker live; pyproject addopts deselects it as well)"
+platform = ["linux", "darwin", "win32"]
+lift_when = "never in the base gate: network tests stay out of it"
+
+[[test]]
+id = 'tests/test_websearch.py::TestLiveSearch::test_ddg_live'
+reason = "live web search over the network (marker live; pyproject addopts deselects it as well)"
+platform = ["linux", "darwin", "win32"]
+lift_when = "never in the base gate: network tests stay out of it"
+
+[[test]]
+id = 'tests/test_websearch.py::TestLiveSearch::test_websearch_tool_live'
+reason = "live web search over the network (marker live; pyproject addopts deselects it as well)"
+platform = ["linux", "darwin", "win32"]
+lift_when = "never in the base gate: network tests stay out of it"
+
+# ---- dev tools the TESTING.md venv recipe does not install (6) --------------------------------------------------
+[[test]]
+id = 'tests/test_mypy_typed_modules.py::test_mypy_passes_with_strict_function_typing'
+reason = "mypy is not in the .venv-test recipe of TESTING.md (skipif find_spec(mypy) is None)"
+platform = ["linux", "darwin", "win32"]
+lift_when = "mypy is added to the .venv-test recipe (TESTING.md) and to CI"
+
+[[test]]
+id = 'tests/test_mypy_typed_modules.py::test_todo_list_names_only_modules_that_still_have_errors'
+reason = "mypy is not in the .venv-test recipe of TESTING.md (skipif find_spec(mypy) is None)"
+platform = ["linux", "darwin", "win32"]
+lift_when = "mypy is added to the .venv-test recipe (TESTING.md) and to CI"
+
+[[test]]
+id = 'tests/test_rexlib_typed_exports.py::test_every_promised_name_type_checks_from_the_top_level'
+reason = "mypy is not in the .venv-test recipe of TESTING.md (skipif find_spec(mypy) is None)"
+platform = ["linux", "darwin", "win32"]
+lift_when = "mypy is added to the .venv-test recipe (TESTING.md) and to CI"
+
+[[test]]
+id = 'tests/test_cognitive_complexity.py'
+reason = "cognitive_complexity is not installed: the module skips itself at import (importorskip), so it is ignored"
+platform = ["linux", "darwin", "win32"]
+lift_when = "cognitive_complexity is added to the .venv-test recipe (TESTING.md) and to CI"
+
+[[test]]
+id = 'tests/test_install_posix.py::test_shellcheck_when_available[install.sh]'
+reason = "shellcheck is not installed on the gate machine (pytest.skip when missing)"
+platform = ["linux", "darwin", "win32"]
+lift_when = "shellcheck is installed on the gate machine and in CI"
+
+[[test]]
+id = 'tests/test_install_posix.py::test_shellcheck_when_available[uninstall.sh]'
+reason = "shellcheck is not installed on the gate machine (pytest.skip when missing)"
+platform = ["linux", "darwin", "win32"]
+lift_when = "shellcheck is installed on the gate machine and in CI"
+
+# ---- installed-wheel run only (1 of 2; see the header) ----------------------------------------------------------
+[[test]]
+id = 'tests/test_rexlib_installed.py::test_rexlib_comes_from_site_packages'
+reason = "meant for the installed-wheel run only (skipif REXLIB_TEST_INSTALLED != 1)"
+platform = ["linux", "darwin", "win32"]
+lift_when = "never in the base gate: the installed-wheel run (REXLIB_TEST_INSTALLED=1) is separate"
+
+# ---- Windows (Opus's machine, run of 2026-12-11): POSIX-only, symlink privilege, packages not in the venv ----
+[[test]]
+id = 'tests/test_diagram.py::test_diagrams_dir_symlink_escape_rejected'
+reason = "needs the symlink privilege, which this Windows machine lacks (Developer Mode off; pytest.skip when symlinks fail)"
+platform = ["win32"]
+lift_when = "Developer Mode (or the symlink privilege) is on for the Windows gate machine"
+
+[[test]]
+id = 'tests/test_diagram.py::test_symlinked_target_rejected'
+reason = "needs the symlink privilege, which this Windows machine lacks (Developer Mode off; pytest.skip when symlinks fail)"
+platform = ["win32"]
+lift_when = "Developer Mode (or the symlink privilege) is on for the Windows gate machine"
+
+[[test]]
+id = 'tests/test_diagram.py::test_symlinked_diagrams_dir_inside_workspace_rejected'
+reason = "needs the symlink privilege, which this Windows machine lacks (Developer Mode off; pytest.skip when symlinks fail)"
+platform = ["win32"]
+lift_when = "Developer Mode (or the symlink privilege) is on for the Windows gate machine"
+
+[[test]]
+id = 'tests/test_guard_copyapply.py::test_final_symlink_is_refused'
+reason = "needs the symlink privilege, which this Windows machine lacks (Developer Mode off; pytest.skip when symlinks fail)"
+platform = ["win32"]
+lift_when = "Developer Mode (or the symlink privilege) is on for the Windows gate machine"
+
+[[test]]
+id = 'tests/test_guard_copyin.py::test_symlinked_git_dir_target_inside_workspace_is_left_out'
+reason = "needs the symlink privilege, which this Windows machine lacks (Developer Mode off; pytest.skip when symlinks fail)"
+platform = ["win32"]
+lift_when = "Developer Mode (or the symlink privilege) is on for the Windows gate machine"
+
+[[test]]
+id = 'tests/test_guard_safe_path.py::test_symlink_out_of_workspace_is_rejected'
+reason = "needs the symlink privilege, which this Windows machine lacks (Developer Mode off; pytest.skip when symlinks fail)"
+platform = ["win32"]
+lift_when = "Developer Mode (or the symlink privilege) is on for the Windows gate machine"
+
+[[test]]
+id = 'tests/test_guard_wsstate.py::test_symlinks_and_special_names_are_reported_with_their_kind'
+reason = "needs the symlink privilege, which this Windows machine lacks (Developer Mode off; pytest.skip when symlinks fail)"
+platform = ["win32"]
+lift_when = "Developer Mode (or the symlink privilege) is on for the Windows gate machine"
+
+[[test]]
+id = 'tests/test_install_posix.py::test_symlink_wrapper_is_unlinked_not_followed'
+reason = "needs the symlink privilege, which this Windows machine lacks (Developer Mode off; pytest.skip when symlinks fail)"
+platform = ["win32"]
+lift_when = "Developer Mode (or the symlink privilege) is on for the Windows gate machine"
+
+[[test]]
+id = 'tests/test_instructions.py::test_symlink_escape_refused'
+reason = "needs the symlink privilege, which this Windows machine lacks (Developer Mode off; pytest.skip when symlinks fail)"
+platform = ["win32"]
+lift_when = "Developer Mode (or the symlink privilege) is on for the Windows gate machine"
+
+[[test]]
+id = 'tests/test_local_safety.py::test_fileops_rejects_symlink_escape'
+reason = "needs the symlink privilege, which this Windows machine lacks (Developer Mode off; pytest.skip when symlinks fail)"
+platform = ["win32"]
+lift_when = "Developer Mode (or the symlink privilege) is on for the Windows gate machine"
+
+[[test]]
+id = 'tests/test_skills.py::test_symlink_escape_rejected'
+reason = "needs the symlink privilege, which this Windows machine lacks (Developer Mode off; pytest.skip when symlinks fail)"
+platform = ["win32"]
+lift_when = "Developer Mode (or the symlink privilege) is on for the Windows gate machine"
+
+[[test]]
+id = 'tests/test_skills.py::test_folder_swapped_for_symlink_after_discovery_refused'
+reason = "needs the symlink privilege, which this Windows machine lacks (Developer Mode off; pytest.skip when symlinks fail)"
+platform = ["win32"]
+lift_when = "Developer Mode (or the symlink privilege) is on for the Windows gate machine"
+
+[[test]]
+id = 'tests/test_skills.py::test_project_skill_symlinked_outside_container_skipped'
+reason = "needs the symlink privilege, which this Windows machine lacks (Developer Mode off; pytest.skip when symlinks fail)"
+platform = ["win32"]
+lift_when = "Developer Mode (or the symlink privilege) is on for the Windows gate machine"
+
+[[test]]
+id = 'tests/test_diagram.py::test_fifo_target_rejected_without_hanging'
+reason = "POSIX-only feature (FIFOs, file mode bits, POSIX sh) that Windows does not have (skipif on the platform)"
+platform = ["win32"]
+lift_when = "never on this platform: the test runs on Linux and macOS"
+
+[[test]]
+id = 'tests/test_guard_copyapply.py::test_exec_bit_follows_the_container'
+reason = "POSIX-only feature (FIFOs, file mode bits, POSIX sh) that Windows does not have (skipif on the platform)"
+platform = ["win32"]
+lift_when = "never on this platform: the test runs on Linux and macOS"
+
+[[test]]
+id = 'tests/test_install_posix.py::test_folder_uninstall_sh_removes_the_wrapper'
+reason = "POSIX-only feature (FIFOs, file mode bits, POSIX sh) that Windows does not have (skipif on the platform)"
+platform = ["win32"]
+lift_when = "never on this platform: the test runs on Linux and macOS"
+
+[[test]]
+id = 'tests/test_install_rex.py::test_folder_uninstall_sh_removes_both_wrappers'
+reason = "POSIX-only feature (FIFOs, file mode bits, POSIX sh) that Windows does not have (skipif on the platform)"
+platform = ["win32"]
+lift_when = "never on this platform: the test runs on Linux and macOS"
+
+[[test]]
+id = 'tests/test_rexlib_container.py::test_a_fifo_never_blocks'
+reason = "POSIX-only feature (FIFOs, file mode bits, POSIX sh) that Windows does not have (skipif on the platform)"
+platform = ["win32"]
+lift_when = "never on this platform: the test runs on Linux and macOS"
+
+[[test]]
+id = 'tests/test_rexlib_gateway_audit.py::test_jsonl_file_is_created_owner_only'
+reason = "POSIX-only feature (FIFOs, file mode bits, POSIX sh) that Windows does not have (skipif on the platform)"
+platform = ["win32"]
+lift_when = "never on this platform: the test runs on Linux and macOS"
+
+[[test]]
+id = 'tests/test_rexlib_storage.py::test_new_files_are_owner_only'
+reason = "POSIX-only feature (FIFOs, file mode bits, POSIX sh) that Windows does not have (skipif on the platform)"
+platform = ["win32"]
+lift_when = "never on this platform: the test runs on Linux and macOS"
+
+[[test]]
+id = 'tests/test_session_store.py::test_sessions_dir_is_private'
+reason = "POSIX-only feature (FIFOs, file mode bits, POSIX sh) that Windows does not have (skipif on the platform)"
+platform = ["win32"]
+lift_when = "never on this platform: the test runs on Linux and macOS"
+
+[[test]]
+id = 'tests/test_shell_escape.py::test_run_shell_output_and_exit_code'
+reason = "POSIX-only feature (FIFOs, file mode bits, POSIX sh) that Windows does not have (skipif on the platform)"
+platform = ["win32"]
+lift_when = "never on this platform: the test runs on Linux and macOS"
+
+[[test]]
+id = 'tests/test_shell_escape.py::test_one_shot_cli_with_bin_bash_prefix'
+reason = "POSIX-only feature (FIFOs, file mode bits, POSIX sh) that Windows does not have (skipif on the platform)"
+platform = ["win32"]
+lift_when = "never on this platform: the test runs on Linux and macOS"
+
+[[test]]
+id = 'tests/test_cli.py::TestModelCompleter::test_model_completion_uses_cache'
+reason = "needs GNU readline or pyreadline3; neither is in the Windows .venv-test (TESTING.md recipe)"
+platform = ["win32"]
+lift_when = "pyreadline3 is added to the Windows .venv-test recipe (TESTING.md)"
+
+[[test]]
+id = 'tests/test_rex_skeleton.py::test_opens_and_quits_with_alt_x[100x30]'
+reason = "py_vision_free is not in the Windows .venv-test (importorskip; TESTING.md recipe has no py_vision_free)"
+platform = ["win32"]
+lift_when = "py_vision_free is added to the .venv-test recipe (TESTING.md) on Windows"
+
+[[test]]
+id = 'tests/test_rex_skeleton.py::test_opens_and_quits_with_alt_x[80x25]'
+reason = "py_vision_free is not in the Windows .venv-test (importorskip; TESTING.md recipe has no py_vision_free)"
+platform = ["win32"]
+lift_when = "py_vision_free is added to the .venv-test recipe (TESTING.md) on Windows"
+
+[[test]]
+id = 'tests/test_rex_skeleton.py::test_opens_and_quits_with_alt_x[linux]'
+reason = "py_vision_free is not in the Windows .venv-test (importorskip; TESTING.md recipe has no py_vision_free)"
+platform = ["win32"]
+lift_when = "py_vision_free is added to the .venv-test recipe (TESTING.md) on Windows"
+
+[[test]]
+id = 'tests/test_rex_skeleton.py::test_later_items_are_greyed_and_exit_is_not'
+reason = "py_vision_free is not in the Windows .venv-test (importorskip; TESTING.md recipe has no py_vision_free)"
+platform = ["win32"]
+lift_when = "py_vision_free is added to the .venv-test recipe (TESTING.md) on Windows"
+
+[[test]]
+id = 'tests/test_rex_sysinfo.py::test_tui_has_an_enabled_sysinfo_item_that_shows_the_rows'
+reason = "py_vision_free is not in the Windows .venv-test (importorskip; TESTING.md recipe has no py_vision_free)"
+platform = ["win32"]
+lift_when = "py_vision_free is added to the .venv-test recipe (TESTING.md) on Windows"
+# ---- native library (all platforms) -------------------------------------------------------------------------------
+[[test]]
+id = 'tests/test_native.py::TestNativeFallbackParity::test_python_only_regex_falls_back'
+reason = "the native library is not built on the gate machine (skipUnless native.NATIVE_AVAILABLE)"
+platform = ["linux", "darwin", "win32"]
+lift_when = "never in the base gate: the native build has its own runs (rust/ kit); the CLI kit builds no native code"

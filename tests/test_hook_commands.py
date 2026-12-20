@@ -16,7 +16,7 @@ import unittest
 from pathlib import Path
 import tempfile
 
-from runtimelib.hooks.commands import (
+from ai_runtime_rex.core.hooks.commands import (
     CommandHookRunner,
     HookCommand,
     parse_hooks,

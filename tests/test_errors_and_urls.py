@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# LLM: claude-sonnet-5-5
+# LLM: claude-sonnet-5-5, claude-opus-5-5
 # Licensed under MIT License
 
 """base_url /v1 normalisation, HTTP errors and empty answers are loud."""
@@ -10,9 +10,9 @@ from __future__ import annotations
 
 import pytest
 
-from runtimelib.agent import create_agent_loop
-from runtimelib.config import Config
-from runtimelib.llm.client import ChatCompletionChunk, ChatMessage, LiteLLMClient
+from ai_runtime_rex.core.agent import create_agent_loop
+from ai_runtime_rex.core.config import Config
+from ai_runtime_rex.core.llm.client import ChatCompletionChunk, ChatMessage, LiteLLMClient
 
 
 class _Resp:
@@ -101,7 +101,7 @@ def test_other_400_still_raises():
 
 
 def test_empty_answer_after_a_tool_step_is_not_an_error():
-    from runtimelib.llm import ToolCall
+    from ai_runtime_rex.core.llm import ToolCall
 
     loop = create_agent_loop(Config({"liteLLM": {"base_url": "http://d:4000", "api_key": "k", "model": "m"}}))
     n = {"i": 0}
@@ -120,4 +120,4 @@ def test_empty_answer_after_a_tool_step_is_not_an_error():
 
     loop.llm = Llm()
     assert loop.run("hi") == ""
-    assert n["i"] == 2
+    assert n["i"] == 4  # the first answer plus two "your reply was empty, continue" nudges, then a silent finish

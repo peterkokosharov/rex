@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
+# AI models: claude-opus-5-5
+#
+# Budgets for rexlib / lib-rex on the pinned kiko kernel (the rexlib phase, rust/STEPS.md R01-R09). KIT-OWNED
+# (rust/RULES.md N14): the implementer never edits this file; scripts read every limit from here; a script with its
+# own numeric limit is RED. Its sha256 is in rust/KIT.sha256, checked by rust/tools/check_kit.py in every gate.
+# Values moved unchanged from the kiko lib kit's [a]/[bench] sections (2026-12-05); step names renumbered.
+#
+# Each entry: target (what we aim for), red (the gate fails beyond it), better = "lower" or "higher",
+# how = how it is measured, step = the gate that enforces it. Units are in the key name.
+# "_delta" keys are relative to rust/docs/REXLIB-BASELINE.md (R01): value = measured - baseline; "_ratio" keys:
+# value = kernel / baseline.
+
+[a]   # rexlib / lib-rex with the kernel installed
+import_delta_ms = { target = 5, red = 15, better = "lower", how = "python3 -X importtime -c 'import rexlib' cumulative us / 1000, minus baseline", step = "R07" }
+runtime_idle_rss_delta_kb = { target = 4_096, red = 6_144, better = "lower", how = "lib-rex Runtime idle VmRSS minus baseline", step = "R07" }
+cpu_per_1000_chunks_ratio = { target = 0.5, red = 0.8, better = "lower", how = "resource.getrusage user+sys for a 1000-chunk stream, kernel / baseline; above red the HTTP/streaming port is DROPPED", step = "R01" }
+fs_speedup_x = { target = 3.0, red = 2.0, better = "higher", how = "grep+glob on the generated 50,000-file tree, min(fallback time, optimised stdlib time: os.scandir + mmap/bytes.find) / native time; below red R05 is DROPPED", step = "R01" }
+soak_rss_growth_kb = { target = 2_048, red = 4_096, better = "lower", how = "1000 streamed turns, VmRSS after 1000 minus after 100", step = "R07" }
+
+[bench]   # stability of measurements (R01, R07)
+max_spread_pct = { target = 10, red = 20, better = "lower", how = "two runs of each BENCH line: |a-b| / min(a,b) * 100", step = "R01" }
+
+[native]   # the rex-owned crate rex-fs (rust/native/, R05, only if fs = GO)
+so_bytes = { target = 500_000, red = 1_000_000, better = "lower", how = "stat -c %s of the stripped release librex_fs.so, x86_64", step = "R05" }
+allowed_crates = []   # std only; a crate needs a question file and a reviewer "KIT:" commit adding it here
+
+[base]
+pytest_skipped_max = 0   # plain "N skipped" allowed in the base gate's run of the pre-existing rexlib tests
+
+[runs]
+flake_repeats = 3          # the final gates (R07, R09) run every gate script this many times (N13)
+soak_turns = 1000
+bench_files = 50_000
+bench_chunks = 1000
+
+[skips]
+# Allowed "SKIPPED:" lines per step (N15). Exact text after "SKIPPED: ". Empty = no skip allowed.
+# Only the reviewer adds entries, in a "KIT:" commit, after a question file asked for it.
+R01 = []
+R02 = []
+R03 = []
+R04 = []
+R05 = []
+R06 = []
+R07 = []
+R08 = []
+R09 = []

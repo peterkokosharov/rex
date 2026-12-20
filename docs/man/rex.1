@@ -1,0 +1,149 @@
+.\" SPDX-License-Identifier: MIT
+.\" Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
+.\" AI models: claude-sonnet-5-5
+.\" Status texts must equal ai_runtime_rex/cli/launch.py STATUS (tests/test_help_docs.py checks it).
+.TH REX 1 "2026-12-13" "ai-rex 0.4.0" "ai-rex manual"
+.SH NAME
+rex \- one command for every ai-rex mode
+.SH SYNOPSIS
+.B rex
+[\fBhelp\fR [\fIMODE\fR]]
+.br
+.B rex rt
+[\fIARGS\fR]
+.br
+.B rex
+.RB { cli | auto | wizard | ui | web | doctor }
+.br
+.B rex mcp-server
+[\fB\-\-port\fR \fIN\fR] [\fB\-\-stdio\fR]
+.br
+.B rex llmproxy
+[\fB\-\-port\fR \fIN\fR] [\fB\-\-host\fR \fIHOST\fR]
+.br
+.B rex auto
+[\fB\-\-quick\fR] [\fB\-\-all\fR] [\fB\-\-json\fR] [\fB\-\-dry\-run\fR] [\fB\-\-section\fR \fINAME\fR]
+.br
+.B rex sysinfo
+[\fB\-\-json\fR] [\fB\-\-dry\-run\fR]
+.br
+.B rex \-\-version
+.SH DESCRIPTION
+.B rex
+is the front door of ai-rex, a coding agent for any OpenAI-compatible endpoint (kiko, LiteLLM, a provider).
+Each mode is a word after
+.BR rex .
+Not every mode is built yet; the list below gives the honest status of each one.
+.B rex
+without arguments is the same as
+.BR "rex help" .
+.SH MODES
+.TP
+.B rex rt
+the ai-rex engine. Status: works. Without arguments it is the interactive prompt (/help /tools /cost /model /quit);
+with arguments it is exactly "ai-rex ARGS". The prompt label is "ai-rex>" when an external kiko is running, else "rex>". "rex rt \-\-help" lists the engine flags.
+.TP
+.B rex cli
+the terminal UI (needs a real terminal and py-vision-free). Status: works: chat; menus partly not implemented yet.
+.TP
+.B rex auto (autodiscovery)
+finds the tools on this machine (Java, Python, Maven, Gradle, Sonar, IDEs, databases), containers and WSL, your language and
+terminal, and the AI backend (/health only), prints what is there and what is missing and saves it to the inventory in the state folder
+(\fB\-\-dry\-run\fR: only print). Search order: ~/tools first, then the environment homes, PATH, the registry and the usual folders.
+\fBrex autodiscovery\fR is the same command. Status: works: P0 tools (--all adds P1); saves to the inventory.
+.TP
+.B rex wizard
+allow or deny rex's tools and install plug-ins through the plug-in host. Status: not implemented yet.
+.TP
+.B rex ui
+the desktop window. Status: not implemented yet.
+.TP
+.B rex web
+the browser UI. Status: works: the browser UI on 127.0.0.1 (rex web --help).
+.TP
+.B rex llmproxy
+serve the models rex is configured for as an OpenAI-compatible endpoint on http://127.0.0.1:PORT/v1, so another rex, goose,
+opencode or a script can use rex as a provider. Status: not implemented yet.
+.TP
+.B rex mcp-server
+serve the tools rex has to any MCP client (Claude Code, goose, another rex) over stdio or on --port. Status: not implemented yet.
+.TP
+.B rex doctor
+which modes work on this machine and why (terminal, display, toolkit, rex.config, backend). Status: works.
+.TP
+.B rex sysinfo
+quick check of this machine, one engine with rex auto at quick depth: where this rex runs (OS, host application, container, channel;
+each value with its source), then the tools, containers, language and terminal the inventory knows, re-checked cheaply; updates the
+inventory and says "run rex auto" when there is no full scan or it is old.
+.B \-\-json
+for tools. Status: works: quick check, updates the inventory.
+.TP
+.B rex help
+this overview;
+.B rex help \fIMODE\fR
+(or
+.BI "rex " MODE " \-\-help" )
+gives one paragraph, the options and the status of one mode. Status: works.
+.PP
+Modes that are not built print "rex MODE: not implemented yet (planned: ...)" on standard error and exit with 2.
+.SH FILES
+.TP
+.I <install folder>/rex.config
+Settings (INI format; sections backend, tools, permissions, agent and ui; ui keys: language, theme, hide_unbuilt, about_extra, the same for
+every front-end). Created from rex.config.example by the installer and never overwritten. Read from
+.BR \-\-config " PATH, else " AI_REX_CONFIG ", else this file."
+.TP
+.I <install folder>/state/
+History, sessions, saved permission rules and the allow buffer of a portable install; moved by
+.BR AI_REX_STATE_DIR .
+.TP
+.I <install folder>/state/inventory.db
+The inventory written by rex auto and rex sysinfo (never inside a repository).
+.TP
+.I <install folder>/share/man/man1/rex.1
+This page. The Linux/macOS installer also copies it to share/man/man1 next to the bin folder
+(~/.local/share/man/man1), where man(1) finds it.
+.SH ENVIRONMENT
+.TP
+.B KIKO_API_KEY
+name of the variable that holds the key for the kiko backend (the value is never written to a file).
+.TP
+.B AI_REX_*
+override rex.config: for example AI_REX_BASE_URL, AI_REX_API_KEY, AI_REX_MODEL, AI_REX_BACKEND, AI_REX_CONFIG,
+AI_REX_STATE_DIR, AI_REX_PROFILE, AI_REX_PERMISSIONS_FILE. A command-line flag beats the variable, the variable beats
+rex.config. See docs/AI-REX.md for the full list.
+.SH EXIT STATUS
+.TP
+.B 0
+success.
+.TP
+.B 2
+usage error, or a mode that is not implemented yet.
+.TP
+.B 3
+rex cli: py-vision-free is missing.
+.PP
+rex rt ARGS returns the exit code of ai-rex.
+.SH EXAMPLES
+.nf
+rex help cli          # what the terminal UI is and its status
+rex rt                # the prompt
+rex rt \-i "hello"    # one question, like: ai-rex \-i hello
+rex doctor            # which modes work here
+rex sysinfo \-\-json   # machine-readable
+.fi
+.SH SECURITY
+Planned for
+.B rex llmproxy
+and
+.BR "rex mcp\-server" :
+by default they listen on 127.0.0.1 and require a token, created on first start in the state/ folder (user-only
+permissions) and printed only by
+.BR \-\-show\-token .
+.B \-\-no\-auth
+is accepted only with a loopback address. A network address (\-\-host 0.0.0.0) always requires the token, sent as
+"Authorization: Bearer TOKEN"; rex has no TLS, so use an SSH tunnel or a TLS reverse proxy. mcp\-server offers read\-only
+file tools unless \-\-allow\-network, \-\-allow\-write or \-\-allow\-shell is given; write and shell are refused on a
+network address. Anyone with the token can use your keys (llmproxy) or your files (mcp\-server); it is not encrypted on the wire.
+.SH SEE ALSO
+ai-rex(1), docs/AI-REX.md, docs/WINDOWS.md, README.md in the ai-rex folder.

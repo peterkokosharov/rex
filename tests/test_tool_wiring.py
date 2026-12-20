@@ -15,12 +15,23 @@ import unittest
 from contextlib import redirect_stderr
 from pathlib import Path
 
-from runtimelib.agent.gate import PermissionRequest
-from runtimelib.agent.loop import AgentLoop
-from runtimelib.config import Config
-from runtimelib.llm import ToolCall
-from runtimelib.permissions.rules import classify
-from runtimelib.tools.mcp_tool import mcp_tool_name
+from ai_runtime_rex.core.agent.gate import PermissionRequest
+from ai_runtime_rex.core.agent.loop import AgentLoop
+from ai_runtime_rex.core.config import Config
+from ai_runtime_rex.core.llm import ToolCall
+from ai_runtime_rex.core.permissions.rules import classify
+from ai_runtime_rex.core.tools.mcp_tool import mcp_tool_name
+
+
+def _tool_msg(text):
+    """Plain-text tool message -> {"success", "result", "error"} (the loop's "[result of ...]" header line first,
+    failures then start with "ERROR: ")."""
+    if text.startswith("[result of "):
+        text = text.split("\n", 1)[1] if "\n" in text else ""
+    if text.startswith("ERROR: "):
+        return {"success": False, "result": None, "error": text[len("ERROR: "):]}
+    return {"success": True, "result": text, "error": None}
+
 
 FIXTURE = str(Path(__file__).parent / "fixtures" / "mcp_echo_server.py")
 BASE = {"liteLLM": {"base_url": "http://x", "api_key": "k", "model": "m"}}
@@ -54,7 +65,7 @@ def make_loop(extra=None, asker=None):
 def call(loop, name, args):
     tc = ToolCall(id="c1", type="function", function={"name": name, "arguments": json.dumps(args)})
     loop._execute_tool_calls([tc])
-    return json.loads(loop.state.messages[-1].content)
+    return _tool_msg(loop.state.messages[-1].content)
 
 
 class DefaultTools(unittest.TestCase):
@@ -104,7 +115,7 @@ class McpWiring(unittest.TestCase):
     def test_double_underscore_server_and_duplicate_tool_names_skipped(self):
         from types import SimpleNamespace
         from unittest import mock
-        from runtimelib.tools import mcp_tool
+        from ai_runtime_rex.core.tools import mcp_tool
 
         listed = [SimpleNamespace(name=n, description="", input_schema={}) for n in ("a.b", "a_b", "c")]
 
@@ -123,7 +134,7 @@ class McpWiring(unittest.TestCase):
 
         servers = {"bad__name": {"command": ["x"]}, "bad..dots": {"command": ["x"]}, "ok": {"command": ["x"]}}
         err = io.StringIO()
-        with mock.patch.object(mcp_tool, "MCPClientManager", FakeManager), redirect_stderr(err):
+        with mock.patch.object(mcp_tool, "McpClientManager", FakeManager), redirect_stderr(err):
             tools, manager = mcp_tool.load_mcp_tools(Config({"mcp": {"servers": servers}}))
         self.assertEqual(manager.added, ["ok"])
         self.assertEqual([t.name for t in tools], ["mcp__ok__a_b", "mcp__ok__c"])

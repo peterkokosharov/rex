@@ -10,8 +10,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
-from runtimelib.tools import webfetch as wf
-from runtimelib.tools.webfetch import WebFetchError, WebFetchTool, html_to_text
+from ai_runtime_rex.core.tools import webfetch as wf
+from ai_runtime_rex.core.tools.webfetch import WebFetchError, WebFetchTool, html_to_text
 
 HTML = (b"<html><head><title>T</title><style>p{color:red}</style><script>var x=1;</script></head>"
         b"<body><h1>Head</h1><p>Hello <a href='/next'>world</a></p><script>evil()</script></body></html>")
@@ -104,8 +104,8 @@ def test_redirect_followed_and_loop_refused(server, tool):
 
 
 def _gate(perms):
-    from runtimelib.agent.gate import PermissionGate
-    from runtimelib.permissions.rules import PermissionRules
+    from ai_runtime_rex.core.agent.gate import PermissionGate
+    from ai_runtime_rex.core.permissions.rules import PermissionRules
     return PermissionGate(PermissionRules(perms, ".", persist=False), mode="guard")
 
 
@@ -147,8 +147,8 @@ def test_same_host_redirect_never_follows_explicit_ask_rule():
 
 
 def test_loop_wires_redirect_check():
-    from runtimelib.agent.loop import AgentLoop
-    from runtimelib.config import Config
+    from ai_runtime_rex.core.agent.loop import AgentLoop
+    from ai_runtime_rex.core.config import Config
 
     class _S:
         session_id = "s"

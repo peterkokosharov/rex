@@ -1,0 +1,55 @@
+<!doctype html>
+<!-- rex web - the browser front-end of rex. Copyright (c) 2026 Peter Kokosharov. SPDX-License-Identifier: MIT -->
+<!-- AI models: claude-sonnet-5-5 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>rex web</title>
+<link rel="icon" href="/static/rex-web.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+  <img class="logo" src="/static/rex-web.svg" alt="" width="28" height="28">
+  <strong>rex web</strong>
+  <label><span data-s="endpoint">Endpoint</span> <input id="endpoint" type="url" size="24" spellcheck="false"></label>
+  <label><span data-s="model">Model</span> <select id="model"><option value="" data-s="modelOther">other...</option></select></label>
+  <input id="modelcustom" size="16" spellcheck="false" hidden aria-label="Model" data-sp="modelCustomPlaceholder" placeholder="model id">
+  <button id="getmodels" type="button" data-s="models">Models</button>
+  <label class="wide"><span data-s="workspace">Workspace</span> <input id="workspace" size="30" spellcheck="false"></label>
+  <button id="start" type="button" data-s="start">Start</button>
+  <span class="grow"></span>
+  <button id="waiting" type="button" class="waiting" hidden></button>
+  <span id="dot" class="dot off" title=""></span>
+  <span id="status" class="meta"></span>
+  <span id="ctx" class="ctx" hidden></span>
+  <select id="lang" aria-label="Language">
+    <option value="en">EN</option><option value="bg">BG</option><option value="de">DE</option>
+    <option value="fr">FR</option><option value="ru">RU</option><option value="zh">ZH</option>
+  </select>
+</header>
+<div id="skipbanner" class="skipbanner" role="alert" hidden>permissions OFF: commands and writes run without asking (web.skip_permissions)</div>
+<main id="log" aria-live="polite"></main>
+<section id="pane" hidden>
+  <div class="panehead"><span data-s="paneTitle">Tools</span> <button id="paneclear" type="button" data-s="clear">Clear</button></div>
+  <pre id="panelog"></pre>
+</section>
+<footer>
+  <button id="plus" type="button" class="plus" aria-pressed="false" data-st="paneToggle" title="Tools">+</button>
+  <div class="composer">
+    <textarea id="input" rows="3" data-sp="placeholder" placeholder="Message"></textarea>
+    <button id="send" type="button" class="go" aria-label="Send" title="Send">
+      <svg class="i-send" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 19V6M6 11l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <svg class="i-stop" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></svg>
+    </button>
+  </div>
+  <div class="buttons">
+    <button id="reset" type="button" data-s="reset">Reset</button>
+  </div>
+</footer>
+<div id="keys" class="keys meta" data-s="keys">Alt-S Send  Alt-T Stop  Alt-R Reset</div>
+<script type="module" src="/static/app.js"></script>
+</body>
+</html>

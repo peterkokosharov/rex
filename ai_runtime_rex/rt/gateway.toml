@@ -1,0 +1,21 @@
+# The built-in gateway file of "rex rt" (rexlib.gateway TOML): every model through kiko on 127.0.0.1:4000.
+# Author: Peter Kokosharov <peter.kokosharov@gmail.com>
+# AI models: claude-opus-5-5
+#
+# Used when neither AI_REX_GATEWAY=PATH nor <install folder>/gateway.toml exists. Copy it there to change it.
+# Keys are never written here: a model entry names the VARIABLE that holds its key (key_env); kiko needs none.
+# The first class is the start target; /model NAME switches to a class or a model id.
+
+[models.sonnet]
+preset = "kiko"
+
+[models.haiku]
+preset = "kiko"
+
+[models.opus]
+preset = "kiko"
+
+[classes]
+main = ["sonnet", "haiku"]
+small = ["haiku"]
+large = ["opus", "sonnet"]

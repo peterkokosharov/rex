@@ -17,19 +17,18 @@ services:
           cpus: "2.0"
           memory: "4G"
           pids: 100
-    # Read-only rootfs, workspace is RW
+    # Read-only rootfs. This service is for BUILDING the image (docker compose build guard). rex itself starts the
+    # guard with copy volumes, never with this live bind mount (copy mode, 0.4.0); do not run this service on a
+    # repository you care about: the mount below hands the container your .git.
     read_only: true
     tmpfs:
       - /tmp
       - /var/tmp
     volumes:
       - .:/workspace:rw
-      - ~/.config/ai-rex:/home/guarduser/.config/ai-rex:ro
-      - ~/.kiko:/home/guarduser/.kiko:ro
     environment:
       - GUARD_WORKSPACE=/workspace
       - GUARD_ALLOWED_DOMAINS=api.openai.com,api.anthropic.com,localhost
-      - KIKO_DB_PATH=/home/guarduser/.kiko/kiko.db
     # Security options
     security_opt:
       - no-new-privileges:true

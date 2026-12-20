@@ -1,0 +1,20 @@
+{"transcript": 1, "argv": ["-m", "runtime", "--jsonl", "--local-tools"], "llm": [], "note": "error paths: a line that is not JSON, JSON that is not an object, an unknown type, an empty chat (error and final), an unknown command and an empty model name"}
+{"out": {"type": "ready", "model": "fake-model"}}
+{"in_raw": "this is not json"}
+{"out": {"type": "error", "message": "Expecting value: line 1 column 1 (char 0)"}}
+{"in_raw": "[1, 2]"}
+{"out": {"type": "error", "message": "expected a JSON object"}}
+{"in": {"type": "bogus"}}
+{"out": {"type": "error", "message": "unknown type: bogus"}}
+{"in": {"type": "chat", "text": ""}}
+{"out": {"type": "error", "message": "empty chat text"}}
+{"out": {"type": "final", "text": ""}}
+{"in": {"type": "command", "name": "nope"}}
+{"out": {"type": "error", "message": "unknown command: nope"}}
+{"in": {"type": "model", "model": ""}}
+{"out": {"type": "error", "message": "empty model name"}}
+{"in": {"type": "bye"}}
+{"close": true}
+{"out": {"type": "bye"}}
+{"exit": 0}
+{"llm_requests": []}

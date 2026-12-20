@@ -1,5 +1,5 @@
-date (UTC): 2026-11-25 09:15:47
-git commit: 7990882
+date (UTC): 2026-12-03 06:28:27
+git commit: e808f10
 os: Windows-11-10.0.26200-SP0 (python 3.14.7)
 
 suite: attribution headers
@@ -9,7 +9,7 @@ suite: attribution headers
 
 suite: python (pytest)
   command: python -m pytest -q
-  passed: 743  failed: 0  skipped: 37
+  passed: 3948  failed: 0  skipped: 30
   result: PASS
 
 suite: native C++ (test_native)

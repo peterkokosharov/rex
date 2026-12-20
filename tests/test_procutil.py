@@ -12,7 +12,7 @@ import os
 import stat
 from pathlib import Path
 
-from runtimelib import procutil
+from rexlib import proc as procutil
 
 
 def _plant(directory: Path, name: str) -> Path:
@@ -60,3 +60,11 @@ def test_environ_is_not_mutated(tmp_path, monkeypatch):
     monkeypatch.delenv("NoDefaultCurrentDirectoryInExePath", raising=False)
     procutil.safe_which("nothing-here")
     assert "NoDefaultCurrentDirectoryInExePath" not in os.environ
+
+
+def test_path_loaded_copy_equals_rexlib_proc():
+    """scripts/cgw/process.py loads core/procutil.py by file path (portable installs too): keep it byte-equal."""
+    root = Path(__file__).resolve().parent.parent
+    new = (root / "rexlib" / "rexlib" / "proc.py").read_bytes().replace(b"\r\n", b"\n")
+    old = (root / "ai_runtime_rex" / "core" / "procutil.py").read_bytes().replace(b"\r\n", b"\n")
+    assert old == new

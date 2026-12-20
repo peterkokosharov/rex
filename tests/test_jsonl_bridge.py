@@ -18,8 +18,8 @@ from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from runtimelib.cli import JsonlBridge
-from runtimelib.config import Config
+from ai_runtime_rex.core.cli import JsonlBridge
+from ai_runtime_rex.core.config import Config
 
 REPO_ROOT = Path(__file__).parent.parent
 
@@ -144,6 +144,7 @@ def test_loop_error_emits_error_and_keeps_bridge_alive():
         factory=broken,
     )
     assert {"type": "error", "message": "boom"} in events
+    assert [e["type"] for e in events if e["type"] in ("error", "final")] == ["error", "final"] * 2  # a failed chat still ends with final
     assert events[-1] == {"type": "bye"}
 
 
@@ -245,7 +246,7 @@ def test_cli_jsonl_mode_stdout_is_pure_json():
 
 
 def test_force_utf8_stdio_reconfigures_streams(monkeypatch):
-    from runtimelib.cli import force_utf8_stdio
+    from ai_runtime_rex.core.cli import force_utf8_stdio
 
     raw_out = io.BytesIO()
     raw_in = io.BytesIO("\u043f\u0440\u0438\u0432\u0435\u0442\n".encode("utf-8"))
@@ -263,7 +264,7 @@ def test_force_utf8_stdio_reconfigures_streams(monkeypatch):
 
 
 def test_force_utf8_stdio_ignores_plain_streams(monkeypatch):
-    from runtimelib.cli import force_utf8_stdio
+    from ai_runtime_rex.core.cli import force_utf8_stdio
 
     monkeypatch.setattr(sys, "stdout", io.StringIO())
     force_utf8_stdio()  # StringIO has no reconfigure: must not raise
@@ -274,8 +275,8 @@ def test_force_utf8_stdio_ignores_plain_streams(monkeypatch):
 import queue
 import threading
 
-from runtimelib.agent.gate import PermissionRequest, PermissionGate
-from runtimelib.permissions.rules import PermissionRules
+from ai_runtime_rex.core.agent.gate import PermissionRequest, PermissionGate
+from ai_runtime_rex.core.permissions.rules import PermissionRules
 
 
 class PipeStream:
@@ -365,6 +366,7 @@ def test_permission_round_trip_allow_once():
     assert permission == {
         "type": "permission", "id": "perm-1", "tool": "bash", "kind": "exec", "summary": "run ls",
         "detail": "ls -la", "args": {"command": "ls -la"}, "rule": None, "reason": "",
+        "remember": "", "remember_folder": "", "detail_format": "text",
     }
     assert bridge.loop.answer == "allow_once"
     assert {"type": "final", "text": "answer=allow_once"} in events
@@ -521,3 +523,28 @@ def test_terminal_asker_answers():
     assert asker("whatever").ask(request) == "deny"
     assert asker(EOFError()).ask(request) == "deny"
     assert asker(KeyboardInterrupt()).ask(request) == "deny"
+
+
+def test_python_p_module_jsonl_ready_and_bye_smoke():
+    """The exact launch used by ACP children and the front-ends: ``python -P -m runtime --jsonl``."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("RUNTIME_", "AI_REX_"))}
+    env["PYTHONPATH"] = str(REPO_ROOT)
+    env["AI_REX_LITELLM__BASE_URL"] = "http://dummy:4000"
+    env["AI_REX_LITELLM__API_KEY"] = "dummy"
+    result = subprocess.run(
+        [sys.executable, "-P", "-m", "runtime", "--jsonl", "--local-tools"],
+        cwd=REPO_ROOT, env=env, input='{"type":"bye"}\n', capture_output=True, text=True, timeout=30,
+    )
+    assert result.returncode == 0, result.stderr
+    events = [json.loads(line) for line in result.stdout.splitlines()]
+    assert events[0]["type"] == "ready" and "model" in events[0]
+    assert events[-1] == {"type": "bye"}
+
+
+def test_blank_and_non_object_lines():
+    # Characterisation (Sonar pass, before/after the _reader split): blank lines are skipped, a JSON value that is
+    # not an object and a broken line each give one error event, and the bridge keeps reading.
+    rc, events, _, _ = _run('\n   \n[1, 2]\n{not json\n{"type":"bye"}\n')
+    assert rc == 0
+    assert [e["type"] for e in events] == ["ready", "error", "error", "bye"]
+    assert events[1]["message"] == "expected a JSON object"

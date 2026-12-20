@@ -15,13 +15,24 @@ import textwrap
 import unittest
 from pathlib import Path
 
-from runtimelib.agent.gate import DenyAsker, PermissionGate, PermissionRequest
-from runtimelib.agent.loop import AgentLoop
-from runtimelib.config import Config
-from runtimelib.hooks.commands import CommandHookRunner, parse_hooks
-from runtimelib.llm import ToolCall
-from runtimelib.permissions.rules import PermissionRules
-from runtimelib.tools.base import Tool, ToolSchema
+from ai_runtime_rex.core.agent.gate import DenyAsker, PermissionGate, PermissionRequest
+from ai_runtime_rex.core.agent.loop import AgentLoop
+from ai_runtime_rex.core.config import Config
+from ai_runtime_rex.core.hooks.commands import CommandHookRunner, parse_hooks
+from ai_runtime_rex.core.llm import ToolCall
+from ai_runtime_rex.core.permissions.rules import PermissionRules
+from ai_runtime_rex.core.tools.base import Tool, ToolSchema
+
+
+def _tool_msg(text):
+    """Plain-text tool message -> {"success", "result", "error"} (the loop's "[result of ...]" header line first,
+    failures then start with "ERROR: ")."""
+    if text.startswith("[result of "):
+        text = text.split("\n", 1)[1] if "\n" in text else ""
+    if text.startswith("ERROR: "):
+        return {"success": False, "result": None, "error": text[len("ERROR: "):]}
+    return {"success": True, "result": text, "error": None}
+
 
 
 class FakeTool(Tool):
@@ -77,7 +88,7 @@ class ModeTable(GateBase):
     def test_modes(self):
         bash = {"command": "make"}
         read = {"operation": "read", "path": "a.txt"}
-        for mode, bash_ok in (("guard", True), ("sandbox", False), ("local", False)):
+        for mode, bash_ok in (("guard", False), ("sandbox", False), ("local", False)):  # step 14: bash always asks
             g = self.gate(mode)
             self.assertTrue(g.check("fileops", read).allowed, mode)
             self.assertEqual(g.check("bash", bash).allowed, bash_ok, mode)  # DenyAsker answers ask
@@ -90,7 +101,7 @@ class ModeTable(GateBase):
 
     def test_allow_rule_skips_ask_in_local(self):
         g = self.gate("local", perms={"allow": ["bash(make*)"]})
-        self.assertTrue(g.check("bash", {"command": "make all"}).allowed)
+        self.assertFalse(g.check("bash", {"command": "make all"}).allowed)  # step 14: no allow patterns for bash
 
 
 class Precedence(GateBase):
@@ -114,8 +125,15 @@ class Precedence(GateBase):
         asker = ScriptedAsker("deny")
         pre = [{"command": self.script("a.py", 'print(\'{"decision":"allow"}\')')}]
         g = self.gate("local", asker, pre=pre)
-        self.assertTrue(g.check("bash", {"command": "ls"}).allowed)
+        self.assertTrue(g.check("fileops", {"operation": "write", "path": "a", "content": "x"}).allowed)
         self.assertEqual(asker.requests, [])
+
+    def test_hook_allow_never_skips_the_bash_question(self):
+        asker = ScriptedAsker("deny")
+        pre = [{"command": self.script("b.py", 'print(\'{"decision":"allow"}\')')}]
+        g = self.gate("local", asker, pre=pre)
+        self.assertFalse(g.check("bash", {"command": "ls"}).allowed)
+        self.assertEqual(len(asker.requests), 1)
 
     def test_hook_ask_forces_ask_on_allowed_call(self):
         asker = ScriptedAsker("allow_once")
@@ -126,8 +144,9 @@ class Precedence(GateBase):
 
     def test_hook_crash_denies_unless_ignored(self):
         pre = [{"command": self.script("c.py", "import sys; sys.exit(1)")}]
-        self.assertFalse(self.gate("guard", pre=pre).check("bash", {"command": "ls"}).allowed)
-        self.assertTrue(self.gate("guard", pre=pre, on_error="ignore").check("bash", {"command": "ls"}).allowed)
+        read = {"operation": "read", "path": "a.txt"}
+        self.assertFalse(self.gate("guard", pre=pre).check("fileops", read).allowed)
+        self.assertTrue(self.gate("guard", pre=pre, on_error="ignore").check("fileops", read).allowed)
 
     def test_internal_args_stripped_for_hooks_and_asker(self):
         out = self.dir / "payload.json"
@@ -144,8 +163,9 @@ class Asking(GateBase):
     def test_allow_always_remembered(self):
         asker = ScriptedAsker("allow_always")
         g = self.gate("local", asker)
-        self.assertTrue(g.check("bash", {"command": "make"}).allowed)
-        self.assertTrue(g.check("bash", {"command": "make"}).allowed)
+        write = {"operation": "write", "path": "a.txt", "content": "x"}
+        self.assertTrue(g.check("fileops", write).allowed)
+        self.assertTrue(g.check("fileops", write).allowed)
         self.assertEqual(len(asker.requests), 1)
 
     def test_deny_answer_and_unknown_answer(self):
@@ -212,7 +232,7 @@ class LoopGate(GateBase):
         ended = []
         loop.on_tool_end = ended.append
         loop._execute_tool_calls([tc])
-        return ended[0], json.loads(loop.state.messages[-1].content)
+        return ended[0], _tool_msg(loop.state.messages[-1].content)
 
     def test_denied_call_never_executes(self):
         tool = FakeTool("bash")
@@ -223,9 +243,9 @@ class LoopGate(GateBase):
         self.assertFalse(msg["success"])
 
     def test_allowed_call_executes_with_internal_args(self):
-        tool = FakeTool("bash")
+        tool = FakeTool("fileops")
         loop = self.make_loop(tool, self.gate("guard"))
-        res, _ = self.run_call(loop, "bash", {"command": "ls"})
+        res, _ = self.run_call(loop, "fileops", {"operation": "read", "path": "a.txt"})
         self.assertTrue(res.success)
         self.assertEqual(tool.calls[0]["_role"], "CODER")
 
@@ -237,10 +257,10 @@ class LoopGate(GateBase):
         self.assertEqual(len(tool.calls), 1)
 
     def test_post_hook_note_appended(self):
-        tool = FakeTool("bash")
+        tool = FakeTool("fileops")
         post = [{"command": self.script("n.py", "print('formatted')")}]
         loop = self.make_loop(tool, self.gate("guard", post=post))
-        res, _ = self.run_call(loop, "bash", {"command": "ls"})
+        res, _ = self.run_call(loop, "fileops", {"operation": "read", "path": "a.txt"})
         self.assertEqual(res.result["hook_note"], "formatted")
         self.assertTrue(res.result["ok"])
 
@@ -283,7 +303,7 @@ class LoopGate(GateBase):
         self.assertFalse(t.is_alive())
 
     def test_stop_during_slow_pre_hook_cancels_allowed_call(self):
-        from runtimelib.agent.context import CANCELLED_RESULT
+        from ai_runtime_rex.core.agent.context import CANCELLED_RESULT
         tool = FakeTool("bash")
         pre, marker = self._slow_hook("allow")
         loop = self.make_loop(tool, self.gate("guard", pre=pre))
@@ -298,7 +318,7 @@ class LoopGate(GateBase):
 
     def test_stop_during_slow_pre_hook_denies_question_without_asking(self):
         import io
-        from runtimelib.cli.jsonl_bridge import JsonlBridge
+        from ai_runtime_rex.core.cli.jsonl_bridge import JsonlBridge
         tool = FakeTool("bash")
         pre, marker = self._slow_hook("ask")
         out = io.StringIO()
@@ -312,14 +332,15 @@ class LoopGate(GateBase):
 
     def test_mode_follows_local_toggle_on_live_loop(self):
         # /local on in the REPL flips the config key; the gate must follow at once.
-        tool = FakeTool("bash")
+        tool = FakeTool("fileops")
+        write = {"operation": "write", "path": "a.txt", "content": "x"}
         loop = self.make_loop(tool)
         self.assertEqual(loop.gate.mode, "guard")
-        res, _ = self.run_call(loop, "bash", {"command": "ls"})
+        res, _ = self.run_call(loop, "fileops", write)
         self.assertTrue(res.success)  # guard default: allow
         loop.config.set("cli.unsafe_local_tools", True)
         self.assertEqual(loop.gate.mode, "local")
-        res, _ = self.run_call(loop, "bash", {"command": "ls"})
+        res, _ = self.run_call(loop, "fileops", write)
         self.assertFalse(res.success)  # local: ask -> DenyAsker
         self.assertEqual(len(tool.calls), 1)
         loop.config.set("cli.unsafe_local_tools", False)

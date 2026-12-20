@@ -1,0 +1,210 @@
+# SPDX-License-Identifier: MIT
+
+# Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
+# AI models: nvidia nemotron ultra, claude-opus-5-5, claude-sonnet-5-5
+# Licensed under MIT License
+
+"""Configuration system using the engine's own yaml_lite and kikolib.dotenv."""
+
+from __future__ import annotations
+
+import os
+import re
+from pathlib import Path
+from typing import Any, Mapping, Optional
+
+from kikolib import dotenv
+
+from .. import yaml_lite
+
+from . import paths, sysconfig
+
+
+DEFAULT_CONFIG_PATH = paths.config_dir() / "config.yaml"
+DEFAULT_ENV_PATH = paths.config_dir() / ".env"
+
+
+class Config:
+    """Runtime configuration with YAML + env override."""
+
+    def __init__(self, data: dict[str, Any], yaml_data: Optional[dict[str, Any]] = None, sources: Any = ()) -> None:
+        # ``yaml_data``: what the YAML file alone said (set by ``load``); None = no yaml-only keys (fail closed).
+        # ``sources``: the config files actually loaded (config.yaml, .env), for the sandbox auto bash trust rule.
+        self._data, self._yaml_data, self.sources = data, yaml_data, tuple(sources)
+
+    @classmethod
+    def load(
+        cls,
+        config_path: Optional[Path] = None,
+        env_path: Optional[Path] = None,
+    ) -> "Config":
+        """Load config from YAML file and .env file."""
+        config_path = config_path or sysconfig.config_file()
+        env_path = env_path or sysconfig.env_file()
+
+        # Load .env first (lower priority)
+        env_data = {}
+        if env_path.exists():
+            env_data = dotenv.parse(env_path.read_text(encoding="utf-8-sig"))
+
+        # Load YAML config
+        yaml_data = yaml_lite.load_file(config_path) if config_path.exists() else {}
+        yaml_only = yaml_lite.load_file(config_path) if config_path.exists() else {}  # a second copy: overrides edit nested dicts
+
+        # Merge: .env overrides YAML
+        merged = {**yaml_data, **env_data}
+
+        # Apply env var overrides (highest priority)
+        merged = Config._apply_env_overrides(merged)
+
+        return cls(merged, yaml_only, [p for p in (config_path, env_path) if p.exists()])
+
+    @staticmethod
+    def _apply_env_overrides(data: dict[str, Any]) -> dict[str, Any]:
+        """Apply AI_REX_* (legacy RUNTIME_*) environment variable overrides."""
+        result = dict(data)
+
+        for config_key, value in paths.env_overrides():
+            parts = Config._parse_env_key(config_key)
+            Config._set_nested(result, parts, value)
+
+        return result
+
+    @staticmethod
+    def _parse_env_key(key: str) -> list[str]:
+        """Parse environment variable key into nested config parts.
+
+        Supports:
+        - Double underscore for nesting: LITELLM__BASE_URL -> ['liteLLM', 'base_url']
+        - Known prefixes with single underscore: LITELLM_BASE_URL -> ['liteLLM', 'base_url']
+        """
+        # Try double underscore first
+        if "__" in key:
+            parts = key.split("__")
+            # First part: map known prefixes
+            known_prefixes = {
+                "LITELLM": "liteLLM",
+                "DOCKER_GUARD": "docker_guard",
+            }
+            # Unknown sections are lowercased like the rest: AI_REX_AGENT__MAX_STEPS -> agent.max_steps
+            first = known_prefixes.get(parts[0], parts[0].lower())
+            # Rest of parts: lowercase to match YAML conventions
+            rest = [p.lower() for p in parts[1:]]
+            return [first] + rest
+
+        # Known prefixes that should preserve case
+        known_prefixes = {
+            "LITELLM": "liteLLM",
+            "DOCKER_GUARD": "docker_guard",
+        }
+
+        for prefix, mapped in known_prefixes.items():
+            if key.startswith(prefix + "_"):
+                rest = key[len(prefix) + 1:]
+                # Preserve rest as single key but lowercase to match YAML
+                return [mapped, rest.lower()]
+
+        # Fallback: all lowercase, split by underscore
+        return key.lower().split("_")
+
+    @staticmethod
+    def _set_nested(data: dict[str, Any], parts: list[str], value: str) -> None:
+        """Set nested dict value from parts."""
+        current = data
+        for part in parts[:-1]:
+            if part not in current:
+                current[part] = {}
+            current = current[part]
+        # Try to parse as JSON for complex types
+        try:
+            import json
+            current[parts[-1]] = json.loads(value)
+        except ValueError:
+            current[parts[-1]] = value
+
+    def get(self, key: str, default: Any = None, yaml: bool = False) -> Any:
+        """Get config value with dot notation; ``yaml=True``: from the YAML file only (no .env / AI_REX_*)."""
+        current = self._yaml_data if yaml else self._data
+        for part in key.split("."):
+            if isinstance(current, dict) and part in current:
+                current = current[part]
+            else:
+                return default
+        return current
+
+    def set(self, key: str, value: Any) -> None:
+        """Set config value with dot notation."""
+        parts = key.split(".")
+        current = self._data
+        for part in parts[:-1]:
+            if part not in current or not isinstance(current[part], dict):
+                current[part] = {}
+            current = current[part]
+        current[parts[-1]] = value
+
+    def __getitem__(self, key: str) -> Any:
+        return self.get(key)
+
+    def __contains__(self, key: str) -> bool:
+        return self.get(key) is not None
+
+    def to_dict(self) -> dict[str, Any]:
+        return dict(self._data)
+
+    def to_safe_dict(self) -> dict[str, Any]:
+        """Deep copy for display with secret values masked."""
+        return mask_secrets(self._data)
+
+    def save(self, path: Optional[Path] = None) -> None:
+        """YAML config is read-only (yaml_lite has no writer)."""
+        raise NotImplementedError("YAML config is read-only")
+
+
+# The secret-name rule and the URL masking live in rexlib.textmask (shared with rex web); the old
+# names stay importable from here.
+from rexlib.textmask import (  # noqa: E402,F401
+    MASK, SECRET_WORDS, _mask_all, _URL_USERINFO_RE, is_secret_key, mask_url_credentials)
+
+
+def mask_value(key: str, value: Any) -> Any:
+    """Mask ``value`` when ``key`` (dot path or leaf name) names a secret."""
+    leaf = str(key).rsplit(".", 1)[-1]
+    if is_secret_key(leaf):
+        return _mask_all(value)
+    if isinstance(value, (dict, list)):
+        return mask_secrets(value)
+    if isinstance(value, str):
+        return mask_url_credentials(value)
+    return value
+
+
+def mask_secrets(data: Any) -> Any:
+    """Return a deep copy of ``data`` with secret-looking values masked."""
+    if isinstance(data, dict):
+        return {k: mask_value(k, v) for k, v in data.items()}
+    if isinstance(data, list):
+        return [mask_secrets(v) for v in data]
+    if isinstance(data, str):
+        return mask_url_credentials(data)
+    return data
+
+
+def get_config() -> Config:
+    """Global config instance (lazy loaded).
+
+    Only entry points and lazy fallbacks may call this (CLI/ACP start-up, ``Rex()`` and ``create_client()`` when no
+    config is passed, the session and guard helpers). Library code takes a ``Config`` argument instead; full
+    removal is architecture step 10 (C8). Tests that need a fresh one call ``reset_config()``."""
+    global _config
+    if _config is None:
+        _config = Config.load()
+    return _config
+
+
+_config: Optional[Config] = None
+
+
+def reset_config() -> None:
+    """Drop the cached global config so the next ``get_config()`` loads it again (for tests)."""
+    global _config
+    _config = None

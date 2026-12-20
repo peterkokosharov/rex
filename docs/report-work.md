@@ -136,10 +136,10 @@ local_tools: true
 # Start gateway
 KIKO_PORT=4000 ai-rex --jsonl --model gemini-lite --unsafe-local-tools --config ~/.config/ai-rex/config.yaml &
 
-# Start Layka TUI
-layka
+# Start the C++ TUI front-end
+cpp-tui
 
-# In Layka:
+# In the C++ TUI:
 websearch Python asyncio tutorial
 websearch Python asyncio --engines brave,bing
 websearch "asyncio tutorial" --max_results 5

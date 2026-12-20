@@ -16,12 +16,12 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from runtimelib.skills import (
+from ai_runtime_rex.core.skills import (
     BUILTIN_DIR, FILE_SIZE_CAP, Skill, discover_skills, load_skill_folder, parse_frontmatter, read_skill_file,
     resolve_skill_file, skill_index,
 )
-from runtimelib.skills.cli import run_skills
-from runtimelib.tools.skills import LoadSkillTool, ReadSkillFileTool
+from ai_runtime_rex.core.skills.cli import run_skills
+from ai_runtime_rex.core.tools.skills import LoadSkillTool, ReadSkillFileTool
 
 
 def make_skill(root: Path, folder: str, name: str | None, desc: str | None, body: str = "Do the thing.\n") -> Path:
@@ -185,7 +185,7 @@ def test_cli_list_and_show(env, monkeypatch):
 
 
 def test_agent_prompt_has_index_only_when_skills_exist(env, monkeypatch):
-    from runtimelib.agent.loop import AgentLoop
+    from ai_runtime_rex.core.agent.loop import AgentLoop
     ws, home = env
     monkeypatch.chdir(ws)
     monkeypatch.setenv("HOME", str(home))
@@ -195,6 +195,8 @@ def test_agent_prompt_has_index_only_when_skills_exist(env, monkeypatch):
     loop = AgentLoop.__new__(AgentLoop)
     loop.config = cfg
     loop.tools = {}
+    from ai_runtime_rex.core.agent.instructions import Instructions
+    loop._instructions = Instructions()  # per-instance since step 7; built without __init__
     loop.read_tracker = None  # built without __init__; tools fall back to the default tracker
     loop.state = type("S", (), {"max_steps": 5})()
     loop._init_default_tools()

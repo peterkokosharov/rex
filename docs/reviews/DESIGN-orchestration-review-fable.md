@@ -123,7 +123,7 @@ asked again by the other.
 
 - `queued` state and the queue: at the cap return an error result, the model waits. Removes cancel-while-queued.
 - `lost` state, `waiting` for `task_wait`, the free `agent` label, `task_get`/`task_result` with a 50-line log,
-  `tasks` snapshot (only Lassie can reconnect; add when Lassie needs it), `tasks.max_tokens`, `pending` counter.
+  `tasks` snapshot (only the web front-end can reconnect; add when the web front-end needs it), `tasks.max_tokens`, `pending` counter.
 - `REX.spawn_subagent` reimplementation: deprecate, do not rebuild.
 
 ## Steps 0-7
@@ -149,7 +149,7 @@ Only question 2 is an owner question (risk he carries); widen it to "may `auto`/
 host without a question". Questions 1, 3, 4, 5 are technical and already answered by the design's own reasoning:
 decide them (read-only background, start in `ask`, cap from the gateway, depth 1) and report in one line.
 Missing owner questions (scope and priority): stop after step 3 and use it for a while before building
-background tasks (yes/no); which front-end gets the panel first (1 Layka, 2 Sisi, 3 Lassie).
+background tasks (yes/no); which front-end gets the panel first (1 the C++ TUI, 2 the Qt GUI, 3 the web front-end).
 
 ## What is good
 

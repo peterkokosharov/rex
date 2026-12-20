@@ -12,10 +12,10 @@ from pathlib import Path
 
 import pytest
 
-from runtimelib.mcp import (
-    MCPClient,
-    MCPClientManager,
-    MCPServerConfig,
+from rex_mcp import (
+    McpClient,
+    McpClientManager,
+    McpServerConfig,
     StdioTransport,
     tool_result_text,
 )
@@ -25,7 +25,7 @@ FIXTURE = str(Path(__file__).parent / "fixtures" / "mcp_echo_server.py")
 
 @pytest.fixture
 def client():
-    c = MCPClient(StdioTransport([sys.executable, FIXTURE]), timeout=10)
+    c = McpClient(StdioTransport([sys.executable, FIXTURE]), timeout=10)
     c.initialize()
     yield c
     c.close()
@@ -78,7 +78,7 @@ def test_stderr_spam_does_not_block(client):
 def test_env_merged_over_environ(monkeypatch):
     monkeypatch.setenv("MCP_TEST_BASE", "base")
     t = StdioTransport([sys.executable, FIXTURE], env={"MCP_TEST_EXTRA": "extra"})
-    c = MCPClient(t, timeout=10)
+    c = McpClient(t, timeout=10)
     c.initialize()
     try:
         assert call(c, "env", name="MCP_TEST_EXTRA")[0] == "extra"
@@ -89,7 +89,7 @@ def test_env_merged_over_environ(monkeypatch):
 
 
 def test_timeout_then_still_usable():
-    c = MCPClient(StdioTransport([sys.executable, FIXTURE]), timeout=0.5)
+    c = McpClient(StdioTransport([sys.executable, FIXTURE]), timeout=0.5)
     c.initialize()
     try:
         started = time.time()
@@ -141,8 +141,8 @@ def test_writes_lf_only_and_close_ends_server(tmp_path):
 
 
 def test_manager_connect_and_tools():
-    mgr = MCPClientManager()
-    mgr.add_server(MCPServerConfig(name="fx", command=[sys.executable], args=[FIXTURE]))
+    mgr = McpClientManager()
+    mgr.add_server(McpServerConfig(name="fx", command=[sys.executable], args=[FIXTURE]))
     c = mgr.connect("fx")
     try:
         assert mgr.connect("fx") is c
@@ -155,16 +155,16 @@ def test_manager_connect_and_tools():
 
 def test_manager_failed_start_reports_stderr(monkeypatch):
     monkeypatch.setenv("MCP_FIXTURE_FAIL_INIT", "1")
-    mgr = MCPClientManager()
-    mgr.add_server(MCPServerConfig(name="bad", command=[sys.executable, FIXTURE], init_timeout=5))
+    mgr = McpClientManager()
+    mgr.add_server(McpServerConfig(name="bad", command=[sys.executable, FIXTURE], init_timeout=5))
     with pytest.raises(RuntimeError, match="failed to start"):
         mgr.connect("bad")
     assert mgr.get_client("bad") is None
 
 
 def test_manager_rejects_non_stdio():
-    mgr = MCPClientManager()
-    mgr.add_server(MCPServerConfig(name="s", command=[], transport="sse", url="http://x"))
+    mgr = McpClientManager()
+    mgr.add_server(McpServerConfig(name="s", command=[], transport="sse", url="http://x"))
     with pytest.raises(NotImplementedError):
         mgr.connect("s")
 

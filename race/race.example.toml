@@ -1,0 +1,19 @@
+# Copy to race.toml and edit. Model names are exactly what `python3 race.py models` prints (kiko's list).
+[race]
+task = "tasks/ip-inventory.md"
+architect = "CHANGE-ME-architect-model"   # plans, reviews each step, final verdict
+executor  = "CHANGE-ME-executor-model"    # does the steps
+runtimes  = ["rex", "claude", "goose"]      # claude = Claude Code through kiko's Anthropic endpoint
+kiko_url  = "http://127.0.0.1:4000"         # all models come from kiko (OpenAI /v1 and Anthropic endpoints)
+time_cap_min = 180                          # plan + steps per run; at most call_cap_min (60) per call
+max_rejects = 2                             # rejected twice -> the step is marked gave_up
+# engine = "auto"                           # auto | docker | podman
+# image = "race-devbox:1"
+# proxy_bind = ""                           # advanced: where the host proxy listens (default: docker gateway)
+# proxy_host = ""                           # advanced: address of the host as seen from the box
+
+# More architect/executor pairs in the same go (the pair above is called "main"):
+# [[pair]]
+# name = "second"
+# architect = "CHANGE-ME"
+# executor = "CHANGE-ME"

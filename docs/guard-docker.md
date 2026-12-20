@@ -3,6 +3,65 @@
 rex itself runs on the host; only the tool-execution guard runs in a container (`guard/entrypoint.py`, image
 `ai-rex-guard:latest`). Tested layout: stock Linux (Linux Mint, Docker CE).
 
+## How the guard works: copy mode (the only mode)
+
+The container never sees your folder. At start rex copies the workspace (`git ls-files -co --exclude-standard`: tracked
+files and untracked files that are not ignored; without git, a walk that skips `node_modules`, `.venv`, `build`, ...)
+into a private engine volume `rex-copy-<pid>-<n>` and mounts only that at `/workspace`. `.git` is never copied.
+A second volume `rex-copy-<pid>-<n>-state` holds the sync manifest at `/var/lib/rex-copy`, outside `/workspace`.
+`docker_guard.mode = mount` (the old bind mount) was removed in 0.4.0: it is a config error that names the change.
+
+**Sync points.** After each agent turn (`docker_guard.sync = turn`, default; `manual` = only on request), before every
+rex `git` call, on `/sync` (`/sync --dry` lists the change set and writes nothing; `/sync` is also in the REPL banner
+and `/help`), and at the end of the session. At a sync rex asks the container for a change list, fetches those files
+as a tar, and checks every member on the host before it writes anything: no `.git` spelling (`.GIT`, `.git.`,
+`GIT~1`), no symlink or special file, no absolute or `..` path, no Windows reserved name or `:`, no path through a
+symlink or junction, nothing that escapes the workspace. Only regular files that pass are written (atomically).
+
+**Held files.** A file that a host action would run without you "running" it is held until you say yes, per file, with
+a diff, in a terminal: `.pre-commit-config.yaml`, `.husky/**`, `lefthook*`, `package.json`, `Makefile`, `*.mk`,
+`.envrc`, `.gitattributes`, `.gitmodules`, the `core.hooksPath` folder, `.vscode/**`, `.idea/**`, `.devcontainer/**`,
+and any file above `docker_guard.sync_max_file_bytes` (4 MiB). With no terminal (one-shot, bridge) nothing is
+approved. A held file stays only in the copy and is listed again at the next sync; its bytes are also saved under
+`<state>/copy-sessions/<pid>/held/` and the path is printed. A sync of more than `sync_max_bytes` (500 MiB) or more
+than `max(sync_max_deletes, 20 %)` deletions waits for one yes as a whole.
+
+**Conflicts.** A host file you changed since the last sync is never overwritten: the host file stays, the container
+version is saved under `<state>/copy-sessions/<pid>/conflicts/` and listed. (No `/sync take|keep` yet: copy it by hand.)
+
+**Clean-up.** The saved held and conflict copies of other, finished sessions are removed at the next start when older
+than `copy_keep_days` (7) or not among the newest `copy_keep_sessions` (10). Volumes of crashed sessions (a pid that
+is gone) are removed at start; the session's own volumes at its end.
+
+**Limits** (the start refuses, it never trims silently): `copy_max_files` 50000, `copy_max_bytes` 1 GiB,
+`copy_timeout` 120 s.
+
+**Timings** (Windows 11, podman machine, measured 2026-12-01 on small trees of 1 to 3 files): copy in plus first
+container start 4 to 5 s (the copy itself 2 to 3 s, mostly engine start-up), a sync with no change 0.01 s, a sync that
+lands 5 changed files 0.6 s. Trees of 1k and 10k files were not measured in this step; the design's targets are 15 s
+and 1 s.
+
+**git.** There is no repository in the container: `git status` there says "not a git repository". rex's own `git`
+tool runs on the host, after a sync, with the checked command lines (`add`, `commit`, `switch` included).
+
+**What is NOT protected.**
+
+- **Network.** With `docker_guard.network: true` (or a `network_mode` other than `none`) the container can send
+  anything it holds, including the copy of your source, to any host (`curl`, a script). `GUARD_ALLOWED_DOMAINS` limits
+  `net.fetch` only, not `bash`. Network off is the protection against exfiltration.
+- **Secrets in the copy.** Ignored files are not copied, so `.env` stays out only when it is in `.gitignore`. A
+  tracked or untracked-not-ignored `.env`, key or token file is copied and readable by the agent.
+- **Code you run yourself.** The agent writes code; running `pytest`, `npm test` or a script on the host is your act.
+  Copy mode closes the paths where a host action runs container-written code without your choosing (git hooks and
+  filters, hook managers, `.envrc`, IDE tasks), through the held list.
+- **Approval fatigue.** Every held file asks; answering "all" without reading defeats the list. Read the diff.
+- **Symlinks are skipped** in both directions (a symlink in the copy never reaches the host; one on the host is not copied).
+- **Rename by letter case** (`a.txt` to `A.txt`) on a case-insensitive host is refused, not applied.
+- Host to container: nothing you edit on the host after the start reaches the container (no push yet), and there is no
+  shadow git repository in it. Restart rex to take your edits into the copy.
+- A tool that bypasses the guard (`--local-tools`, `/local on`) works on the host directly: no copy, no checks.
+- Podman: tested on Windows with a podman machine; rootless Linux podman is untested.
+
 1. Build the image from the repository root:
 
    ```bash
@@ -11,21 +70,26 @@ rex itself runs on the host; only the tool-execution guard runs in a container (
 
    The tag must match `docker_guard.image` in the rex config (default `ai-rex-guard:latest`).
    `docker compose build guard` builds the same image.
+   If only an older tag exists (`rex-guard:latest`, or `runtime/guard:latest` from early checkouts), ai-rex uses
+   it and prints one line asking for the rebuild; `install.sh` reports which image it found.
 
 2. Your user must be allowed to talk to Docker: `sudo usermod -aG docker "$USER"`, then log out and in (or `newgrp docker`).
    Without it rex shows "permission denied while trying to connect to the docker API".
 
-3. uid: the container runs as uid/gid 1000 (`guarduser`) and writes into the bind-mounted workspace. If your uid is
-   not 1000 (`id -u`), files cannot be written. Either change `--user "1000:1000"` in `runtimelib/guard/__init__.py`
-   and `user:` in `docker-compose.yml` to your `id -u`:`id -g`, or give uid 1000 write access to the workspace.
+3. uid: the container runs as uid/gid 1000 (`guarduser`) and owns its two volumes; no host folder is mounted, so
+   your own uid does not matter.
 
-4. Network: `none` by default (`docker_guard.network_mode`). `GUARD_ALLOWED_DOMAINS` is only a policy inside the
-   guard; it needs a network mode other than `none` to have any effect.
+4. Network: `none` by default (`docker_guard.network_mode`). `docker_guard.network: true` drops the `--network` flag
+   so the container gets the engine's default networking. `GUARD_ALLOWED_DOMAINS` is only a policy inside the
+   guard and limits `net.fetch` only, NOT `bash`: with the network on, `curl`, `wget` or a script in the container reach any host. It needs a network mode other than `none` to have any effect. `docker_guard.network` takes true/false/yes/no/on/off/1/0; any other word is a config error. A configured engine that is not installed stops ai-rex with an error; it never falls back to local tools by itself.
+
+   Engine: `docker_guard.engine` is `docker` (default), `podman` or a full path to the executable (env
+   `AI_REX_DOCKER_GUARD__ENGINE`). With podman, a stopped `podman machine` is started once before the container.
 
 5. Optional LiteLLM proxy (compose profile `proxy`): copy `litellm_config.yaml.example` to `litellm_config.yaml`.
 
 Not needed for quick development: `--local-tools` runs tools on the host without the guard.
 
-Sources: `Dockerfile`, `docker-compose.yml`, `runtimelib/guard/__init__.py` in this repository, 2026-11-23.
+Sources: `Dockerfile`, `docker-compose.yml`, `guard/entrypoint.py`, `guard/wsstate.py`, `ai_runtime_rex/core/guard/` (`copyin.py`, `copyvol.py`, `sync.py`, `changeset.py`, `copyapply.py`, `copyreview.py`, `copyclean.py`) in this repository, 2026-12-01; design `docs/design/2026-12-01-guard-copy-mode.md`; timings from the phase 2 live run (podman, 2026-12-01).
 
 In guard mode the container is the security boundary; rex does not apply the bash whitelist or deny-list as protection there.

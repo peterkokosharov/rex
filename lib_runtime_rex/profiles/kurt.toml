@@ -1,0 +1,16 @@
+# EXAMPLE profile (not a finished role): Kurt, devops. Shows access = "exec" with an allow-list.
+# Author: Peter Kokosharov <peter.kokosharov@gmail.com>
+# AI models: claude-sonnet-5-5
+#
+# Only the exact commands listed in allow run; every other command, every write and edit, the network tools and MCP
+# are denied. Copy and change the list for your own project. The profile file is the only place allow rules come from.
+description = "Kurt (example): devops helper that may run the listed build and look commands"
+layers = "roles/kurt"
+tools = ["bash", "fileops"]
+local_tools = true
+access = "exec"
+# Exact commands only: a trailing * would let flags through (curl -T, mvn exec:exec, git log --output=, git diff --ext-diff).
+allow = ["bash(mvn test)", "bash(mvn clean test)", "bash(mvn verify)", "bash(mvn clean verify)", "bash(mvn package)",
+         "bash(git status)", "bash(git status --short)", "bash(git log)", "bash(git log --oneline)",
+         "bash(git diff --no-ext-diff)", "bash(git diff --stat --no-ext-diff)",
+         "bash(curl -s http://localhost:8080/actuator/health)"]

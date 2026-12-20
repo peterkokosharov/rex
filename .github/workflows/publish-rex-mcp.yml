@@ -1,0 +1,109 @@
+# Publish rex-mcp to PyPI when a tag rex-mcp-vX.Y.Z (or a pre-release such as rex-mcp-v0.2.0a1) is pushed.
+# Author: Peter Kokosharov <peter.kokosharov@gmail.com>
+# AI models: claude-opus-5-5, claude-sonnet-5-5
+#
+# Trusted publishing (OIDC): no API token is stored anywhere. One-time setup on pypi.org (pending publisher):
+# project rex-mcp, owner peterkokosharov, repository rex, workflow publish-rex-mcp.yml, environment pypi.
+# Actions are pinned to commit SHAs (the release tag is in the comment); build and twine to exact versions.
+# Order of releases: rexlib-py first (tag rexlib-v...), then rex-mcp. The install steps below take rexlib-py from
+# PyPI (rex-mcp requires rexlib-py>=0.9.1), so it must be published before this workflow runs.
+name: publish-rex-mcp
+
+on:
+  push:
+    tags: ["rex-mcp-v*"]
+
+permissions: {}
+
+jobs:
+  build:
+    name: build and check rex-mcp
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Tag matches rex_mcp.models.__version__
+        run: |
+          want="${GITHUB_REF_NAME#rex-mcp-v}"
+          grep -qxF "__version__ = \"${want}\"" rex_mcp/rex_mcp/models.py || {
+            echo "tag ${GITHUB_REF_NAME} does not match rex_mcp/rex_mcp/models.py:"
+            grep -n "^__version__" rex_mcp/rex_mcp/models.py
+            exit 1
+          }
+
+      - name: Build sdist and wheel
+        run: |
+          python -m pip install build==1.3.0 twine==6.2.0
+          python -m build rex_mcp --outdir dist
+
+      - name: Check the distributions
+        run: python -m twine check --strict dist/*
+
+      - name: Smoke test in a fresh venv
+        # rexlib-py comes from PyPI here (it is released before rex-mcp).
+        run: |
+          python -m venv /tmp/smoke
+          /tmp/smoke/bin/python -m pip install dist/*.whl
+          cd /tmp
+          /tmp/smoke/bin/python -I - <<'PY'
+          import rex_mcp
+          from rex_mcp import McpClient, McpServerConfig, load_servers
+          assert rex_mcp.__file__.startswith("/tmp/smoke/"), rex_mcp.__file__
+          print("rex-mcp", rex_mcp.__version__, "smoke test passed")
+          PY
+          # one real round-trip against the installed wheel: the echo server script is only run, never imported
+          SERVER="${GITHUB_WORKSPACE}/rex_mcp/examples/echo_server.py" /tmp/smoke/bin/python -I - <<'PY'
+          import os, sys
+          import rex_mcp
+          from rex_mcp import McpClient, McpServerConfig, tool_result_text
+          assert rex_mcp.__file__.startswith("/tmp/smoke/"), rex_mcp.__file__
+          client = McpClient.connect(McpServerConfig(name="echo", command=[sys.executable, os.environ["SERVER"]]))
+          try:
+              assert {t.name for t in client.list_tools()} == {"echo", "add", "fail"}
+              assert tool_result_text(client.call_tool("echo", {"text": "hi"})) == ("hi", False)
+          finally:
+              client.close()
+          print("echo_server round-trip passed")
+          PY
+
+      - name: Run tests/test_rex_mcp.py with the wheel installed
+        # rexlib-py is installed from PyPI. The test file also runs the examples from the checkout
+        # (rex_mcp/examples), but conftest does not put the checkout copy of rex_mcp on sys.path (REX_MCP_TEST_INSTALLED).
+        env:
+          REXLIB_TEST_INSTALLED: "1"
+          REX_MCP_TEST_INSTALLED: "1"
+        run: |
+          python -m venv /tmp/wheeltests
+          /tmp/wheeltests/bin/python -m pip install dist/*.whl pytest==9.0.2 build==1.3.0 tzdata
+          /tmp/wheeltests/bin/python -m pytest -q tests/test_rex_mcp.py
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rex-mcp-dist
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    name: publish to PyPI
+    needs: build
+    runs-on: ubuntu-24.04
+    environment:
+      name: pypi
+      url: https://pypi.org/p/rex-mcp
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: rex-mcp-dist
+          path: dist/
+
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3

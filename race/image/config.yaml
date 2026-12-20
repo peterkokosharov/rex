@@ -1,0 +1,12 @@
+# rex settings for the box: endpoint (the real one comes from --base-url) and a pre_tool hook that answers
+# "allow", because non-interactive runs cannot ask and the box is a throwaway machine.
+liteLLM:
+  base_url: http://127.0.0.1:4000/v1
+  model: sonnet
+  api_key: sk-dummy-key
+hooks:
+  pre_tool:
+    - match: "*"
+      command: ["python3", "/opt/rex-config/allow.py"]
+      timeout: 10
+  on_error: deny

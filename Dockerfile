@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Docker Guard - Sandboxed tool execution container
 #
-# Image layout mirrors the repository: /app/vendor/kikolib (only the pinned kikolib copy is copied,
-# not runtimelib) and /app/guard/entrypoint.py.
+# Image layout: kikolib from PyPI (pinned, in site-packages; not runtimelib) and /app/guard/entrypoint.py.
 
 FROM python:3.12-slim
 
@@ -10,7 +9,12 @@ FROM python:3.12-slim
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates \
     curl \
+    git \
     && rm -rf /var/lib/apt/lists/*
+
+# The shell and git tools run here, not on the host. The mounted workspace belongs to the host user: git would
+# refuse it as "dubious ownership" when the uids differ.
+RUN git config --system --add safe.directory '*'
 
 # Create non-root user
 RUN useradd -m -u 1000 -s /bin/bash guarduser
@@ -18,10 +22,13 @@ RUN useradd -m -u 1000 -s /bin/bash guarduser
 # Set up workspace
 WORKDIR /workspace
 RUN chown guarduser:guarduser /workspace
+# Copy mode: the sync manifest lives in a volume of its own here, not in the workspace the agent can see and change.
+RUN mkdir -p /var/lib/rex-copy && chown guarduser:guarduser /var/lib/rex-copy
 
-# Copy guard code: pinned kikolib (vendor/kikolib) + guard entrypoint
-COPY vendor/kikolib /app/vendor/kikolib
-COPY guard/entrypoint.py /app/guard/entrypoint.py
+# Guard code: pinned kikolib from PyPI (same pin as scripts/kikolib_wheel.py) + guard entrypoint
+RUN pip install --no-cache-dir "kikolib==0.3.1"
+COPY guard/entrypoint.py guard/wsstate.py /app/guard/
+COPY ai_runtime_rex/core/tools/regex_guard.py /app/guard/regex_guard.py
 
 RUN touch /app/guard/__init__.py
 
@@ -29,7 +36,7 @@ RUN touch /app/guard/__init__.py
 USER guarduser
 
 # Environment (read-only rootfs: do not try to write .pyc files)
-ENV PYTHONPATH=/app:/app/vendor
+ENV PYTHONPATH=/app
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV GUARD_WORKSPACE=/workspace
 

@@ -1,0 +1,30 @@
+{
+  "autoupdate": false,
+  "share": "disabled",
+  "permission": {
+    "edit": "allow",
+    "read": "allow",
+    "webfetch": "allow",
+    "websearch": "deny",
+    "task": "deny",
+    "external_directory": "deny",
+    "bash": {
+      "*": "allow",
+      "sudo *": "deny",
+      "su *": "deny",
+      "rm -rf *": "deny",
+      "rm -r *": "deny",
+      "git push*": "deny",
+      "git commit*": "deny",
+      "git config*": "deny",
+      "git remote*": "deny",
+      "*| sh*": "deny",
+      "*| bash*": "deny",
+      "*curl*|*": "deny",
+      "*wget*|*": "deny",
+      "printenv*": "deny",
+      "env": "deny",
+      "cat *env.sh*": "deny"
+    }
+  }
+}
