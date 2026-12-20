@@ -47,7 +47,7 @@ def kill_tree(proc: subprocess.Popen) -> None:
                 timeout=10,
                 shell=False,
             )
-        else:
+        elif proc.pid > 1:  # never pid 0/1: killpg(1) as root kills init
             os.killpg(proc.pid, signal.SIGKILL)
     except (OSError, subprocess.SubprocessError):
         pass

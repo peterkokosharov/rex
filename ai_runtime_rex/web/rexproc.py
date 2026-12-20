@@ -293,7 +293,7 @@ def _kill_tree(proc: Any) -> None:
             taskkill = os.path.join(findexe.system_root(), "System32", "taskkill.exe")
             subprocess.run([taskkill, "/T", "/F", "/PID", str(proc.pid)], capture_output=True, timeout=10,
                            check=False, creationflags=NO_WINDOW)
-        else:
+        elif proc.pid > 1:  # never pid 0/1: killpg(1) as root kills init (it crashed WSL and GitHub runners)
             os.killpg(proc.pid, signal.SIGKILL)
     except (OSError, subprocess.SubprocessError):
         pass

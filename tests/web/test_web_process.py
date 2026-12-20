@@ -128,7 +128,7 @@ def test_no_window_flag_at_every_process_start(monkeypatch, tmp_path):
     seen = []
 
     class FakeProc:
-        pid, _handle, returncode = 1, 0, 0
+        pid, _handle, returncode = 1, 0, 0  # pid 1 = init on POSIX: _kill_tree must refuse it (it once crashed WSL)
         stdin = stdout = stderr = None
 
         def poll(self):
