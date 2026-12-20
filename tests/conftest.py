@@ -25,6 +25,11 @@ _REX_MCP_PROJECT = str(Path(__file__).resolve().parent.parent / "rex_mcp")
 # REX_MCP_TEST_INSTALLED=1 (the rex-mcp wheel CI job): test the installed rex_mcp, never the checkout copy.
 if os.environ.get("REX_MCP_TEST_INSTALLED") != "1" and _REX_MCP_PROJECT not in sys.path:
     sys.path.insert(0, _REX_MCP_PROJECT)
+# rex_tools (permission rules, guard and the tools) is laid out the same way: project folder rex_tools/ holds rex_tools/rex_tools.
+_REX_TOOLS_PROJECT = str(Path(__file__).resolve().parent.parent / "rex_tools")
+# REX_TOOLS_TEST_INSTALLED=1 (the rex-tools wheel CI job): test the installed rex_tools, never the checkout copy.
+if os.environ.get("REX_TOOLS_TEST_INSTALLED") != "1" and _REX_TOOLS_PROJECT not in sys.path:
+    sys.path.insert(0, _REX_TOOLS_PROJECT)
 
 
 @pytest.fixture(autouse=True, scope="session")

@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from ..config import Config
+    from rex_tools.host import Config
 
 
 def store_path(workspace: str | os.PathLike[str], base_dir: str | os.PathLike[str] | None = None) -> Path:
@@ -30,7 +30,7 @@ def store_path(workspace: str | os.PathLike[str], base_dir: str | os.PathLike[st
     if base_dir:
         base = Path(base_dir)
     else:
-        from ..config.paths import state_home
+        from rex_tools.host import state_home
         base = state_home() / "permissions"
     # SHA-1 only names the store file (a stable short id of the workspace path; not a secret, not an integrity
     # check). SHA-256 would orphan every existing store, so it stays, explicitly marked non-security.

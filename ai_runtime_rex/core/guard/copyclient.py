@@ -55,7 +55,7 @@ class CopyClientMixin:
         """Once per session: copy the workspace into a fresh volume. A guard restart keeps the volume."""
         if self._session is not None:
             return
-        from ..config.paths import state_home
+        from rex_tools.host import state_home
         session = CopySession(self.engine, Path(self.workspace), self.copy,
                               state_home() / "copy-sessions" / str(os.getpid()))
         session.prepare(self._resolve_image())

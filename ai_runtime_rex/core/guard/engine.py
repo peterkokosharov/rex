@@ -31,7 +31,7 @@ def engine_name(engine: str) -> str:
 def configured_engine() -> str:
     """``docker_guard.engine`` of the current config (``docker`` when unset or the config cannot be read)."""
     try:
-        from ..config import get_config
+        from rex_tools.host import get_config
         value = get_config().get("docker_guard", {}).get("engine", DEFAULT_ENGINE)
     except Exception:
         return DEFAULT_ENGINE

@@ -13,6 +13,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from . import _tools_host  # noqa: F401  (first: hands rex_tools its settings, state folder, audit log and HTTP)
+
 # kikolib comes from PyPI (kikolib>=0.3.1,<0.4): a pip dependency of the wheel; the Windows zip, the installer
 # and the deb carry the files of the pinned wheel next to the engine (scripts/kikolib_wheel.py).
 import sys as _sys

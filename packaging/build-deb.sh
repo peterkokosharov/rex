@@ -37,6 +37,8 @@ KIKOLIB_VERSION="$("${PYTHON:-python3}" -I "$ROOT/scripts/kikolib_wheel.py" vers
 cp -a "$ROOT/rexlib/rexlib" "$PYDIR/"
 # rex_mcp (the MCP client library), same layout
 cp -a "$ROOT/rex_mcp/rex_mcp" "$PYDIR/"
+# rex_tools (permission rules, guard, tools), same layout
+cp -a "$ROOT/rex_tools/rex_tools" "$PYDIR/"
 find "$PYDIR" -type d -name __pycache__ -prune -exec rm -rf {} +
 
 cat > "$STAGE/usr/bin/ai-rex" <<'EOF'

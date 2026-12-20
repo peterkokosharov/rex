@@ -14,9 +14,8 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from typing import Any
 
-# kikolib is a top-level package from PyPI (kikolib>=0.3.1,<0.4).
-# Import it directly; never mutate the global sys.path on import.
-from kikolib import http
+# The HTTP client comes from the host (rex_tools.host.http; kikolib.http when rex wires it in).
+from rex_tools.host import http
 
 # Honest, non-impersonating default User-Agent. A caller may override it with a
 # configured value (see WebSearchTool). We do not pretend to be Chrome.

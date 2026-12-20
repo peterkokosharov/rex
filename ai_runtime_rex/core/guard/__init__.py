@@ -17,8 +17,8 @@ import time
 from pathlib import Path
 from typing import Any, Optional
 
-from ..config import Config
-from ..config.boolean import parse_bool
+from rex_tools.boolean import parse_bool
+from rex_tools.host import Config
 from .engine import DEFAULT_ENGINE, configured_name, engine_name, ensure_engine_ready
 from .copyclient import CopyClientMixin
 from .methods import GuardMethods
@@ -417,7 +417,7 @@ def get_guard_client(config: Optional[Config] = None) -> GuardClient:
     with _guard_client_lock:  # tools create it lazily, possibly from several agent threads
         if _guard_client is None:
             if config is None:
-                from ..config import get_config
+                from rex_tools.host import get_config
                 config = get_config()
             _guard_client = GuardClient.from_config(config)
         return _guard_client

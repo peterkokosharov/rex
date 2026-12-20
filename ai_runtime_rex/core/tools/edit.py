@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from .base import Tool, ToolSchema
-from ..config import Config
+from rex_tools.host import Config
 
 MAX_DIFF_LINES = 400
 DIFF_CONTEXT = 3

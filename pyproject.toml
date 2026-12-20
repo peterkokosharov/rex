@@ -40,13 +40,14 @@ packages = [
     "runtime", "lib_runtime_rex",
     "rexlib", "rexlib.cli", "rexlib.container", "rexlib.gateway", "rexlib.loop", "rexlib.providers", "rexlib.storage",
     "rexlib.tools", "rexlib.wire",
-    "rex_mcp",
+    "rex_mcp", "rex_tools",
 ]
 
 [tool.setuptools.package-dir]
 "" = "."
 rexlib = "rexlib/rexlib"
 rex_mcp = "rex_mcp/rex_mcp"
+rex_tools = "rex_tools/rex_tools"
 
 [tool.setuptools.package-data]
 # Built-in skills ship as data inside the package so they load by default from an installed wheel.
@@ -56,6 +57,7 @@ rex_mcp = "rex_mcp/rex_mcp"
 # PEP 561 marker of the rexlib package carried in this wheel.
 rexlib = ["py.typed"]
 rex_mcp = ["py.typed"]
+rex_tools = ["py.typed"]
 # lib_runtime_rex (lib-rex): built-in role profiles and their instruction layers.
 "lib_runtime_rex" = ["profiles/*.toml", "profiles/agents/*/*/LAYER.md"]
 # The orchestrator's example role-policy file (ai_runtime_rex.extras: optional layers on top of the engine).
@@ -82,7 +84,7 @@ target-version = "py312"
 # tests/test_mypy_typed_modules.py runs mypy and fails if a listed module is already clean or a new module is not.
 python_version = "3.12"
 # rexlib: the project folder is a package base, so rexlib/rexlib is the module `rexlib` (strict from step S1 on).
-mypy_path = "rexlib,rex_mcp"
+mypy_path = "rexlib,rex_mcp,rex_tools"
 explicit_package_bases = true
 files = ["ai_runtime_rex", "runtime", "rexlib/rexlib"]
 follow_imports = "silent"

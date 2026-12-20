@@ -26,7 +26,8 @@ ROOT = Path(__file__).resolve().parent.parent
 # source folder -> top-level path inside the wheel
 ROOTS = {"ai_runtime_rex": "ai_runtime_rex", "runtime": "runtime",
          "lib_runtime_rex": "lib_runtime_rex",
-         "rexlib/rexlib": "rexlib", "rex_mcp/rex_mcp": "rex_mcp"}
+         "rexlib/rexlib": "rexlib", "rex_mcp/rex_mcp": "rex_mcp",
+         "rex_tools/rex_tools": "rex_tools"}
 IGNORE = shutil.ignore_patterns("__pycache__", "*.pyc", "build", "*.egg-info", "dist")
 
 

@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from rexlib.textmask import mask_text
-from ..config.boolean import parse_bool
+from rex_tools.boolean import parse_bool
 
 KEY = "cli.skip_permissions"
 AUDIT_KEY = "permissions.audit_file"
@@ -63,7 +63,7 @@ def audit_file(config: Any) -> Path:
     explicit = config.get(AUDIT_KEY) if config is not None else None
     if explicit:
         return Path(str(explicit)).expanduser()
-    from ..config.paths import state_home
+    from rex_tools.host import state_home
     return state_home() / AUDIT_NAME
 
 
@@ -87,7 +87,7 @@ def _private_file(path: Path) -> None:
 
 def log_auto_allowed(config: Any, tool: str, summary: str) -> None:
     """Append the audit line; a failing log never blocks the call (the banner already says the gate is open)."""
-    from ..logging import AuditLogger
+    from rex_tools.host import AuditLogger
     try:
         _private_file(audit_file(config))
         AuditLogger(audit_file(config)).log("auto_allowed", f"tool:{tool}", "success",

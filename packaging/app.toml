@@ -276,6 +276,28 @@ dest = "rex_mcp/stdio_transport.py"
 src = "rex_mcp/rex_mcp/py.typed"
 dest = "rex_mcp/py.typed"
 
+# rex_tools (permission rules, guard and tools) goes top level the same way; the step-6 moves add its other files.
+
+[[payload.file]]
+src = "rex_tools/rex_tools/__init__.py"
+dest = "rex_tools/__init__.py"
+
+[[payload.file]]
+src = "rex_tools/rex_tools/version.py"
+dest = "rex_tools/version.py"
+
+[[payload.file]]
+src = "rex_tools/rex_tools/host.py"
+dest = "rex_tools/host.py"
+
+[[payload.file]]
+src = "rex_tools/rex_tools/boolean.py"
+dest = "rex_tools/boolean.py"
+
+[[payload.file]]
+src = "rex_tools/rex_tools/py.typed"
+dest = "rex_tools/py.typed"
+
 [[payload.file]]
 src = "packaging/ai-rex.cmd.in"
 dest = "ai-rex.cmd"

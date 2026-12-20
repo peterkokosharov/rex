@@ -103,7 +103,7 @@ def install(dest: Path) -> Path:
     lib = dest / "lib"
     shutil.rmtree(lib, ignore_errors=True)
     lib.mkdir(parents=True)
-    for pkg in (*PACKAGES, "rexlib/rexlib", "rex_mcp/rex_mcp"):  # rexlib -> lib/rexlib, rex_mcp -> lib/rex_mcp
+    for pkg in (*PACKAGES, "rexlib/rexlib", "rex_mcp/rex_mcp", "rex_tools/rex_tools"):  # each -> lib/<name>
         shutil.copytree(ROOT / pkg, lib / Path(pkg).name, ignore=IGNORE)
     _disc.copy_inventory(ROOT, lib, IGNORE)  # machine-inventory (pinned, unmodified) -> lib/inventory
     for source in (kikolib_wheel, pyvision_local):  # lib/kikolib, lib/py_vision_free

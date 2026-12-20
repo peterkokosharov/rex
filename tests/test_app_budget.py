@@ -76,7 +76,7 @@ AI_REX = {
 ENGINE = {
     *_files("ai_runtime_rex", "__init__", "_shim", "api"),
     *_files("ai_runtime_rex/runtime", "__init__", "embed"),
-    *_files("ai_runtime_rex/core", "__init__", "procutil", "trust", "yaml_lite"),
+    *_files("ai_runtime_rex/core", "__init__", "procutil", "trust", "yaml_lite", "_tools_host"),
     *_files("ai_runtime_rex/core/acp", "__init__", "server"),
     *_files("ai_runtime_rex/core/agent", "__init__", "callbacks", "cli_hints", "context", "context_status", "gate",
              "instructions", "llm_turn", "loop", "markup", "policy", "prompt", "sandbox_auto", "sigint", "state",
@@ -184,7 +184,7 @@ def test_counter_and_classifier():
 # connect/load_servers/exports; still under the spec's 0.9k), rex_rt 8351 -> 8332, rex_cli 3223 -> 3125.
 # Audit fixes before the 0.9.1 / 0.1.0 releases (security hardening, not features): rexlib 5756 -> 5761 (kill_tree guard),
 # rex_mcp 608 -> 649 (line caps, error-message cleaning, malformed-result checks, timeout validation; spec budget 0.9k).
-PACKAGE_BUDGET = {"rexlib": 5761, "rex_mcp": 649, "rex_acp": 919, "rex_tools": 7527, "rex_rt": 8329,
+PACKAGE_BUDGET = {"rexlib": 5761, "rex_mcp": 649, "rex_acp": 919, "rex_tools": 7525, "rex_rt": 8325,
                   "rex_extras": 1180, "rex_appkit": 861, "rex_cli": 3125, "rex_tui": 757, "rex_web": 1552,
                   "rex_gui": 0}
 

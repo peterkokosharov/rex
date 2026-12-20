@@ -37,10 +37,8 @@ _SPLIT = re.compile(r"[;&|\n]+")
 
 def own_roots(extra: Iterable[str] = ()) -> list[str]:
     """Absolute, real, case-folded paths of everything protected now (looked up on each call: env may change)."""
-    from ..config import config as cfg_mod
-    from ..config import paths
-    raw: list[Path] = [paths.config_dir(), cfg_mod.DEFAULT_ENV_PATH, paths.state_home()]
-    raw += [Path.home() / ".config" / name for name in paths.LEGACY_CONFIG_DIR_NAMES]
+    from rex_tools import host
+    raw: list[Path] = list(host.own_roots_base())
     raw += [Path(p) for p in extra if p]
     return sorted({_fold(os.path.realpath(p)) for p in raw} | {_fold(os.path.abspath(p)) for p in raw})
 

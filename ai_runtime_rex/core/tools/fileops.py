@@ -17,7 +17,7 @@ from .base import Tool, ToolSchema
 from .regex_guard import DEADLINE_SECONDS, LINE_LIMIT, compile_safe
 from .edit import READ_TRACKER, GuardFile, LocalFile, ReadTracker, apply_edit, sha256_bytes, sha256_text
 from ..guard import get_guard_client
-from ..config import Config
+from rex_tools.host import Config
 from ..permissions import secret_paths, skip
 
 READ_LIMIT = 2000  # lines per read unless the model asks for fewer
