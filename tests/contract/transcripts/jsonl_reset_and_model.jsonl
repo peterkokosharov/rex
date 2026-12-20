@@ -1,0 +1,23 @@
+{"transcript": 1, "argv": ["-m", "runtime", "--jsonl", "--local-tools"], "llm": [{"text": "one"}, {"text": "two"}], "note": "chat, reset, model switch (model and command forms), a bad line, a second chat on the new model"}
+{"out": {"type": "ready", "model": "fake-model"}}
+{"in": {"type": "chat", "text": "first"}}
+{"out": {"type": "token", "text": "one"}}
+{"out": {"type": "final", "text": "one"}}
+{"out": {"type": "usage", "turn": {"input_tokens": 0, "output_tokens": 0}, "session": {"input_tokens": 0, "output_tokens": 0}, "estimated": true}}
+{"out": {"type": "context", "used": 0, "limit": 200000, "percent": 0, "model": "fake-model", "source": "default", "guessed": true, "notice": "Context size of model fake-model is unknown (default 200k); set models.fake-model.context_window in the configuration."}}
+{"in": {"type": "reset"}}
+{"out": {"type": "reset_ok"}}
+{"in": {"type": "model", "model": "other-model"}}
+{"out": {"type": "model_ok", "model": "other-model"}}
+{"in": {"type": "command", "name": "model", "value": "third-model"}}
+{"out": {"type": "context", "used": 0, "limit": 200000, "percent": 0, "model": "other-model", "source": "default", "guessed": true, "notice": "Context size of model other-model is unknown (default 200k); set models.other-model.context_window in the configuration."}}
+{"out": {"type": "model_ok", "model": "third-model"}}
+{"in": {"type": "chat", "text": "second"}}
+{"out": {"type": "context", "used": 0, "limit": 200000, "percent": 0, "model": "third-model", "source": "default", "guessed": true, "notice": "Context size of model third-model is unknown (default 200k); set models.third-model.context_window in the configuration."}}
+{"in": {"type": "bye"}}
+{"close": true}
+{"out": {"type": "final", "text": "[Interrupted by the user]"}}
+{"out": {"type": "usage", "turn": {"input_tokens": 0, "output_tokens": 0}, "session": {"input_tokens": 0, "output_tokens": 0}, "estimated": false}}
+{"out": {"type": "context", "used": 0, "limit": 200000, "percent": 0, "model": "third-model", "source": "default", "guessed": true}}
+{"out": {"type": "bye"}}
+{"exit": 0}

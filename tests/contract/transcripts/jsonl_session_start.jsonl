@@ -1,0 +1,13 @@
+{"transcript": 1, "argv": ["-m", "runtime", "--jsonl", "--local-tools", "--session", "contract-1"], "llm": [{"text": "remembered"}], "note": "--session ID on a new session: ready carries the id; a chat is saved; the sessions command lists it"}
+{"out": {"type": "ready", "model": "fake-model", "session": "contract-1"}}
+{"in": {"type": "chat", "text": "remember this"}}
+{"out": {"type": "token", "text": "remembered"}}
+{"out": {"type": "final", "text": "remembered"}}
+{"out": {"type": "usage", "turn": {"input_tokens": 0, "output_tokens": 0}, "session": {"input_tokens": 0, "output_tokens": 0}, "estimated": true}}
+{"out": {"type": "context", "used": 0, "limit": 200000, "percent": 0, "model": "fake-model", "source": "default", "guessed": true, "notice": "Context size of model fake-model is unknown (default 200k); set models.fake-model.context_window in the configuration."}}
+{"in": {"type": "command", "name": "sessions"}}
+{"out": {"type": "sessions", "items": [{"id": "contract-1", "when": "<TIME>", "title": "remember this", "model": "fake-model", "turns": 1, "size": 0}]}}
+{"in": {"type": "bye"}}
+{"close": true}
+{"out": {"type": "bye"}}
+{"exit": 0}

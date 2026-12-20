@@ -1,0 +1,19 @@
+{"transcript": 1, "argv": ["-m", "runtime", "--acp", "--local-tools"], "llm": [], "note": "wire errors: unknown method, unknown session, empty prompt, ping"}
+{"in": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 1, "clientCapabilities": {}}}}
+{"out": {"jsonrpc": "2.0", "id": 1, "result": {"protocolVersion": 1, "agentCapabilities": {"loadSession": false, "promptCapabilities": {"image": false, "audio": false, "embeddedContext": true}, "sessionCapabilities": {"close": {}}}, "agentInfo": {"name": "ai-rex", "title": "ai-rex", "version": "<VERSION>"}, "authMethods": []}}}
+{"in": {"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": "<CWD>", "mcpServers": []}}}
+{"out": {"jsonrpc": "2.0", "id": 2, "result": {"sessionId": "sess_<1>"}}}
+{"in": {"jsonrpc": "2.0", "id": 3, "method": "session/load", "params": {"sessionId": "sess_<1>"}}}
+{"out": {"jsonrpc": "2.0", "id": 3, "error": {"code": -32601, "message": "method not found: session/load"}}}
+{"in": {"jsonrpc": "2.0", "id": 4, "method": "session/prompt", "params": {"sessionId": "sess_nope", "prompt": [{"type": "text", "text": "x"}]}}}
+{"out": {"jsonrpc": "2.0", "id": 4, "error": {"code": -32002, "message": "unknown session"}}}
+{"in": {"jsonrpc": "2.0", "id": 5, "method": "session/prompt", "params": {"sessionId": "sess_<1>", "prompt": []}}}
+{"out": {"jsonrpc": "2.0", "id": 5, "error": {"code": -32602, "message": "empty prompt"}}}
+{"in": {"jsonrpc": "2.0", "id": 6, "method": "ping", "params": {}}}
+{"out": {"jsonrpc": "2.0", "id": 6, "result": {}}}
+{"in": {"jsonrpc": "2.0", "id": 90, "method": "session/close", "params": {"sessionId": "sess_<1>"}}}
+{"out": {"jsonrpc": "2.0", "id": 90, "result": {}}}
+{"in": {"jsonrpc": "2.0", "id": 91, "method": "shutdown", "params": {}}}
+{"out": {"jsonrpc": "2.0", "id": 91, "result": {}}}
+{"close": true}
+{"exit": 0}

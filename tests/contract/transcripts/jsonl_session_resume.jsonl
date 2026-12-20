@@ -1,0 +1,12 @@
+{"transcript": 1, "argv": ["-m", "runtime", "--jsonl", "--local-tools", "--session", "contract-1"], "llm": [{"text": "again"}], "note": "--session ID of the session above: history event after ready", "needs": "jsonl_session_start"}
+{"out": {"type": "ready", "model": "fake-model", "session": "contract-1"}}
+{"out": {"type": "history", "session": "contract-1", "messages": [{"role": "user", "text": "remember this"}, {"role": "assistant", "text": "remembered"}]}}
+{"in": {"type": "chat", "text": "and again"}}
+{"out": {"type": "token", "text": "again"}}
+{"out": {"type": "final", "text": "again"}}
+{"out": {"type": "usage", "turn": {"input_tokens": 0, "output_tokens": 0}, "session": {"input_tokens": 0, "output_tokens": 0}, "estimated": true}}
+{"out": {"type": "context", "used": 0, "limit": 200000, "percent": 0, "model": "fake-model", "source": "default", "guessed": true, "notice": "Context size of model fake-model is unknown (default 200k); set models.fake-model.context_window in the configuration."}}
+{"in": {"type": "bye"}}
+{"close": true}
+{"out": {"type": "bye"}}
+{"exit": 0}

@@ -1,0 +1,15 @@
+{"transcript": 1, "argv": ["-m", "runtime", "--acp", "--local-tools"], "llm": [{"hang": "partial"}], "note": "session/cancel during a streaming prompt: stopReason cancelled"}
+{"in": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 1, "clientCapabilities": {}}}}
+{"out": {"jsonrpc": "2.0", "id": 1, "result": {"protocolVersion": 1, "agentCapabilities": {"loadSession": false, "promptCapabilities": {"image": false, "audio": false, "embeddedContext": true}, "sessionCapabilities": {"close": {}}}, "agentInfo": {"name": "ai-rex", "title": "ai-rex", "version": "<VERSION>"}, "authMethods": []}}}
+{"in": {"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": "<CWD>", "mcpServers": []}}}
+{"out": {"jsonrpc": "2.0", "id": 2, "result": {"sessionId": "sess_<1>"}}}
+{"in": {"jsonrpc": "2.0", "id": 3, "method": "session/prompt", "params": {"sessionId": "sess_<1>", "prompt": [{"type": "text", "text": "go on"}]}}}
+{"out": {"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": "sess_<1>", "update": {"sessionUpdate": "agent_message_chunk", "messageId": "msg_<1>", "content": {"type": "text", "text": "partial"}}}}}
+{"in": {"jsonrpc": "2.0", "method": "session/cancel", "params": {"sessionId": "sess_<1>"}}}
+{"out": {"jsonrpc": "2.0", "id": 3, "result": {"stopReason": "cancelled"}}}
+{"in": {"jsonrpc": "2.0", "id": 90, "method": "session/close", "params": {"sessionId": "sess_<1>"}}}
+{"out": {"jsonrpc": "2.0", "id": 90, "result": {}}}
+{"in": {"jsonrpc": "2.0", "id": 91, "method": "shutdown", "params": {}}}
+{"out": {"jsonrpc": "2.0", "id": 91, "result": {}}}
+{"close": true}
+{"exit": 0}
