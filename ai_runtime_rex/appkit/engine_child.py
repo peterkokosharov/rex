@@ -17,6 +17,7 @@ key value is only ever put into the child's environment, never into a command li
 from __future__ import annotations
 
 import collections
+import contextlib
 import json
 import os
 import subprocess
@@ -136,8 +137,9 @@ class EngineChild:
             self.command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=self.env,
             cwd=self.cwd, **procgroup.popen_kwargs())
         self.group = procgroup.Group(self.proc)
-        for target in (self._read_stdout, self._read_stderr):
-            threading.Thread(target=target, daemon=True, name=f"rex-engine-{target.__name__}").start()
+        self._stderr_reader = threading.Thread(target=self._read_stderr, daemon=True, name="rex-engine-stderr")
+        self._stderr_reader.start()
+        threading.Thread(target=self._read_stdout, daemon=True, name="rex-engine-stdout").start()
 
     def send(self, message: dict[str, Any]) -> bool:
         """Write one JSON line to the child; False when it is gone."""
@@ -162,6 +164,7 @@ class EngineChild:
             if isinstance(item, dict):
                 self.on_event(item)
         code = self.proc.wait()
+        self._stderr_reader.join(2.0)  # the reason the engine printed must be in the tail before the exit is reported
         if not self._closing:
             self.on_exit(code, "\n".join(self.stderr_tail))
 
@@ -180,22 +183,16 @@ class EngineChild:
         if self.proc is None:
             return
         self.send({"type": "bye"})
-        try:
+        with contextlib.suppress(OSError, ValueError):
             if self.proc.stdin is not None:
                 self.proc.stdin.close()
-        except (OSError, ValueError):
-            pass
-        try:
+        with contextlib.suppress(subprocess.TimeoutExpired):
             self.proc.wait(grace)
-        except subprocess.TimeoutExpired:
-            pass
         if self.group is not None:
             self.group.kill()  # also after a clean exit: the child may have left grandchildren behind
             self.group.close()
-        try:
+        with contextlib.suppress(subprocess.TimeoutExpired):
             self.proc.wait(5)
-        except subprocess.TimeoutExpired:
-            pass
 
 
 class ChildLauncher:

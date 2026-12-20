@@ -29,9 +29,7 @@ SAFE_GIT_FLAGS: tuple[str, ...] = ("-c", "core.fsmonitor=false", "-c", f"core.ho
 
 def popen_group_kwargs() -> dict:
     """Popen kwargs that put the child in its own process group/session, so kill_tree can reach its children."""
-    if sys.platform == "win32":
-        return {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP}
-    return {"start_new_session": True}
+    return {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if sys.platform == "win32" else {"start_new_session": True}
 
 
 def _system32(name: str) -> str:

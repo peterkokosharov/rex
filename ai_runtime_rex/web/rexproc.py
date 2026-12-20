@@ -17,6 +17,7 @@ only (``AI_REX_PERMISSIONS__PERSIST=false``, ``AI_REX_PERMISSIONS__ALLOW_BUFFER_
 Every JSON object rex writes on stdout is handed to `on_event` as it is. Other stdout lines and stderr lines become
 {"type": "log", "stream": "stdout|stderr", "text": ...}; the end of the process becomes {"type": "exit", "code": N}.
 """
+import contextlib
 import json
 import logging
 import os
@@ -296,10 +297,8 @@ def _kill_tree(proc: Any) -> None:
             os.killpg(proc.pid, signal.SIGKILL)
     except (OSError, subprocess.SubprocessError):
         pass
-    try:
+    with contextlib.suppress(OSError):
         proc.kill()
-    except OSError:
-        pass
 
 
 class RexProcess:
@@ -364,10 +363,8 @@ class RexProcess:
                     pipe.close()
             except (OSError, ValueError):
                 pass
-        try:
+        with contextlib.suppress(OSError, subprocess.SubprocessError):
             self.proc.wait(timeout=5)
-        except (OSError, subprocess.SubprocessError):
-            pass
 
     @property
     def pid(self) -> int:
@@ -427,18 +424,14 @@ class RexProcess:
         bye.start()
         bye.join(BYE_WAIT)
         self._closed = True
-        try:
+        with contextlib.suppress(subprocess.TimeoutExpired):
             self.proc.wait(grace)
-        except subprocess.TimeoutExpired:
-            pass
         job, self._job = self._job, None
         if job:
             _close_job(job, terminate=True)
         _kill_tree(self.proc)
-        try:
+        with contextlib.suppress(OSError, subprocess.SubprocessError):
             self.proc.wait(5)         # reap it: on POSIX poll() stays None until the killed child is waited for
-        except (OSError, subprocess.SubprocessError):
-            pass
 
     def _say_bye(self) -> None:
         if not self._write_lock.acquire(timeout=BYE_WAIT):

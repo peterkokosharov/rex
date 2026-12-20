@@ -14,6 +14,7 @@ ends on its own within its timeout. Any failure to build the job falls back to `
 
 from __future__ import annotations
 
+import contextlib
 import os
 import signal
 import subprocess
@@ -40,10 +41,11 @@ class Group:
         self.proc = proc
         self._job: Optional[int] = None
         self._k32: Any = None
-        if os.name == "nt":
-            self._join_job()
+        self._join_job()
 
     def _join_job(self) -> None:
+        if sys.platform != "win32":
+            return
         try:
             import ctypes
             from ctypes import wintypes
@@ -74,17 +76,13 @@ class Group:
 
     def kill(self) -> None:
         """Kill the child and everything it started; never raises."""
-        try:
+        with contextlib.suppress(OSError, subprocess.SubprocessError):
             if sys.platform == "win32":
                 self._kill_windows()
             else:
                 os.killpg(self.proc.pid, signal.SIGKILL)
-        except (OSError, subprocess.SubprocessError):
-            pass
-        try:
+        with contextlib.suppress(OSError):
             self.proc.kill()
-        except OSError:
-            pass
 
     def _kill_windows(self) -> None:
         if self._job is not None:

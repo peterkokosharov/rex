@@ -105,7 +105,6 @@ module = [
     "ai_runtime_rex.core.llm.client",
     "ai_runtime_rex.core.native",
     "ai_runtime_rex.core.native._fallback",
-    "rexlib.proc",
     "ai_runtime_rex.core.tools.diagram",
     "ai_runtime_rex.core.tools.engines.merger",
     "ai_runtime_rex.core.tools.webfetch",

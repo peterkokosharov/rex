@@ -336,7 +336,8 @@ def test_backend_down_is_a_message_not_a_crash(drv):
 def test_engine_that_dies_at_start_says_why(drv):
     d = drv(env={"FAKE_ENGINE_DIE": "1"})
     d.until(lambda: "the engine stopped (exit code 3)" in d.flat(), "the engine-stopped message")
-    assert "api_key is not set" in d.flat() and "engine down" in d.rows()[-1]
+    assert "api_key is not set" in d.flat(), "the reason the engine printed comes with the exit status"
+    assert "engine down" in d.rows()[-1]
     d.say("hello")
     d.pump(2)
     assert "the engine is not running" in d.flat()
