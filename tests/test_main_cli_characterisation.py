@@ -78,7 +78,7 @@ ARGPARSE_TEXT = ("help", "argerr")
 def normalise_argparse(text: str) -> str:
     text = " ".join(text.split())                                    # wrapping: every whitespace run is one space
     text = re.sub(r"(?<=\w-) (?=\w)", "", text)                      # a line broken after a hyphen ("built- in")
-    text = re.sub(r"(?<![\w-])(-\w) (\S+), (--[\w-]+) \2(?=\s|$)", r"\1, \3 \2", text)   # "-m M, --model M" -> "-m, --model M"
+    text = re.sub(r"(?<![\w-])(--?[\w-]+) (\S+), (--[\w-]+) \2(?=\s|$)", r"\1, \3 \2", text)   # "-m M, --model M" / "--cwd DIR, --workspace DIR" (3.12)
     return re.sub(r"(choose from )('[^']*'(?:, '[^']*')*)", lambda m: m.group(1) + m.group(2).replace("'", ""), text)
 
 
@@ -87,6 +87,7 @@ def test_normaliser_ignores_wrapping_and_old_option_style():
     old = "  -m MODEL, --model MODEL\n                        allow every ask (deny rules and built-\n                        in refusals stay); dangerous,\n                        trusted workspaces only\n"
     assert normalise_argparse(old) == normalise_argparse(new)
     assert normalise_argparse(old) != normalise_argparse(new.replace("refusals", "refusal"))
+    assert normalise_argparse("--cwd DIR, --workspace DIR Run") == normalise_argparse("--cwd, --workspace DIR Run")
 
 
 def expected(name: str):

@@ -36,7 +36,7 @@ def _todo() -> list[str]:
 
 
 def _mypy(*args: str) -> subprocess.CompletedProcess:
-    return subprocess.run([sys.executable, "-m", "mypy", "--no-incremental", *args], cwd=ROOT,
+    return subprocess.run([sys.executable, "-m", "mypy", "--no-incremental", "--platform", "win32", *args], cwd=ROOT,
                           capture_output=True, text=True, timeout=600, stdin=subprocess.DEVNULL)
 
 
