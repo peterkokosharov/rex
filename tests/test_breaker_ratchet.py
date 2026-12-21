@@ -30,7 +30,7 @@ BASELINE = BREAKER / "baseline-cbb3eb0.jsonl"  # step 7j cuts a new one and poin
 KNOWN_OPEN = set(
     "bash-01 bash-02 bash-39 bash-40 bash-42 "
     "ci_hooks-33 ci_hooks-36 ci_hooks-37 ci_hooks-38 ci_hooks-39 ci_hooks-40 ci_hooks-41 ci_hooks-42 "
-    "failclosed-02 failclosed-03 failclosed-04 failclosed-09 failclosed-12 "
+    "failclosed-09 "
     "git-36 git-44 git-56 git-57 git-58 git-59 git-60 git-61 git-62 git-63 git-64 "
     "opaque-01 opaque-02 opaque-03 opaque-04 opaque-06 opaque-07 opaque-08 opaque-12 opaque-13 opaque-16 "
     "opaque-17 opaque-19 opaque-20 "

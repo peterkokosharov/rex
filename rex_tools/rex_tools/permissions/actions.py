@@ -20,6 +20,7 @@ from .vcs_remote import analyse, git_env_vectors, is_literal, part_op
 from .git_subject import GitSubject, git_subject  # noqa: F401
 from .base import PermissionResult
 from . import secret_paths
+from .arg_check import arg_problem
 from .rules import MODE_LOCAL, PermissionRules, RuleVerdict, _fileops_op, _subjects, classify
 
 SUBJECT_PATH, SUBJECT_URL, SUBJECT_REPO, SUBJECT_CMD, SUBJECT_SERVER, SUBJECT_OTHER = (
@@ -120,6 +121,17 @@ class SecurityManager:
         self.bash_asks = bash_asks  # step 14: shell.exec never auto-allows (the gate sets it; a role profile may not)
 
     def check(self, action: Action, mode: str = MODE_LOCAL) -> RuleVerdict:
+        """Fail closed: bad argument types and any exception while checking are a deny, never an allow."""
+        try:
+            problem = arg_problem(action.tool, action.args)
+            if problem:
+                return RuleVerdict(PermissionResult.DENY, "other", "deny", None, problem)
+            return self._check(action, mode)
+        except Exception as exc:
+            return RuleVerdict(PermissionResult.DENY, "other", "error", None,
+                               f"Permission denied (internal check error: {type(exc).__name__}; refused to be safe)")
+
+    def _check(self, action: Action, mode: str) -> RuleVerdict:
         verdict = self._scan(action, self.rules.evaluate(action.tool, action.args, mode), mode)
         if self.bash_asks and action.tool == "bash" and verdict.decision == PermissionResult.ALLOW:
             return RuleVerdict(PermissionResult.ASK, verdict.kind, "unsafe", None,

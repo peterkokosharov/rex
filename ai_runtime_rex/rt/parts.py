@@ -107,8 +107,11 @@ def rex_policy(workspace: Path, gate: Any = None, tools: Any = None) -> ToolPoli
     by_name = {t.name: t for t in (tools or [])}
 
     def decide(call: ToolCall, args: dict[str, Any]) -> tuple[str, str]:
-        name = str(call.function.get("name") or "")
-        result = gate.check(name, args, by_name.get(name))
+        try:
+            name = str(call.function.get("name") or "")
+            result = gate.check(name, args, by_name.get(name))
+        except Exception:  # fail closed: a broken check is a deny
+            return "deny", "internal check error"
         if result.allowed:
             return "allow", ""
         return ("ask", "") if result.source == "user" else ("deny", result.reason)  # the probe answers "user"

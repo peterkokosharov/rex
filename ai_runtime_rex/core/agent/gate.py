@@ -42,6 +42,7 @@ from ..hooks.commands import CommandHookRunner
 from .sandbox_auto import MINIMAL_ENV, bad_environment, detect_sandbox, hook_files, rex_code_paths, trust_guard
 from rex_tools.permissions.actions import PROFILE_BASH_ALLOW, SecurityManager, action_for
 from rex_tools.permissions import skip
+from rex_tools.permissions.arg_check import arg_problem
 from rex_tools.permissions.base import PermissionResult
 from rex_tools.permissions.rules import (
     MODE_GUARD,
@@ -316,7 +317,20 @@ class PermissionGate:
     # -- before the call
     def check(self, name: str, args: Mapping[str, Any] | None, tool: Optional[Tool] = None,
               caller: Optional[Mapping[str, Any]] = None) -> GateDecision:
-        """Decide one call. ``caller`` (agent_id, role, session_id) is passed to the command hooks only."""
+        """Decide one call. ``caller`` (agent_id, role, session_id) is passed to the command hooks only.
+
+        Fail closed: malformed arguments and any exception in the checks, the parser or a hook are a deny."""
+        try:
+            problem = arg_problem(name, args)
+            if problem:
+                return GateDecision(False, problem, "args")
+            return self._check(name, args, tool, caller)
+        except Exception as exc:
+            return GateDecision(False, f"Permission denied (internal check error: {type(exc).__name__}; "
+                                       "refused to be safe)", "error")
+
+    def _check(self, name: str, args: Mapping[str, Any] | None, tool: Optional[Tool],
+               caller: Optional[Mapping[str, Any]]) -> GateDecision:
         clean = strip_internal(args)
         mode = self.mode
         manager = SecurityManager(self.rules, bash_asks=not self._profile_bash(), skip=self.skip_asks)
@@ -434,6 +448,12 @@ class PermissionGate:
         rule always refuses (fetching the new URL directly asks the normal
         way). Hooks and the asker are not consulted mid-call.
         """
+        try:
+            return self._check_redirect(from_url, to_url)
+        except Exception as exc:  # fail closed: a broken check refuses the redirect
+            return f"redirect refused (internal check error: {type(exc).__name__})"
+
+    def _check_redirect(self, from_url: str, to_url: str) -> Optional[str]:
         new_host = _host(to_url)
         verdict = self.rules.evaluate("webfetch", {"url": to_url}, self.mode)
         if verdict.decision == PermissionResult.DENY:
