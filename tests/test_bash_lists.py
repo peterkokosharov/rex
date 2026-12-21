@@ -57,6 +57,7 @@ def fresh_lists():
 def test_levels(tmp_path, command, shell, level):
     ws = tmp_path / "ws"  # the test HOME is inside tmp_path: keep it outside the workspace
     ws.mkdir()
+    (ws / "key.pem").write_text("x\n", encoding="utf-8")  # 7q: a recursive read asks when the files it reaches hold a secret
     verdict = bash_verdict(command, shell, cmd_lists.shipped(), str(ws))
     assert verdict.decision == DECISION[level], verdict
     assert verdict.opaque == (level == "opaque")

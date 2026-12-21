@@ -30,7 +30,17 @@ Licensed under MIT License
   only read-only heads (`[always-ok]` section, an allow-list replacing the `[never-always]` block-list; anything else is a
   one-time "yes"); more secret names (`.env*`, `#.env#`, `id_rsa*` and the other key names with any suffix); `fc` is
   cmd-only, `git log --show-signature` and `%G` formats ask, `echo x &>/dev/null` is allowed in both modes.
-- Breaker: 817 attacks in 2 modes, 0 bypasses (a ratchet test keeps it so).
+- Opus re-review of 7p, fixes (7q): globs and recursive targets are checked against the real files instead of guessed from
+  the command text: an unquoted glob is expanded from the working folder (dotfiles included), a recursive read
+  (`grep -r`, `grep -d <anything but read/skip>` also abbreviated, `rg`, `diff`) walks the folder, and the command runs
+  when every file reached is inside the workspace (links resolved), no secret, no 8.3 short name and under 20000 entries /
+  2 s; otherwise or on any error it asks. So `rg TODO`, `grep -rn x src`, `cat *.py`, `wc -l src/*.py`, `head docs/*.md`,
+  `git diff -- '*.py'` and `cd src && rg x a.py` run in a clean tree. `cd` is followed through the chain: later relative
+  paths count from the new folder for every check, and `cd` into a secret folder (`.git`, `.ssh`, also through `..` or a
+  link) asks. `printf -v` asks (it set `PATH`); any path part like `ENV~1` / `GIT~1` asks on every OS; a bare name that is
+  a link leading outside or to a secret asks; "always" keeps the shipped option rules of a command (`rg --pre` still
+  asks after `!rg`). The cmd-norm wrapper-chain timing bound is 1.0 s (it failed once under parallel load).
+- Breaker: 847 attacks in 2 modes, 0 bypasses (a ratchet test keeps it so).
 
 **rex layers 5: the MCP client is its own library `rex_mcp`** (folder `rex_mcp/`, version 0.1.0, PyPI name `rex-mcp`, not published yet): `McpClient.connect`, `load_servers`, `McpError`, README, examples, tests. `ai_runtime_rex.core.mcp` re-exports it; the ai-rex flags (`ai_runtime_rex.core.mcp.cliconfig`) and the tool adapter (`core/tools/mcp_tool.py`) stay in rex. No behaviour change.
 

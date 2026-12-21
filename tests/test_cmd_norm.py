@@ -325,7 +325,9 @@ def test_speed_on_breaker_commands():
 def test_wrapper_chain_is_capped_and_fast(word):
     start = time.perf_counter()
     norm = normalise(f"{word} " * 4000 + "true")
-    assert time.perf_counter() - start < 0.5
+    # Measured alone on Windows 11: 0.18-0.25 s for ``env`` (0.04-0.06 s for the others); the old bound of 0.5 s failed once
+    # under the full parallel suite (7q). 1.0 s still catches a quadratic or worse chain.
+    assert time.perf_counter() - start < 1.0
     assert "too complex" in norm.opaque and len(norm.calls) <= cmd_norm.MAX_CALLS
 
 

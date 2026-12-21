@@ -467,6 +467,10 @@ src = "rex_tools/rex_tools/permissions/arg_check.py"
 dest = "rex_tools/permissions/arg_check.py"
 
 [[payload.file]]
+src = "rex_tools/rex_tools/permissions/bash_disk.py"
+dest = "rex_tools/permissions/bash_disk.py"
+
+[[payload.file]]
 src = "rex_tools/rex_tools/permissions/bash_policy.py"
 dest = "rex_tools/permissions/bash_policy.py"
 

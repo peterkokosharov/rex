@@ -212,16 +212,28 @@ command per line, `#` starts a comment. The order is: a denied command is refuse
 never given for you); a command on the allowed list runs without a question, unless it writes a file, sets a variable,
 uses a value only known at run time, names a path outside the workspace or a secret file.
 It also asks when it reads a file by `<` from outside the workspace or a secret file, and when a `..` leads to a
-secret. Since 0.5.0 it never guesses which files a shell pattern would pick, so these ask too:
-- an unquoted glob (`* ? [`) or brace group (`{a,b}`, `{1..3}`) in an argument: `cat *`, `head k*`, `cat src/{.e,}nv`.
-  Quoted patterns that the command reads itself pass: `grep 'a*b' f`, `find . -name '*.py'`. `ls`, `echo`, `printf`,
-  `du`, `df` only print names and are exempt. A glob inside a git pathspec asks even when quoted (`git log -- '*.env'`);
-  `git ls-files '*.py'` is fine.
-- a recursive read: any `grep -r` / `-R` / `-d recurse`, `rg` over a folder or with no path, `diff` over a folder,
-  `git diff --no-index` (and `git diff A B` outside a repository). `rg x file.py` and `diff a b` over files stay allowed.
-- `cd` unless it has exactly one literal path inside the workspace (`cd src` is fine; `cd`, `cd -`, `cd ~`, `cd ..`,
-  `cd $X` ask), because later relative paths would count from a folder rex did not check. After any `cd`, `rg` and
-  `diff` ask.
+secret. In 0.5.0 (step 7q) rex does not guess from the command text where the disk can answer: it looks at the real files.
+An allowed reader runs without a question when every file it could reach is inside the workspace (links resolved), is
+no secret, has no Windows 8.3 short name, and there are not more than 20000 of them (and the check takes under 2 s);
+otherwise, and on any error, it asks.
+- an unquoted glob (`* ? [`) is expanded from the working folder, dotfiles included (more than bash would match):
+  `cat *.py`, `wc -l src/*.py`, `head docs/*.md` run when the matches are clean; `cat *` asks when a `key.pem` or
+  `.env` sits there. A brace group (`{a,b}`, `{1..3}`) always asks. Quoted patterns that the command reads itself
+  pass: `grep 'a*b' f`, `find . -name '*.py'`. `ls`, `echo`, `printf`, `du`, `df` only print names and are exempt.
+  A git pathspec glob, quoted or not (`git diff -- '*.py'`), is matched against the working tree the same way; a
+  pathspec with `:` magic asks. `git ls-files '*.py'` is fine.
+- a recursive read walks the folder it names: `grep -r` / `-R`, `grep -d` with anything but `read` or `skip` (also
+  abbreviated: `--dir=rec`), `rg` over a folder or with no path (rg itself skips hidden files, so `rg TODO` passes
+  when the visible files are clean; with `-g` the hidden ones count), `diff` over folders. `grep -rn x src` runs when
+  `src` is clean and asks when it holds `.env`; `grep -r x .` asks in a git repository (it reaches `.git`).
+  `git diff --no-index` (and `git diff A B` outside a repository) still asks.
+- `cd` is followed: with exactly one literal path inside the workspace (`cd src`) the later relative paths count from
+  that folder (`cd src && cat .env` asks), `cd` into a secret folder (`.git`, `.ssh`, ... also through `src/../.git`
+  or a link) asks, and so do `cd`, `cd -`, `cd ~`, `cd ..`, `cd $X`. The folder before the `cd` stays a candidate (a
+  `cd` may sit in a subshell or a pipe), so both are checked.
+- a name or link that hides a secret: any path part like `ENV~1` or `GIT~1` (a Windows 8.3 short name, on every OS), a
+  name that is a link leading outside the workspace or to a secret (`cat notes`), asks. Git revisions (`HEAD~1`) are fine.
+- `printf -v NAME` (it sets a shell variable such as `PATH`) asks; `printf` without `-v` is fine.
 - secret names include `.env*` (`.envrc`, `.env1`, `.env_bak`), `#.env#`, `id_rsa*` / `id_dsa*` / `id_ecdsa*` /
   `id_ed25519*` with any suffix (`id_rsa_github`, `id_ed25519_sk`); `*.pub` stays harmless.
 - `fc` (the bash history builtin; it is allowed for cmd.exe only) and `git log --show-signature` or a `%G` format
@@ -245,7 +257,8 @@ environment are therefore not on the list at all and ask: `sort`, `uniq`, `xxd`,
 
 The allowed file ends with a section `[always-ok]`: the read-only commands that the answer `a` may write into your own
 allow file. It is an allow-list, not a block-list: any other command answered with `a` runs this once, like `y`
-(and rex logs a short note). Your own files cannot add to this set.
+(and rex logs a short note). Your own files cannot add to this set, and "always" keeps the shipped option rules of a
+command: if your file removed `rg` with `!rg` and you answer `a` later, `rg --pre` still asks.
 
 **Why `python`, `make`, `bash`, `env`, `xargs`, `npm` and the like always ask.** They start other programs, so a
 single "yes" would allow anything. They are never on the allowed list; an `a` answer for them is refused too, so they
@@ -308,9 +321,10 @@ Allow? [y] once  [a] always  [N] deny:
 `cat .[e]nv`, `cat id_r?a`); `.git/hooks/../config` is resolved before the check; an editor or backup copy (`.env~`,
 `.env.bak`, `id_rsa.old`) counts as the secret.
 
-**Git history is not scanned.** `git show HEAD:.env`, `git log -p` and `git log --all -p` print what was ever committed,
-also a secret that was committed by mistake and deleted later. rex looks at the names in the command, not inside git
-objects, so these commands run as ordinary read-only git. Rotate a secret that was committed; do not rely on rex here.
+**Git history is not scanned.** `git show HEAD:.env`, `git log -p`, `git log --all -p`, `git rev-list --objects` with
+`git show <sha>` and `git cat-file` print what was ever committed, also a secret that was committed by mistake and
+deleted later. rex looks at the names in the command, not inside git objects, so these commands run as ordinary
+read-only git. Rotate a secret that was committed; do not rely on rex here.
 
 **To allow one file permanently** without being asked, answer `a` once, or write the rule yourself in the
 `permissions.allow` list of `rex.config`, for example `fileops(read:config/app.pem)`. A rule with a wildcard such as

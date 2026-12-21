@@ -181,8 +181,8 @@ class Lists:
         if inv.head in self.deny or inv.head in _SPECIAL:
             return False
         rules = self.allow.get(inv.head)
-        if rules is None:
-            return inv.head in self.extra
+        if rules is None:  # "always" (7q): a head the user's file removed keeps the SHIPPED option rules
+            return inv.head in self.extra and all(_passes(r, inv) for r in shipped().allow.get(inv.head, ()))
         return all(_passes(r, inv) for r in rules)
 
     def remember(self, head: str) -> bool:

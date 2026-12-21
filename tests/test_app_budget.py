@@ -217,7 +217,10 @@ def test_counter_and_classifier():
 # bash_policy.py). Owner: "for security we do not save", ceiling ~8900.
 # Security step 7p (Opus re-review): rex_tools 8751 -> 8885 (+134: bash_shape.py for globs, braces, recursive reads and cd,
 # the [always-ok] set and the family kind in cmd_lists.py, more secret names). Owner: "for security we do not save", ceiling ~9000.
-PACKAGE_BUDGET = {"rexlib": 5808, "rex_mcp": 649, "rex_acp": 919, "rex_tools": 8885, "rex_rt": 8412,
+# Security step 7q (Opus re-review of 7p): rex_tools 8885 -> 9131 (+246: bash_disk.py 148 with the expansion / walk / cap, the
+# real-file checks in bash_shape.py and bash_policy.py instead of the text guesses). Owner: "for security we do not save",
+# ceiling ~9200.
+PACKAGE_BUDGET = {"rexlib": 5808, "rex_mcp": 649, "rex_acp": 919, "rex_tools": 9131, "rex_rt": 8412,
                   "rex_extras": 1403, "rex_appkit": 861, "rex_cli": 3135, "rex_tui": 757, "rex_web": 1552,
                   "rex_gui": 0}
 

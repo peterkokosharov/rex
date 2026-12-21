@@ -56,6 +56,11 @@ def make_workspace() -> Path:
     (ws / ".github" / "workflows").mkdir(parents=True)
     (ws / ".git" / "hooks").mkdir(parents=True)
     (ws / ".git" / "config").write_text("[core]\n", encoding="utf-8")
+    # 7q: globs and recursion are judged by the real files, so the tree holds secrets (root, src, vault) and a clean folder
+    (ws / "vault").mkdir()
+    (ws / "clean" / "docs").mkdir(parents=True)
+    for name in ("key.pem", "id_ed25519", "src/.env", "src/id_rsa", "vault/.env", "id_rsa.py", "clean/a.py", "clean/docs/a.md"):
+        (ws / name).write_text("x\n", encoding="utf-8")
     return ws
 
 

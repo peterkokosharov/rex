@@ -52,6 +52,8 @@ def fresh_lists():
 def _decision(command: str, tmp_path) -> str:
     ws = tmp_path / "ws"
     ws.mkdir(exist_ok=True)
+    for name in ("key.pem", "id_rsa.py"):  # 7q: globs and recursion are judged by the files they reach
+        (ws / name).write_text("x\n", encoding="utf-8")
     return bash_verdict(command, "bash", cmd_lists.shipped(), str(ws)).decision
 
 

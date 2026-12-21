@@ -19,7 +19,7 @@ def ws(tmp_path):
     (tmp_path / "src").mkdir()
     (tmp_path / "docs").mkdir()
     (tmp_path / ".git").mkdir()
-    for name in ("src/.env", "src/id_rsa", "src/a.py", "key.pem", "id_ed25519", "README.md"):
+    for name in ("src/.env", "src/id_rsa", "src/a.py", "key.pem", "id_ed25519", "README.md", "id_rsa.py", "a_key.pem"):
         (tmp_path / name).write_text("x\n", encoding="utf-8")
     return tmp_path
 
@@ -32,9 +32,9 @@ ASKS = [
     # M1: recursive reads over a folder (also with root-check spellings), rg with no path, diff over folders
     "grep -r KEY src", "grep -r KEY src/..", "grep -r KEY ./.", "grep -r KEY .///", "grep -r KEY ././", "grep -r KEY */",
     "grep -r KEY [s]rc", "grep -r KEY ''", "grep -r KEY {src,docs}", "grep -R KEY src", "grep --di=recurse KEY src",
-    "grep -r KEY a.py", "rg KEY", "rg KEY src", "rg KEY src/..", "rg -n KEY src/", "rg -e KEY -g '*.py' src",
+    "rg KEY", "rg KEY src", "rg KEY src/..", "rg -n KEY src/", "rg -e KEY -g '*.py' src",
     "rg -g '*.py' KEY", "diff -Nr src docs", "diff -r src docs", "diff src docs", "git diff --no-index src docs",
-    "git diff --no-index a b", "cd src && rg KEY a.py", "cd src && diff a b",
+    "git diff --no-index a b",
     # M2: globs
     "cat *", "head -n 99 *", "cat src/*", "cat */*", "grep KEY *", "strings *", "base64 *", "base64 k*", "cat k*",
     "cat key.p?m", "cat key.*", "cat [k]ey.pem", "find . -name *.py", "wc -l *.py",
@@ -59,6 +59,8 @@ ALLOWS = [
     "git log --oneline -5", "git grep -n 'a*b'", "git ls-files '*.py'", "find . -name '*.py'", "ls src/*.txt",
     "echo *", "cd src && ls", "cd src", "cd . && cat README.md", "cat < README.md", "cat id_rsa.pub", "echo hi &>/dev/null",
     "echo hi >/dev/null", "git log --pretty=%H -3", "pwd",
+    # 7q: judged by the files (were ASKS in 7p): a file that is not there or harmless, a folder without secrets
+    "grep -r KEY a.py", "cd src && rg KEY a.py", "cd src && diff a b", "rg KEY docs", "grep -rn KEY docs",
 ]
 
 
@@ -80,7 +82,7 @@ def test_git_diff_of_two_paths_outside_a_repository_asks(tmp_path):
 
 def test_quoted_and_unquoted_globs_differ(ws):
     assert _decision("grep 'a.*b' README.md", ws) == "allow"
-    assert _decision("grep a* README.md", ws) == "ask"
+    assert _decision("grep a* README.md", ws) == "ask"  # a_key.pem is a secret name
     assert _decision("grep \"a*b\" README.md", ws) == "allow"
     assert _decision("grep a\\*b README.md", ws) == "allow"  # an escaped star is a literal star
 

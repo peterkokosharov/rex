@@ -56,7 +56,7 @@ cksum
 pwd
 cd
 echo
-printf
+printf not -v*|--v*   # -v NAME / -vNAME sets a shell variable (PATH...): it asks
 true
 false
 test

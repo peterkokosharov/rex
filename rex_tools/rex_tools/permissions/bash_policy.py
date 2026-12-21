@@ -6,7 +6,8 @@
 2 a denied head after normalisation -> deny, every mode; 3 a head not on the allowed list, or breaking its argument rule
 -> ask, also under skip ("sticky"); 4 else allow. An opaque form asks, and is denied under skip. An allowed head still
 asks when it writes a file, sets a variable, takes a run-time value, names a path outside the workspace, or has an argument
-shape that could reach a secret (globs, braces, recursive reads, ``cd``: ``bash_shape.py``)."""
+shape that could reach a secret (globs, braces, recursive reads, ``cd``): 7q judges those by the real files (``bash_disk.py``,
+``bash_shape.py``)."""
 
 from __future__ import annotations
 
@@ -16,7 +17,8 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from .bash_shape import shape_problem
+from .bash_disk import SHORT_NAME, Reach
+from .bash_shape import MAX_CWDS, cd_target, shape_problem
 from .cmd_lists import Lists
 from .cmd_norm import Invocation, Normalised, normalise
 from .hard_deny import deny_message, dialects
@@ -50,46 +52,93 @@ def cheap_unquote(text: str) -> str:
     return _CHEAP.sub("", _IFS.sub(" ", text.casefold()))
 
 
-def _outside(path: str, root: Path) -> bool:
+def _outside(path: str, root: Path, cwd: Path | None = None) -> bool:
     if _DRIVE.match(path) and os.name != "nt":
         return True
     try:
-        return not (root / os.path.expanduser(path)).resolve().is_relative_to(root)
+        return not ((cwd or root) / os.path.expanduser(path)).resolve().is_relative_to(root)
     except (OSError, ValueError, RuntimeError):
         return True
 
 
-def _arg_problem(arg: str, family: str, root: Path) -> str | None:
-    """Why an argument of an allowed head still needs a question, or None."""
+def _linked_secret(path: str, root: Path, cwd: Path) -> bool:
+    """Does ``path``, links resolved, name a secret (``docs/g/config`` where ``g`` is a link to ``.git``)?"""
+    try:
+        real = Path(os.path.realpath((cwd / os.path.expanduser(path))))
+        return real.is_relative_to(root) and names_secret(real.relative_to(root).as_posix())
+    except (OSError, ValueError, RuntimeError):
+        return True
+
+
+def _exists(value: str, cwd: Path) -> bool:
+    """A bare name that is a file or a link here (a link may lead out of the workspace)."""
+    try:
+        return bool(value) and not value.startswith("-") and os.path.lexists(cwd / value)
+    except (OSError, ValueError):
+        return False
+
+
+def _secret_in(arg: str, root: Path, cwd: Path) -> bool:
+    """Does ``arg`` name a secret, as written and as joined with the working folder ``cwd`` (after ``cd``)?"""
+    texts = [arg]
+    if cwd != root and not os.path.isabs(arg) and not _DRIVE.match(arg):
+        texts.append(posixpath.join(cwd.relative_to(root).as_posix(), arg.replace("\\", "/")))
+    return any(names_secret(t) or (".." in t and names_secret(posixpath.normpath(t.replace("\\", "/")))) for t in texts)
+
+
+def _arg_problem(arg: str, family: str, root: Path, cwd: Path | None = None) -> str | None:
+    """Why an argument of an allowed head still needs a question, or None. ``cwd``: the working folder (after ``cd``)."""
+    cwd = cwd or root
     if "$" in arg or "`" in arg or (family == "cmd" and _PERCENT.search(arg)):
         return "holds a value only known at run time"
     value = arg.partition("=")[2] if arg.startswith("-") and "=" in arg else arg
-    if names_secret(arg) or (".." in arg and names_secret(posixpath.normpath(arg.replace("\\", "/")))) or \
-            glob_secret(value, family == "posix"):
+    if _secret_in(arg, root, cwd) or glob_secret(value, family == "posix"):
         return "names a file that may hold secrets"
     if family == "cmd" and _SWITCH.match(value):
         return None
-    if ("/" in value or "\\" in value or value.startswith(("~", "..")) or _DRIVE.match(value)) and _outside(value, root):
-        return "names a path outside the workspace"
+    pathlike = "/" in value or "\\" in value or value.startswith(("~", "..")) or _DRIVE.match(value)
+    if pathlike or _exists(value, cwd):
+        if _outside(value, root, cwd):
+            return "names a path outside the workspace (or a link that leads out)"
+        if _linked_secret(value, root, cwd):
+            return "leads to a file that may hold secrets (through a link)"
     return None
+
+
+def _call_problem(call: Invocation, root: Path, cwds: list[Path], reach: Reach) -> str | None:
+    """The first problem of one call, judged from every candidate working folder (the root and each ``cd`` result)."""
+    for cwd in tuple(cwds):
+        for arg in call.args:
+            why = _arg_problem(arg, call.family, root, cwd)
+            if why:
+                return f"'{call.head}' argument {arg[:40]!r} {why}"
+        if call.head != "cd":
+            why = shape_problem(call, root, cwd, reach)
+        else:
+            why, new = cd_target(call, root, cwd, _outside)
+            if new is not None and new not in cwds:
+                cwds.append(new)
+        if why:
+            return why
+    return "the command changes folders too often to be followed" if len(cwds) > MAX_CWDS else None
+
+
+def _redirect_problem(path: str, root: Path) -> str | None:
+    return _arg_problem(path, "posix", root) or ("looks like a Windows short name" if SHORT_NAME.search(path) else None)
 
 
 def _side_effects(norm: Normalised, root: Path) -> str | None:
     bad = next((w for w in norm.writes if w.casefold() not in SAFE_WRITES), None)
     if bad:
         return f"writes the file {bad[:40]!r}"
-    bad = next((r for r in norm.reads if r.casefold() not in SAFE_WRITES and _arg_problem(r, "posix", root)), None)
+    bad = next((r for r in norm.reads if r.casefold() not in SAFE_WRITES and _redirect_problem(r, root)), None)
     if bad:
-        return f"reads the file {bad[:40]!r} by redirection ({_arg_problem(bad, 'posix', root)})"
+        return f"reads the file {bad[:40]!r} by redirection ({_redirect_problem(bad, root)})"
     if norm.assigns:
         return "sets an environment variable for a command"
-    has_cd = any(c.head == "cd" for c in norm.calls)
+    cwds, reach = [root], Reach(root)
     for call in norm.calls:
-        for arg in call.args:
-            why = _arg_problem(arg, call.family, root)
-            if why:
-                return f"'{call.head}' argument {arg[:40]!r} {why}"
-        why = shape_problem(call, root, has_cd, _outside)
+        why = _call_problem(call, root, cwds, reach)
         if why:
             return why
     return None
