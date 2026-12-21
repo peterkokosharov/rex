@@ -91,6 +91,11 @@ _WRAPPERS: dict[str, set[str]] = {
     "unshare": {"-S", "--setuid", "-G", "--setgid", "-R", "--root", "-w", "--wd"},
     "nsenter": {"-t", "--target", "-S", "--setuid", "-G", "--setgid"},
     "runuser": {"-u", "--user", "-g", "--group", "-G", "--supp-group", "-c", "--command"},
+    # step 7c: more wrappers that run the rest of the line (deny gets stricter only)
+    "toybox": set(), "strace": {"-o", "-e", "-p", "-s", "-u", "-E"}, "ltrace": {"-o", "-e", "-p", "-s", "-u"},
+    "valgrind": set(), "chronic": set(), "unbuffer": set(), "firejail": set(), "bwrap": set(), "proot": set(),
+    "fakeroot": set(), "torsocks": set(), "proxychains": set(), "proxychains4": set(), "dbus-run-session": set(),
+    "xvfb-run": set(), "caffeinate": set(), "arch": set(),
     "systemd-run": {"-p", "--property", "-u", "--unit", "-E", "--setenv", "--uid", "--gid", "-M",
                     "--machine", "--description", "--slice", "-H", "--host", "--working-directory",
                     "--nice"},

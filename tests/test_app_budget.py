@@ -187,7 +187,9 @@ def test_counter_and_classifier():
 # the spec's definition of done 0.3); no other production file changed.
 # Security step 7b (fail closed; owner allowed rex_tools to ~8350 over the whole step): rex_tools 7388 -> 7451 (+63:
 # arg_check.py, SecurityManager wrapper), rex_rt 8385 -> 8402 (+17: gate wrapper), rex_cli 3128 -> 3131 (+3: parts.py).
-PACKAGE_BUDGET = {"rexlib": 5761, "rex_mcp": 649, "rex_acp": 919, "rex_tools": 7451, "rex_rt": 8402,
+# Security step 7c (normaliser, owner allowed rex_tools to ~8350 over the whole step): rex_tools 7451 -> 8005 (+554:
+# cmd_norm.py 296, cmd_norm_win.py 254, 5 wrapper names in bash_words.py); docstrings count. 345 left for 7d-7i.
+PACKAGE_BUDGET = {"rexlib": 5761, "rex_mcp": 649, "rex_acp": 919, "rex_tools": 8005, "rex_rt": 8402,
                   "rex_extras": 1403, "rex_appkit": 861, "rex_cli": 3131, "rex_tui": 757, "rex_web": 1552,
                   "rex_gui": 0}
 

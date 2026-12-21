@@ -475,6 +475,14 @@ src = "rex_tools/rex_tools/permissions/bash_words.py"
 dest = "rex_tools/permissions/bash_words.py"
 
 [[payload.file]]
+src = "rex_tools/rex_tools/permissions/cmd_norm.py"
+dest = "rex_tools/permissions/cmd_norm.py"
+
+[[payload.file]]
+src = "rex_tools/rex_tools/permissions/cmd_norm_win.py"
+dest = "rex_tools/permissions/cmd_norm_win.py"
+
+[[payload.file]]
 src = "rex_tools/rex_tools/permissions/git_opts.py"
 dest = "rex_tools/permissions/git_opts.py"
 
