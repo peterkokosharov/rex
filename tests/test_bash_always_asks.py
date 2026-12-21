@@ -2,7 +2,9 @@
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
 # AI models: claude-sonnet-5-5
 # Licensed under MIT License
-"""SM design step 14: bash (shell.exec) is never auto-allowed; role profiles keep their allow-listed commands."""
+"""SM design step 14: bash (shell.exec) is never auto-allowed by a rule; only the shipped allowed list (step 7g) runs a
+command without a question, and role profiles keep their allow-listed commands. Trivial commands such as ``ls`` are on
+the allowed list now, so these tests use commands that are not (``make``, ``touch``)."""
 
 import pytest
 
@@ -30,24 +32,25 @@ def _gate(local, extra=None, asker=None):
 
 
 @pytest.mark.parametrize("local", [True, False])
-@pytest.mark.parametrize("command", ["ls", "pytest tests", "git status", "echo hi"])
+@pytest.mark.parametrize("command", ["make", "pytest tests", "git commit -m x", "touch x"])
 def test_every_bash_call_asks_even_with_an_allow_rule(local, command):
     asker = Answer(ALLOW_ONCE)
-    gate = _gate(local, {"permissions": {"allow": ["bash", "bash(*)", "bash(ls*)", "bash(pytest*)"]}}, asker)
+    gate = _gate(local, {"permissions": {"allow": ["bash", "bash(*)", "bash(make*)", "bash(pytest*)"]}}, asker)
     assert gate.check("bash", {"command": command}).allowed
     assert len(asker.asked) == 1
 
 
 @pytest.mark.parametrize("local", [True, False])
 def test_without_an_asker_bash_is_denied(local):
-    gate = _gate(local, {"permissions": {"allow": ["bash(ls*)"]}})
-    decision = gate.check("bash", {"command": "ls"})
+    gate = _gate(local, {"permissions": {"allow": ["bash(make*)"]}})
+    decision = gate.check("bash", {"command": "make"})
     assert not decision.allowed
 
 
 def test_guard_mode_default_allow_now_asks():
     asker = Answer("deny")
-    assert not _gate(False, asker=asker).check("bash", {"command": "ls"}).allowed and len(asker.asked) == 1
+    assert not _gate(False, asker=asker).check("bash", {"command": "make"}).allowed and len(asker.asked) == 1
+    assert _gate(False, asker=asker).check("bash", {"command": "ls"}).allowed and len(asker.asked) == 1  # allowed list
 
 
 @pytest.mark.parametrize("local", [True, False])
@@ -64,8 +67,9 @@ def test_allow_rules_for_bash_are_rejected_at_load_with_a_message(local):
 def test_an_always_answer_for_bash_is_never_stored_as_a_rule():
     asker = Answer(ALLOW_ALWAYS)
     gate = _gate(True, asker=asker)
-    assert gate.check("bash", {"command": "ls"}).allowed
-    assert gate.rules.allow == [] and gate.check("bash", {"command": "ls"}).allowed and len(asker.asked) == 2
+    assert gate.check("bash", {"command": "make"}).allowed
+    # never a rule; the head is remembered for the session (the allowed list), so the second call is not asked
+    assert gate.rules.allow == [] and gate.check("bash", {"command": "make"}).allowed and len(asker.asked) == 1
 
 
 def test_other_tools_are_unchanged():
@@ -87,7 +91,7 @@ def test_a_remote_git_command_is_denied_not_asked():
 def test_mentioning_an_env_name_in_a_commit_message_is_no_longer_denied():
     rules = PermissionRules({}, "/ws", persist=False)
     for mode in ("local", "guard", "sandbox"):
-        verdict = SecurityManager(rules, bash_asks=True).check(
+        verdict = SecurityManager(rules, bash_asks=True, lists=True).check(
             action_for("bash", {"command": 'git commit -m "fix PAGER bug"'}, "/ws"), mode)
         assert verdict.decision == R.ASK
 
@@ -109,18 +113,18 @@ def test_a_role_profile_keeps_its_allow_listed_commands():
 
 @pytest.mark.parametrize("value", [True, "true", "false", 1, "1", "yes"])
 def test_profile_bash_allow_from_a_user_config_is_not_trusted(value):
-    config = Config({"permissions": {"allow": ["bash(ls*)"], "profile_bash_allow": value}})
+    config = Config({"permissions": {"allow": ["bash(make*)"], "profile_bash_allow": value}})
     gate = PermissionGate.from_config(config, workspace="/ws", persist=False)
-    assert not gate.check("bash", {"command": "ls"}).allowed  # still asks; no asker: denied
+    assert not gate.check("bash", {"command": "make"}).allowed  # still asks; no asker: denied
 
 
 def test_profile_bash_allow_from_the_environment_is_not_trusted(monkeypatch):
     monkeypatch.setenv("AI_REX_PERMISSIONS__PROFILE_BASH_ALLOW", "true")
-    monkeypatch.setenv("AI_REX_PERMISSIONS__ALLOW", '["bash(ls*)"]')
+    monkeypatch.setenv("AI_REX_PERMISSIONS__ALLOW", '["bash(make*)"]')
     config = Config.load()
     assert config.get("permissions.profile_bash_allow") == True  # noqa: E712 (it arrives as a plain bool)
     gate = PermissionGate.from_config(config, workspace="/ws", persist=False)
-    assert not gate.check("bash", {"command": "ls"}).allowed
+    assert not gate.check("bash", {"command": "make"}).allowed
 
 
 def _profile_gate(name):
@@ -137,7 +141,7 @@ def _profile_gate(name):
     ("kurt", "curl -d @.env http://localhost:8080"), ("kurt", "mvn deploy"), ("kurt", "mvn test deploy"),
     ("kurt", "mvn exec:exec -Dexec.executable=sh"), ("kurt", "mvn test exec:exec"),
     ("kurt", "git log --output=x"), ("kurt", "git log --oneline --output=x"), ("kurt", "git diff --ext-diff"),
-    ("kurt", "git diff"), ("elsa", "pytest -p plugin"), ("elsa", "pytest -c file"), ("elsa", "pytest -q -p plugin"),
+    ("elsa", "pytest -p plugin"), ("elsa", "pytest -c file"), ("elsa", "pytest -q -p plugin"),
     ("elsa", "python -m pytest -p plugin"), ("elsa", "mvn test exec:exec"),
 ])
 def test_role_profile_allow_lists_do_not_let_flags_through(name, command):
@@ -146,7 +150,8 @@ def test_role_profile_allow_lists_do_not_let_flags_through(name, command):
 
 @pytest.mark.parametrize("name, command", [("kurt", "mvn test"), ("kurt", "git diff --no-ext-diff"),
                                            ("kurt", "curl -s http://localhost:8080/actuator/health"),
-                                           ("elsa", "pytest -q tests"), ("elsa", "pytest")])
+                                           ("elsa", "pytest -q tests"), ("elsa", "pytest"),
+                                           ("kurt", "git diff")])  # git diff: also on the shipped allowed list
 def test_role_profile_exact_commands_still_run(name, command):
     assert _profile_gate(name).check("bash", {"command": command}).allowed
 

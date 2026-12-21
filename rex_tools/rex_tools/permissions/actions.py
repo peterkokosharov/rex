@@ -21,7 +21,8 @@ from .git_subject import GitSubject, git_subject  # noqa: F401
 from .base import PermissionResult
 from . import secret_paths
 from .arg_check import arg_problem
-from .hard_deny import inspect
+from .bash_policy import BashVerdict, bash_verdict
+from .cmd_lists import shipped
 from .rules import MODE_LOCAL, PermissionRules, RuleVerdict, _fileops_op, _subjects, classify
 
 SUBJECT_PATH, SUBJECT_URL, SUBJECT_REPO, SUBJECT_CMD, SUBJECT_SERVER, SUBJECT_OTHER = (
@@ -116,11 +117,13 @@ class SecurityManager:
     with a non-literal command word or a script file is never allowed: an allow becomes an ask.
     """
 
-    def __init__(self, rules: PermissionRules, bash_asks: bool = False, skip: bool = False, shell: str | None = None) -> None:
+    def __init__(self, rules: PermissionRules, bash_asks: bool = False, skip: bool = False, shell: str | None = None,
+                 lists: bool = False) -> None:
         self.rules = rules
         self.shell = shell  # kind of the shell that runs bash commands (sh, bash, powershell, cmd); None = not known
         self.skip = skip  # --dangerously-skip-permissions: secret folders and opaque bash are denied, not asked
         self.bash_asks = bash_asks  # step 14: shell.exec never auto-allows (the gate sets it; a role profile may not)
+        self.lists = lists  # step 7g: bash asks / allows by the allowed list (the gate sets it); else bash_asks decides
 
     def check(self, action: Action, mode: str = MODE_LOCAL) -> RuleVerdict:
         """Fail closed: bad argument types and any exception while checking are a deny, never an allow."""
@@ -128,21 +131,37 @@ class SecurityManager:
             problem = arg_problem(action.tool, action.args)
             if problem:
                 return RuleVerdict(PermissionResult.DENY, "other", "deny", None, problem)
-            hard, unsure = inspect(str(action.args.get("command", "")), self.shell) if action.tool == "bash" else (None, False)
-            if hard:  # power / session: first, in every mode
-                return RuleVerdict(PermissionResult.DENY, "other", "deny", None, hard)
-            if unsure and self.skip:  # too complex to follow: asked normally, refused while permissions are skipped
-                return RuleVerdict(PermissionResult.DENY, "other", "deny", None, SKIP_OPAQUE)
-            return self._check(action, mode)
+            bv = None
+            if action.tool == "bash":  # the lists: denied word / head first, in every mode
+                bv = bash_verdict(str(action.args.get("command", "")), self.shell, shipped(), self.rules.workspace)
+                if bv.decision == "deny":
+                    return RuleVerdict(PermissionResult.DENY, "other", "deny", None, bv.reason)
+                if bv.decision == "allow" and action.args.get("env"):  # LD_PRELOAD, PATH ...: changes what runs
+                    bv = BashVerdict("ask", "sets environment variables for the command")
+                if bv.opaque and self.skip:  # too complex to follow: asked normally, refused while permissions are skipped
+                    return RuleVerdict(PermissionResult.DENY, "other", "deny", None, SKIP_OPAQUE)
+            return self._check(action, mode, bv if self.lists else None)
         except Exception as exc:
             return RuleVerdict(PermissionResult.DENY, "other", "error", None,
                                f"Permission denied (internal check error: {type(exc).__name__}; refused to be safe)")
 
-    def _check(self, action: Action, mode: str) -> RuleVerdict:
+    def _check(self, action: Action, mode: str, bv: BashVerdict | None = None) -> RuleVerdict:
         verdict = self._scan(action, self.rules.evaluate(action.tool, action.args, mode), mode)
-        if self.bash_asks and action.tool == "bash" and verdict.decision == PermissionResult.ALLOW:
-            return RuleVerdict(PermissionResult.ASK, verdict.kind, "unsafe", None,
-                               "shell.exec always asks: bash is the last resort and is never auto-allowed")
+        if action.tool != "bash" or verdict.decision == PermissionResult.DENY:
+            return verdict
+        if bv is None:  # without the lists a bash call never auto-allows (unless a role profile)
+            if self.bash_asks and verdict.decision == PermissionResult.ALLOW:
+                return RuleVerdict(PermissionResult.ASK, verdict.kind, "unsafe", None,
+                                   "shell.exec always asks: bash is the last resort and is never auto-allowed")
+            return verdict
+        if bv.decision == "ask":  # sticky: --dangerously-skip-permissions does not answer it (source "list")
+            if verdict.decision == PermissionResult.ALLOW and not self.bash_asks:  # a role profile's own allow
+                return verdict
+            specific = verdict.reason if verdict.decision == PermissionResult.ASK and verdict.source != "default" else ""
+            return RuleVerdict(PermissionResult.ASK, verdict.kind, "list", bv.head or None,
+                               f"{specific}; {bv.reason}" if specific else bv.reason)
+        if verdict.decision == PermissionResult.ASK and verdict.source == "default":  # on the allowed list: no question
+            return RuleVerdict(PermissionResult.ALLOW, verdict.kind, "default", None, "")
         return verdict
 
     def _scan(self, action: Action, verdict: RuleVerdict, mode: str) -> RuleVerdict:

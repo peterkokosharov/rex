@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from rex_tools.permissions import hard_deny
+from rex_tools.permissions import bash_policy, hard_deny
 from rex_tools.permissions.actions import SecurityManager, action_for
 from rex_tools.permissions.hard_deny import refusal
 from rex_tools.permissions.rules import PermissionRules
@@ -43,7 +43,7 @@ def test_harmless_rows_pass(row):
 def test_security_manager_denies_in_every_mode(tmp_path, skip, mode):
     manager = SecurityManager(PermissionRules(workspace=str(tmp_path)), skip=skip, shell="bash")
     verdict = manager.check(action_for("bash", {"command": "sudo -n reboot"}, str(tmp_path)), mode)
-    assert verdict.decision.name == "DENY" and "machine power/session" in verdict.reason
+    assert verdict.decision.name == "DENY" and "bash-deny.txt" in verdict.reason
 
 
 @pytest.mark.parametrize(("command", "shell"), [
@@ -63,7 +63,7 @@ def test_explicit_inner_dialect_is_followed():
 def test_normaliser_error_fails_closed(monkeypatch, tmp_path):
     def boom(*a, **k):
         raise RuntimeError("x")
-    monkeypatch.setattr(hard_deny, "normalise", boom)
+    monkeypatch.setattr(bash_policy, "normalise", boom)
     manager = SecurityManager(PermissionRules(workspace=str(tmp_path)), shell="bash")
     verdict = manager.check(action_for("bash", {"command": "ls"}, str(tmp_path)))
     assert verdict.decision.name == "DENY" and "internal check error" in verdict.reason

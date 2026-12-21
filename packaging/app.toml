@@ -443,6 +443,14 @@ src = "rex_tools/rex_tools/native/_fallback.py"
 dest = "rex_tools/native/_fallback.py"
 
 [[payload.file]]
+src = "rex_tools/rex_tools/permissions/data/bash-allow.txt"
+dest = "rex_tools/permissions/data/bash-allow.txt"
+
+[[payload.file]]
+src = "rex_tools/rex_tools/permissions/data/bash-deny.txt"
+dest = "rex_tools/permissions/data/bash-deny.txt"
+
+[[payload.file]]
 src = "rex_tools/rex_tools/permissions/__init__.py"
 dest = "rex_tools/permissions/__init__.py"
 
@@ -453,6 +461,14 @@ dest = "rex_tools/permissions/actions.py"
 [[payload.file]]
 src = "rex_tools/rex_tools/permissions/arg_check.py"
 dest = "rex_tools/permissions/arg_check.py"
+
+[[payload.file]]
+src = "rex_tools/rex_tools/permissions/bash_policy.py"
+dest = "rex_tools/permissions/bash_policy.py"
+
+[[payload.file]]
+src = "rex_tools/rex_tools/permissions/cmd_lists.py"
+dest = "rex_tools/permissions/cmd_lists.py"
 
 [[payload.file]]
 src = "rex_tools/rex_tools/permissions/hard_deny.py"

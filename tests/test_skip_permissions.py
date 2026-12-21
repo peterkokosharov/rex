@@ -40,8 +40,7 @@ def _audit(tmp_path):
     return [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines()] if path.exists() else []
 
 
-@pytest.mark.parametrize("tool,args", [("bash", {"command": "ls"}),
-                                       ("fileops", {"op": "write", "path": "a.txt", "content": "x"})])
+@pytest.mark.parametrize("tool,args", [("fileops", {"op": "write", "path": "a.txt", "content": "x"})])
 def test_ask_becomes_allow(tmp_path, tool, args):
     gate, asker = _gate(tmp_path)
     decision = gate.check(tool, args)
@@ -51,7 +50,7 @@ def test_ask_becomes_allow(tmp_path, tool, args):
 
 def test_without_the_flag_it_still_asks(tmp_path):
     gate, asker = _gate(tmp_path, on=False)
-    assert gate.check("bash", {"command": "ls"}).allowed
+    assert gate.check("bash", {"command": "make"}).allowed
     assert len(asker.asked) == 1
 
 
@@ -82,8 +81,8 @@ def test_guard_mode_is_not_affected(tmp_path):
 
 
 def test_audit_line_is_masked_and_clipped(tmp_path):
-    gate, _ = _gate(tmp_path)
-    gate.check("bash", {"command": "curl -H 'Authorization: Bearer sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123' "
+    gate, _ = _gate(tmp_path, permissions={"ask": ["bash(echo *)"]})  # a user ask rule: skip answers it, the lists do not
+    gate.check("bash", {"command": "echo 'Authorization: Bearer sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123' "
                                    + "x" * 400})
     (line,) = _audit(tmp_path)
     assert line["action"] == "auto_allowed" and line["details"]["tool"] == "bash"

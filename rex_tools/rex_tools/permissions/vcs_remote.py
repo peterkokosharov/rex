@@ -25,7 +25,8 @@ PUSH = "vcs.push"
 SYNC = "vcs.sync"
 OTHER = "vcs.other"
 LOCAL_GIT_OPS = frozenset(READ_OPS) | {"show", "show-ref", "add", "commit", "switch", "checkout", "restore", "stash",
-                                       "rev-parse"}
+                                       "rev-parse", "ls-files", "ls-tree", "blame", "describe", "shortlog", "grep",
+                                       "cat-file", "merge-base", "rev-list", "whatchanged", "version", "init"}
 _SYNC_OPS = {"fetch", "pull"}
 _REMOTE_SYNC = {"add", "set-url"}
 _REMOTE_LOCAL = {"-v", "--verbose", "show", "get-url"}
@@ -52,6 +53,8 @@ def part_action(part: str) -> str | None:
     if not words or words[0] != "git":
         return None
     op = words[1].lower() if len(words) > 1 else ""
+    if op == "grep" and any(w.startswith(("-O", "--open-files-in-pager")) for w in words[2:]):
+        return OTHER  # the pager is a program
     if op in LOCAL_GIT_OPS or not op:
         return None
     if op == "push":

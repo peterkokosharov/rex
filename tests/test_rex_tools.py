@@ -138,6 +138,7 @@ def test_library_wheel_builds_outside_the_repo(tmp_path):
     names = zipfile.ZipFile(wheel).namelist()
     assert "rex_tools/host.py" in names and "rex_tools/py.typed" in names
     assert "rex_tools/permissions/rules.py" in names and "rex_tools/guard/engine.py" in names
+    assert {"rex_tools/permissions/data/bash-allow.txt", "rex_tools/permissions/data/bash-deny.txt"} <= set(names)
     meta = zipfile.ZipFile(wheel).read(next(n for n in names if n.endswith("METADATA"))).decode()
     assert "Name: rex-tools" in meta and "Requires-Dist: rexlib-py<0.10,>=0.9.1" in meta
     assert "License-Expression: MIT" in meta and "Author-email: Peter Kokosharov <peter.kokosharov@gmail.com>" in meta

@@ -58,7 +58,7 @@ rex_tools = "rex_tools/rex_tools"
 # PEP 561 marker of the rexlib package carried in this wheel.
 rexlib = ["py.typed"]
 rex_mcp = ["py.typed"]
-rex_tools = ["py.typed"]
+rex_tools = ["py.typed", "permissions/data/*.txt"]
 # lib_runtime_rex (lib-rex): built-in role profiles and their instruction layers.
 "lib_runtime_rex" = ["profiles/*.toml", "profiles/agents/*/*/LAYER.md"]
 # The orchestrator's example role-policy file (ai_runtime_rex.extras: optional layers on top of the engine).

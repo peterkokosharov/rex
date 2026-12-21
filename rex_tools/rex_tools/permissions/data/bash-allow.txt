@@ -1,0 +1,112 @@
+# rex bash allowed list: these commands run without a question in normal mode. Anything else asks (also with
+# --dangerously-skip-permissions). One entry per line; "#" starts a comment. Syntax: docs/REX-USER-GUIDE.md section 4.
+#   HEAD                allowed
+#   HEAD sub P|P        allowed only when the first non-option argument (or the first two joined) matches
+#   HEAD not P|P        allowed only when NO argument matches (fnmatch patterns, case-folded)
+# Several lines for one head: all must pass. Only commands that read and print are listed. Anything that can start
+# another program (shells, interpreters, wrappers, build tools) is NOT here: it asks.
+# POSIX: files and text
+ls
+dir
+vdir
+cat
+tac
+head
+tail
+wc
+nl
+grep
+egrep
+fgrep
+rg    not --pre*|--pre-glob*|-z|--search-zip|--hostname-bin*
+find  not -exec*|-execdir*|-ok*|-okdir*|-delete|-fprint*|-fls|-fprintf
+sort  not -o*|--output*|--compress-program*
+uniq
+cut
+tr
+paste
+join
+comm
+column
+fold
+fmt
+expand
+unexpand
+rev
+od
+hexdump
+xxd   not -r*
+strings
+base64
+diff
+diff3
+cmp
+file
+stat
+du
+df
+tree  not -o*|--output*
+jq
+md5sum
+sha1sum
+sha256sum
+sha512sum
+b2sum
+cksum
+# POSIX: environment facts (no printenv / env: they print secrets)
+pwd
+cd
+echo
+printf
+true
+false
+test
+[
+basename
+dirname
+realpath
+readlink
+which
+whoami
+id
+groups
+uname
+nproc
+locale
+date  not -s*|--set*
+cal
+seq
+sleep
+expr
+# git: read-only subcommands; options that run programs or write files ask
+git   sub status|diff|log|show|rev-parse|ls-files|ls-tree|blame|describe|shortlog|grep|cat-file|show-ref|merge-base|rev-list|whatchanged|version
+git   not -c*|--exec-path*|--ext-diff|--textconv|--output*|-O*|--open-files-in-pager*|--upload-pack*|--config-env*
+# cmd.exe
+type
+findstr
+where
+ver
+fc
+comp
+sort  not /o*
+# PowerShell (the normaliser maps aliases; the common ones are listed too)
+get-childitem
+gci
+get-content
+gc
+select-string
+sls
+get-location
+gl
+test-path
+get-item
+gi
+resolve-path
+split-path
+join-path
+get-command
+write-output
+write-host
+get-date
+get-filehash
+get-process

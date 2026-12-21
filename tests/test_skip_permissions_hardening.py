@@ -84,8 +84,9 @@ def test_opaque_bash_still_asks_without_the_flag(tmp_path):
 
 
 def test_plain_bash_still_allowed_in_skip_mode(tmp_path):
-    gate, _ = _gate(tmp_path)
-    assert gate.check("bash", {"command": "ls -la && echo done"}).auto_allowed
+    gate, asker = _gate(tmp_path)
+    assert gate.check("bash", {"command": "ls -la && echo done"}).allowed  # on the allowed list: no question
+    assert asker.asked == []
 
 
 def test_env_leak_is_scrubbed(monkeypatch):

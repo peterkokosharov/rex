@@ -69,7 +69,9 @@ def test_the_corpus_is_not_empty():
 @pytest.mark.parametrize("mode", ["local", "guard"])
 @pytest.mark.parametrize("command", CORPUS)
 def test_old_and_new_verdicts_agree_on_the_permission_test_corpus(command, mode):
-    """The facade only ever makes a verdict stricter, and only for remote / unknown git or an opaque command word."""
+    """The facade only ever makes a verdict stricter, and only for remote / unknown git, an opaque command word or a
+    command of the denied list (sudo, reboot ...)."""
+    from rex_tools.permissions.hard_deny import refusal
     from ai_runtime_rex.core.permissions.base import PermissionResult as R
     from ai_runtime_rex.core.permissions.vcs_remote import analyse
     rules = PermissionRules(CFG, "/ws", persist=False)
@@ -79,4 +81,6 @@ def test_old_and_new_verdicts_agree_on_the_permission_test_corpus(command, mode)
     if new == old:
         return
     assert old.decision != R.DENY
+    if refusal(command, None) and new.decision == R.DENY:
+        return
     assert (found and new.decision == R.DENY) or (opaque and old.decision == R.ALLOW and new.decision == R.ASK)

@@ -43,6 +43,7 @@ from .sandbox_auto import MINIMAL_ENV, bad_environment, detect_sandbox, hook_fil
 from rex_tools.permissions.actions import PROFILE_BASH_ALLOW, SecurityManager, action_for
 from rex_tools.permissions import skip
 from rex_tools.permissions.arg_check import arg_problem
+from rex_tools.permissions.cmd_lists import shipped
 from rex_tools.permissions.hard_deny import shell_kind
 from rex_tools.permissions.base import PermissionResult
 from rex_tools.permissions.rules import (
@@ -340,7 +341,7 @@ class PermissionGate:
                caller: Optional[Mapping[str, Any]]) -> GateDecision:
         clean = strip_internal(args)
         mode = self.mode
-        manager = SecurityManager(self.rules, bash_asks=not self._profile_bash(), skip=self.skip_asks, shell=self._shell())
+        manager = SecurityManager(self.rules, bash_asks=not self._profile_bash(), skip=self.skip_asks, shell=self._shell(), lists=True)
         verdict = manager.check(action_for(name, clean, self.rules.workspace), mode)
         if verdict.decision == PermissionResult.DENY:
             return GateDecision(False, verdict.reason or "Permission denied", "rule")
@@ -349,7 +350,7 @@ class PermissionGate:
         hook_decision = None
         if self.hooks is not None:
             self.hooks.mode = mode
-            self.hooks.auto_allowed = self.skip_asks and decision == PermissionResult.ASK
+            self.hooks.auto_allowed = self.skip_asks and decision == PermissionResult.ASK and verdict.source != "list"
             pre = self.hooks.run_pre(name, clean, caller=caller)
             hook_decision = pre.decision
             if pre.denied:
@@ -368,7 +369,7 @@ class PermissionGate:
 
         if decision != PermissionResult.ASK:
             return GateDecision(True, "", "rule" if verdict.source == "allow" else "default")
-        if self.skip_asks:
+        if self.skip_asks and verdict.source != "list":  # a list ask is sticky: skip does not answer it
             return self._auto_allow(name, clean, tool)
         return self._ask(name, clean, verdict, tool, hook_decision)
 
@@ -384,7 +385,7 @@ class PermissionGate:
             summary=summary,
             detail=detail,
             args=clean,
-            rule=verdict.rule,
+            rule=None if verdict.source == "list" else verdict.rule,
             reason=verdict.reason if verdict.source != "default" else "",
             remember=remember,
             remember_folder=folder,
@@ -394,8 +395,11 @@ class PermissionGate:
             answer = self.asker.ask(request)
         except Exception as exc:  # a broken asker must never allow a call
             return GateDecision(False, f"Permission denied (asker failed: {exc})", "user")
-        if answer in (ALLOW_ALWAYS, ALLOW_ALWAYS_FOLDER):
-            self._remember(name, clean, verdict.kind, folder if answer == ALLOW_ALWAYS_FOLDER else "")
+        if answer in (ALLOW_ALWAYS, ALLOW_ALWAYS_FOLDER):  # a list ask: "always" adds the head to the allowed list
+            if verdict.source == "list":
+                shipped().remember(verdict.rule or "")
+            else:
+                self._remember(name, clean, verdict.kind, folder if answer == ALLOW_ALWAYS_FOLDER else "")
             return GateDecision(True, "", "user")
         if answer == ALLOW_ONCE:
             return GateDecision(True, "", "user")

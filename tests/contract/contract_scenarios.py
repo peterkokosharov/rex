@@ -11,7 +11,7 @@ from __future__ import annotations
 
 JSONL = ["-m", "runtime", "--jsonl", "--local-tools"]
 ACP = ["-m", "runtime", "--acp", "--local-tools"]
-ECHO = {"tool": "bash", "args": {"command": "echo hi"}}
+ECHO = {"tool": "bash", "args": {"command": "env echo hi"}}  # env: a wrapper, never on the allowed list -> the question is asked
 SID = "sess_<1>"
 
 

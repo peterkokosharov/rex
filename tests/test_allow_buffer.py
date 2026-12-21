@@ -378,13 +378,16 @@ def test_always_outside_the_workspace_is_session_only(ws, monkeypatch):
     assert len(gate.rules.buffer) == 0 and gate.rules.allow  # exact rule for this process only
 
 
-def test_always_for_a_command_records_its_folder_but_keeps_command_rules(ws, monkeypatch):
+def test_always_for_a_command_records_no_folder_and_no_rule(ws, monkeypatch):
+    """Step 7g: an "always" answer for a bash command that is not on the allowed list adds the head to that list for
+    the session; it never reaches the buffer (no folder) and never becomes a rule (step 14)."""
     monkeypatch.chdir(ws)
     gate, asker = _gate(ws, ALLOW_ALWAYS)
-    assert gate.check("bash", {"command": "ls src", "cwd": "src"}).allowed
-    assert [(k, gate.rules.buffer.relative(p)) for k, p, _ in gate.rules.buffer.entries()] == [("exec", "src")]
-    assert not any(r.text == "bash(ls src)" for r in gate.rules.allow)  # step 14: bash is never allowed by a rule
+    assert gate.check("bash", {"command": "make src", "cwd": "src"}).allowed
+    assert not list(gate.rules.buffer.entries())
+    assert not any(r.text.startswith("bash(") for r in gate.rules.allow)
     asker.answer = "deny"
+    assert gate.check("bash", {"command": "make all", "cwd": "src"}).allowed  # the head is on the list now
     assert not gate.check("bash", {"command": "rm x", "cwd": "src"}).allowed
 
 

@@ -1,0 +1,131 @@
+# rex bash denied list. A denied command is refused in every mode, also with --dangerously-skip-permissions.
+# One entry per line; "#" starts a comment; "[section]" groups entries. Syntax: docs/REX-USER-GUIDE.md section 4.
+#   HEAD                        the command is denied
+#   HEAD sub|arg|tgt|all P|P    denied only when a pattern matches (fnmatch, case-folded). sub = the first non-option
+#                               argument (or the first two joined), arg = any one argument, tgt = any kill target
+#                               (the arguments after a leading signal option), all = all arguments joined
+# Unconditional heads are also searched as words in the whole command text (then rex asks). [text] entries are
+# substrings: a hit anywhere in the command, nested or decoded text is a deny.
+[power]
+shutdown
+poweroff
+reboot
+halt
+telinit
+kexec
+rtcwake
+zzz
+pm-suspend
+pm-hibernate
+psshutdown
+psshutdown64
+stop-computer
+restart-computer
+suspend-computer
+init        arg 0|6|1|s|single|runlevel0|runlevel6
+systemctl   sub poweroff|reboot|halt|kexec|suspend|hibernate|hybrid-sleep|suspend-then-hibernate|soft-reboot|emergency|rescue|isolate rescue*|isolate emergency*|isolate poweroff*|isolate reboot*|isolate halt*|isolate kexec*
+loginctl    sub poweroff|reboot|halt|kexec|suspend|hibernate|hybrid-sleep|suspend-then-hibernate|terminate-*|kill-*|lock-session*
+launchctl   sub reboot|userspace-reboot|halt|logout
+pmset       sub sleepnow|displaysleepnow|restoredefaults
+wsl         arg --shutdown|--terminate|-t
+wmic        arg shutdown|reboot|win32shutdown*
+invoke-cimmethod arg shutdown|reboot|win32shutdown*
+invoke-wmimethod arg shutdown|reboot|win32shutdown*
+rundll32    all *lockworkstation*|*setsuspendstate*|*exitwindowsex*
+osascript   all *shut down*|*shutdown*|*log out*|*logout*|*restart*|*sleep*|*aevtrsdn*|*aevtrrst*|*aevtslp*|*aevtrlgo*
+qdbus       all *logout*|*logoff*|*poweroff*|*reboot*|*suspend*|*hibernate*|*shutdown*|*lock*|*terminatesession*|*terminateuser*|*killsession*|*killuser*
+dbus-send   all *logout*|*logoff*|*poweroff*|*reboot*|*suspend*|*hibernate*|*shutdown*|*lock*|*terminatesession*|*terminateuser*|*killsession*|*killuser*
+gdbus       all *logout*|*logoff*|*poweroff*|*reboot*|*suspend*|*hibernate*|*shutdown*|*lock*|*terminatesession*|*terminateuser*|*killsession*|*killuser*
+busctl      all *logout*|*logoff*|*poweroff*|*reboot*|*suspend*|*hibernate*|*shutdown*|*lock*|*terminatesession*|*terminateuser*|*killsession*|*killuser*
+[session]
+logout
+logoff
+tsdiscon
+rwinsta
+gnome-session-quit
+xfce4-session-logout
+lxsession-logout
+cinnamon-session-quit
+mate-session-save arg --logout|--shutdown-dialog|--logout-dialog
+kshutdown
+wlogout
+cgsession
+slock
+xlock
+i3lock
+swaylock
+xsecurelock
+physlock
+vlock
+xflock4
+dm-tool
+xdg-screensaver
+gnome-screensaver-command
+cinnamon-screensaver-command
+mate-screensaver-command
+[selfkill]
+killall5
+# kill: only a real self-kill / kill-all target. "kill -1 1234" is SIGHUP to pid 1234 and is not listed here.
+kill        tgt -1|0|$$|${$}|-$$|$ppid|${ppid}|$bashpid
+pkill       arg -u|-u[0-9]*|-U|-U[0-9]*|--uid*|--euid*
+pkill       arg python*|py|pythonw*|rex|ai-rex*|*ai_runtime_rex*|bash|sh|zsh|pwsh|powershell|cmd
+killall     arg -u|--user*|python*|py|rex|ai-rex*|bash|sh|zsh|pwsh|powershell
+taskkill    arg python*|py.exe|py|pythonw*|cmd.exe|powershell*|pwsh*|explorer*|lsass*|csrss*|winlogon*|wininit*|svchost*|smss*|dwm*|[*]
+taskkill    all *username*
+# stop-process kills what it is given or what is piped to it (Get-Process x | Stop-Process): always denied.
+stop-process
+kill        arg -name|-processname
+[disk]
+mkfs
+mkfs.ext2
+mkfs.ext3
+mkfs.ext4
+mkfs.xfs
+mkfs.btrfs
+mkfs.vfat
+mkfs.fat
+mkfs.ntfs
+mkfs.exfat
+mkswap
+wipefs
+diskpart
+format-volume
+clear-disk
+initialize-disk
+format      arg ?:|?:\*
+dd          arg of=/dev/*|of=\\.\*
+shred       arg /dev/*
+[privilege]
+sudo
+su
+doas
+runas
+pkexec
+run0
+gsudo
+gksu
+gksudo
+kdesu
+kdesudo
+runuser
+psexec
+psexec64
+machinectl  sub shell*
+start-process all *-verb*runas*|*-verb:runas*
+saps        all *-verb*runas*|*-verb:runas*
+start       all *-verb*runas*|*-verb:runas*
+nircmd      arg elevate*
+[text]
+exitwindowsex
+initiatesystemshutdown
+initiateshutdown
+lockworkstation
+setsuspendstate
+ntshutdownsystem
+ntsetsystempowerstate
+win32shutdown
+wtslogoffsession
+wtsdisconnectsession
+shutdownwindows
+sysrq-trigger
+/sys/power/state

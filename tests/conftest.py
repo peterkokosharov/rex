@@ -46,6 +46,15 @@ def _kikolib_wheel_cached():
 
 
 @pytest.fixture(autouse=True)
+def _fresh_bash_lists():
+    """The shipped bash lists are cached per process and an "always" answer adds a head to them: start each test clean."""
+    from rex_tools.permissions import cmd_lists
+    cmd_lists.shipped.cache_clear()
+    yield
+    cmd_lists.shipped.cache_clear()
+
+
+@pytest.fixture(autouse=True)
 def _no_standing_instructions(monkeypatch, tmp_path):
     """Run from an empty cwd and home with no user config, no RUNTIME_*/AI_REX_* variables, no warning history."""
     home = tmp_path / "_home"

@@ -1,9 +1,9 @@
-{"transcript": 1, "argv": ["-m", "runtime", "--jsonl", "--local-tools"], "llm": [{"tool": "bash", "args": {"command": "echo hi"}}, {"text": "All done."}], "note": "ready, one prompt with a bash call, permission ask, allow_once, final answer, bye"}
+{"transcript": 1, "argv": ["-m", "runtime", "--jsonl", "--local-tools"], "llm": [{"tool": "bash", "args": {"command": "env echo hi"}}, {"text": "All done."}], "note": "ready, one prompt with a bash call, permission ask, allow_once, final answer, bye"}
 {"out": {"type": "ready", "model": "fake-model"}}
 {"in": {"type": "chat", "text": "run echo"}}
-{"out": {"type": "permission", "id": "perm-1", "tool": "bash", "kind": "exec", "summary": "bash: echo hi", "detail": "echo hi", "args": {"command": "echo hi"}, "rule": null, "reason": "", "remember": "", "remember_folder": "", "detail_format": "text"}}
+{"out": {"type": "permission", "id": "perm-1", "tool": "bash", "kind": "exec", "summary": "bash: env echo hi", "detail": "env echo hi", "args": {"command": "env echo hi"}, "rule": null, "reason": "'env' is not on rex's allowed command list", "remember": "", "remember_folder": "", "detail_format": "text"}}
 {"in": {"type": "permission_reply", "id": "perm-1", "decision": "allow_once"}}
-{"out": {"type": "tool_start", "name": "bash", "args": {"command": "echo hi"}}}
+{"out": {"type": "tool_start", "name": "bash", "args": {"command": "env echo hi"}}}
 {"out": {"type": "tool_end", "ok": true, "error": null, "name": "bash", "ms": 0, "preview": "{\"exit_code\": 0, \"stdout\": \"hi\\n\", \"stderr\": \"\", \"shell\": \"<SHELL>\"}"}}
 {"out": {"type": "token", "text": "All done."}}
 {"out": {"type": "final", "text": "All done."}}

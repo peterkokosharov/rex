@@ -128,7 +128,7 @@ def test_unknown_tool_gives_tool_end_without_tool_start():
 
 
 def test_denied_tool_default_asker_emits_start_then_failed_end():
-    script = Script(_call("bash", {"command": "echo hi"}), _text("denied, ok"))
+    script = Script(_call("bash", {"command": "env echo hi"}), _text("denied, ok"))
     events = list(_agent(script, tools=["bash"]).stream("run echo", events=True))
     kinds = _kinds(events)
     assert kinds.index("tool_start") < kinds.index("tool_end") < kinds.index("final")
@@ -145,7 +145,7 @@ def test_asker_is_called_on_the_worker_thread_and_allow_runs_the_tool():
             seen["request"] = request
             return "allow_once"
 
-    script = Script(_call("bash", {"command": "echo hello-from-bash"}), _text("done"))
+    script = Script(_call("bash", {"command": "env echo hello-from-bash"}), _text("done"))
     events = list(_agent(script, tools=["bash"], asker=Asker()).stream("run echo", events=True))
     assert seen["thread"] == "rex-session" != threading.current_thread().name
     assert isinstance(seen["request"], PermissionRequest) and seen["request"].tool == "bash"
@@ -162,7 +162,7 @@ def test_asker_deny_makes_a_failed_tool_end():
         def ask(self, request):
             return "deny"
 
-    script = Script(_call("bash", {"command": "echo no"}), _text("ok"))
+    script = Script(_call("bash", {"command": "env echo no"}), _text("ok"))
     events = list(_agent(script, tools=["bash"], asker=Asker()).stream("x", events=True))
     assert next(e for e in events if e.kind == "tool_end").result.success is False
 
@@ -253,7 +253,7 @@ def test_interrupt_during_the_gate_cancels_the_tool_call():
             holder["agent"].interrupt()
             return "allow_once"
 
-    agent = _agent(Script(_call("bash", {"command": "echo never"})), tools=["bash"], asker=Asker())
+    agent = _agent(Script(_call("bash", {"command": "env echo never"})), tools=["bash"], asker=Asker())
     holder["agent"] = agent
     events = list(agent.stream("x", events=True))
     # no tool_start, no tool_end; E2: the question and its answer, then context after final; E3: the interrupt

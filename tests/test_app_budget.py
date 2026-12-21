@@ -193,7 +193,11 @@ def test_counter_and_classifier():
 # bash.py and a dialect parameter in cmd_norm.py); rex_rt 8402 -> 8409 (+7: the gate passes the shell kind). 265 left for 7e-7i.
 # Security step 7f (normaliser fixes): rex_tools 8085 -> 8164 (+79: hop / call caps, glued redirects, cmd slash, ssh
 # options, glued braces, skip refusal of unfollowable commands in actions.py, linear git_opts regex). 186 left for 7g-7i.
-PACKAGE_BUDGET = {"rexlib": 5761, "rex_mcp": 649, "rex_acp": 919, "rex_tools": 8164, "rex_rt": 8409,
+# Security step 7g (bash allow / deny lists as data): rex_tools 8164 -> 8359 (+195: cmd_lists.py, bash_policy.py, the
+# tables of hard_deny.py moved to the data files -43, wiring in actions.py, a call-operator flag in cmd_norm.py, local
+# git subcommands in vcs_remote.py); rex_rt 8409 -> 8412 (+3: sticky ask and "always" in the gate). Data files are not
+# code and are not counted. 441 left under the owner's rex_tools ceiling (~8800) for 7h-7m.
+PACKAGE_BUDGET = {"rexlib": 5761, "rex_mcp": 649, "rex_acp": 919, "rex_tools": 8359, "rex_rt": 8412,
                   "rex_extras": 1403, "rex_appkit": 861, "rex_cli": 3131, "rex_tui": 757, "rex_web": 1552,
                   "rex_gui": 0}
 

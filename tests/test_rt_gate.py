@@ -47,7 +47,8 @@ def test_line_mode_keeps_the_local_defaults_without_user_rules(tmp_path):
     verdict = _line_mode(tmp_path, {})
     assert verdict("fileops", operation="read", path="a") == "allow"
     assert verdict("fileops", operation="write", path="a", content="x") == "ask"
-    assert verdict("bash", command="ls") == "ask"
+    assert verdict("bash", command="make") == "ask"  # not on the allowed list
+    assert verdict("bash", command="ls") == "allow"  # on it (step 7g)
     assert verdict("webfetch", url="https://example.org") == "ask"
 
 

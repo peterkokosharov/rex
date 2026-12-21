@@ -309,6 +309,8 @@ class _Walk:
         """Record the invocations of one part (through wrappers); returns the last head reached, or None."""
         last: Invocation | None = None
         i, called = self.prefix(words, 0, fam, assigns)
+        if called and i >= len(words):  # PowerShell ``&(expression)``: the command word is computed
+            self.flag("call operator expression")
         hops = 0
         texts = tuple(_unglue(w[0]) for w in words) if any("\x01" in w[0] for w in words) else tuple(w[0] for w in words)
         while i < len(words):

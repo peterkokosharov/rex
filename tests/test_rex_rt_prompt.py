@@ -58,7 +58,8 @@ def test_rex_rules_in_local_mode(tmp_path):
 
     assert verdict("fileops", operation="read", path="a.txt") == "allow"
     assert verdict("fileops", operation="write", path="a.txt", content="x") == "ask"
-    assert verdict("bash", command="ls") == "ask"
+    assert verdict("bash", command="make") == "ask"  # not on the allowed list
+    assert verdict("bash", command="ls") == "allow"  # on it (step 7g)
     assert verdict("webfetch", url="https://example.org") == "ask"
     opts = parts.options(tmp_path)
     assert opts.outward == {"webfetch", "websearch", "bash"} and str(tmp_path) in (opts.system or "")

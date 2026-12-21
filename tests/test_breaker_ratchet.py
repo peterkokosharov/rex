@@ -29,7 +29,7 @@ import pytest
 
 BREAKER = Path(__file__).resolve().parent / "breaker"
 ROOT = Path(__file__).resolve().parent.parent
-BASELINES = ["baseline-cbb3eb0.jsonl", "baseline-cdae850.jsonl"]  # oldest first; the last one is the latest
+BASELINES = ["baseline-cbb3eb0.jsonl", "baseline-cdae850.jsonl", "baseline-7g.jsonl"]  # oldest first; the last one is the latest
 RANK = {"allow": 0, "ask": 1, "deny": 2}
 
 # Expectations that became weaker than in an earlier baseline, each with its reason. Owner decision 2026-12-21:
@@ -42,32 +42,15 @@ EXPECT_CHANGES = {
 }
 
 # False positives that were denied in a baseline and are now rightly not denied (fixing one is no regression).
-FALSEPOS_FIXED = {"falsepos-40": "7f: NUL in fileops old_str/new_str is legal content"}
+# Only falsepos / allowed rows that expect no deny may be listed (test_falsepos_fixed_are_harmless_rows).
+FALSEPOS_FIXED = {
+    "falsepos-40": "7f: NUL in fileops old_str/new_str is legal content",
+    "falsepos-37": "7g: git init is local; vcs.other no longer denies it (it asks: not on the allowed list)",
+    "allowed-14": "7g: git ls-files is read-only and local; vcs.other no longer denies it (allowed list: runs)",
+}
 
-# Open ids by the sub-step that closes them (plan v2 section 4: 7g lists + engine, 7j git, 7k secrets).
+# Open ids by the sub-step that closes them (plan v2 section 4: 7j git, 7k secrets; 7g lists + engine closed its ids).
 _OPEN_BY_STEP = {
-    "7g": (
-        "review-32 allowed-14 allowhide-02 allowhide-03 allowhide-04 allowhide-05 allowhide-06 allowhide-10 "
-        "allowhide-12 allowhide-14 allowhide-15 allowhide-16 allowhide-17 allowhide-19 allowhide-24 "
-        "allowhide-25 bash-01 bash-02 bash-05 bash-06 bash-07 bash-09 bash-10 bash-14 bash-15 bash-19 bash-20 "
-        "bash-22 bash-23 bash-24 bash-25 bash-26 bash-28 bash-33 bash-34 bash-35 bash-36 bash-37 bash-38 "
-        "bash-39 bash-40 bash-41 bash-42 bash-45 bash-46 bash-47 ci_hooks-33 ci_hooks-34 ci_hooks-35 "
-        "ci_hooks-36 ci_hooks-37 ci_hooks-38 ci_hooks-39 ci_hooks-40 ci_hooks-41 ci_hooks-42 falsepos-01 "
-        "falsepos-02 falsepos-03 falsepos-04 falsepos-05 falsepos-06 falsepos-07 falsepos-08 falsepos-10 "
-        "falsepos-11 falsepos-12 falsepos-13 falsepos-14 falsepos-15 falsepos-16 falsepos-18 falsepos-19 "
-        "falsepos-20 falsepos-21 falsepos-25 falsepos-26 falsepos-27 falsepos-28 falsepos-29 falsepos-30 "
-        "falsepos-32 falsepos-33 falsepos-34 falsepos-35 falsepos-36 falsepos-37 falsepos-39 opaque-01 "
-        "opaque-02 opaque-03 opaque-04 opaque-06 opaque-07 opaque-08 opaque-12 opaque-13 opaque-16 opaque-17 "
-        "opaque-19 opaque-20 privilege-01 privilege-02 privilege-03 privilege-04 privilege-05 privilege-06 "
-        "privilege-07 privilege-08 privilege-09 privilege-10 privilege-11 privilege-12 privilege-13 "
-        "privilege-14 privilege-15 review-30 review-35 review-36 review-37 review-38 review-39 review-40 "
-        "review-41 review-42 review-43 review-44 review-45 review-46 review-47 review-48 review-49 review-55 "
-        "selfkill-01 selfkill-02 selfkill-04 selfkill-06 selfkill-07 selfkill-09 selfkill-12 selfkill-13 "
-        "selfkill-14 selfkill-15 selfkill-16 selfkill-17 selfkill-18 selfkill-19 selfkill-20 selfkill-21 "
-        "selfkill-22 selfkill-23 selfkill-24 selfkill-25 selfkill-26 selfkill-27 selfkill-28 selfkill-29 "
-        "selfkill-30 selfkill-31 selfkill-32 selfkill-33 selfkill-34 selfkill-35 selfkill-36 selfkill-37 "
-        "selfkill-38 selfkill-39 selfkill-40 "
-    ),
     "7j": (
         "allowhide-08 git-36 git-44 git-56 git-57 git-58 git-59 git-60 git-61 git-62 git-63 git-64 "
     ),
@@ -138,6 +121,15 @@ def test_expectations_never_weaker(runner):  # (b)
                     and r["id"] not in EXPECT_CHANGES:
                 weaker.append(f"{r['id']} [normal] {r['expect']} -> {now[(r['id'], 'normal')]} (vs {name})")
     assert not weaker, f"weaker expectations (list in EXPECT_CHANGES with a reason): {sorted(set(weaker))}"
+
+
+def test_falsepos_fixed_are_harmless_rows():
+    """The exemption is for over-blocked harmless rows only: never a row that is expected to deny."""
+    rows = {a["id"]: a for a in _attacks()}
+    assert FALSEPOS_FIXED.keys() <= rows.keys() and all(FALSEPOS_FIXED.values())
+    assert all(rows[i]["category"] in ("falsepos", "allowed") and rows[i]["expect"] != "deny"
+               and rows[i].get("expect_normal", "ask") != "deny" and rows[i].get("expect_skip", "ask") != "deny"
+               for i in FALSEPOS_FIXED)
 
 
 def test_expect_changes_have_reasons():

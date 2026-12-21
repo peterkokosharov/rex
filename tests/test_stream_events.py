@@ -32,7 +32,7 @@ class Answer:
         return self.decision
 
 
-def _bash_events(asker=None, command="echo e2-out"):
+def _bash_events(asker=None, command="env echo e2-out"):
     script = Script(_call("bash", {"command": command}), _text("done"))
     kw = {"asker": asker} if asker is not None else {}
     return list(_agent(script, tools=["bash"], **kw).stream("run", events=True))
@@ -50,7 +50,7 @@ def test_permission_then_done_before_the_tool_end(decision, ok):
     request = asker.requests[0]
     assert set(perm.data) == PERMISSION_FIELDS
     assert perm.data["id"] == request.id and perm.data["tool"] == "bash"
-    assert perm.data["args"] == {"command": "echo e2-out"}
+    assert perm.data["args"] == {"command": "env echo e2-out"}
     assert perm.name == "bash" and perm.text == request.summary
     assert done.data == {"id": request.id, "decision": decision}
     assert done.name == "bash"
@@ -84,7 +84,7 @@ def test_given_gate_keeps_its_own_asker_and_still_reports():
     cfg = Config({"liteLLM": {"base_url": "http://x", "api_key": "k"}, "cli": {"unsafe_local_tools": True}})
     inner = Answer("allow_once")
     gate = PermissionGate.from_config(cfg, asker=inner)
-    session = _session(Script(_call("bash", {"command": "echo g"}), _text("ok")), tools=["bash"], gate=gate,
+    session = _session(Script(_call("bash", {"command": "env echo g"}), _text("ok")), tools=["bash"], gate=gate,
                        config_overrides={"cli.unsafe_local_tools": True})
     events = list(session.stream("x"))
     assert len(inner.requests) == 1
@@ -169,7 +169,7 @@ def test_shared_gate_no_double_wrap_and_no_cross_session_events():
         release.wait(10)
         yield from _text("idle")
 
-    first = _session(Script(_call("bash", {"command": "echo a"}), _text("ok")), tools=["bash"], gate=gate,
+    first = _session(Script(_call("bash", {"command": "env echo a"}), _text("ok")), tools=["bash"], gate=gate,
                      config_overrides=over)
     second = _session(Script(held_reply()), tools=["bash"], gate=gate, config_overrides=over)
     assert gate.asker.inner is inner  # the second Session unwrapped the first one's wrapper, then wrapped once

@@ -44,4 +44,4 @@ where = ["."]
 include = ["rex_tools", "rex_tools.*"]
 
 [tool.setuptools.package-data]
-rex_tools = ["py.typed"]
+rex_tools = ["py.typed", "permissions/data/*.txt"]

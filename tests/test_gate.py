@@ -132,7 +132,7 @@ class Precedence(GateBase):
         asker = ScriptedAsker("deny")
         pre = [{"command": self.script("b.py", 'print(\'{"decision":"allow"}\')')}]
         g = self.gate("local", asker, pre=pre)
-        self.assertFalse(g.check("bash", {"command": "ls"}).allowed)
+        self.assertFalse(g.check("bash", {"command": "make"}).allowed)
         self.assertEqual(len(asker.requests), 1)
 
     def test_hook_ask_forces_ask_on_allowed_call(self):
@@ -153,10 +153,10 @@ class Precedence(GateBase):
         pre = [{"command": self.script("p.py", f"import sys; open({str(out)!r}, 'w').write(sys.stdin.read())")}]
         asker = ScriptedAsker("allow_once")
         g = self.gate("local", asker, pre=pre)
-        g.check("bash", {"command": "ls", "_role": "CODER", "_agent_id": "x"})
+        g.check("bash", {"command": "make", "_role": "CODER", "_agent_id": "x"})
         payload = json.loads(out.read_text())
-        self.assertEqual(payload["args"], {"command": "ls"})
-        self.assertEqual(asker.requests[0].args, {"command": "ls"})
+        self.assertEqual(payload["args"], {"command": "make"})
+        self.assertEqual(asker.requests[0].args, {"command": "make"})
 
 
 class Asking(GateBase):
@@ -182,10 +182,10 @@ class Asking(GateBase):
     def test_request_has_summary_and_detail(self):
         asker = ScriptedAsker("deny", "deny")
         g = self.gate("local", asker)
-        g.check("bash", {"command": "echo hi\nls"})
+        g.check("bash", {"command": "make hi\nls"})
         g.check("fileops", {"operation": "write", "path": "a.txt", "content": "hello"})
         r1, r2 = asker.requests
-        self.assertEqual((r1.kind, r1.summary, r1.detail), ("exec", "bash: echo hi", "echo hi\nls"))
+        self.assertEqual((r1.kind, r1.summary, r1.detail), ("exec", "bash: make hi", "make hi\nls"))
         self.assertEqual((r2.kind, r2.summary, r2.detail), ("write", "fileops write a.txt", "hello"))
 
     def test_bash_request_shows_env_and_cwd(self):
@@ -237,7 +237,7 @@ class LoopGate(GateBase):
     def test_denied_call_never_executes(self):
         tool = FakeTool("bash")
         loop = self.make_loop(tool, self.gate("local"))
-        res, msg = self.run_call(loop, "bash", {"command": "ls"})
+        res, msg = self.run_call(loop, "bash", {"command": "make"})
         self.assertEqual(tool.calls, [])
         self.assertFalse(res.success)
         self.assertFalse(msg["success"])
@@ -268,7 +268,7 @@ class LoopGate(GateBase):
         tool = FakeTool("bash")
         loop = self.make_loop(tool, local=True)
         self.assertEqual(loop.gate.mode, "local")
-        res, _ = self.run_call(loop, "bash", {"command": "ls"})
+        res, _ = self.run_call(loop, "bash", {"command": "make"})
         self.assertFalse(res.success)
         self.assertEqual(tool.calls, [])
 
