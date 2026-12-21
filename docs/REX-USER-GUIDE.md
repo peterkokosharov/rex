@@ -211,6 +211,28 @@ command per line, `#` starts a comment. The order is: a denied command is refuse
 `--dangerously-skip-permissions`; a command that is not on the allowed list asks (also with that flag: the answer is
 never given for you); a command on the allowed list runs without a question, unless it writes a file, sets a variable,
 uses a value only known at run time, names a path outside the workspace or a secret file.
+It also asks when it reads a file by `<` from outside the workspace or a secret file, when an argument is a glob that
+could match a secret name (`.e*`, `.*`, `.[e]nv`, `id_r?a`; plain `*` and `*.py` are fine), when a `..` leads to a
+secret, and when a search walks the whole workspace (`grep -r` / `-d recurse`, `rg`, `diff -r` without a sub-folder).
+
+**What the allowed file can say.** One line per command, `#` starts a comment:
+
+| Line | Meaning |
+|---|---|
+| `ls` | Always allowed. |
+| `git sub status\|diff\|log` | Allowed only when the first plain word (or the first two) matches. |
+| `find not -exec*\|-delete` | Allowed only when NO argument matches (fnmatch, case-folded). A long option that is an abbreviation of a `--pattern*` also counts (`--out` for `--output*`). |
+| `rg only -i\|-n\|--glob\|--type` | Option allow-list: every option must be listed, else it asks. Letter case counts. A long option is matched by its exact name (`--glob=x` is `--glob`), so an abbreviation such as `--gl` asks. A short bundle `-in` needs each letter listed (digits are values). Everything after `--` is not checked. |
+| `git subonly grep\|-n\|-i` | Like `only`, but only when the word `grep` is among the arguments. |
+
+An option allow-list beats a deny pattern: abbreviation (`--open-f` for `--open-files-in-pager`) and bundling (`-uo`)
+cannot slip past it. Commands whose options or second argument can write a file, run a program or print the
+environment are therefore not on the list at all and ask: `sort`, `uniq`, `xxd`, `tree`, `jq`, `date`, `file`.
+`rg` and `git grep` are on it with an option list (no `--pre`, `--hidden`, `-u`, `--open-files-in-pager`).
+
+The deny file has a section `[never-always]`: commands that the answer `a` never writes into your allow file because
+they can start programs, write or delete files or use the network (`awk`, `sed`, `make`, `npm`, `ssh`, `curl`, `rm`,
+`cp`, `crontab`, `docker`, `git`, `sort` and so on; shells and interpreters are refused by code). They ask every time.
 
 **Why `python`, `make`, `bash`, `env`, `xargs`, `npm` and the like always ask.** They start other programs, so a
 single "yes" would allow anything. They are never on the allowed list; an `a` answer for them is refused too, so they
@@ -268,6 +290,14 @@ Allow? [y] once  [a] always  [N] deny:
 | `y` | Let rex read it this once. |
 | `a` | Allow this exact file for good (a rule for this workspace; other secret files still ask). There is never a "whole folder" answer. |
 | Enter or `n` | Deny. The assistant is told and goes on without it. |
+
+**Globs, `..`, backups.** An argument with a glob that could match a secret name asks (`cat .e*`, `cat .*`,
+`cat .[e]nv`, `cat id_r?a`); `.git/hooks/../config` is resolved before the check; an editor or backup copy (`.env~`,
+`.env.bak`, `id_rsa.old`) counts as the secret.
+
+**Git history is not scanned.** `git show HEAD:.env`, `git log -p` and `git log --all -p` print what was ever committed,
+also a secret that was committed by mistake and deleted later. rex looks at the names in the command, not inside git
+objects, so these commands run as ordinary read-only git. Rotate a secret that was committed; do not rely on rex here.
 
 **To allow one file permanently** without being asked, answer `a` once, or write the rule yourself in the
 `permissions.allow` list of `rex.config`, for example `fileops(read:config/app.pem)`. A rule with a wildcard such as

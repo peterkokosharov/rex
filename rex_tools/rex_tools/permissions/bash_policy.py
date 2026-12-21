@@ -10,6 +10,7 @@ asks when it writes a file, sets a variable, takes a run-time value or names a p
 from __future__ import annotations
 
 import os
+import posixpath
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -17,7 +18,7 @@ from pathlib import Path
 from .cmd_lists import Lists
 from .cmd_norm import Invocation, Normalised, normalise
 from .hard_deny import deny_message, dialects
-from .secret_paths import names_secret
+from .secret_paths import glob_secret, names_secret
 
 SAFE_WRITES = frozenset(("/dev/null", "nul", "$null", "&1", "&2"))
 _CHEAP = re.compile(r"[\'\"\\^`]")
@@ -25,7 +26,7 @@ _IFS = re.compile(r"\$\{ifs[^}]{0,8}\}|\$ifs\b")
 _PERCENT = re.compile(r"%\w+%")
 _DRIVE = re.compile(r"[A-Za-z]:")
 _SWITCH = re.compile(r"/\w[^/\\]*$")  # a cmd.exe switch (/s, /c:x), not a path
-_GREPS = ("grep", "egrep", "fgrep")
+_GREPS = ("grep", "egrep", "fgrep", "rg", "diff")  # heads that can walk a whole folder tree
 # A terminal escape in the arguments of an allowed command (printf / echo): ESC written as \e \E \033 \x1b \u001b
 # \U0000001b \c[ or a raw 0x1b byte, or an OSC 52 clipboard write. It can clear or hijack the user's terminal.
 _ESCAPE = re.compile(r"\x1b|\\(?:e(?![a-z0-9_.])|0{0,3}33(?![0-7])|x0*1b|u0*1b|U0*1b|c\[)|\]52;", re.IGNORECASE)
@@ -61,9 +62,10 @@ def _arg_problem(arg: str, family: str, root: Path) -> str | None:
     """Why an argument of an allowed head still needs a question, or None."""
     if "$" in arg or "`" in arg or (family == "cmd" and _PERCENT.search(arg)):
         return "holds a value only known at run time"
-    if names_secret(arg):
-        return "names a file that may hold secrets"
     value = arg.partition("=")[2] if arg.startswith("-") and "=" in arg else arg
+    if names_secret(arg) or (".." in arg and names_secret(posixpath.normpath(arg.replace("\\", "/")))) or \
+            glob_secret(value, family == "posix"):
+        return "names a file that may hold secrets"
     if family == "cmd" and _SWITCH.match(value):
         return None
     if ("/" in value or "\\" in value or value.startswith(("~", "..")) or _DRIVE.match(value)) and _outside(value, root):
@@ -75,6 +77,9 @@ def _side_effects(norm: Normalised, root: Path) -> str | None:
     bad = next((w for w in norm.writes if w.casefold() not in SAFE_WRITES), None)
     if bad:
         return f"writes the file {bad[:40]!r}"
+    bad = next((r for r in norm.reads if r.casefold() not in SAFE_WRITES and _arg_problem(r, "posix", root)), None)
+    if bad:
+        return f"reads the file {bad[:40]!r} by redirection ({_arg_problem(bad, 'posix', root)})"
     if norm.assigns:
         return "sets an environment variable for a command"
     for call in norm.calls:
@@ -88,9 +93,11 @@ def _side_effects(norm: Normalised, root: Path) -> str | None:
 
 
 def _searches_all(call: Invocation) -> bool:
-    """A recursive grep over the workspace root (``grep -r x .`` or ``grep -r x``)."""
+    """A recursive search over the workspace root (``grep -r x .``, ``grep -d recurse x``, ``rg x``, ``diff -Nr . b``)."""
     shorts = "".join(a[1:] for a in call.args if a.startswith("-") and not a.startswith("--"))
-    if not ("r" in shorts.casefold() or "--recursive" in call.args):
+    longs = [a.partition("=")[0] for a in call.low if a.startswith("--")]
+    if not (call.head == "rg" or "r" in shorts.casefold() or "recurse" in call.low
+            or any(n.startswith(("--rec", "--dereference-r", "--dir")) for n in longs)):
         return False
     plain = [a for a in call.args if not a.startswith("-")]
     return len(plain) <= 1 or any(a in (".", "./", "..", "*") for a in plain)

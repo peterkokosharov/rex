@@ -20,6 +20,7 @@ mapped to Latin, case, ``\\`` -> ``/``, no trailing dots or spaces, no NTFS ``:s
 
 from __future__ import annotations
 
+import posixpath
 import re
 import unicodedata
 from fnmatch import fnmatchcase
@@ -66,13 +67,33 @@ def _parts(path: str) -> list[str]:
     return out
 
 
-def secret_file(path: str) -> str:
-    """The key (the name, or ``folder/name``) of the secret-file entry that ``path`` is, else ``""``."""
-    parts = _parts(path)
+_BACKUP = re.compile(r"(?:~|\.(?:bak|orig|old|save|swp|swo))+$")  # an editor / backup copy of a secret: ``.env~``
+
+
+def _key(parts: list[str]) -> str:
     if not parts or any(fnmatchcase(parts[-1], p) for p in NOT_SECRET):
         return ""
     pair = "/".join(parts[-2:])
     return next((p if "/" in p else parts[-1] for p in SECRET_FILES if fnmatchcase(pair if "/" in p else parts[-1], p)), "")
+
+
+def secret_file(path: str) -> str:
+    """The key (the name, or ``folder/name``) of the secret-file entry that ``path`` is, else ``""``."""
+    parts = _parts(path)
+    plain = _BACKUP.sub("", parts[-1]) if parts else ""
+    return _key(parts) or (_key([*parts[:-1], plain]) if plain and plain != parts[-1] else "")
+
+
+def glob_secret(arg: str, posix: bool = True) -> bool:
+    """A glob (``* ? [``) in ``arg`` that could match a secret name: ``.e*``, ``.[e]nv``, ``.en?``, ``.*``, ``.gi?/config``,
+    ``id_r?a``. On POSIX a leading ``*`` / ``?`` never matches a dotfile; a pattern of wildcards only is not suspect."""
+    if not re.search(r"[*?\[]", arg):
+        return False
+    segs = [x for x in posixpath.normpath(fold(arg).replace("\\", "/")).split("/") if x]
+    cands = [(seg, e) for seg in segs[-1:] for e in SECRET_FILES if "/" not in e]
+    cands += [("/".join(segs[-2:]), e) for e in SECRET_FILES if "/" in e] + [(seg, d) for seg in segs for d in SECRET_DIRS]
+    return any(re.search(r"[^*?\[\]!^/-]", pat) and fnmatchcase(entry, pat) and not (posix and entry[0] == "." and pat[0] in "*?")
+               for pat, entry in cands)
 
 
 def _dirs(text: str) -> list[str]:

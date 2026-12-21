@@ -49,37 +49,37 @@ def _check(ws, command, skip=False):
 
 
 def test_no_files_means_the_shipped_lists(ws):
-    assert _verdict(ws, "ls").decision == "allow" and _verdict(ws, "make").decision == "ask"
+    assert _verdict(ws, "ls").decision == "allow" and _verdict(ws, "mytool").decision == "ask"
     assert not for_workspace(str(ws)).warnings
 
 
 def test_user_allow_file_adds_a_command_and_bang_removes_one(ws):
-    _user(ALLOW_FILE, "# mine\nmake\n!wc\n")
-    assert _verdict(ws, "make all").decision == "allow"
+    _user(ALLOW_FILE, "# mine\nmytool\n!wc\n")
+    assert _verdict(ws, "mytool all").decision == "allow"
     assert _verdict(ws, "wc -l x").decision == "ask"
 
 
 def test_user_allow_cannot_allow_a_denied_head_or_bad_lines(ws):
-    _user(ALLOW_FILE, "reboot\nfoo bogus x\nmake\n")
+    _user(ALLOW_FILE, "reboot\nfoo bogus x\nmytool\n")
     lists = for_workspace(str(ws))
     assert _verdict(ws, "reboot").decision == "deny"
-    assert _verdict(ws, "make").decision == "allow"  # the good line survives
+    assert _verdict(ws, "mytool").decision == "allow"  # the good line survives
     assert any("reboot" in w for w in lists.warnings) and any("bogus" in w for w in lists.warnings)
 
 
 def test_project_deny_file_adds_a_deny_user_deny_too(ws):
     _project(ws, DENY_FILE, "ls\n")
-    _user(DENY_FILE, "[power]\nmake\n")
-    assert _verdict(ws, "ls").decision == "deny" and _verdict(ws, "make").decision == "deny"
+    _user(DENY_FILE, "[power]\nmytool\n")
+    assert _verdict(ws, "ls").decision == "deny" and _verdict(ws, "mytool").decision == "deny"
     assert _verdict(ws, "pwd").decision == "allow"
     assert _check(ws, "ls", skip=True).decision.name == "DENY"
 
 
 def test_project_allow_file_changes_nothing_and_warns_once(ws, caplog):
-    _project(ws, ALLOW_FILE, "make\n")
+    _project(ws, ALLOW_FILE, "mytool\n")
     with caplog.at_level("WARNING", logger="rex.permissions"):
-        assert _verdict(ws, "make").decision == "ask"
-        assert _verdict(ws, "make").decision == "ask"
+        assert _verdict(ws, "mytool").decision == "ask"
+        assert _verdict(ws, "mytool").decision == "ask"
     assert [r for r in caplog.records if "project cannot add" in r.getMessage()].__len__() == 1
 
 
@@ -107,8 +107,8 @@ def test_malformed_deny_file_fails_closed(ws, text):
 
 
 def test_oversized_or_binary_files_are_bad(ws):
-    _user(ALLOW_FILE, "make\n" + "x\n" * 2100)
-    assert _verdict(ws, "make").decision == "ask"  # allow file ignored
+    _user(ALLOW_FILE, "mytool\n" + "x\n" * 2100)
+    assert _verdict(ws, "mytool").decision == "ask"  # allow file ignored
     _user(DENY_FILE, "# c\n" * 2100)
     assert _verdict(ws, "echo hi").decision == "deny"
     (state_home() / ALLOW_FILE).write_bytes(b"\xff\xfe\x00bad")
@@ -120,22 +120,22 @@ def test_user_allow_file_inside_the_workspace_is_ignored(tmp_path, monkeypatch):
     work = tmp_path / "w"
     (work / "state").mkdir(parents=True)
     monkeypatch.setenv("AI_REX_STATE_DIR", str(work / "state"))
-    (work / "state" / ALLOW_FILE).write_text("make\n", encoding="utf-8")
-    assert _verdict(work, "make").decision == "ask"
+    (work / "state" / ALLOW_FILE).write_text("mytool\n", encoding="utf-8")
+    assert _verdict(work, "mytool").decision == "ask"
     assert any("inside the workspace" in w for w in for_workspace(str(work)).warnings)
 
 
 def test_always_answer_is_written_to_the_user_file_and_survives_a_restart(ws):
     gate = PermissionGate.from_config(Config({"cli": {"unsafe_local_tools": True}}), workspace=str(ws), persist=False,
                                       asker=type("A", (), {"ask": lambda self, r: ALLOW_ALWAYS})())
-    assert gate.check("bash", {"command": "make test"}).allowed
+    assert gate.check("bash", {"command": "mytool test"}).allowed
     assert gate.check("bash", {"command": "env ls"}).allowed  # a wrapper: asked, never written
     written = (state_home() / ALLOW_FILE).read_text(encoding="utf-8").split()
-    assert written == ["make"]
+    assert written == ["mytool"]
     cmd_overrides._ACTIVE.clear()  # a new process
     again = PermissionGate.from_config(Config({"cli": {"unsafe_local_tools": True}}), workspace=str(ws), persist=False,
                                        asker=DenyAsker())
-    assert again.check("bash", {"command": "make test"}).allowed
+    assert again.check("bash", {"command": "mytool test"}).allowed
 
 
 def test_the_user_files_are_protected_from_tools(ws):

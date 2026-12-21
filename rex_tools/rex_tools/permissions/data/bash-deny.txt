@@ -129,3 +129,12 @@ wtsdisconnectsession
 shutdownwindows
 sysrq-trigger
 /sys/power/state
+[never-always]
+# Heads the answer "a" (always) never writes into the allowed list: they can start programs, write or delete files, or
+# reach the network (shells, interpreters and wrappers are refused by code). They ask every time; add by hand if you must.
+awk gawk mawk nawk sed make cmake ninja npm npx yarn pnpm pip pip3 uv cargo gradle mvn go dotnet msbuild
+ssh scp sftp rsync curl wget nc ncat telnet ftp ssh-keygen gpg openssl git gh hg svn
+rm mv cp ln dd tee install mkdir rmdir touch truncate shred chmod chown chgrp mkfifo mknod ed ex vi vim nano
+tar zip unzip gzip gunzip bzip2 xz 7z
+crontab at batch schtasks docker podman kubectl helm terraform ansible systemctl service mount umount
+sort uniq xxd tree jq date file xargs find parallel watch nohup setsid

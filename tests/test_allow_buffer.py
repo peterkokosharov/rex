@@ -383,11 +383,11 @@ def test_always_for_a_command_records_no_folder_and_no_rule(ws, monkeypatch):
     the session; it never reaches the buffer (no folder) and never becomes a rule (step 14)."""
     monkeypatch.chdir(ws)
     gate, asker = _gate(ws, ALLOW_ALWAYS)
-    assert gate.check("bash", {"command": "make src", "cwd": "src"}).allowed
+    assert gate.check("bash", {"command": "mytool src", "cwd": "src"}).allowed
     assert not list(gate.rules.buffer.entries())
     assert not any(r.text.startswith("bash(") for r in gate.rules.allow)
     asker.answer = "deny"
-    assert gate.check("bash", {"command": "make all", "cwd": "src"}).allowed  # the head is on the list now
+    assert gate.check("bash", {"command": "mytool all", "cwd": "src"}).allowed  # the head is on the list now
     assert not gate.check("bash", {"command": "rm x", "cwd": "src"}).allowed
 
 

@@ -8,7 +8,7 @@ Licensed under MIT License
 
 ## 0.5.0 (not released yet: waits for the Opus audit)
 
-**Security (steps 7a-7n).**
+**Security (steps 7a-7o).**
 - Bash commands are judged by two lists kept as plain text files (`rex_tools/permissions/data`): allowed and denied
   commands, in four levels (allowed, ask, sticky ask, hard deny). Unknown commands ask, also under skip mode.
   Power, logout, lock and session commands are always denied.
@@ -19,7 +19,11 @@ Licensed under MIT License
 - git tool fixes: file paths stay inside the workspace (also backslash paths on POSIX), git options that run programs are
   denied, git control files stay protected.
 - The command normaliser handles caps, glued redirects, cmd slashes, ssh and brace forms; every gate fails closed.
-- Breaker: 661 attacks in 2 modes, 0 bypasses (a ratchet test keeps it so).
+- Opus audit fixes (7o): option allow-lists in the allowed file (`only`, `subonly`) for `rg` and `git grep`, abbreviated long
+  options no longer slip past a deny pattern, `sort uniq xxd tree jq date file` ask (they can write or run), `<` input
+  redirections and secret globs / `..` / backup copies are checked, recursion by `grep -d recurse`, `rg`, `diff -r` asks,
+  and the answer "always" is refused for programs that can start, write or reach the network (`[never-always]` section).
+- Breaker: 746 attacks in 2 modes, 0 bypasses (a ratchet test keeps it so).
 
 **rex layers 5: the MCP client is its own library `rex_mcp`** (folder `rex_mcp/`, version 0.1.0, PyPI name `rex-mcp`, not published yet): `McpClient.connect`, `load_servers`, `McpError`, README, examples, tests. `ai_runtime_rex.core.mcp` re-exports it; the ai-rex flags (`ai_runtime_rex.core.mcp.cliconfig`) and the tool adapter (`core/tools/mcp_tool.py`) stay in rex. No behaviour change.
 

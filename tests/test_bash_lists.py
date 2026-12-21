@@ -114,13 +114,14 @@ def test_sticky_ask_is_denied_by_a_headless_asker(tmp_path):
 def test_always_answer_adds_one_plain_head_and_refuses_wrappers(tmp_path):
     asker = Recorder(ALLOW_ALWAYS, ALLOW_ALWAYS, ALLOW_ONCE)
     gate = _gate(tmp_path, asker)
-    assert gate.check("bash", {"command": "make test"}).allowed
+    assert gate.check("bash", {"command": "mytool test"}).allowed
     lists = for_workspace(str(tmp_path))
-    assert "make" in lists.extra and len(lists.extra) == 1
-    assert gate.check("bash", {"command": "make all"}).allowed and len(asker.asked) == 1  # no second question
+    assert "mytool" in lists.extra and len(lists.extra) == 1
+    assert gate.check("bash", {"command": "mytool all"}).allowed and len(asker.asked) == 1  # no second question
     assert gate.check("bash", {"command": "env ls"}).allowed  # "always" on a wrapper: this once only
     assert "env" not in lists.extra
     assert not lists.remember("sudo") and not lists.remember("bash")
+    assert not any(lists.remember(h) for h in ("make", "awk", "sed", "rm", "curl", "git", "docker", "crontab", "sort"))
     assert gate.check("bash", {"command": "env ls"}).allowed and len(asker.asked) == 3
 
 

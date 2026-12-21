@@ -80,6 +80,7 @@ class Normalised:
     texts: list[str]  # every text seen (outer, nested, decoded, interpreter code) for the API-name sweep
     assigns: bool = False  # a ``NAME=value`` prefix was seen
     writes: list[str] = field(default_factory=list)  # targets of ``>``, ``>>``, ``&>`` redirections
+    reads: list[str] = field(default_factory=list)  # targets of ``<`` input redirections (7o)
 
 
 def _unsingle(text: str) -> str:
@@ -126,9 +127,10 @@ def _cmd_cut(word: Word) -> tuple[Word, str]:
     return (clean[:k], raw), clean[k:]
 
 
-def _strip_redirects(words: list[Word], fam: str, writes: list[str]) -> tuple[list[Word], str | None]:
+def _strip_redirects(words: list[Word], fam: str, out_io: tuple[list[str], list[str]]) -> tuple[list[Word], str | None]:
     """Words without redirections (and their targets); the target of ``<<<`` is returned as the herestring,
-    the targets of output redirections are appended to ``writes``."""
+    the targets of output redirections are appended to ``out_io[0]`` (writes), those of ``<`` to ``out_io[1]`` (reads)."""
+    writes, reads = out_io
     out: list[Word] = []
     here: str | None = None
     k = 0
@@ -147,6 +149,8 @@ def _strip_redirects(words: list[Word], fam: str, writes: list[str]) -> tuple[li
         here = target if m.group(1) == "<<<" else here
         if m.group(1) in (">", ">>", ">|", ">&") and target and target != "-" and not target.isdigit():
             writes.append(target)
+        if m.group(1) == "<" and target and target != "-":
+            reads.append(target)
     return out, here
 
 
@@ -244,7 +248,7 @@ class _Walk:
         assigns: dict[str, str] = {}
         finals: list[Invocation | None] = []
         for k, (part, _sep) in enumerate(parts):
-            words, here = _strip_redirects(lex(part, fam), fam, self.out.writes)
+            words, here = _strip_redirects(lex(part, fam), fam, (self.out.writes, self.out.reads))
             inv = self.command(words, fam, depth, assigns, here)
             finals.append(inv)
             self.out.assigns = self.out.assigns or bool(assigns)

@@ -2,9 +2,13 @@
 # --dangerously-skip-permissions). One entry per line; "#" starts a comment. Syntax: docs/REX-USER-GUIDE.md section 4.
 #   HEAD                allowed
 #   HEAD sub P|P        allowed only when the first non-option argument (or the first two joined) matches
-#   HEAD not P|P        allowed only when NO argument matches (fnmatch patterns, case-folded)
+#   HEAD not P|P        allowed only when NO argument matches (fnmatch patterns, case-folded; also an abbreviated long option)
+#   HEAD only O|O       option allow-list (letter case kept): every option must be listed, else it asks. A long option
+#                       by its exact name (--name or --name=v, no abbreviation), a short bundle by each letter (-nI)
+#   HEAD subonly S|O|O  like only, but only when the word S is among the arguments (git grep)
 # Several lines for one head: all must pass. Only commands that read and print are listed. Anything that can start
-# another program (shells, interpreters, wrappers, build tools) is NOT here: it asks.
+# another program (shells, interpreters, wrappers, build tools) is NOT here: it asks. Not here either, because an
+# option or a second argument can make them write a file or run a program: sort uniq xxd tree jq date file.
 # POSIX: files and text
 ls
 dir
@@ -18,10 +22,8 @@ nl
 grep
 egrep
 fgrep
-rg    not --pre*|--pre-glob*|-z|--search-zip|--hostname-bin*
+rg    only -i|-n|-l|-c|-w|-F|-v|-e|-g|-t|-T|-A|-B|-C|-S|-s|-H|-N|-m|-o|-q|-x|-a|-j|-P|-I|-U|--ignore-case|--smart-case|--case-sensitive|--line-number|--count|--count-matches|--files-with-matches|--files-without-match|--fixed-strings|--word-regexp|--line-regexp|--invert-match|--regexp|--glob|--iglob|--type|--type-not|--type-list|--max-count|--max-depth|--context|--after-context|--before-context|--color|--colors|--no-heading|--heading|--with-filename|--no-filename|--only-matching|--files|--no-line-number|--column|--stats|--text|--null|--pcre2|--multiline|--sort|--sortr|--quiet|--no-messages|--version|--help
 find  not -exec*|-execdir*|-ok*|-okdir*|-delete|-fprint*|-fls|-fprintf
-sort  not -o*|--output*|--compress-program*
-uniq
 cut
 tr
 paste
@@ -35,18 +37,14 @@ unexpand
 rev
 od
 hexdump
-xxd   not -r*
 strings
 base64
 diff
 diff3
 cmp
-file
 stat
 du
 df
-tree  not -o*|--output*
-jq
 md5sum
 sha1sum
 sha256sum
@@ -73,14 +71,14 @@ groups
 uname
 nproc
 locale
-date  not -s*|--set*
 cal
 seq
 sleep
 expr
 # git: read-only subcommands; options that run programs or write files ask
 git   sub status|diff|log|show|rev-parse|ls-files|ls-tree|blame|describe|shortlog|grep|cat-file|show-ref|merge-base|rev-list|whatchanged|version
-git   not -c*|--exec-path*|--ext-diff|--textconv|--output*|-O*|--open-files-in-pager*|--upload-pack*|--config-env*
+git   not -c*|--exec-path*|--ext-diff|--textconv|--filters|--output*|-O*|--open-files-in-pager*|--upload-pack*|--config-env*
+git   subonly grep|-i|-n|-l|-L|-c|-w|-F|-E|-G|-P|-v|-e|-h|-H|-I|-a|-A|-B|-C|-q|-o|-p|-W|-m|--no-pager|--ignore-case|--line-number|--count|--files-with-matches|--files-without-match|--word-regexp|--fixed-strings|--extended-regexp|--basic-regexp|--perl-regexp|--invert-match|--heading|--break|--full-name|--max-depth|--and|--or|--not|--all-match|--show-function|--function-context|--column|--no-color|--color|--only-matching|--max-count|--cached|--text|--quiet
 # cmd.exe
 type
 findstr
@@ -88,7 +86,6 @@ where
 ver
 fc
 comp
-sort  not /o*
 # PowerShell (the normaliser maps aliases; the common ones are listed too)
 get-childitem
 gci

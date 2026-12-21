@@ -22,7 +22,9 @@ FILES = ("bash-allow.txt", "bash-deny.txt")
 LAUNCHERS = set("""xargs env nice timeout ssh scp rsync make cmake ninja npm npx yarn pnpm pip pip3 uv pytest tox nox mvn
 gradle cargo go dotnet msbuild sed awk gawk perl python node parallel tmux screen expect watch nohup setsid at batch
 crontab schtasks forfiles conhost pcalua start cmd powershell pwsh wsl""".split())
-RULED = {"find", "git", "sort", "rg", "date", "xxd", "tree"}
+RULED = {"find", "git", "rg"}
+# Heads whose options or second argument can write a file, run a program or print the environment: not allowed at all.
+REMOVED = {"sort", "uniq", "xxd", "tree", "jq", "date", "file"}
 
 
 def _allow():
@@ -50,9 +52,15 @@ def test_allowed_list_holds_no_launcher():
     assert not [h for h in allow if h.startswith("git-")]
 
 
-@pytest.mark.parametrize("head", sorted(RULED & {"find", "git", "sort", "rg", "date"}))
+@pytest.mark.parametrize("head", sorted(RULED))
 def test_heads_that_can_run_or_write_carry_rules(head):
-    assert any(r.kind in ("not", "sub") for r in _allow()[head])
+    assert any(r.kind in ("not", "sub", "only") for r in _allow()[head])
+
+
+def test_heads_with_write_options_are_not_allowed():
+    assert not REMOVED & set(_allow()), sorted(REMOVED & set(_allow()))
+    never = cmd_lists.shipped().never
+    assert REMOVED | {"awk", "sed", "make", "npm", "rm", "curl", "ssh", "docker", "git", "crontab", "schtasks"} <= never
 
 
 def test_cwd_does_not_matter(tmp_path, monkeypatch):
