@@ -212,7 +212,7 @@ def test_counter_and_classifier():
 # can use it too); rex_cli 3131 -> 3135 (+4: the entry call in launch.py and rt/__main__.py, planned in the step-7 plan);
 # rex_acp, ai-rex part unchanged (lines folded). rex_tools stays 112 under the owner's ceiling (~8800).
 # Security step 7n (terminal escapes ask): rex_tools 8688 -> 8691 (+3: the escape regex and its check in bash_policy.py).
-PACKAGE_BUDGET = {"rexlib": 5808, "rex_mcp": 649, "rex_acp": 919, "rex_tools": 8691, "rex_rt": 8412,
+PACKAGE_BUDGET = {"rexlib": 5808, "rex_mcp": 649, "rex_acp": 919, "rex_tools": 8692, "rex_rt": 8412,
                   "rex_extras": 1403, "rex_appkit": 861, "rex_cli": 3135, "rex_tui": 757, "rex_web": 1552,
                   "rex_gui": 0}
 

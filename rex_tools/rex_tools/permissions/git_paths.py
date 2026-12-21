@@ -64,7 +64,8 @@ def _hooks_dirs(workspace: str) -> list[str]:
 def _forbidden(abs_path: str, workspace: str, hooks: list[str], guarded: bool) -> bool:
     low = _fold(abs_path)
     base = _fold(workspace).rstrip(os.sep) + os.sep
-    parts = Path(low[len(base):] if low.startswith(base) else low).parts  # a ``.git`` ABOVE the workspace is not ours
+    rel = Path(low[len(base):] if low.startswith(base) else low).parts  # a ``.git`` ABOVE the workspace is not ours
+    parts = tuple(q for p in rel for q in p.split("\\") if q)  # a backslash separates on every OS (it is a name char on POSIX)
     if not parts:
         return False
     if ".git" in parts:
