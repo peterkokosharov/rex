@@ -6,7 +6,7 @@ Licensed under MIT License
 
 # Changelog
 
-## 0.5.0 (not released yet: waits for the Opus audit)
+## 0.5.0 (2026-12-22)
 
 **Security (steps 7a-7s).**
 - Bash commands are judged by two lists kept as plain text files (`rex_tools/permissions/data`): allowed and denied
