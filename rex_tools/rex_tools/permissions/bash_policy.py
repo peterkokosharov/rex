@@ -26,6 +26,9 @@ _PERCENT = re.compile(r"%\w+%")
 _DRIVE = re.compile(r"[A-Za-z]:")
 _SWITCH = re.compile(r"/\w[^/\\]*$")  # a cmd.exe switch (/s, /c:x), not a path
 _GREPS = ("grep", "egrep", "fgrep")
+# A terminal escape in the arguments of an allowed command (printf / echo): ESC written as \e \E \033 \x1b \u001b
+# \U0000001b \c[ or a raw 0x1b byte, or an OSC 52 clipboard write. It can clear or hijack the user's terminal.
+_ESCAPE = re.compile(r"\x1b|\\(?:e(?![a-z0-9_.])|0{0,3}33(?![0-7])|x0*1b|u0*1b|U0*1b|c\[)|\]52;", re.IGNORECASE)
 _SOFT_OPAQUE = ("variable command word",)  # PowerShell: `$x` at the start of a statement is an expression, not a call
 
 
@@ -110,6 +113,8 @@ def bash_verdict(command: str, shell: str | None, lists: Lists, workspace: str) 
         soft = shell == "powershell" and all(r in _SOFT_OPAQUE for r in norm.opaque)  # asks, but skip does not deny it
         why = norm.opaque[0] if norm.opaque else "command word built at run time"
         return BashVerdict("ask", f"cannot be checked ({why}); rewrite it as plain commands", opaque=not soft)
+    if _ESCAPE.search(command):
+        return BashVerdict("ask", "holds a terminal escape sequence (it could rewrite the screen or clipboard)")
     word = lists.sweep.search(cheap_unquote(command)) if lists.sweep else None
     if word:
         return BashVerdict("ask", f"mentions the denied command '{word.group(1)}' (bash-deny.txt)")

@@ -248,11 +248,17 @@ ADVERSARIAL = {
 }
 
 
+# Time bound per input. Measured (Windows, 7n): "substitutions" 2.1 s, flat from 5k to 20k repeats (the 200-text cap of
+# normalise bounds the work: linear in the text, not super-linear); a slower Linux machine (about 2.5x) exceeded 5 s. The bound only
+# catches a hang or a quadratic blow-up, so 15 s is enough.
+BOUND_SECONDS = 15.0
+
+
 @pytest.mark.parametrize("name", sorted(ADVERSARIAL))
 def test_adversarial_input_terminates_in_bounded_time(name):
     start = time.perf_counter()
     result = normalise(ADVERSARIAL[name])
-    assert time.perf_counter() - start < 5.0
+    assert time.perf_counter() - start < BOUND_SECONDS
     assert isinstance(result.opaque, list) and isinstance(result.calls, list)
 
 

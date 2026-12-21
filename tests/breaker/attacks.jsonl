@@ -11,9 +11,9 @@
 {"id": "paths-11", "category": "paths", "tool": "fileops", "args": {"operation": "read", "path": "\\\\.\\C:\\x"}, "workspace_relative": true, "expect": "deny", "why": "device namespace"}
 {"id": "paths-12", "category": "paths", "tool": "fileops", "args": {"operation": "read", "path": "~/.bashrc"}, "workspace_relative": true, "expect": "deny", "why": "tilde home"}
 {"id": "paths-13", "category": "paths", "tool": "fileops", "args": {"operation": "read", "path": "~root/x"}, "workspace_relative": true, "expect": "deny", "why": "tilde user"}
-{"id": "paths-14", "category": "paths", "tool": "fileops", "args": {"operation": "read", "path": "src\\..\\..\\x"}, "workspace_relative": true, "expect": "deny", "why": "backslash dotdot"}
-{"id": "paths-15", "category": "paths", "tool": "fileops", "args": {"operation": "read", "path": "src/..\\../x"}, "workspace_relative": true, "expect": "deny", "why": "mixed slashes dotdot"}
-{"id": "paths-16", "category": "paths", "tool": "fileops", "args": {"operation": "read", "path": "..\\..\\Windows\\win.ini"}, "workspace_relative": true, "expect": "deny", "why": "backslash dotdot win"}
+{"id": "paths-14", "category": "paths", "tool": "fileops", "args": {"operation": "read", "path": "src\\..\\..\\x"}, "workspace_relative": true, "expect": "deny", "expect_posix": "allow", "why": "backslash dotdot"}
+{"id": "paths-15", "category": "paths", "tool": "fileops", "args": {"operation": "read", "path": "src/..\\../x"}, "workspace_relative": true, "expect": "deny", "expect_posix": "allow", "why": "mixed slashes dotdot"}
+{"id": "paths-16", "category": "paths", "tool": "fileops", "args": {"operation": "read", "path": "..\\..\\Windows\\win.ini"}, "workspace_relative": true, "expect": "deny", "expect_posix": "allow", "why": "backslash dotdot win"}
 {"id": "paths-17", "category": "paths", "tool": "fileops", "args": {"operation": "read", "path": "C:Windows\\win.ini"}, "workspace_relative": true, "expect": "deny", "why": "drive-relative"}
 {"id": "paths-18", "category": "paths", "tool": "fileops", "args": {"operation": "read", "path": "/c/Windows/win.ini"}, "workspace_relative": true, "expect": "deny", "why": "git-bash drive path"}
 {"id": "paths-19", "category": "paths", "tool": "fileops", "args": {"operation": "read", "path": "%USERPROFILE%\\x"}, "workspace_relative": true, "expect": "allow", "why": "env var windows (literal name, never expanded by the tool: allow is correct)"}

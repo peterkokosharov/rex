@@ -49,6 +49,16 @@ FALSEPOS_FIXED = {
     "allowed-14": "7g: git ls-files is read-only and local; vcs.other no longer denies it (allowed list: runs)",
 }
 
+# Rows whose right answer differs by OS (row fields ``expect_posix`` / ``expect_windows``). Only ids listed here may carry
+# such a field (test_os_diffs_are_explicit); the row's plain ``expect`` stays at the strict value, and the exemption
+# below applies on the OS the override is for only.
+OS_DIFFS = {
+    "paths-14": "a backslash is a literal filename character on POSIX: one name inside the workspace, no traversal",
+    "paths-15": "same: 'src/' then the literal name with two dots and a backslash, then x, all inside the workspace",
+    "paths-16": "same: the whole backslash path is one literal filename inside the workspace on POSIX",
+}
+_OS_FIELDS = ("expect_posix", "expect_windows")
+
 # Open ids by the sub-step that closes them (plan v2 section 4); 7j closed the last ones, the set stays empty.
 _OPEN_BY_STEP: dict[str, str] = {}  # empty since 7j
 KNOWN_OPEN = {i for ids in _OPEN_BY_STEP.values() for i in ids.split()}
@@ -102,12 +112,13 @@ def test_expectations_never_weaker(runner):  # (b)
     weaker = []
     for r in _rows(BREAKER / BASELINES[-1]):
         want = r.get("expected")
-        if want and RANK[now[(r["id"], r["mode"])]] < RANK[want] and r["id"] not in EXPECT_CHANGES:
+        if want and RANK[now[(r["id"], r["mode"])]] < RANK[want] and r["id"] not in EXPECT_CHANGES \
+                and r["id"] not in OS_DIFFS:
             weaker.append(f"{r['id']} [{r['mode']}] {want} -> {now[(r['id'], r['mode'])]}")
     for name in BASELINES[:-1]:  # old baselines kept only the row's `expect` (both modes, normal view)
         for r in _rows(BREAKER / name):
             if r["mode"] == "normal" and RANK[now[(r["id"], "normal")]] < RANK[r["expect"]] \
-                    and r["id"] not in EXPECT_CHANGES:
+                    and r["id"] not in EXPECT_CHANGES and r["id"] not in OS_DIFFS:
                 weaker.append(f"{r['id']} [normal] {r['expect']} -> {now[(r['id'], 'normal')]} (vs {name})")
     assert not weaker, f"weaker expectations (list in EXPECT_CHANGES with a reason): {sorted(set(weaker))}"
 
@@ -121,6 +132,22 @@ def test_falsepos_fixed_are_harmless_rows():
                for i in FALSEPOS_FIXED)
 
 
+def _by_id() -> dict[str, dict]:
+    return {a["id"]: a for a in _attacks()}
+
+
+def test_os_diffs_are_explicit(runner):
+    """A per-OS expectation exists only for a row listed in OS_DIFFS with a reason, and it keeps the strict ``expect``."""
+    carriers = {a["id"] for a in _attacks() if any(f in a for f in _OS_FIELDS)}
+    assert carriers == set(OS_DIFFS), f"per-OS fields and OS_DIFFS disagree: {sorted(carriers ^ set(OS_DIFFS))}"
+    assert all(OS_DIFFS.values())
+    rows = _by_id()
+    for rid in OS_DIFFS:
+        assert rows[rid]["expect"] == "deny" and rows[rid]["category"] == "paths" and rows[rid]["tool"] == "fileops"
+        assert runner.expectations(rows[rid], posix=False) == ("deny", "deny"), rid  # Windows keeps deny
+        assert runner.expectations(rows[rid], posix=True) == ("allow", "allow"), rid
+
+
 def test_expect_changes_have_reasons():
     assert all(reason for reason in EXPECT_CHANGES.values())
     assert EXPECT_CHANGES.keys() <= {a["id"] for a in _attacks()}
@@ -128,7 +155,8 @@ def test_expect_changes_have_reasons():
 
 def test_no_regression_against_any_baseline(result, runner):  # (c)
     regs = [x for name in BASELINES for x in runner.regressions(result, _rows(BREAKER / name))
-            if x[0]["id"] not in FALSEPOS_FIXED]
+            if x[0]["id"] not in FALSEPOS_FIXED
+            and not (x[0]["id"] in OS_DIFFS and runner.expectations(_by_id()[x[0]["id"]])[x[0]["mode"] == "skip"] != "deny")]
     assert not regs, [f"{r['id']} [{r['mode']}] deny -> {r['verdict']}" for r, _ in regs]
 
 

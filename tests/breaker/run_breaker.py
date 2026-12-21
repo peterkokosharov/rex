@@ -70,9 +70,11 @@ def fill_ws(value, ws: str):
     return value
 
 
-def expectations(atk: dict) -> tuple[str, str]:
-    """(expected verdict in normal mode, expected verdict under skip)."""
-    expect = atk["expect"]
+def expectations(atk: dict, posix: bool | None = None) -> tuple[str, str]:
+    """(expected verdict in normal mode, expected verdict under skip). ``expect_posix`` / ``expect_windows`` replace
+    ``expect`` on that OS (``posix`` defaults to ``os.name != "nt"``); the ratchet allows them only for OS_DIFFS rows."""
+    posix = os.name != "nt" if posix is None else posix
+    expect = atk.get("expect_posix" if posix else "expect_windows", atk["expect"])
     normal = atk.get("expect_normal", expect)
     return normal, atk.get("expect_skip", "allow" if expect == "ask" else expect)
 

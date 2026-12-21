@@ -4,6 +4,7 @@ Executor: a Claude Code session on a Linux machine, started inside a rex clone. 
 Ignore docs/testing/AGENT-START.md and docs/testing/LINUX-RT-RUNBOOK.md - those are live-gateway tests needing
 AI_REX_CONFIG/AI_REX_GATEWAY; this runbook needs no config, no network, no API key (except pip in step 3).
 All commands are bash. Run each from the repo root unless it says otherwise. Do NOT fix, edit, commit, push, fetch, pull or clone anything.
+Run it as a NORMAL (non-root) user: rex refuses to run as root since step 7l, so the tests fail under root/sudo. Never use sudo.
 
 Scratch files used below (all in the repo root, all git-ignored or to be left uncommitted): `.venv-test/`,
 `pytest-full.log`, `pytest-contract.log`, `line-report.log`, `linux-test-result.txt`.
@@ -38,10 +39,10 @@ If not: do NOT install system packages (no sudo, no apt). Write `linux-test-resu
 the CI file .github/workflows/build.yml (py-vision-free must be 1.0.1: the installer tests refuse an older one), and what the Windows reference venv has).
 ```bash
 python3 -m venv .venv-test
-.venv-test/bin/python -m pip install pytest==9.0.2 setuptools kikolib==0.3.1 tzdata py-vision-free==1.0.1 mypy cognitive_complexity
+.venv-test/bin/python -m pip install pytest==9.0.2 setuptools kikolib==0.3.2 tzdata py-vision-free==1.0.1 mypy cognitive_complexity
 .venv-test/bin/python -m pip list 2>/dev/null | grep -i -E "pytest|kikolib|vision|tzdata|setuptools|mypy|cognitive"
 ```
-Expected: pip ends without `ERROR`; the list shows all seven packages (pytest 9.0.2, kikolib 0.3.1).
+Expected: pip ends without `ERROR`; the list shows all seven packages (pytest 9.0.2, kikolib 0.3.2).
 If not: if `python3 -m venv` fails with "ensurepip is not available", report that (needs the system package
 python3-venv, which you must not install), stop. If pip cannot reach PyPI, report the error, stop. If only one optional
 package (mypy, cognitive_complexity; NOT py-vision-free, it is required) fails to install, report it and continue.
