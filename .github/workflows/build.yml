@@ -33,6 +33,11 @@ jobs:
       - name: Install pytest, kikolib and py-vision-free (from PyPI; no vendored copy)
         run: python -m pip install pytest==9.0.2 setuptools kikolib==0.3.2 py-vision-free==1.0.1
 
+      - name: Test harness for elevated runners (test-only .pth in this interpreter, never shipped)
+        # windows-latest runs as Administrator and rex refuses to run elevated; the harness makes the check answer False
+        # for every child of THIS test interpreter (also python -I). Harmless when not elevated. See TESTING.md.
+        run: python tests/_unelevated/install.py install
+
       - name: Install C++ compiler (Linux)
         if: runner.os == 'Linux'
         run: sudo apt-get install -y --no-install-recommends g++
@@ -83,6 +88,7 @@ jobs:
           REXLIB_TEST_INSTALLED: "1"
         run: |
           tests=$(ls tests/test_rexlib_*.py | grep -v -e test_rexlib_package.py -e test_rexlib_import_layouts.py)
+          /tmp/wheelenv/bin/python tests/_unelevated/install.py install --python /tmp/wheelenv/bin/python
           /tmp/wheelenv/bin/python -m pytest -q $tests
 
   packages:

@@ -30,7 +30,11 @@ _spec.loader.exec_module(pyvision_local)  # type: ignore[union-attr]
 
 # What an installed copy runs for "rex cli" up to the terminal check: the launcher's help, and the TUI module that
 # imports the toolkit. -S: no site-packages; the toolkit must come from the install folder.
-PROBE = ("import sys; from ai_runtime_rex.cli import launch, app, paths; import py_vision_free; "
+# -S also drops the site-packages harness (tests/_unelevated/install.py), so the probe loads the harness patch itself
+# (test-only; needed when the suite runs as root/Administrator, where rex refuses to start).
+_UNELEVATED = Path(__file__).resolve().parent / "_unelevated"
+PROBE = (f"import sys; sys.path.append({str(_UNELEVATED)!r}); import rex_unelevated; "
+         "from ai_runtime_rex.cli import launch, app, paths; import py_vision_free; "
          "print(py_vision_free.__file__); sys.exit(launch.main(['help']))")
 
 
@@ -64,6 +68,7 @@ def test_zip_ships_toolkit_and_runs_extracted(tmp_path):
     (zpath,) = (tmp_path / "dist").glob("ai-rex-*-win-x64.zip")
     with zipfile.ZipFile(zpath) as z:
         assert any(n.endswith("/rex/py_vision_free/__init__.py") for n in z.namelist())
+        assert not [n for n in z.namelist() if "unelevated" in n], "the test harness must never be shipped"
         top = z.namelist()[0].split("/")[0]
         z.extractall(tmp_path / "x")
     _run_installed(tmp_path / "x" / top / "payload" / "rex")

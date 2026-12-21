@@ -73,6 +73,7 @@ jobs:
           python -m venv /tmp/wheeltests
           /tmp/wheeltests/bin/python -m pip install dist/*.whl pytest==9.0.2 kikolib==0.3.2 tzdata
           tests=$(ls tests/test_rexlib_*.py | grep -v -e test_rexlib_package.py -e test_rexlib_import_layouts.py)
+          /tmp/wheeltests/bin/python tests/_unelevated/install.py install --python /tmp/wheeltests/bin/python
           /tmp/wheeltests/bin/python -m pytest -q $tests
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

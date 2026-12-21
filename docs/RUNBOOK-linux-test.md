@@ -4,7 +4,7 @@ Executor: a Claude Code session on a Linux machine, started inside a rex clone. 
 Ignore docs/testing/AGENT-START.md and docs/testing/LINUX-RT-RUNBOOK.md - those are live-gateway tests needing
 AI_REX_CONFIG/AI_REX_GATEWAY; this runbook needs no config, no network, no API key (except pip in step 3).
 All commands are bash. Run each from the repo root unless it says otherwise. Do NOT fix, edit, commit, push, fetch, pull or clone anything.
-Run it as a NORMAL (non-root) user: rex refuses to run as root since step 7l, so the tests fail under root/sudo. Never use sudo.
+Run it as a NORMAL (non-root) user: rex refuses to run as root since step 7l, so the tests fail under root/sudo. Never use sudo. Exception: a throwaway VM where you really must run as root: install the test-only harness first, once, with `.venv-test/bin/python tests/_unelevated/install.py install` (never shipped; normal users need nothing).
 
 Scratch files used below (all in the repo root, all git-ignored or to be left uncommitted): `.venv-test/`,
 `pytest-full.log`, `pytest-contract.log`, `line-report.log`, `linux-test-result.txt`.

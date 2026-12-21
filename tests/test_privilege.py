@@ -97,6 +97,7 @@ def test_privilege_live():
     anywhere else it runs."""
     env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
     env["PYTHONPATH"] = str(ROOT)
+    env["REX_HARNESS_REAL_PRIVILEGE"] = "1"  # read only by tests/_unelevated/rex_unelevated.py (site-packages install)
     done = subprocess.run([sys.executable, "-P", "-m", "runtime", "--version"], cwd=ROOT, env=env,
                           capture_output=True, text=True, timeout=120)
     if privilege.is_elevated():

@@ -40,6 +40,12 @@ Optional dev tools (their tests skip cleanly when missing): `pip install cogniti
 `tests/test_cognitive_complexity.py` (cognitive complexity of production functions, limit 25, with a ratchet list);
 `pip install mypy` enables `tests/test_mypy_typed_modules.py` (strict typing of the opted-in modules).
 
+**Running as root / Administrator (throwaway VM or CI only).** rex refuses to run as root or an elevated Administrator
+(step 7l; the product has no override). A suite run as root, or on GitHub's `windows-latest` (an Administrator),
+therefore needs the test-only harness in the TEST interpreter's site-packages, once, before pytest:
+`.venv-test/bin/python tests/_unelevated/install.py install` (Windows: `.venv-test/Scripts/python.exe ...`; remove it
+with `uninstall`). It is never shipped (`tests/test_unelevated_not_shipped.py`). Normal users need nothing.
+
 ## 3. Run everything (one command)
 
 Linux / macOS:
