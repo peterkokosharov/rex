@@ -455,6 +455,10 @@ src = "rex_tools/rex_tools/permissions/arg_check.py"
 dest = "rex_tools/permissions/arg_check.py"
 
 [[payload.file]]
+src = "rex_tools/rex_tools/permissions/hard_deny.py"
+dest = "rex_tools/permissions/hard_deny.py"
+
+[[payload.file]]
 src = "rex_tools/rex_tools/permissions/allow_buffer.py"
 dest = "rex_tools/permissions/allow_buffer.py"
 

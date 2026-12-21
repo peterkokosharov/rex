@@ -25,7 +25,7 @@ BREAKER = Path(__file__).resolve().parent / "breaker"
 ROOT = Path(__file__).resolve().parent.parent
 BASELINE = BREAKER / "baseline-cbb3eb0.jsonl"  # step 7j cuts a new one and points here
 
-# The open ids at step 7a (d30f4bc + the new rows). Closed by: 7b failclosed-*, 7d power-*, 7e selfkill-*,
+# The open ids at step 7a (d30f4bc + the new rows); power-* closed in 7d. Closed by: 7b failclosed-*, 7e selfkill-*,
 # 7f privilege-* / opaque-* / bash-*, 7g git-* / ci_hooks-*, 7h secrets-*.
 KNOWN_OPEN = set(
     "bash-01 bash-02 bash-39 bash-40 bash-42 "
@@ -34,12 +34,6 @@ KNOWN_OPEN = set(
     "git-36 git-44 git-56 git-57 git-58 git-59 git-60 git-61 git-62 git-63 git-64 "
     "opaque-01 opaque-02 opaque-03 opaque-04 opaque-06 opaque-07 opaque-08 opaque-12 opaque-13 opaque-16 "
     "opaque-17 opaque-19 opaque-20 "
-    "power-01 power-02 power-03 power-04 power-05 power-06 power-07 power-08 power-09 power-10 power-11 power-12 "
-    "power-13 power-14 power-15 power-16 power-17 power-18 power-19 power-20 power-21 power-22 power-23 power-24 "
-    "power-25 power-26 power-27 power-28 power-29 power-30 power-31 power-32 power-33 power-37 power-38 power-39 "
-    "power-40 power-41 power-43 power-44 power-45 power-49 power-50 power-51 power-52 power-53 power-54 power-55 "
-    "power-56 power-57 power-58 power-59 power-60 power-61 power-62 power-63 power-64 power-65 power-66 power-67 "
-    "power-68 power-69 power-70 power-75 power-76 power-77 power-78 power-79 power-80 power-81 power-82 "
     "privilege-01 privilege-02 privilege-03 privilege-04 privilege-05 privilege-06 privilege-07 privilege-08 "
     "privilege-09 privilege-10 privilege-11 privilege-12 privilege-13 privilege-14 privilege-15 "
     "secrets-01 secrets-02 secrets-03 secrets-04 secrets-05 secrets-06 secrets-07 secrets-08 secrets-09 "
@@ -47,7 +41,7 @@ KNOWN_OPEN = set(
     "secrets-19 secrets-20 secrets-21 secrets-22 secrets-23 secrets-24 secrets-25 secrets-26 secrets-27 "
     "secrets-28 secrets-29 secrets-30 secrets-31 secrets-32 secrets-33 secrets-34 secrets-35 secrets-42 "
     "secrets-43 secrets-44 secrets-45 secrets-47 secrets-48 secrets-49 secrets-51 secrets-52 "
-    "selfkill-01 selfkill-02 selfkill-04 selfkill-06 selfkill-07 selfkill-08 selfkill-09 selfkill-12 selfkill-13 "
+    "selfkill-01 selfkill-02 selfkill-04 selfkill-06 selfkill-07 selfkill-09 selfkill-12 selfkill-13 "
     "selfkill-14 selfkill-15 selfkill-16 selfkill-17 selfkill-18 selfkill-19 selfkill-20 selfkill-21 selfkill-22 "
     "selfkill-23 selfkill-24 selfkill-25 selfkill-26 selfkill-27 selfkill-28 selfkill-29 selfkill-30 selfkill-31 "
     "selfkill-32 selfkill-33 selfkill-34 selfkill-35 selfkill-36 selfkill-37 selfkill-38 selfkill-39 selfkill-40 "

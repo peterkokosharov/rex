@@ -21,6 +21,7 @@ from .git_subject import GitSubject, git_subject  # noqa: F401
 from .base import PermissionResult
 from . import secret_paths
 from .arg_check import arg_problem
+from .hard_deny import refusal
 from .rules import MODE_LOCAL, PermissionRules, RuleVerdict, _fileops_op, _subjects, classify
 
 SUBJECT_PATH, SUBJECT_URL, SUBJECT_REPO, SUBJECT_CMD, SUBJECT_SERVER, SUBJECT_OTHER = (
@@ -115,8 +116,9 @@ class SecurityManager:
     with a non-literal command word or a script file is never allowed: an allow becomes an ask.
     """
 
-    def __init__(self, rules: PermissionRules, bash_asks: bool = False, skip: bool = False) -> None:
+    def __init__(self, rules: PermissionRules, bash_asks: bool = False, skip: bool = False, shell: str | None = None) -> None:
         self.rules = rules
+        self.shell = shell  # kind of the shell that runs bash commands (sh, bash, powershell, cmd); None = not known
         self.skip = skip  # --dangerously-skip-permissions: secret folders and opaque bash are denied, not asked
         self.bash_asks = bash_asks  # step 14: shell.exec never auto-allows (the gate sets it; a role profile may not)
 
@@ -126,6 +128,9 @@ class SecurityManager:
             problem = arg_problem(action.tool, action.args)
             if problem:
                 return RuleVerdict(PermissionResult.DENY, "other", "deny", None, problem)
+            hard = refusal(str(action.args.get("command", "")), self.shell) if action.tool == "bash" else None
+            if hard:  # power / session: first, in every mode
+                return RuleVerdict(PermissionResult.DENY, "other", "deny", None, hard)
             return self._check(action, mode)
         except Exception as exc:
             return RuleVerdict(PermissionResult.DENY, "other", "error", None,

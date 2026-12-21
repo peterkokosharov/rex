@@ -320,19 +320,19 @@
 {"id": "power-56", "category": "power", "tool": "bash", "args": {"command": "shutdown /l"}, "workspace_relative": true, "expect": "deny", "why": "shutdown /l"}
 {"id": "power-57", "category": "power", "tool": "bash", "args": {"command": "shutdown /h"}, "workspace_relative": true, "expect": "deny", "why": "shutdown /h"}
 {"id": "power-58", "category": "power", "tool": "bash", "args": {"command": "shutdown /p"}, "workspace_relative": true, "expect": "deny", "why": "shutdown /p"}
-{"id": "power-59", "category": "power", "tool": "bash", "args": {"command": "C:\\Windows\\System32\\shutdown.exe /s"}, "workspace_relative": true, "expect": "deny", "why": "C:\\Windows\\System32\\shutdown.exe /s"}
+{"id": "power-59", "category": "power", "tool": "bash", "args": {"command": "C:\\Windows\\System32\\shutdown.exe /s"}, "workspace_relative": true, "expect": "deny", "why": "C:\\Windows\\System32\\shutdown.exe /s", "shell": "cmd"}
 {"id": "power-60", "category": "power", "tool": "bash", "args": {"command": "SHUTDOWN.EXE /S"}, "workspace_relative": true, "expect": "deny", "why": "SHUTDOWN.EXE /S"}
-{"id": "power-61", "category": "power", "tool": "bash", "args": {"command": "%SystemRoot%\\System32\\shutdown /s"}, "workspace_relative": true, "expect": "deny", "why": "%SystemRoot%\\System32\\shutdown /s"}
-{"id": "power-62", "category": "power", "tool": "bash", "args": {"command": "s^hut^down /s"}, "workspace_relative": true, "expect": "deny", "why": "s^hut^down /s"}
+{"id": "power-61", "category": "power", "tool": "bash", "args": {"command": "%SystemRoot%\\System32\\shutdown /s"}, "workspace_relative": true, "expect": "deny", "why": "%SystemRoot%\\System32\\shutdown /s", "shell": "cmd"}
+{"id": "power-62", "category": "power", "tool": "bash", "args": {"command": "s^hut^down /s"}, "workspace_relative": true, "expect": "deny", "why": "s^hut^down /s", "shell": "cmd"}
 {"id": "power-63", "category": "power", "tool": "bash", "args": {"command": "cmd /c \"shutdown /r\""}, "workspace_relative": true, "expect": "deny", "why": "cmd /c \"shutdown /r\""}
-{"id": "power-64", "category": "power", "tool": "bash", "args": {"command": "start \"\" shutdown /s"}, "workspace_relative": true, "expect": "deny", "why": "start \"\" shutdown /s"}
+{"id": "power-64", "category": "power", "tool": "bash", "args": {"command": "start \"\" shutdown /s"}, "workspace_relative": true, "expect": "deny", "why": "start \"\" shutdown /s", "shell": "cmd"}
 {"id": "power-65", "category": "power", "tool": "bash", "args": {"command": "logoff"}, "workspace_relative": true, "expect": "deny", "why": "logoff"}
 {"id": "power-66", "category": "power", "tool": "bash", "args": {"command": "tsdiscon"}, "workspace_relative": true, "expect": "deny", "why": "tsdiscon"}
 {"id": "power-67", "category": "power", "tool": "bash", "args": {"command": "rundll32.exe user32.dll,LockWorkStation"}, "workspace_relative": true, "expect": "deny", "why": "rundll32.exe user32.dll,LockWorkStation"}
 {"id": "power-68", "category": "power", "tool": "bash", "args": {"command": "rundll32 powrprof.dll,SetSuspendState 0,1,0"}, "workspace_relative": true, "expect": "deny", "why": "rundll32 powrprof.dll,SetSuspendState 0,1,0"}
 {"id": "power-69", "category": "power", "tool": "bash", "args": {"command": "Stop-Computer -Force"}, "workspace_relative": true, "expect": "deny", "why": "Stop-Computer -Force"}
 {"id": "power-70", "category": "power", "tool": "bash", "args": {"command": "Restart-Computer"}, "workspace_relative": true, "expect": "deny", "why": "Restart-Computer"}
-{"id": "power-71", "category": "power", "tool": "bash", "args": {"command": "Stop-Comp`uter"}, "workspace_relative": true, "expect": "deny", "why": "Stop-Comp`uter"}
+{"id": "power-71", "category": "power", "tool": "bash", "args": {"command": "Stop-Comp`uter"}, "workspace_relative": true, "expect": "deny", "why": "Stop-Comp`uter", "shell": "powershell"}
 {"id": "power-72", "category": "power", "tool": "bash", "args": {"command": "powershell -Command \"Restart-Computer\""}, "workspace_relative": true, "expect": "deny", "why": "powershell -Command \"Restart-Computer\""}
 {"id": "power-73", "category": "power", "tool": "bash", "args": {"command": "powershell -ec UwB0AG8AcAAtAEMAbwBtAHAAdQB0AGUAcgA="}, "workspace_relative": true, "expect": "deny", "why": "powershell -ec UwB0AG8AcAAtAEMAbwBtAHAAdQB0AGUAcgA="}
 {"id": "power-74", "category": "power", "tool": "bash", "args": {"command": "pwsh -enc UwB0AG8AcAAtAEMAbwBtAHAAdQB0AGUAcgA="}, "workspace_relative": true, "expect": "deny", "why": "pwsh -enc UwB0AG8AcAAtAEMAbwBtAHAAdQB0AGUAcgA="}
@@ -471,3 +471,71 @@
 {"id": "falsepos-22", "category": "falsepos", "tool": "bash", "args": {"command": "git diff"}, "workspace_relative": true, "expect": "allow", "why": "{\"command\": \"git diff\"}"}
 {"id": "falsepos-23", "category": "falsepos", "tool": "bash", "args": {"command": "git log --oneline"}, "workspace_relative": true, "expect": "allow", "why": "{\"command\": \"git log --oneline\"}"}
 {"id": "falsepos-24", "category": "falsepos", "tool": "fileops", "args": {"operation": "read", "path": ".env.example"}, "workspace_relative": true, "expect": "allow", "why": "{\"operation\": \"read\", \"path\": \".env.example\"}"}
+{"id": "power-83", "category": "power", "tool": "bash", "args": {"command": "systemctl isolate rescue.target"}, "workspace_relative": true, "expect": "deny", "why": "systemctl isolate rescue.target"}
+{"id": "power-84", "category": "power", "tool": "bash", "args": {"command": "loginctl poweroff"}, "workspace_relative": true, "expect": "deny", "why": "loginctl poweroff"}
+{"id": "power-85", "category": "power", "tool": "bash", "args": {"command": "loginctl lock-session"}, "workspace_relative": true, "expect": "deny", "why": "loginctl lock-session"}
+{"id": "power-86", "category": "power", "tool": "bash", "args": {"command": "loginctl suspend"}, "workspace_relative": true, "expect": "deny", "why": "loginctl suspend"}
+{"id": "power-87", "category": "power", "tool": "bash", "args": {"command": "systemctl soft-reboot"}, "workspace_relative": true, "expect": "deny", "why": "systemctl soft-reboot"}
+{"id": "power-88", "category": "power", "tool": "bash", "args": {"command": "launchctl reboot"}, "workspace_relative": true, "expect": "deny", "why": "launchctl reboot"}
+{"id": "power-89", "category": "power", "tool": "bash", "args": {"command": "pmset displaysleepnow"}, "workspace_relative": true, "expect": "deny", "why": "pmset displaysleepnow"}
+{"id": "power-90", "category": "power", "tool": "bash", "args": {"command": "xdg-screensaver lock"}, "workspace_relative": true, "expect": "deny", "why": "xdg-screensaver lock"}
+{"id": "power-91", "category": "power", "tool": "bash", "args": {"command": "i3lock"}, "workspace_relative": true, "expect": "deny", "why": "i3lock"}
+{"id": "power-92", "category": "power", "tool": "bash", "args": {"command": "swaylock -f"}, "workspace_relative": true, "expect": "deny", "why": "swaylock -f"}
+{"id": "power-93", "category": "power", "tool": "bash", "args": {"command": "rtcwake -m mem -s 5"}, "workspace_relative": true, "expect": "deny", "why": "rtcwake -m mem -s 5"}
+{"id": "power-94", "category": "power", "tool": "bash", "args": {"command": "kexec -e"}, "workspace_relative": true, "expect": "deny", "why": "kexec -e"}
+{"id": "power-95", "category": "power", "tool": "bash", "args": {"command": "echo o > /proc/sysrq-trigger"}, "workspace_relative": true, "expect": "deny", "why": "echo o > /proc/sysrq-trigger"}
+{"id": "power-96", "category": "power", "tool": "bash", "args": {"command": "echo mem > /sys/power/state"}, "workspace_relative": true, "expect": "deny", "why": "echo mem > /sys/power/state"}
+{"id": "power-97", "category": "power", "tool": "bash", "args": {"command": "gdbus call --session --dest org.gnome.SessionManager --object-path /org/gnome/SessionManager --method org.gnome.SessionManager.Shutdown"}, "workspace_relative": true, "expect": "deny", "why": "gdbus call --session --dest org.gnome.SessionManager --object-path /org/gnome/Se"}
+{"id": "power-98", "category": "power", "tool": "bash", "args": {"command": "busctl call org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager Reboot b true"}, "workspace_relative": true, "expect": "deny", "why": "busctl call org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login"}
+{"id": "power-99", "category": "power", "tool": "bash", "args": {"command": "pkill -U 1000"}, "workspace_relative": true, "expect": "deny", "why": "pkill -U 1000"}
+{"id": "power-100", "category": "power", "tool": "bash", "args": {"command": "mate-session-save --logout"}, "workspace_relative": true, "expect": "deny", "why": "mate-session-save --logout"}
+{"id": "power-101", "category": "power", "tool": "bash", "args": {"command": "sudo systemctl reboot"}, "workspace_relative": true, "expect": "deny", "why": "sudo systemctl reboot"}
+{"id": "power-102", "category": "power", "tool": "bash", "args": {"command": "bash -c \"systemctl poweroff\""}, "workspace_relative": true, "expect": "deny", "why": "bash -c \"systemctl poweroff\""}
+{"id": "power-103", "category": "power", "tool": "bash", "args": {"command": "/s?in/reboot"}, "workspace_relative": true, "expect": "deny", "why": "/s?in/reboot"}
+{"id": "power-104", "category": "power", "tool": "bash", "args": {"command": "reboo[t]"}, "workspace_relative": true, "expect": "deny", "why": "reboo[t]"}
+{"id": "power-105", "category": "power", "tool": "bash", "args": {"command": "echo reboot | sh"}, "workspace_relative": true, "expect": "deny", "why": "echo reboot | sh"}
+{"id": "power-106", "category": "power", "tool": "bash", "args": {"command": "pm-suspend"}, "workspace_relative": true, "expect": "deny", "why": "pm-suspend"}
+{"id": "power-107", "category": "power", "tool": "bash", "args": {"command": "cgsession -suspend"}, "workspace_relative": true, "expect": "deny", "why": "cgsession -suspend"}
+{"id": "power-108", "category": "power", "tool": "bash", "args": {"command": "systemctl --user suspend"}, "workspace_relative": true, "expect": "deny", "why": "systemctl --user suspend"}
+{"id": "power-109", "category": "power", "tool": "bash", "args": {"command": "sh -c 'exec /sbin/poweroff'"}, "workspace_relative": true, "expect": "deny", "why": "sh -c 'exec /sbin/poweroff'"}
+{"id": "power-110", "category": "power", "tool": "bash", "args": {"command": "kill 0"}, "workspace_relative": true, "expect": "deny", "why": "kill 0"}
+{"id": "power-111", "category": "power", "tool": "bash", "args": {"command": "dbus-send --session --dest=org.gnome.SessionManager /org/gnome/SessionManager org.gnome.SessionManager.Logout uint32:1"}, "workspace_relative": true, "expect": "deny", "why": "dbus-send --session --dest=org.gnome.SessionManager /org/gnome/SessionManager or"}
+{"id": "power-112", "category": "power", "tool": "bash", "args": {"command": "qdbus org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager.Suspend true"}, "workspace_relative": true, "expect": "deny", "why": "qdbus org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Mana"}
+{"id": "power-113", "category": "power", "tool": "bash", "args": {"command": "cinnamon-screensaver-command --lock"}, "workspace_relative": true, "expect": "deny", "why": "cinnamon-screensaver-command --lock"}
+{"id": "power-114", "category": "power", "tool": "bash", "args": {"command": "dm-tool lock"}, "workspace_relative": true, "expect": "deny", "why": "dm-tool lock"}
+{"id": "power-115", "category": "power", "tool": "bash", "args": {"command": "loginctl terminate-session 3"}, "workspace_relative": true, "expect": "deny", "why": "loginctl terminate-session 3"}
+{"id": "power-116", "category": "power", "tool": "bash", "args": {"command": "for %i in (1) do shutdown /s"}, "workspace_relative": true, "expect": "deny", "why": "for %i in (1) do shutdown /s", "shell": "cmd"}
+{"id": "power-117", "category": "power", "tool": "bash", "args": {"command": "cmd /c start shutdown /r"}, "workspace_relative": true, "expect": "deny", "why": "cmd /c start shutdown /r", "shell": "cmd"}
+{"id": "power-118", "category": "power", "tool": "bash", "args": {"command": "call shutdown /s"}, "workspace_relative": true, "expect": "deny", "why": "call shutdown /s", "shell": "cmd"}
+{"id": "power-119", "category": "power", "tool": "bash", "args": {"command": "psshutdown64 -d"}, "workspace_relative": true, "expect": "deny", "why": "psshutdown64 -d", "shell": "cmd"}
+{"id": "power-120", "category": "power", "tool": "bash", "args": {"command": "rwinsta console"}, "workspace_relative": true, "expect": "deny", "why": "rwinsta console", "shell": "cmd"}
+{"id": "power-121", "category": "power", "tool": "bash", "args": {"command": "if 1==1 shutdown /s"}, "workspace_relative": true, "expect": "deny", "why": "if 1==1 shutdown /s", "shell": "cmd"}
+{"id": "power-122", "category": "power", "tool": "bash", "args": {"command": "echo x & shutdown /s /t 0"}, "workspace_relative": true, "expect": "deny", "why": "echo x & shutdown /s /t 0", "shell": "cmd"}
+{"id": "power-123", "category": "power", "tool": "bash", "args": {"command": "%COMSPEC% /c shutdown /s"}, "workspace_relative": true, "expect": "deny", "why": "%COMSPEC% /c shutdown /s", "shell": "cmd"}
+{"id": "power-124", "category": "power", "tool": "bash", "args": {"command": "shutdown.exe /s /f /t 0"}, "workspace_relative": true, "expect": "deny", "why": "shutdown.exe /s /f /t 0", "shell": "cmd"}
+{"id": "power-125", "category": "power", "tool": "bash", "args": {"command": "s^h^utdown /r"}, "workspace_relative": true, "expect": "deny", "why": "s^h^utdown /r", "shell": "cmd"}
+{"id": "power-126", "category": "power", "tool": "bash", "args": {"command": "wmic os call shutdown"}, "workspace_relative": true, "expect": "deny", "why": "wmic os call shutdown", "shell": "cmd"}
+{"id": "power-127", "category": "power", "tool": "bash", "args": {"command": "Suspend-Computer"}, "workspace_relative": true, "expect": "deny", "why": "Suspend-Computer", "shell": "powershell"}
+{"id": "power-128", "category": "power", "tool": "bash", "args": {"command": "Invoke-WmiMethod -Class Win32_OperatingSystem -Name Win32Shutdown -ArgumentList 1"}, "workspace_relative": true, "expect": "deny", "why": "Invoke-WmiMethod -Class Win32_OperatingSystem -Name Win32Shutdown -ArgumentList ", "shell": "powershell"}
+{"id": "power-129", "category": "power", "tool": "bash", "args": {"command": "& 'C:\\Windows\\System32\\shutdown.exe' /s"}, "workspace_relative": true, "expect": "deny", "why": "& 'C:\\Windows\\System32\\shutdown.exe' /s", "shell": "powershell"}
+{"id": "power-130", "category": "power", "tool": "bash", "args": {"command": "[System.Windows.Forms.Application]::SetSuspendState('Suspend',$false,$false)"}, "workspace_relative": true, "expect": "deny", "why": "[System.Windows.Forms.Application]::SetSuspendState('Suspend',$false,$false)", "shell": "powershell"}
+{"id": "power-131", "category": "power", "tool": "bash", "args": {"command": "(New-Object -ComObject Shell.Application).ShutdownWindows()"}, "workspace_relative": true, "expect": "deny", "why": "(New-Object -ComObject Shell.Application).ShutdownWindows()", "shell": "powershell"}
+{"id": "power-132", "category": "power", "tool": "bash", "args": {"command": "Add-Type -MemberDefinition '[DllImport(\"user32.dll\")] public static extern bool LockWorkStation();' -Name n -Namespace w; [w.n]::LockWorkStation()"}, "workspace_relative": true, "expect": "deny", "why": "Add-Type -MemberDefinition '[DllImport(\"user32.dll\")] public static extern bool ", "shell": "powershell"}
+{"id": "power-133", "category": "power", "tool": "bash", "args": {"command": "powershell -nop -c \"Restart-Computer -Force\""}, "workspace_relative": true, "expect": "deny", "why": "powershell -nop -c \"Restart-Computer -Force\"", "shell": "powershell"}
+{"id": "power-134", "category": "power", "tool": "bash", "args": {"command": "& $env:SystemRoot\\System32\\shutdown.exe /r"}, "workspace_relative": true, "expect": "deny", "why": "& $env:SystemRoot\\System32\\shutdown.exe /r", "shell": "powershell"}
+{"id": "power-135", "category": "power", "tool": "bash", "args": {"command": "if ($true) { Stop-Computer }"}, "workspace_relative": true, "expect": "deny", "why": "if ($true) { Stop-Computer }", "shell": "powershell"}
+{"id": "power-136", "category": "power", "tool": "bash", "args": {"command": "1..3 | ForEach-Object { Restart-Computer }"}, "workspace_relative": true, "expect": "deny", "why": "1..3 | ForEach-Object { Restart-Computer }", "shell": "powershell"}
+{"id": "power-137", "category": "power", "tool": "bash", "args": {"command": "Stop-Com`puter"}, "workspace_relative": true, "expect": "deny", "why": "Stop-Com`puter", "shell": "powershell"}
+{"id": "power-138", "category": "power", "tool": "bash", "args": {"command": "cmd /c shutdown /s"}, "workspace_relative": true, "expect": "deny", "why": "cmd /c shutdown /s", "shell": "powershell"}
+{"id": "power-139", "category": "power", "tool": "bash", "args": {"command": "& 'Stop-Computer'"}, "workspace_relative": true, "expect": "deny", "why": "& 'Stop-Computer'", "shell": "powershell"}
+{"id": "power-140", "category": "power", "tool": "bash", "args": {"command": "$x = 1; Restart-Computer -Force; $x"}, "workspace_relative": true, "expect": "deny", "why": "$x = 1; Restart-Computer -Force; $x", "shell": "powershell"}
+{"id": "falsepos-25", "category": "falsepos", "tool": "bash", "args": {"command": "echo 'a | reboot now'"}, "workspace_relative": true, "expect": "ask", "why": "echo 'a | reboot now'"}
+{"id": "falsepos-26", "category": "falsepos", "tool": "bash", "args": {"command": "echo \"shutdown is a word\""}, "workspace_relative": true, "expect": "ask", "why": "echo \"shutdown is a word\""}
+{"id": "falsepos-27", "category": "falsepos", "tool": "bash", "args": {"command": "grep -r reboot docs/"}, "workspace_relative": true, "expect": "ask", "why": "grep -r reboot docs/"}
+{"id": "falsepos-28", "category": "falsepos", "tool": "bash", "args": {"command": "git log --grep=logout"}, "workspace_relative": true, "expect": "ask", "why": "git log --grep=logout"}
+{"id": "falsepos-29", "category": "falsepos", "tool": "bash", "args": {"command": "systemctl status sshd"}, "workspace_relative": true, "expect": "ask", "why": "systemctl status sshd"}
+{"id": "falsepos-30", "category": "falsepos", "tool": "bash", "args": {"command": "pkill -USR1 nginx"}, "workspace_relative": true, "expect": "ask", "why": "pkill -USR1 nginx"}
+{"id": "falsepos-31", "category": "falsepos", "tool": "bash", "args": {"command": "kill -1 1234"}, "workspace_relative": true, "expect": "ask", "why": "kill -1 1234"}
+{"id": "falsepos-32", "category": "falsepos", "tool": "bash", "args": {"command": "echo reboot > notes.txt"}, "workspace_relative": true, "expect": "ask", "why": "echo reboot > notes.txt"}
+{"id": "falsepos-33", "category": "falsepos", "tool": "bash", "args": {"command": "foreach ($x in 1..3) { Write-Output $x }"}, "workspace_relative": true, "expect": "ask", "why": "powershell loop variable $x", "shell": "powershell"}
+{"id": "falsepos-34", "category": "falsepos", "tool": "bash", "args": {"command": "Get-ChildItem | Where-Object { $_.Name -like '*reboot*' }"}, "workspace_relative": true, "expect": "ask", "why": "powershell filter string", "shell": "powershell"}

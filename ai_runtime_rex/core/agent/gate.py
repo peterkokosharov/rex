@@ -43,6 +43,7 @@ from .sandbox_auto import MINIMAL_ENV, bad_environment, detect_sandbox, hook_fil
 from rex_tools.permissions.actions import PROFILE_BASH_ALLOW, SecurityManager, action_for
 from rex_tools.permissions import skip
 from rex_tools.permissions.arg_check import arg_problem
+from rex_tools.permissions.hard_deny import shell_kind
 from rex_tools.permissions.base import PermissionResult
 from rex_tools.permissions.rules import (
     MODE_GUARD,
@@ -297,6 +298,12 @@ class PermissionGate:
         plain = SecurityManager(self.rules, bash_asks=False).check(action_for(name, clean, self.rules.workspace), mode)
         return plain.source == "default"
 
+    def _shell(self) -> str | None:
+        """Kind of the shell that runs bash commands (decides the dialect of the power / session check); cached."""
+        if "_shell_kind" not in self.__dict__:
+            self._shell_kind = shell_kind(self._config)
+        return self._shell_kind
+
     def _profile_bash(self) -> bool:
         """True for a role profile (``permissions.profile_bash_allow``): its allow rules for bash come from the
         profile file, the only place that may allow bash until typed capability actions replace them (SM step 12)."""
@@ -333,7 +340,7 @@ class PermissionGate:
                caller: Optional[Mapping[str, Any]]) -> GateDecision:
         clean = strip_internal(args)
         mode = self.mode
-        manager = SecurityManager(self.rules, bash_asks=not self._profile_bash(), skip=self.skip_asks)
+        manager = SecurityManager(self.rules, bash_asks=not self._profile_bash(), skip=self.skip_asks, shell=self._shell())
         verdict = manager.check(action_for(name, clean, self.rules.workspace), mode)
         if verdict.decision == PermissionResult.DENY:
             return GateDecision(False, verdict.reason or "Permission denied", "rule")

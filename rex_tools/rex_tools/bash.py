@@ -21,6 +21,7 @@ from .bash_util import (  # noqa: F401  (scrub names are re-exported)
 )
 from rexlib.tools.base import Tool, ToolSchema
 from .guard import get_guard_client
+from .permissions.hard_deny import refusal as power_refusal
 from rex_tools.host import Config
 from rexlib.proc import kill_tree, popen_group_kwargs, safe_which
 from .winjob import _CREATE_SUSPENDED, _WinJob  # moved out (cleanup step 11); bash._WinJob stays
@@ -432,11 +433,7 @@ class BashTool(Tool):
         except (PermissionError, ValueError) as e:
             return {"exit_code": 1, "stdout": "", "stderr": f"[bash: {e}]"}
         if blocks_git_push(command):
-            return {
-                "exit_code": 1,
-                "stdout": "",
-                "stderr": "[bash: 'git push' is not allowed from the agent; push by hand]",
-            }
+            return {"exit_code": 1, "stdout": "", "stderr": "[bash: 'git push' is not allowed from the agent; push by hand]"}
         shell = self.shell or config_shell(self._config)
         if shell is None:
             if self.shell_choice == "bash" and os.name == "nt":
@@ -446,6 +443,8 @@ class BashTool(Tool):
             else:
                 why = f"shell '{self.shell_choice}' not found"
             return {"exit_code": 1, "stdout": "", "stderr": f"[bash: {why}]"}
+        if power := power_refusal(command, shell.kind):  # shutdown / reboot / logout / lock, in every mode
+            return {"exit_code": 1, "stdout": "", "stderr": f"[bash: {power}]"}
         env_extra = {str(k): str(v) for k, v in (kwargs.get("env") or {}).items()}
         env = scrubbed_env(extra=env_extra)
         try:

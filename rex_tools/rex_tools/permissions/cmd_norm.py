@@ -38,6 +38,8 @@ KNOWN_HEADS = ("shutdown", "poweroff", "reboot", "halt", "telinit", "init", "sys
                "logoff", "tsdiscon", "pkill", "killall", "taskkill", "stop-computer", "restart-computer",
                "suspend-computer", "stop-process", "psshutdown", "rundll32", "wmic", "wsl", "osascript", "pmset",
                "sudo", "su", "doas", "runas", "pkexec", "gsudo", "run0")
+_INNER_DIALECT = {"powershell": ("ps",), "pwsh": ("ps",), "start-process": ("ps",), "cmd": ("cmd",),
+                  "schtasks": ("cmd",), "wsl": ("posix",), "ssh": ("posix",)}  # others: the dialect of the caller
 _VARCH = {"posix": "$", "cmd": "%!", "ps": "$"}
 _OBF = {"posix": "'\"\\", "cmd": "\"^", "ps": "'\"`"}
 _WINPATH = re.compile(r"""^["']?(?:[A-Za-z]:|\\\\|%\w+%|\$env:\w+|\.{1,2}\\)""")
@@ -166,32 +168,35 @@ def _dialect_texts(inv: Invocation) -> tuple[list[str], list[str]]:
 
 
 class _Walk:
-    """Work queue over the texts of one command; each distinct text is processed once."""
+    """Work queue over the texts of one command; each distinct (text, dialects) is processed once."""
 
-    def __init__(self) -> None:
+    def __init__(self, families: tuple[str, ...], known: tuple[str, ...]) -> None:
         self.out = Normalised([], [], [])
-        self.seen: set[str] = set()
-        self.queue: deque[tuple[str, int]] = deque()
+        self.seen: set[tuple[str, tuple[str, ...]]] = set()
+        self.queue: deque[tuple[str, int, tuple[str, ...]]] = deque()
+        self.fams, self.known = families, known
 
     def flag(self, reason: str) -> None:
         if reason not in self.out.opaque:
             self.out.opaque.append(reason)
 
-    def push(self, text: str, depth: int) -> None:
-        if not text.strip() or text in self.seen:
+    def push(self, text: str, depth: int, fams: tuple[str, ...] | None = None) -> None:
+        """Queue ``text``; it is lexed as ``fams`` dialects (default: those of the text being processed)."""
+        fams = fams or self.fams
+        if not text.strip() or (text, fams) in self.seen:
             return
         if depth > MAX_NEST_DEPTH:
             self.flag("too deep")
         elif len(self.seen) >= MAX_TEXTS:
             self.flag("too complex")
         else:
-            self.seen.add(text)
-            self.queue.append((text, depth))
+            self.seen.add((text, fams))
+            self.queue.append((text, depth, fams))
 
-    def run(self, command: str) -> None:
-        self.push(command, 0)
+    def run(self, command: str, fams: tuple[str, ...]) -> None:
+        self.push(command, 0, fams)
         while self.queue:
-            text, depth = self.queue.popleft()
+            text, depth, self.fams = self.queue.popleft()
             self.text(text, depth)
 
     def text(self, text: str, depth: int) -> None:
@@ -203,7 +208,7 @@ class _Walk:
                 self.flag(reason)
         for body in _substitution_bodies(text):
             self.push(body, depth + 1)
-        for fam in FAMILIES:
+        for fam in self.fams:
             self.family(text, fam, depth)
 
     def family(self, text: str, fam: str, depth: int) -> None:
@@ -263,7 +268,7 @@ class _Walk:
         if any(c in clean for c in "*?[") and clean not in ("[", "[[", "?"):
             self.flag("glob command word")
             literal = len(re.sub(r"[*?\[\]]", "", name))
-            return [name] + ([h for h in KNOWN_HEADS if fnmatch.fnmatchcase(h, name)] if literal >= 3 else [])
+            return [name] + ([h for h in self.known if fnmatch.fnmatchcase(h, name)] if literal >= 3 else [])
         return [name] if name else []
 
     def command(self, words: list[Word], fam: str, depth: int, assigns: dict[str, str], here: str | None) -> Invocation | None:
@@ -308,10 +313,10 @@ class _Walk:
         """Queue the texts ``inv`` runs (``sh -c``, ``cmd /c``, ``powershell -c``, ...), flag opaque forms."""
         d = inv.depth + 1
         for text in _inner_commands([inv.head, *inv.args]):
-            self.push(text, d)
+            self.push(text, d, ("posix",))
         texts, reasons = _dialect_texts(inv)
         for text in texts:
-            self.push(text, d)
+            self.push(text, d, _INNER_DIALECT.get(inv.head))
         for reason in reasons:
             self.flag(reason)
         self.code(inv, d)
@@ -329,18 +334,19 @@ class _Walk:
                 if _PROC_API.search(code):
                     self.flag("interpreter code")
                     for lit in _LITERAL.findall(code)[:32]:
-                        self.push(lit[0] or lit[1], d)
+                        self.push(lit[0] or lit[1], d, FAMILIES)
 
 
-def normalise(command: str) -> Normalised:
+def normalise(command: str, families: tuple[str, ...] = FAMILIES, known: tuple[str, ...] = KNOWN_HEADS) -> Normalised:
     """Everything ``command`` would run, with obfuscation removed, plus the reasons it is opaque.
 
-    Raises ``TypeError`` for a non-string; any other internal error also propagates (callers fail closed)."""
+    ``families`` are the dialects the command text is lexed as: the one of the shell that runs it (all three when it
+    is not known); an explicit ``cmd /c`` or ``powershell -c`` switches dialect for its text. Raises ``TypeError`` for a non-string; any other internal error also propagates (callers fail closed)."""
     if not isinstance(command, str):
         raise TypeError("command must be a string")
-    walk = _Walk()
+    walk = _Walk(families, known)
     if too_complex(command):
         walk.flag("too complex")
         command = command[:PREFIX_SCAN_CHARS]
-    walk.run(command)
+    walk.run(command, families)
     return walk.out
