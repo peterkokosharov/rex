@@ -31,12 +31,13 @@ ASKS = [
     "cat .git/hooks/../config", "cat src/../.env", "cat .env~", "cat .env.bak", "cat id_r?a", "ls .ss*/", "cat *.pe?",
     # recursion
     "grep -d recurse KEY .", "grep --directories=recurse KEY .", "grep --dir=recurse KEY .", "grep -rn KEY .",
+    "cat *.py", "cat *",  # 7p: an unquoted glob asks (the shell would pick the files)
     "grep -r KEY", "rg KEY", "rg KEY .", "diff -Nr . empty", "diff -r . ../x", "diff --recursive . x",
 ]
 ALLOWED = [
     "git grep -nI foo", "git grep -n foo src", "git grep -i -l foo -- src", "rg -in foo src", "rg --line-number foo src",
     "rg -C3 foo src", "rg -e foo -g '*.py' src", "git log --oneline -5", "git log --stat -p", "git diff --stat",
-    "cat < README.md", "cat < /dev/null", "cat *.py", "cat *", "ls src/*.txt", "grep -n KEY README.md", "diff a b",
+    "cat < README.md", "cat < /dev/null", "ls src/*.txt", "grep -n KEY README.md", "diff a b",
     "git cat-file -p HEAD", "git status", "ls -la",
 ]
 

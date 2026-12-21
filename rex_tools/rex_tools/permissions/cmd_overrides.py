@@ -19,7 +19,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from .cmd_lists import _COMMENT, Lists, parse, shipped
+from .cmd_lists import _COMMENT, _SPECIAL, Lists, parse, shipped
 
 MAX_BYTES, MAX_LINES = 64 * 1024, 2000
 ALLOW_FILE, DENY_FILE, PROJECT_DIR = "bash-allow.txt", "bash-deny.txt", ".ai-rex"
@@ -111,6 +111,8 @@ def build(base: Lists, state: Path | None, workspace: str) -> Lists:
         notes.append(f"{ws / PROJECT_DIR / ALLOW_FILE} is ignored: a project cannot add allowed commands")
     mine, removed, optin, user_file = _user_allow_file(base, state, ws, notes)
     for head, rules in mine.items():
+        if head in _SPECIAL:
+            continue  # a user file cannot add heads to the [always-ok] set
         if head in deny:
             notes.append(f"'{head}' is on the denied list: its entry in {state / ALLOW_FILE} is ignored")
         else:

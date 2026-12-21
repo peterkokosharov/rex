@@ -8,7 +8,7 @@ Licensed under MIT License
 
 ## 0.5.0 (not released yet: waits for the Opus audit)
 
-**Security (steps 7a-7o).**
+**Security (steps 7a-7p).**
 - Bash commands are judged by two lists kept as plain text files (`rex_tools/permissions/data`): allowed and denied
   commands, in four levels (allowed, ask, sticky ask, hard deny). Unknown commands ask, also under skip mode.
   Power, logout, lock and session commands are always denied.
@@ -23,7 +23,14 @@ Licensed under MIT License
   options no longer slip past a deny pattern, `sort uniq xxd tree jq date file` ask (they can write or run), `<` input
   redirections and secret globs / `..` / backup copies are checked, recursion by `grep -d recurse`, `rg`, `diff -r` asks,
   and the answer "always" is refused for programs that can start, write or reach the network (`[never-always]` section).
-- Breaker: 746 attacks in 2 modes, 0 bypasses (a ratchet test keeps it so).
+- Opus re-review fixes (7p): an unquoted glob or brace group in an argument of an allowed command asks (rex does not
+  expand it against the disk; quoted patterns such as `grep 'a*b'` or `find -name '*.py'` pass); every recursive read over
+  a folder asks (`grep -r`, `rg`, `diff`, `git diff --no-index`), not only over the workspace root; `cd` is allowed only
+  with one literal path inside the workspace, and any other `cd` makes the whole command ask; the answer "always" saves
+  only read-only heads (`[always-ok]` section, an allow-list replacing the `[never-always]` block-list; anything else is a
+  one-time "yes"); more secret names (`.env*`, `#.env#`, `id_rsa*` and the other key names with any suffix); `fc` is
+  cmd-only, `git log --show-signature` and `%G` formats ask, `echo x &>/dev/null` is allowed in both modes.
+- Breaker: 817 attacks in 2 modes, 0 bypasses (a ratchet test keeps it so).
 
 **rex layers 5: the MCP client is its own library `rex_mcp`** (folder `rex_mcp/`, version 0.1.0, PyPI name `rex-mcp`, not published yet): `McpClient.connect`, `load_servers`, `McpError`, README, examples, tests. `ai_runtime_rex.core.mcp` re-exports it; the ai-rex flags (`ai_runtime_rex.core.mcp.cliconfig`) and the tool adapter (`core/tools/mcp_tool.py`) stay in rex. No behaviour change.
 

@@ -59,8 +59,10 @@ def test_heads_that_can_run_or_write_carry_rules(head):
 
 def test_heads_with_write_options_are_not_allowed():
     assert not REMOVED & set(_allow()), sorted(REMOVED & set(_allow()))
-    never = cmd_lists.shipped().never
-    assert REMOVED | {"awk", "sed", "make", "npm", "rm", "curl", "ssh", "docker", "git", "crontab", "schtasks"} <= never
+    always = cmd_lists.shipped().always  # 7p: "a" persists only these read-only heads (an allow-list, not a block-list)
+    assert always and always <= set(_allow()) and not always & REMOVED
+    assert not always & {"awk", "sed", "make", "npm", "rm", "curl", "ssh", "docker", "git", "crontab", "schtasks", "find",
+                         "sqlite3", "less", "man", "patch", "tar", "java", "pytest", "robocopy", "xcopy", "copy"}
 
 
 def test_cwd_does_not_matter(tmp_path, monkeypatch):

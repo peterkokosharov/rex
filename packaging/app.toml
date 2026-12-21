@@ -471,6 +471,10 @@ src = "rex_tools/rex_tools/permissions/bash_policy.py"
 dest = "rex_tools/permissions/bash_policy.py"
 
 [[payload.file]]
+src = "rex_tools/rex_tools/permissions/bash_shape.py"
+dest = "rex_tools/permissions/bash_shape.py"
+
+[[payload.file]]
 src = "rex_tools/rex_tools/permissions/cmd_lists.py"
 dest = "rex_tools/permissions/cmd_lists.py"
 

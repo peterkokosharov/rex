@@ -279,6 +279,13 @@ def _quote_blind_parts(command: str) -> list[str]:
 
 _DYNAMIC_WORDS = ("eval", "xargs")
 _REDIRECT_WORD = re.compile(r"^\d*[<>]|^&>")
+_NULL_REDIRECT = re.compile(r"(?:&>|>>?) ?/dev/null")
+
+
+def _hides(words: list[str]) -> bool:
+    """A redirection first (``>f cmd`` hides cmd). A lone ``&>/dev/null`` tail (``echo x &>/dev/null`` after the
+    quote-blind split) hides nothing."""
+    return bool(words) and bool(_REDIRECT_WORD.match(words[0])) and not _NULL_REDIRECT.fullmatch(" ".join(words))
 
 
 def dynamic_command_word(command: str, subjects: list[str] | None = None) -> bool:
@@ -296,7 +303,7 @@ def dynamic_command_word(command: str, subjects: list[str] | None = None) -> boo
         return True
     for subject in subjects:
         raw = _words(subject)
-        if raw and _REDIRECT_WORD.match(raw[0]):
+        if _hides(raw):
             return True
         if raw[:1] == ["case"]:
             raw = raw[3:]  # `case WORD in`: WORD is data, not a command
@@ -304,8 +311,7 @@ def dynamic_command_word(command: str, subjects: list[str] | None = None) -> boo
         while len(words) > 1 and words[0].endswith(")") and not any(c in words[0] for c in "$`"):
             words = _strip_wrappers(words[1:])  # case pattern `x)` / `*)` before the command
         word = words[0] if words else ""
-        if word and (any(c in word for c in "$`*?[") or _REDIRECT_WORD.match(word)
-                     or _basename(word) in _DYNAMIC_WORDS):
+        if word and (any(c in word for c in "$`*?[") or _hides(words) or _basename(word) in _DYNAMIC_WORDS):
             return True
     return False
 

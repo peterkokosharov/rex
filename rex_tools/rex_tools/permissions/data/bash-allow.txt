@@ -6,6 +6,7 @@
 #   HEAD only O|O       option allow-list (letter case kept): every option must be listed, else it asks. A long option
 #                       by its exact name (--name or --name=v, no abbreviation), a short bundle by each letter (-nI)
 #   HEAD subonly S|O|O  like only, but only when the word S is among the arguments (git grep)
+#   HEAD family D|D     allowed only in that shell dialect (posix, cmd, ps): `fc` is a history builtin in bash
 # Several lines for one head: all must pass. Only commands that read and print are listed. Anything that can start
 # another program (shells, interpreters, wrappers, build tools) is NOT here: it asks. Not here either, because an
 # option or a second argument can make them write a file or run a program: sort uniq xxd tree jq date file.
@@ -77,14 +78,14 @@ sleep
 expr
 # git: read-only subcommands; options that run programs or write files ask
 git   sub status|diff|log|show|rev-parse|ls-files|ls-tree|blame|describe|shortlog|grep|cat-file|show-ref|merge-base|rev-list|whatchanged|version
-git   not -c*|--exec-path*|--ext-diff|--textconv|--filters|--output*|-O*|--open-files-in-pager*|--upload-pack*|--config-env*
+git   not -c*|--exec-path*|--ext-diff|--textconv|--filters|--output*|-O*|--open-files-in-pager*|--upload-pack*|--config-env*|--show-signature*|*%g*|--no-index
 git   subonly grep|-i|-n|-l|-L|-c|-w|-F|-E|-G|-P|-v|-e|-h|-H|-I|-a|-A|-B|-C|-q|-o|-p|-W|-m|--no-pager|--ignore-case|--line-number|--count|--files-with-matches|--files-without-match|--word-regexp|--fixed-strings|--extended-regexp|--basic-regexp|--perl-regexp|--invert-match|--heading|--break|--full-name|--max-depth|--and|--or|--not|--all-match|--show-function|--function-context|--column|--no-color|--color|--only-matching|--max-count|--cached|--text|--quiet
 # cmd.exe
 type
 findstr
 where
 ver
-fc
+fc    family cmd|ps
 comp
 # PowerShell (the normaliser maps aliases; the common ones are listed too)
 get-childitem
@@ -107,3 +108,10 @@ write-host
 get-date
 get-filehash
 get-process
+# The heads the answer "a" (always) may write into your allow file: read-only commands only. Everything else answered
+# "a" runs once, like "y". Put no command here that can write a file, start a program or reach the network.
+[always-ok]
+ls dir vdir cat tac head tail wc nl grep egrep fgrep rg cut tr paste join comm column fold fmt expand unexpand rev od
+hexdump strings base64 diff diff3 cmp stat du df md5sum sha1sum sha256sum sha512sum b2sum cksum
+pwd echo printf true false test basename dirname realpath readlink which whoami id groups uname nproc locale cal seq
+sleep expr type findstr where ver

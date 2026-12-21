@@ -29,9 +29,9 @@ from typing import Any
 SECRET_DIRS = (".ssh", ".claude", ".aws", ".gnupg", ".kube", ".docker", ".password-store")
 SECRET_NAMES = SECRET_DIRS  # the name this tuple had before 7k
 # Matched against the folded file name, or ``folder/name`` for the entries with a slash.
-SECRET_FILES = (".env", ".env.*", "*.env", ".netrc", "_netrc", ".npmrc", ".pypirc", ".git-credentials", ".pgpass",
+SECRET_FILES = (".env*", "#.env#", ".#.env*", "*.env", "*.env.*", ".netrc", "_netrc", ".npmrc", ".pypirc", ".git-credentials", ".pgpass",
                 ".my.cnf", ".htpasswd", "credentials", "credentials.json", "*.pem", "*.key", "*.p12", "*.pfx",
-                "*.jks", "*.keystore", "*.kdbx", "id_rsa", "id_dsa", "id_ecdsa", "id_ed25519", "secrets.yaml", "secrets.yml",
+                "*.jks", "*.keystore", "*.kdbx", "id_rsa*", "id_dsa*", "id_ecdsa*", "id_ed25519*", "secrets.yaml", "secrets.yml",
                 "*.keychain", "*.keychain-db", "terraform.tfvars", "*.tfstate", ".git/config", ".kube/config",
                 ".docker/config.json")
 NOT_SECRET = ("*.pub", ".env.example", ".env.sample", ".env.template")
@@ -91,6 +91,7 @@ def glob_secret(arg: str, posix: bool = True) -> bool:
         return False
     segs = [x for x in posixpath.normpath(fold(arg).replace("\\", "/")).split("/") if x]
     cands = [(seg, e) for seg in segs[-1:] for e in SECRET_FILES if "/" not in e]
+    cands += [(seg, e.replace("*", "")) for seg in segs[-1:] for e in SECRET_FILES if "/" not in e and "*" in e]
     cands += [("/".join(segs[-2:]), e) for e in SECRET_FILES if "/" in e] + [(seg, d) for seg in segs for d in SECRET_DIRS]
     return any(re.search(r"[^*?\[\]!^/-]", pat) and fnmatchcase(entry, pat) and not (posix and entry[0] == "." and pat[0] in "*?")
                for pat, entry in cands)

@@ -125,17 +125,16 @@ def test_user_allow_file_inside_the_workspace_is_ignored(tmp_path, monkeypatch):
     assert any("inside the workspace" in w for w in for_workspace(str(work)).warnings)
 
 
-def test_always_answer_is_written_to_the_user_file_and_survives_a_restart(ws):
+def test_always_answer_for_an_unlisted_command_is_a_one_time_yes_and_writes_nothing(ws):
     gate = PermissionGate.from_config(Config({"cli": {"unsafe_local_tools": True}}), workspace=str(ws), persist=False,
                                       asker=type("A", (), {"ask": lambda self, r: ALLOW_ALWAYS})())
     assert gate.check("bash", {"command": "mytool test"}).allowed
     assert gate.check("bash", {"command": "env ls"}).allowed  # a wrapper: asked, never written
-    written = (state_home() / ALLOW_FILE).read_text(encoding="utf-8").split()
-    assert written == ["mytool"]
+    assert not (state_home() / ALLOW_FILE).exists()  # 7p: only read-only heads are written; mytool was a one-time yes
     cmd_overrides._ACTIVE.clear()  # a new process
     again = PermissionGate.from_config(Config({"cli": {"unsafe_local_tools": True}}), workspace=str(ws), persist=False,
                                        asker=DenyAsker())
-    assert again.check("bash", {"command": "mytool test"}).allowed
+    assert not again.check("bash", {"command": "mytool test"}).allowed
 
 
 def test_the_user_files_are_protected_from_tools(ws):

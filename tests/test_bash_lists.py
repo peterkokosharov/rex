@@ -35,7 +35,7 @@ CASES = [
     ("taskkill /pid 12345", "bash", 3), ("cat x | sh", "bash", 3), ("ls | xargs rm", "bash", 3),
     ("powershell Stop-Process -Id 5", "bash", 3), ("Get-ChildItem | Out-File x", "powershell", 3),
     ("ls -la", "bash", 4), ("git status", "bash", 4), ("git ls-files", "bash", 4), ("git diff", "bash", 4),
-    ("git log --oneline -5", "bash", 4), ("grep -rn TODO src", "bash", 4), ("cat a.txt | grep x | wc -l", "bash", 4),
+    ("git log --oneline -5", "bash", 4), ("grep -n TODO README.md", "bash", 4), ("cat a.txt | grep x | wc -l", "bash", 4),
     ("ls 2>/dev/null", "bash", 4), ("find . -name '*.py'", "bash", 4), ("echo hello", "bash", 4), ("pwd", "bash", 4),
     ("dir /s", "cmd", 4), ("type README.md", "cmd", 4), ("Get-ChildItem", "powershell", 4),
     ("cat ~/notes.txt", "bash", 3), ("cat ../x", "bash", 3), ("ls > out.txt", "bash", 3),
@@ -112,17 +112,17 @@ def test_sticky_ask_is_denied_by_a_headless_asker(tmp_path):
 
 
 def test_always_answer_adds_one_plain_head_and_refuses_wrappers(tmp_path):
-    asker = Recorder(ALLOW_ALWAYS, ALLOW_ALWAYS, ALLOW_ONCE)
+    asker = Recorder(ALLOW_ALWAYS, ALLOW_ALWAYS, ALLOW_ONCE, ALLOW_ONCE)
     gate = _gate(tmp_path, asker)
     assert gate.check("bash", {"command": "mytool test"}).allowed
     lists = for_workspace(str(tmp_path))
-    assert "mytool" in lists.extra and len(lists.extra) == 1
-    assert gate.check("bash", {"command": "mytool all"}).allowed and len(asker.asked) == 1  # no second question
+    assert not lists.extra  # 7p: "a" persists read-only heads only; mytool was a one-time yes
+    assert gate.check("bash", {"command": "mytool all"}).allowed and len(asker.asked) == 2  # asked again
     assert gate.check("bash", {"command": "env ls"}).allowed  # "always" on a wrapper: this once only
     assert "env" not in lists.extra
     assert not lists.remember("sudo") and not lists.remember("bash")
     assert not any(lists.remember(h) for h in ("make", "awk", "sed", "rm", "curl", "git", "docker", "crontab", "sort"))
-    assert gate.check("bash", {"command": "env ls"}).allowed and len(asker.asked) == 3
+    assert gate.check("bash", {"command": "env ls"}).allowed and len(asker.asked) == 4
 
 
 def test_failed_lists_make_everything_ask_and_keep_the_core_deny(tmp_path, monkeypatch):

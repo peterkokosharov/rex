@@ -68,8 +68,8 @@ def test_an_always_answer_for_bash_is_never_stored_as_a_rule():
     asker = Answer(ALLOW_ALWAYS)
     gate = _gate(True, asker=asker)
     assert gate.check("bash", {"command": "mytool"}).allowed
-    # never a rule; the head is remembered for the session (the allowed list), so the second call is not asked
-    assert gate.rules.allow == [] and gate.check("bash", {"command": "mytool"}).allowed and len(asker.asked) == 1
+    # never a rule; 7p: not a read-only head, so "always" is a one-time yes and the second call is asked again
+    assert gate.rules.allow == [] and gate.check("bash", {"command": "mytool"}).allowed and len(asker.asked) == 2
 
 
 def test_other_tools_are_unchanged():

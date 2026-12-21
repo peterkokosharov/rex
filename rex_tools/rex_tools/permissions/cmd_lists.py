@@ -5,7 +5,8 @@
 """The bash allowed / denied command lists (security step 7g): the text files in ``permissions/data/``, parsed here.
 One entry per line, ``#`` comments, ``[section]`` lines in the deny file; ``HEAD`` or ``HEAD KIND P|P`` (fnmatch,
 case-folded); kinds ``sub`` ``arg`` ``tgt`` (kill targets) ``all``, and ``not`` ``only`` ``subonly`` in the allow file
-(7o: ``only`` is an option allow-list: any option not on it asks; ``[never-always]`` heads are never persisted by "a"). Fail closed: bad or
+(7o: ``only`` is an option allow-list: any option not on it asks; 7p: ``family`` limits a head to a shell dialect, and the
+answer "a" persists only the heads of the ``[always-ok]`` section of the allow file, a read-only set). Fail closed: bad or
 missing shipped files give an empty allow list (everything asks) and a tiny built-in deny list, never an exception.
 Step 7h adds the override files (``for_workspace``): the user's ``bash-allow.txt`` / ``bash-deny.txt`` in the state folder
 and a project's ``.ai-rex/bash-deny.txt``. They can add allowed commands (user only) and denied commands, never remove a
@@ -21,13 +22,12 @@ from functools import lru_cache
 from importlib import resources
 from pathlib import Path
 
-from .bash_words import _INTERPRETERS, _WRAPPERS
 from .cmd_norm import Invocation
 
 SECTIONS = ("power", "session", "selfkill", "disk", "privilege", "text", "never-always")
 _KINDS = ("sub", "arg", "tgt", "all")
-_ALLOW_KINDS = ("not", "only", "subonly")  # kinds of the allow file; ``only`` / ``subonly`` keep their letter case
-_SPECIAL = ("[text]", "[never]")  # keys of the deny dict that are word lists, not heads
+_ALLOW_KINDS = ("not", "only", "subonly", "family")  # kinds of the allow file; ``only`` / ``subonly`` keep their letter case
+_SPECIAL = ("[text]", "[never]", "[always]")  # keys of the deny dict that are word lists, not heads
 _COMMENT = re.compile(r"(?:^|\s)#")
 _PLAIN_HEAD = re.compile(r"[a-z0-9][a-z0-9._+-]*")
 _LOG = logging.getLogger("rex.permissions")
@@ -85,6 +85,8 @@ def _passes(rule: Rule, inv: Invocation) -> bool:
     """One allow-file rule line of the head."""
     if rule.kind == "not":
         return not (_hit("arg", rule.patterns, inv) or _abbrev_hit(inv.low, rule.patterns))
+    if rule.kind == "family":  # `fc family cmd|ps`: the head is a cmd.exe / PowerShell tool, not the bash builtin
+        return inv.family in rule.patterns
     if rule.kind == "only":
         return _options_ok(inv.args, rule.patterns)
     if rule.kind == "subonly":  # `git subonly grep|-n|...`: when the word appears, only the listed options pass
@@ -117,10 +119,14 @@ def _add(out: dict[str, list[Rule]], line: str, where: str, section: str, deny: 
         return _section(line, where)
     if deny and not section:
         raise ValueError(f"{where}: entry before the first [section]")
-    if section == "text":
+    if not deny and line.casefold() == "[always-ok]":
+        return "always-ok"
+    if section == "always-ok":  # allow file: the heads "a" may persist (read-only commands)
+        out.setdefault("[always]", []).append(Rule(section, None, tuple(line.casefold().split())))
+    elif section == "text":
         out.setdefault("[text]", []).append(Rule(section, None, (line.casefold(),)))
     elif section == "never-always":
-        out.setdefault("[never]", []).append(Rule(section, None, tuple(line.casefold().split())))
+        pass  # 7p: documentation only; "a" persists the [always-ok] heads of the allow file and nothing else
     else:
         head, rule = _entry(line, where, section, deny)
         out.setdefault(head, []).append(rule)
@@ -160,7 +166,7 @@ class Lists:
 
     def __post_init__(self) -> None:
         self.texts = tuple(r.patterns[0] for r in self.deny.get("[text]", ()))
-        self.never = frozenset(w for r in self.deny.get("[never]", ()) for w in r.patterns)
+        self.always = frozenset(w for r in self.allow.get("[always]", ()) for w in r.patterns)
         heads = [h for h in self.deny if h not in _SPECIAL]
         self.known = tuple(heads)
         words = sorted((h for h in heads if any(r.kind is None for r in self.deny[h])), key=len, reverse=True)
@@ -172,7 +178,7 @@ class Lists:
 
     def allows(self, inv: Invocation) -> bool:
         """On the allowed list, and every rule line of the head passes?"""
-        if inv.head in self.deny:
+        if inv.head in self.deny or inv.head in _SPECIAL:
             return False
         rules = self.allow.get(inv.head)
         if rules is None:
@@ -180,10 +186,11 @@ class Lists:
         return all(_passes(r, inv) for r in rules)
 
     def remember(self, head: str) -> bool:
-        """The user's "always": allow ``head`` (this session, and in the user's allow file) unless it is denied, a shell,
-        an interpreter, a wrapper or on the ``[never-always]`` list (it can start programs, write files or use the network)."""
-        if not _PLAIN_HEAD.fullmatch(head) or head in self.deny or head in _INTERPRETERS or head in _WRAPPERS \
-                or head in self.never or (self.degraded and not self.never):
+        """The user's "always": allow ``head`` (this session, and in the user's allow file) only when it is a read-only
+        head of the ``[always-ok]`` set (7p) and not denied. Anything else is answered once: False, with a short note."""
+        if not _PLAIN_HEAD.fullmatch(head) or head in self.deny or head not in self.always or self.degraded:
+            if head:
+                self._warn(f"'{head}' is allowed this once only: \"always\" saves read-only commands only")
             return False
         if head not in self.extra and self.user_file is not None:
             try:

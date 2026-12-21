@@ -5,7 +5,8 @@
 """The four levels of the bash lists (security step 7g), strictest wins: 1 a denied word in the raw text -> ask;
 2 a denied head after normalisation -> deny, every mode; 3 a head not on the allowed list, or breaking its argument rule
 -> ask, also under skip ("sticky"); 4 else allow. An opaque form asks, and is denied under skip. An allowed head still
-asks when it writes a file, sets a variable, takes a run-time value or names a path outside the workspace."""
+asks when it writes a file, sets a variable, takes a run-time value, names a path outside the workspace, or has an argument
+shape that could reach a secret (globs, braces, recursive reads, ``cd``: ``bash_shape.py``)."""
 
 from __future__ import annotations
 
@@ -15,6 +16,7 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
+from .bash_shape import shape_problem
 from .cmd_lists import Lists
 from .cmd_norm import Invocation, Normalised, normalise
 from .hard_deny import deny_message, dialects
@@ -26,7 +28,6 @@ _IFS = re.compile(r"\$\{ifs[^}]{0,8}\}|\$ifs\b")
 _PERCENT = re.compile(r"%\w+%")
 _DRIVE = re.compile(r"[A-Za-z]:")
 _SWITCH = re.compile(r"/\w[^/\\]*$")  # a cmd.exe switch (/s, /c:x), not a path
-_GREPS = ("grep", "egrep", "fgrep", "rg", "diff")  # heads that can walk a whole folder tree
 # A terminal escape in the arguments of an allowed command (printf / echo): ESC written as \e \E \033 \x1b \u001b
 # \U0000001b \c[ or a raw 0x1b byte, or an OSC 52 clipboard write. It can clear or hijack the user's terminal.
 _ESCAPE = re.compile(r"\x1b|\\(?:e(?![a-z0-9_.])|0{0,3}33(?![0-7])|x0*1b|u0*1b|U0*1b|c\[)|\]52;", re.IGNORECASE)
@@ -82,25 +83,16 @@ def _side_effects(norm: Normalised, root: Path) -> str | None:
         return f"reads the file {bad[:40]!r} by redirection ({_arg_problem(bad, 'posix', root)})"
     if norm.assigns:
         return "sets an environment variable for a command"
+    has_cd = any(c.head == "cd" for c in norm.calls)
     for call in norm.calls:
         for arg in call.args:
             why = _arg_problem(arg, call.family, root)
             if why:
                 return f"'{call.head}' argument {arg[:40]!r} {why}"
-        if call.head in _GREPS and _searches_all(call):
-            return f"'{call.head}' searches the whole workspace, secret files included"
+        why = shape_problem(call, root, has_cd, _outside)
+        if why:
+            return why
     return None
-
-
-def _searches_all(call: Invocation) -> bool:
-    """A recursive search over the workspace root (``grep -r x .``, ``grep -d recurse x``, ``rg x``, ``diff -Nr . b``)."""
-    shorts = "".join(a[1:] for a in call.args if a.startswith("-") and not a.startswith("--"))
-    longs = [a.partition("=")[0] for a in call.low if a.startswith("--")]
-    if not (call.head == "rg" or "r" in shorts.casefold() or "recurse" in call.low
-            or any(n.startswith(("--rec", "--dereference-r", "--dir")) for n in longs)):
-        return False
-    plain = [a for a in call.args if not a.startswith("-")]
-    return len(plain) <= 1 or any(a in (".", "./", "..", "*") for a in plain)
 
 
 def _unlisted(calls: list[Invocation], lists: Lists) -> list[Invocation]:

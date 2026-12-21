@@ -215,7 +215,9 @@ def test_counter_and_classifier():
 # Security step 7o (Opus audit fixes of 0.5.0): rex_tools 8692 -> 8751 (+59: option allow-lists, abbreviation check and the
 # [never-always] set in cmd_lists.py, glob / backup check in secret_paths.py, input redirections in cmd_norm.py and
 # bash_policy.py). Owner: "for security we do not save", ceiling ~8900.
-PACKAGE_BUDGET = {"rexlib": 5808, "rex_mcp": 649, "rex_acp": 919, "rex_tools": 8751, "rex_rt": 8412,
+# Security step 7p (Opus re-review): rex_tools 8751 -> 8885 (+134: bash_shape.py for globs, braces, recursive reads and cd,
+# the [always-ok] set and the family kind in cmd_lists.py, more secret names). Owner: "for security we do not save", ceiling ~9000.
+PACKAGE_BUDGET = {"rexlib": 5808, "rex_mcp": 649, "rex_acp": 919, "rex_tools": 8885, "rex_rt": 8412,
                   "rex_extras": 1403, "rex_appkit": 861, "rex_cli": 3135, "rex_tui": 757, "rex_web": 1552,
                   "rex_gui": 0}
 

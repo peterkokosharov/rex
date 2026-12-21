@@ -5,6 +5,7 @@
 """Step 7l: rex never runs as root / Administrator; no flag, variable or config key lifts it."""
 from __future__ import annotations
 
+import importlib.util
 import os
 import subprocess
 import sys
@@ -18,38 +19,55 @@ ROOT = Path(__file__).resolve().parent.parent
 real = pytest.mark.real_privilege
 
 
+def _real_module():
+    """A fresh copy of rexlib.privilege loaded from its file: the test harness (an installed .pth, tests/_unelevated)
+    patches only the module imported by name, so this copy always has the REAL ``is_elevated``."""
+    spec = importlib.util.spec_from_file_location("rexlib_privilege_real", privilege.__file__)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _really_elevated(mod) -> bool:
+    return (os.geteuid() == 0 or os.getuid() == 0) if os.name != "nt" else mod._windows_elevated()
+
+
 @real
 def test_posix_root_is_elevated(monkeypatch):
+    real_priv = _real_module()
     monkeypatch.setattr(os, "name", "posix")
     monkeypatch.setattr(os, "geteuid", lambda: 0, raising=False)
     monkeypatch.setattr(os, "getuid", lambda: 1000, raising=False)
-    assert privilege.is_elevated()
+    assert real_priv.is_elevated()
     monkeypatch.setattr(os, "geteuid", lambda: 1000, raising=False)
     monkeypatch.setattr(os, "getuid", lambda: 0, raising=False)
-    assert privilege.is_elevated()  # a real uid 0 counts too
+    assert real_priv.is_elevated()  # a real uid 0 counts too
 
 
 @real
 def test_posix_normal_user_is_not_elevated(monkeypatch):
+    real_priv = _real_module()
     monkeypatch.setattr(os, "name", "posix")
     monkeypatch.setattr(os, "geteuid", lambda: 1000, raising=False)
     monkeypatch.setattr(os, "getuid", lambda: 1000, raising=False)
-    assert not privilege.is_elevated()
+    assert not real_priv.is_elevated()
 
 
 @real
 def test_windows_follows_the_token_and_fails_closed(monkeypatch):
+    real_priv = _real_module()
     monkeypatch.setattr(os, "name", "nt")
-    monkeypatch.setattr(privilege, "_windows_elevated", lambda: False)
-    assert not privilege.is_elevated()
-    monkeypatch.setattr(privilege, "_windows_elevated", lambda: True)
-    assert privilege.is_elevated()
+    monkeypatch.setattr(real_priv, "_windows_elevated", lambda: False)
+    assert not real_priv.is_elevated()
+    monkeypatch.setattr(real_priv, "_windows_elevated", lambda: True)
+    assert real_priv.is_elevated()
 
 
 @real
 def test_windows_ctypes_failure_counts_as_elevated(monkeypatch):
+    real_priv = _real_module()
     monkeypatch.setitem(sys.modules, "ctypes", None)  # import ctypes raises ImportError
-    assert privilege._windows_elevated() is True
+    assert real_priv._windows_elevated() is True
 
 
 def test_refuse_exits_5_with_the_message(monkeypatch, capsys):
@@ -100,7 +118,7 @@ def test_privilege_live():
     env["REX_HARNESS_REAL_PRIVILEGE"] = "1"  # read only by tests/_unelevated/rex_unelevated.py (site-packages install)
     done = subprocess.run([sys.executable, "-P", "-m", "runtime", "--version"], cwd=ROOT, env=env,
                           capture_output=True, text=True, timeout=120)
-    if privilege.is_elevated():
+    if _really_elevated(_real_module()):
         assert done.returncode == 5 and "refuses to run as root/Administrator" in done.stderr
     else:
         assert done.returncode == 0, done.stderr

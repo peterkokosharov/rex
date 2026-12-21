@@ -24,7 +24,7 @@ from dataclasses import dataclass, field
 from .bash_parse import PREFIX_SCAN_CHARS, _substitution_bodies, join_continuations, too_complex
 from .bash_words import (
     _ASSIGN, _INTERPRETERS, _RESERVED, _WRAPPER_POSITIONALS, _WRAPPERS, MAX_NEST_DEPTH, _inner_commands,
-    _reads_stdin_code, _skip_wrapper_options,
+    _reads_stdin_code, _skip_wrapper_options, quote_mask,
 )
 from .cmd_norm_win import (
     PS_ALIASES, Word, clean_head, cmd_inner, cmd_skip, expand_env, lex, powershell_inner, ps_skip, schtasks_text,
@@ -50,6 +50,7 @@ _WINPATH = re.compile(r"""^["']?(?:[A-Za-z]:|\\\\|%\w+%|\$env:\w+|\.{1,2}\\)""")
 _REDIR = re.compile(r"^(?:\d*|&)(<<<|<<|>>|>&|<&|>\||>|<)(.*)$", re.S)
 _FREE_BRACE = re.compile(r"(?<!\S)\{([^{},\s]*+,[^{}\s]*+)\}(?!\S)")
 _GLUED_BRACE = re.compile(r"\{([^{},\s]*+,[^{}\s]*+)\}")
+_MAGIC = re.compile(r"[*?\[]|\{[^{}\s]*(?:,|\.\.)[^{}\s]*\}")  # a glob or a brace group (7p)
 _STDIN_READERS = {"at", "batch", "invoke-expression"}
 _CODE_HEAD = re.compile(r"^(?:python[\d.]*|pypy3?|perl|ruby|node|nodejs|php|lua|bun|deno|rscript|osascript)$")
 _CODE_FLAGS = {"-c", "-e", "-E", "-r", "-pe", "-ne", "--eval", "--command"}
@@ -67,6 +68,7 @@ class Invocation:
     family: str  # "posix" | "cmd" | "ps"
     depth: int  # nesting level: 0 = the command itself, +1 per sh -c / cmd /c / decoded text
     raw: str  # the source text it came from (for messages)
+    bare: tuple[bool, ...] = field(default=(), compare=False)  # POSIX only, one per arg: an unquoted glob / brace (7p)
 
     @property
     def low(self) -> tuple[str, ...]:
@@ -112,6 +114,11 @@ def _prep(text: str) -> str:
     text = re.sub(r"\$\{(\w{1,64})\}", r"$\1", text)
     text = _FREE_BRACE.sub(lambda m: m.group(1).replace(",", " "), text)
     return _GLUED_BRACE.sub("\x01\\1\x02", text)
+
+
+def _bare_magic(raw: str) -> bool:
+    """A word the shell would expand: an unquoted ``* ? [`` or brace group (a glued ``{a,b}`` was marked by ``_prep``)."""
+    return "\x02" in raw or bool(_MAGIC.search(quote_mask(raw)))
 
 
 def _unglue(word: str) -> str:
@@ -330,7 +337,8 @@ class _Walk:
                 break
             args = ((tail,) if tail else ()) + texts[i + 1:]
             raw = _unglue(" ".join(w[1] for w in words[i:]))
-            invs = [Invocation(h, args, fam, depth, raw) for h in heads]
+            bare = tuple(_bare_magic(w[1]) for w in words[i + 1:]) if fam == "posix" else ()
+            invs = [Invocation(h, args, fam, depth, raw, bare) for h in heads]
             self.out.calls.extend(invs)
             last = invs[0]
             for inv in invs:

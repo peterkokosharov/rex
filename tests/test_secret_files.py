@@ -15,12 +15,13 @@ from rex_tools.permissions import secret_paths
 from rex_tools.permissions.actions import SecurityManager, action_for
 from rex_tools.permissions.rules import PermissionRules, buffer_target
 
-SECRET = [".env", ".env.local", "sub/.ENV", ".env ", ".env.", ".env::$DATA", ".env:x", ".\u0435nv", ".env\u200b",
+SECRET = [".env", ".env.local", ".envrc",  # 7p: .envrc is a secret (direnv exports tokens)
+           "sub/.ENV", ".env ", ".env.", ".env::$DATA", ".env:x", ".\u0435nv", ".env\u200b",
           "\uff0eenv", "id_rsa", "id_ed25519", "x/.ssh/config", ".aws/credentials", "credentials.json", ".git/config",
           ".git\\config", ".netrc", "_netrc", ".npmrc", ".pypirc", ".git-credentials", ".docker/config.json",
           ".kube/config", "secrets.yaml", "secrets.yml", "a/server.PEM", "k.jks", "x.kdbx", "login.keychain-db",
           "terraform.tfvars", "prod.tfstate", ".pgpass", ".my.cnf", ".htpasswd", ".password-store/a", "C:\\u\\.ssh\\k"]
-NOT_SECRET = [".env.example", ".env.sample", ".env.template", "id_rsa.pub", "README.md", ".envrc", "src/environment.py",
+NOT_SECRET = [".env.example", ".env.sample", ".env.template", "id_rsa.pub", "README.md", "src/environment.py",
               ".sshx", ".claude.json", "config", "git/config", "keys.txt", "credentials.md", "x.pem.txt"]
 
 

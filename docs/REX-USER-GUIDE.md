@@ -211,9 +211,21 @@ command per line, `#` starts a comment. The order is: a denied command is refuse
 `--dangerously-skip-permissions`; a command that is not on the allowed list asks (also with that flag: the answer is
 never given for you); a command on the allowed list runs without a question, unless it writes a file, sets a variable,
 uses a value only known at run time, names a path outside the workspace or a secret file.
-It also asks when it reads a file by `<` from outside the workspace or a secret file, when an argument is a glob that
-could match a secret name (`.e*`, `.*`, `.[e]nv`, `id_r?a`; plain `*` and `*.py` are fine), when a `..` leads to a
-secret, and when a search walks the whole workspace (`grep -r` / `-d recurse`, `rg`, `diff -r` without a sub-folder).
+It also asks when it reads a file by `<` from outside the workspace or a secret file, and when a `..` leads to a
+secret. Since 0.5.0 it never guesses which files a shell pattern would pick, so these ask too:
+- an unquoted glob (`* ? [`) or brace group (`{a,b}`, `{1..3}`) in an argument: `cat *`, `head k*`, `cat src/{.e,}nv`.
+  Quoted patterns that the command reads itself pass: `grep 'a*b' f`, `find . -name '*.py'`. `ls`, `echo`, `printf`,
+  `du`, `df` only print names and are exempt. A glob inside a git pathspec asks even when quoted (`git log -- '*.env'`);
+  `git ls-files '*.py'` is fine.
+- a recursive read: any `grep -r` / `-R` / `-d recurse`, `rg` over a folder or with no path, `diff` over a folder,
+  `git diff --no-index` (and `git diff A B` outside a repository). `rg x file.py` and `diff a b` over files stay allowed.
+- `cd` unless it has exactly one literal path inside the workspace (`cd src` is fine; `cd`, `cd -`, `cd ~`, `cd ..`,
+  `cd $X` ask), because later relative paths would count from a folder rex did not check. After any `cd`, `rg` and
+  `diff` ask.
+- secret names include `.env*` (`.envrc`, `.env1`, `.env_bak`), `#.env#`, `id_rsa*` / `id_dsa*` / `id_ecdsa*` /
+  `id_ed25519*` with any suffix (`id_rsa_github`, `id_ed25519_sk`); `*.pub` stays harmless.
+- `fc` (the bash history builtin; it is allowed for cmd.exe only) and `git log --show-signature` or a `%G` format
+  (they run gpg).
 
 **What the allowed file can say.** One line per command, `#` starts a comment:
 
@@ -224,15 +236,16 @@ secret, and when a search walks the whole workspace (`grep -r` / `-d recurse`, `
 | `find not -exec*\|-delete` | Allowed only when NO argument matches (fnmatch, case-folded). A long option that is an abbreviation of a `--pattern*` also counts (`--out` for `--output*`). |
 | `rg only -i\|-n\|--glob\|--type` | Option allow-list: every option must be listed, else it asks. Letter case counts. A long option is matched by its exact name (`--glob=x` is `--glob`), so an abbreviation such as `--gl` asks. A short bundle `-in` needs each letter listed (digits are values). Everything after `--` is not checked. |
 | `git subonly grep\|-n\|-i` | Like `only`, but only when the word `grep` is among the arguments. |
+| `fc family cmd\|ps` | Allowed only in the cmd.exe or PowerShell dialect (`fc` is the history builtin in bash). |
 
 An option allow-list beats a deny pattern: abbreviation (`--open-f` for `--open-files-in-pager`) and bundling (`-uo`)
 cannot slip past it. Commands whose options or second argument can write a file, run a program or print the
 environment are therefore not on the list at all and ask: `sort`, `uniq`, `xxd`, `tree`, `jq`, `date`, `file`.
 `rg` and `git grep` are on it with an option list (no `--pre`, `--hidden`, `-u`, `--open-files-in-pager`).
 
-The deny file has a section `[never-always]`: commands that the answer `a` never writes into your allow file because
-they can start programs, write or delete files or use the network (`awk`, `sed`, `make`, `npm`, `ssh`, `curl`, `rm`,
-`cp`, `crontab`, `docker`, `git`, `sort` and so on; shells and interpreters are refused by code). They ask every time.
+The allowed file ends with a section `[always-ok]`: the read-only commands that the answer `a` may write into your own
+allow file. It is an allow-list, not a block-list: any other command answered with `a` runs this once, like `y`
+(and rex logs a short note). Your own files cannot add to this set.
 
 **Why `python`, `make`, `bash`, `env`, `xargs`, `npm` and the like always ask.** They start other programs, so a
 single "yes" would allow anything. They are never on the allowed list; an `a` answer for them is refused too, so they
@@ -249,10 +262,10 @@ rex reads the files once at start, so restart after an edit.
 | `bash-allow.txt` | `opt-in sudo` | `sudo` (and the other privilege commands `su`, `doas`, `runas`) asks instead of being refused. With `--dangerously-skip-permissions` it is still refused. |
 | `bash-deny.txt` | `[power]` on the first line, then `ls` | Refused in every mode. |
 
-**How to add a command.** The easy way: when rex asks about a command that is not on the list, answer `a`. rex then
-writes that one command into your `bash-allow.txt`, so it never asks again, in this and later sessions. `a` is not
-offered for commands that start other programs (shells, interpreters, `env`, `xargs`, `sudo` ...) and never for a
-denied command; add those by hand, if you really want. A command that already is on the shipped list keeps its
+**How to add a command.** When rex asks about a command that is not on the list, answer `y` to run it once. The
+answer `a` writes the command into your `bash-allow.txt` only when it is a read-only command of the `[always-ok]` set;
+for everything else (`make`, `python`, `env`, `sudo` ...) it is the same as `y`. To allow such a command for good, write
+it into your `bash-allow.txt` by hand, knowing what that means. A command that already is on the shipped list keeps its
 rules (for example `find` always asks for `-exec` and `-delete`): your entry cannot widen them.
 
 **A project can only make rex stricter.** A repository may carry `.ai-rex/bash-deny.txt`; its commands are added to
