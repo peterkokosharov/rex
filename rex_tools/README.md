@@ -59,6 +59,11 @@ print(verdict.decision.value, verdict.source)      # -> deny deny
 Rule syntax: `Tool(spec)`, for example `bash(ls *)`. Precedence is deny, then ask, then allow, then the allow
 buffer, then the default of the mode. Details are in the docstrings of `rex_tools/permissions/rules.py`.
 
+Bash commands are also checked against two text files, `permissions/data/bash-allow.txt` and `bash-deny.txt`. The
+user's files of the same names in `state_home` and a project's `.ai-rex/bash-deny.txt` are merged over them
+(`permissions/cmd_overrides.py`): the user may add allowed and denied commands, a project only denied ones, nothing removes
+a shipped deny, and a malformed file fails closed. See the user guide, section 4, "Allowed and denied commands".
+
 ## Security notes
 
 - The rules read a call and say allow, ask or deny. They look through quotes, `$(...)`, backticks, wrappers such as

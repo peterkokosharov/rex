@@ -471,6 +471,10 @@ src = "rex_tools/rex_tools/permissions/cmd_lists.py"
 dest = "rex_tools/permissions/cmd_lists.py"
 
 [[payload.file]]
+src = "rex_tools/rex_tools/permissions/cmd_overrides.py"
+dest = "rex_tools/permissions/cmd_overrides.py"
+
+[[payload.file]]
 src = "rex_tools/rex_tools/permissions/hard_deny.py"
 dest = "rex_tools/permissions/hard_deny.py"
 

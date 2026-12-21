@@ -8,9 +8,11 @@ privilege heads, or a ``[text]`` API name anywhere in the text) is refused in ev
 
 from __future__ import annotations
 
+import os
 from typing import Any
 
-from .cmd_lists import Lists, shipped
+from .cmd_lists import Lists
+from .cmd_overrides import for_workspace
 from .cmd_norm import FAMILIES, Normalised, normalise
 
 MESSAGE = "Permission denied (bash-deny.txt [{}]: '{}' is on rex's denied command list; rex never does this, in any mode)"
@@ -27,7 +29,7 @@ def deny_message(norm: Normalised, lists: Lists) -> str | None:
     API name (``[text]``), else None."""
     for call in norm.calls:
         rule = lists.deny_hit(call)
-        if rule:
+        if rule and not (rule.section == "privilege" and call.head in lists.optin):  # opted in: bash_policy asks instead
             return MESSAGE.format(rule.section, call.raw[:60])
     low = [t.casefold() for t in norm.texts]
     word = next((n for n in lists.texts if any(n in t for t in low)), None)
@@ -35,8 +37,9 @@ def deny_message(norm: Normalised, lists: Lists) -> str | None:
 
 
 def refusal(command: str, shell: str | None = None, lists: Lists | None = None) -> str | None:
-    """The refusal message if ``command`` hits the denied list, else None. Errors propagate: callers fail closed."""
-    lists = lists or shipped()
+    """The refusal message if ``command`` hits the denied list (shipped + override files of the working folder, which is
+    the workspace), else None. Errors propagate: callers fail closed."""
+    lists = lists or for_workspace(os.getcwd())
     return deny_message(normalise(command, dialects(shell), lists.known), lists)
 
 

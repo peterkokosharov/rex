@@ -43,7 +43,7 @@ from .sandbox_auto import MINIMAL_ENV, bad_environment, detect_sandbox, hook_fil
 from rex_tools.permissions.actions import PROFILE_BASH_ALLOW, SecurityManager, action_for
 from rex_tools.permissions import skip
 from rex_tools.permissions.arg_check import arg_problem
-from rex_tools.permissions.cmd_lists import shipped
+from rex_tools.permissions.cmd_overrides import for_workspace
 from rex_tools.permissions.hard_deny import shell_kind
 from rex_tools.permissions.base import PermissionResult
 from rex_tools.permissions.rules import (
@@ -397,7 +397,7 @@ class PermissionGate:
             return GateDecision(False, f"Permission denied (asker failed: {exc})", "user")
         if answer in (ALLOW_ALWAYS, ALLOW_ALWAYS_FOLDER):  # a list ask: "always" adds the head to the allowed list
             if verdict.source == "list":
-                shipped().remember(verdict.rule or "")
+                for_workspace(self.rules.workspace).remember(verdict.rule or "")
             else:
                 self._remember(name, clean, verdict.kind, folder if answer == ALLOW_ALWAYS_FOLDER else "")
             return GateDecision(True, "", "user")

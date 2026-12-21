@@ -40,6 +40,7 @@ class BashVerdict:
     reason: str = ""
     head: str = ""
     opaque: bool = False
+    strict: bool = False  # asks, but is refused while permissions are skipped (an opted-in ``sudo``)
 
 
 def cheap_unquote(text: str) -> str:
@@ -103,8 +104,11 @@ def bash_verdict(command: str, shell: str | None, lists: Lists, workspace: str) 
     """The verdict of the lists for a bash command (levels 1-4 plus the opaque rule). Errors propagate (fail closed)."""
     norm = normalise(command, dialects(shell), lists.known)
     hard = deny_message(norm, lists)
-    if hard:
-        return BashVerdict("deny", hard)
+    if hard or lists.broken:
+        return BashVerdict("deny", hard or f"Permission denied ({lists.broken})")
+    elevated = next((c.head for c in norm.calls if c.head in lists.optin and lists.deny_hit(c)), "")
+    if elevated:
+        return BashVerdict("ask", f"'{elevated}' runs with other rights (opted in with `opt-in {elevated}`)", strict=True)
     if norm.opaque or any(re.search(r"[%$`]", c.head) for c in norm.calls):
         soft = shell == "powershell" and all(r in _SOFT_OPAQUE for r in norm.opaque)  # asks, but skip does not deny it
         why = norm.opaque[0] if norm.opaque else "command word built at run time"

@@ -197,7 +197,10 @@ def test_counter_and_classifier():
 # tables of hard_deny.py moved to the data files -43, wiring in actions.py, a call-operator flag in cmd_norm.py, local
 # git subcommands in vcs_remote.py); rex_rt 8409 -> 8412 (+3: sticky ask and "always" in the gate). Data files are not
 # code and are not counted. 441 left under the owner's rex_tools ceiling (~8800) for 7h-7m.
-PACKAGE_BUDGET = {"rexlib": 5761, "rex_mcp": 649, "rex_acp": 919, "rex_tools": 8359, "rex_rt": 8412,
+# Security step 7h (override files, opt-in sudo, persistent "always"): rex_tools 8359 -> 8515 (+156: cmd_overrides.py
+# 119, line-tolerant parser and the persistent remember in cmd_lists.py, the opt-in / broken-file verdicts in
+# bash_policy.py, hard_deny.py and actions.py); rex_rt unchanged. 285 left under the ceiling (~8800) for 7i-7m.
+PACKAGE_BUDGET = {"rexlib": 5761, "rex_mcp": 649, "rex_acp": 919, "rex_tools": 8515, "rex_rt": 8412,
                   "rex_extras": 1403, "rex_appkit": 861, "rex_cli": 3131, "rex_tui": 757, "rex_web": 1552,
                   "rex_gui": 0}
 

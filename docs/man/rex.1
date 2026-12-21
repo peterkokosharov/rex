@@ -97,6 +97,14 @@ every front-end). Created from rex.config.example by the installer and never ove
 History, sessions, saved permission rules and the allow buffer of a portable install; moved by
 .BR AI_REX_STATE_DIR .
 .TP
+.I <install folder>/state/bash-allow.txt
+Your own allowed bash commands (one per line; "!cmd" makes a shipped one ask again; "opt-in sudo" makes sudo ask instead of
+being refused). The answer "always" to a bash question adds the command here. Your denied commands go in
+.I bash-deny.txt
+next to it; a project may add denied commands in
+.IR .ai-rex/bash-deny.txt ,
+never allowed ones. Nothing removes a shipped denied command. See the user guide, section 4.
+.TP
 .I <install folder>/state/inventory.db
 The inventory written by rex auto and rex sysinfo (never inside a repository).
 .TP

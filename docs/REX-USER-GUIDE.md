@@ -160,7 +160,7 @@ Model: sonnet
 | Tool | What it does | Asks first? |
 |---|---|---|
 | `fileops` | Read, list, glob (find by name pattern) and grep (search text) files; also write and edit. | Read, list, glob, grep: no. Write, edit: yes. |
-| `bash` | Runs a command in your configured shell (for example a test run). | Always |
+| `bash` | Runs a command in your configured shell (for example a test run). | Yes, unless every command in it is on rex's allowed list (see "Allowed and denied commands"). |
 | `edit` | Replaces exact text in an existing file and shows a diff preview. | Always |
 | `webfetch` | Downloads one web page as text. Local and private addresses are refused. | Always |
 | `websearch` | Searches the web (Brave, Bing, DuckDuckGo) and merges the results. | Always |
@@ -201,6 +201,43 @@ Allow? [y] once  [a] always  [f] always for src/  [N] deny:
 It never remembers paths outside the workspace. Where it is stored: one small file per workspace in the folder
 `allow-buffer/` under `<install folder>/state/` (a git checkout uses `<workspace>/.ai-rex/` instead; the variable
 `AI_REX_STATE_DIR` moves it). `rex rt --allow-buffer-list` prints it without starting the prompt.
+
+### Allowed and denied commands
+
+rex decides every `bash` command with two plain text files that ship with it: `bash-allow.txt` (about a hundred
+commands that only read and print, such as `ls`, `cat`, `grep`, `git status`) and `bash-deny.txt` (commands rex never
+runs: shutting the machine down, logging out, killing itself or every process, `sudo` and `su`, formatting disks). One
+command per line, `#` starts a comment. The order is: a denied command is refused in every mode, also with
+`--dangerously-skip-permissions`; a command that is not on the allowed list asks (also with that flag: the answer is
+never given for you); a command on the allowed list runs without a question, unless it writes a file, sets a variable,
+uses a value only known at run time, names a path outside the workspace or a secret file.
+
+**Why `python`, `make`, `bash`, `env`, `xargs`, `npm` and the like always ask.** They start other programs, so a
+single "yes" would allow anything. They are never on the allowed list; an `a` answer for them is refused too, so they
+ask every time (or you write them into the file by hand, knowing what that means).
+
+**Your own lists.** You can add to both lists with files in rex's state folder (`<install folder>/state/` for a
+portable install, else `~/.config/ai-rex/`; `AI_REX_STATE_DIR` moves it). The assistant cannot edit this folder.
+rex reads the files once at start, so restart after an edit.
+
+| File | What to write | Effect |
+|---|---|---|
+| `bash-allow.txt` | `make` (one command per line) | Allowed without a question. |
+| `bash-allow.txt` | `!wc` | A command on the shipped list asks again. |
+| `bash-allow.txt` | `opt-in sudo` | `sudo` (and the other privilege commands `su`, `doas`, `runas`) asks instead of being refused. With `--dangerously-skip-permissions` it is still refused. |
+| `bash-deny.txt` | `[power]` on the first line, then `ls` | Refused in every mode. |
+
+**How to add a command.** The easy way: when rex asks about a command that is not on the list, answer `a`. rex then
+writes that one command into your `bash-allow.txt`, so it never asks again, in this and later sessions. `a` is not
+offered for commands that start other programs (shells, interpreters, `env`, `xargs`, `sudo` ...) and never for a
+denied command; add those by hand, if you really want. A command that already is on the shipped list keeps its
+rules (for example `find` always asks for `-exec` and `-delete`): your entry cannot widen them.
+
+**A project can only make rex stricter.** A repository may carry `.ai-rex/bash-deny.txt`; its commands are added to
+the denied list. A project `bash-allow.txt` is ignored with a warning: a cloned repository must never decide what runs
+without a question. Nothing, in any file, removes a command from the shipped denied list. A mistake in one of your files
+is never a loophole: a bad line in an allow file is skipped with a warning; a bad line in a deny file makes rex refuse
+every `bash` command until you fix it (the message names the file and line); a file over 64 KB or 2000 lines counts as bad.
 
 **Local tools or Docker guard.** The tools can run in a Docker container (the guard), which keeps them away from your
 machine, or locally, directly on your machine. If Docker is not found, rex falls back to local tools and says so in

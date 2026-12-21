@@ -22,7 +22,7 @@ from .base import PermissionResult
 from . import secret_paths
 from .arg_check import arg_problem
 from .bash_policy import BashVerdict, bash_verdict
-from .cmd_lists import shipped
+from .cmd_overrides import for_workspace
 from .rules import MODE_LOCAL, PermissionRules, RuleVerdict, _fileops_op, _subjects, classify
 
 SUBJECT_PATH, SUBJECT_URL, SUBJECT_REPO, SUBJECT_CMD, SUBJECT_SERVER, SUBJECT_OTHER = (
@@ -133,13 +133,15 @@ class SecurityManager:
                 return RuleVerdict(PermissionResult.DENY, "other", "deny", None, problem)
             bv = None
             if action.tool == "bash":  # the lists: denied word / head first, in every mode
-                bv = bash_verdict(str(action.args.get("command", "")), self.shell, shipped(), self.rules.workspace)
+                bv = bash_verdict(str(action.args.get("command", "")), self.shell,
+                                 for_workspace(self.rules.workspace), self.rules.workspace)
                 if bv.decision == "deny":
                     return RuleVerdict(PermissionResult.DENY, "other", "deny", None, bv.reason)
                 if bv.decision == "allow" and action.args.get("env"):  # LD_PRELOAD, PATH ...: changes what runs
                     bv = BashVerdict("ask", "sets environment variables for the command")
-                if bv.opaque and self.skip:  # too complex to follow: asked normally, refused while permissions are skipped
-                    return RuleVerdict(PermissionResult.DENY, "other", "deny", None, SKIP_OPAQUE)
+                if (bv.opaque or bv.strict) and self.skip:  # too complex to follow / opted-in sudo: asked normally, refused when skipped
+                    return RuleVerdict(PermissionResult.DENY, "other", "deny", None,
+                                       SKIP_OPAQUE if bv.opaque else f"Permission denied ({bv.reason}; refused while permissions are skipped)")
             return self._check(action, mode, bv if self.lists else None)
         except Exception as exc:
             return RuleVerdict(PermissionResult.DENY, "other", "error", None,

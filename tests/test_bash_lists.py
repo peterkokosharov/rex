@@ -11,6 +11,7 @@ import pytest
 from ai_runtime_rex.core.agent.gate import ALLOW_ALWAYS, ALLOW_ONCE, DenyAsker, PermissionGate
 from ai_runtime_rex.core.config import Config
 from rex_tools.permissions import cmd_lists
+from rex_tools.permissions.cmd_overrides import for_workspace
 from rex_tools.permissions.actions import SecurityManager, action_for
 from rex_tools.permissions.bash_policy import bash_verdict, cheap_unquote
 from rex_tools.permissions.rules import PermissionRules
@@ -114,11 +115,12 @@ def test_always_answer_adds_one_plain_head_and_refuses_wrappers(tmp_path):
     asker = Recorder(ALLOW_ALWAYS, ALLOW_ALWAYS, ALLOW_ONCE)
     gate = _gate(tmp_path, asker)
     assert gate.check("bash", {"command": "make test"}).allowed
-    assert "make" in cmd_lists.shipped().extra and len(cmd_lists.shipped().extra) == 1
+    lists = for_workspace(str(tmp_path))
+    assert "make" in lists.extra and len(lists.extra) == 1
     assert gate.check("bash", {"command": "make all"}).allowed and len(asker.asked) == 1  # no second question
     assert gate.check("bash", {"command": "env ls"}).allowed  # "always" on a wrapper: this once only
-    assert "env" not in cmd_lists.shipped().extra
-    assert not cmd_lists.shipped().remember("sudo") and not cmd_lists.shipped().remember("bash")
+    assert "env" not in lists.extra
+    assert not lists.remember("sudo") and not lists.remember("bash")
     assert gate.check("bash", {"command": "env ls"}).allowed and len(asker.asked) == 3
 
 
