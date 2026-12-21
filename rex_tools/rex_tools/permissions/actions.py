@@ -17,6 +17,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from .vcs_remote import analyse, git_env_vectors, is_literal, part_op
+from .git_files import escaping_file
 from .git_subject import GitSubject, git_subject  # noqa: F401
 from .base import PermissionResult
 from . import secret_paths
@@ -172,6 +173,9 @@ class SecurityManager:
         secret = self._secret(action, verdict)
         if secret is not None:
             return secret
+        if action.tool == "git" and (bad := escaping_file(action.args)):
+            return RuleVerdict(PermissionResult.DENY, verdict.kind, "deny", None,
+                               f"Permission denied (git: '{bad}' is outside the workspace)")
         if action.tool != "bash":
             return verdict
         if self.skip and verdict.source == "unsafe" and verdict.decision == PermissionResult.ASK:

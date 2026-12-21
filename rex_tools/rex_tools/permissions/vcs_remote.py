@@ -46,6 +46,20 @@ _ENV_NAME = re.compile(_NAME)
 _LITERAL = re.compile(r"^[\w ./:@=+,~%-]*$")
 
 
+_PROGRAM_OPTS = ("--ext-diff", "--textconv", "--no-verify")
+_SHORT_N = re.compile(r"-[a-zA-Z]*n[a-zA-Z]*")  # commit -n, also in a cluster (-an)
+
+
+def _runs_program(op: str, args: list[str]) -> bool:
+    """``--ext-diff`` / ``--textconv`` on any local op, ``commit --no-verify`` / ``-n`` (the hooks are skipped)."""
+    for w in args:
+        if w == "--":
+            break
+        if w.split("=")[0] in _PROGRAM_OPTS or (op == "commit" and _SHORT_N.fullmatch(w)):
+            return True
+    return False
+
+
 def part_action(part: str) -> str | None:
     """``vcs.push`` / ``vcs.sync`` / ``vcs.other`` for a normalised bash part that runs git with a subcommand
     outside ``LOCAL_GIT_OPS``; None for anything else (including a git part that is local)."""
@@ -55,6 +69,8 @@ def part_action(part: str) -> str | None:
     op = words[1].lower() if len(words) > 1 else ""
     if op == "grep" and any(w.startswith(("-O", "--open-files-in-pager")) for w in words[2:]):
         return OTHER  # the pager is a program
+    if op in LOCAL_GIT_OPS and _runs_program(op, words[2:]):
+        return OTHER  # an external diff / text filter or a skipped hook is a program the repository names
     if op in LOCAL_GIT_OPS or not op:
         return None
     if op == "push":

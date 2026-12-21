@@ -205,7 +205,9 @@ def test_counter_and_classifier():
 # duplicate secret regex of bash_policy.py removed); rex_rt unchanged. 202 left under the ceiling (~8800) for 7i, 7j, 7l, 7m.
 # Security step 7i (output cap, Windows job process limit, terminal escapes removed): rex_tools 8598 -> 8642 (+44:
 # proc_io.py 87 with the capped _PipeReader and _decode moved out of bash.py, the job limit in winjob.py).
-PACKAGE_BUDGET = {"rexlib": 5761, "rex_mcp": 649, "rex_acp": 919, "rex_tools": 8642, "rex_rt": 8412,
+# Security step 7j (git fixes): rex_tools 8642 -> 8678 (+36: path_escapes in git.py, git_files.py, the option check in
+# vcs_remote.py, the gate call in actions.py). KNOWN_OPEN is empty. 122 left under the owner's ceiling (~8800).
+PACKAGE_BUDGET = {"rexlib": 5761, "rex_mcp": 649, "rex_acp": 919, "rex_tools": 8678, "rex_rt": 8412,
                   "rex_extras": 1403, "rex_appkit": 861, "rex_cli": 3131, "rex_tui": 757, "rex_web": 1552,
                   "rex_gui": 0}
 

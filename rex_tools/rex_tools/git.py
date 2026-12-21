@@ -286,6 +286,15 @@ def _safe_branch(branch: Any) -> str:
     return branch
 
 
+def path_escapes(raw: str) -> bool:
+    """A file argument that is absolute, ``~``, has a NUL, or climbs out by ``..`` (either slash), by its text alone."""
+    import posixpath
+    from .fileops import _is_absolute_like
+    if "\x00" in raw or raw.startswith("~") or _is_absolute_like(raw):
+        return True
+    return posixpath.normpath(raw.replace("\\", "/")).split("/")[0] == ".."
+
+
 def _safe_files(files: Any) -> list[str]:
     """File arguments for git; entries that look like options are rejected.
 
@@ -303,6 +312,8 @@ def _safe_files(files: Any) -> list[str]:
             raise ValueError(f"invalid file entry: {f!r}")
         if f.startswith("-"):
             raise ValueError(f"file entries must not start with '-': {f!r}")
+        if path_escapes(f):
+            raise ValueError(f"file entries must stay inside the workspace: {f!r}")
         out.append(f)
     return out
 

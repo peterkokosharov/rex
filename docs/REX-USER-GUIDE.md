@@ -285,6 +285,10 @@ logging out or locking the machine; stopping itself, its shell or every process;
 `rex_tools/permissions/data/bash-deny.txt`, and your own additions go in your `bash-deny.txt`. A command that rex cannot
 check (a command word built at run time, `$(...)`, a script file) asks, and is refused when permissions are skipped.
 
+Git is checked too: the git tool refuses file paths outside the workspace (`../x`, absolute paths), and git commands that
+make git run a program of the repository (`--ext-diff`, `--textconv`, `commit --no-verify` / `-n`, `difftool`,
+`mergetool`) are refused in every mode.
+
 A command's output is capped at 4 MiB per stream (stdout and stderr each): rex keeps the first part, throws the rest
 away and says `[... N bytes of output dropped]`, so a runaway command cannot fill memory or the disk. Terminal control
 codes in the output (clipboard writes, screen resets, bidi tricks) are removed before the model or your screen see them.
