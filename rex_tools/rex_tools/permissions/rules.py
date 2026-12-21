@@ -55,6 +55,7 @@ from .bash_words import (  # noqa: F401
     _WRAPPERS, _XARGS_ARG_OPTS, MAX_NEST_DEPTH, _basename, _dash_c_value, _env_split, _herestring,
     _inner_commands, _reads_stdin_code, _shell_c_arg, _strip_wrappers, _words, quote_mask,
 )
+from . import secret_paths
 from .globs import _cmd_match, _glob_bracket, _glob_match, _glob_to_regex, escape_glob  # noqa: F401
 from .git_subject import git_subject
 from .own_paths import protected_message
@@ -253,11 +254,10 @@ class RuleVerdict:
 
 
 def buffer_target(tool: str, args: dict[str, Any]) -> str | None:
-    """The path an allow-buffer entry is about for this call, or None (not a path call).
-
-    fileops: ``path`` (``root`` for glob, ``.`` when missing); edit: ``path``; bash: the working
-    directory ``cwd`` (``.`` when missing).
-    """
+    """The path an allow-buffer entry is about for this call (fileops ``path`` / glob ``root``, edit ``path``, bash
+    ``cwd``; ``.`` when missing), or None: not a path call, or it names a secret (the buffer never holds one)."""
+    if secret_paths.touches_secret(tool, args):
+        return None
     if tool == "fileops":
         op = _fileops_op(args)
         raw = args.get("root") if op == "glob" else args.get("path")

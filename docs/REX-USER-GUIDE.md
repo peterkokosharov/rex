@@ -159,7 +159,7 @@ Model: sonnet
 
 | Tool | What it does | Asks first? |
 |---|---|---|
-| `fileops` | Read, list, glob (find by name pattern) and grep (search text) files; also write and edit. | Read, list, glob, grep: no. Write, edit: yes. |
+| `fileops` | Read, list, glob (find by name pattern) and grep (search text) files; also write and edit. | Read, list, glob, grep: no, except secret files (read, grep, write, edit of one: yes, see "Secret files"). Write, edit: yes. |
 | `bash` | Runs a command in your configured shell (for example a test run). | Yes, unless every command in it is on rex's allowed list (see "Allowed and denied commands"). |
 | `edit` | Replaces exact text in an existing file and shows a diff preview. | Always |
 | `webfetch` | Downloads one web page as text. Local and private addresses are refused. | Always |
@@ -238,6 +238,52 @@ the denied list. A project `bash-allow.txt` is ignored with a warning: a cloned 
 without a question. Nothing, in any file, removes a command from the shipped denied list. A mistake in one of your files
 is never a loophole: a bad line in an allow file is skipped with a warning; a bad line in a deny file makes rex refuse
 every `bash` command until you fix it (the message names the file and line); a file over 64 KB or 2000 lines counts as bad.
+
+### Secret files
+
+Some files hold passwords, keys and tokens. Whatever rex reads is sent to the model provider as part of the
+conversation, so reading one of these is not harmless, and rex asks first even though reading is normally free.
+
+**What counts as secret.** A folder named `.ssh`, `.aws`, `.gnupg`, `.kube`, `.docker`, `.password-store` or the
+Claude folder, and any file in one. A file named `.env` or `.env.*` (but not `.env.example`, `.env.sample`,
+`.env.template`), `*.env`, `.netrc`, `_netrc`, `.npmrc`, `.pypirc`, `.git-credentials`, `.pgpass`, `.my.cnf`,
+`.htpasswd`, `credentials`, `credentials.json`, `secrets.yaml`, `secrets.yml`, `terraform.tfvars`, `*.tfstate`,
+`id_rsa`, `id_dsa`, `id_ecdsa`, `id_ed25519` (not the `.pub` public keys), `*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.jks`,
+`*.keystore`, `*.kdbx`, `*.keychain`, `*.keychain-db`, `.git/config`, `.kube/config` and `.docker/config.json`. Upper
+and lower case, a trailing dot or space, a Windows `:stream` suffix, zero-width characters and look-alike letters
+(a Cyrillic `e` in `.env`) do not hide a name. The full list is in `rex_tools/permissions/secret_paths.py`.
+
+**How rex asks.** Reading, searching (`grep` with that file as the path), writing or editing one of these files asks,
+with the reason "secret file". Listing a folder and finding files by name (`list`, `glob`) show names only and do not ask.
+A `grep` over a whole folder silently skips secret files, so a broad search never prints a line of your `.env`. A
+`bash` command that names a secret file always asks as well, and the allow buffer never remembers a secret path.
+
+```
+Permission needed: fileops: read .env   (secret file: .env may hold passwords, keys or tokens ...)
+Allow? [y] once  [a] always  [N] deny:
+```
+
+| Answer | Meaning |
+|---|---|
+| `y` | Let rex read it this once. |
+| `a` | Allow this exact file for good (a rule for this workspace; other secret files still ask). There is never a "whole folder" answer. |
+| Enter or `n` | Deny. The assistant is told and goes on without it. |
+
+**To allow one file permanently** without being asked, answer `a` once, or write the rule yourself in the
+`permissions.allow` list of `rex.config`, for example `fileops(read:config/app.pem)`. A rule with a wildcard such as
+`fileops(read:*)` does not count: the rule has to name the file.
+
+**With `--dangerously-skip-permissions`.** The flag means "no questions", and a question about a secret must never
+become a silent yes. So rex refuses every secret file and every command that names one, unless an allow rule names that
+file exactly. Run without the flag to be asked, or add the rule above.
+
+### Things rex never does
+
+Whatever the mode, also with `--dangerously-skip-permissions`, rex refuses: shutting down, restarting, suspending,
+logging out or locking the machine; stopping itself, its shell or every process; filling or formatting a disk; `sudo`,
+`su`, `runas` and similar (unless you opt in, and then they still ask; see above). The exact list is the text file
+`rex_tools/permissions/data/bash-deny.txt`, and your own additions go in your `bash-deny.txt`. A command that rex cannot
+check (a command word built at run time, `$(...)`, a script file) asks, and is refused when permissions are skipped.
 
 **Local tools or Docker guard.** The tools can run in a Docker container (the guard), which keeps them away from your
 machine, or locally, directly on your machine. If Docker is not found, rex falls back to local tools and says so in
@@ -389,6 +435,7 @@ decide what is allowed or safe.
 | kiko is not reachable (connection refused, `backend no` in `rex doctor`) | The gateway is not running. Start kiko, then `rex doctor` again; it must show `HTTP 200 from http://127.0.0.1:4000/health`. If it runs on another port, use `--port` or set `base_url` in `rex.config`. |
 | Model not found | `/models` (or open `http://127.0.0.1:4000/v1/models`) lists what the gateway knows. Pick one with `/model NAME` or `-m NAME`, and fix `model =` in `rex.config`. |
 | Permission denied | You answered `n` or Enter, or a pipe/`--non-interactive` run cannot ask (exit 3). Repeat in the interactive prompt and answer `y`. If you said `a` by mistake, use `/allow list` and `/allow remove PATH`. |
+| Permission denied (secret file) | The file is on rex's secret list (`.env`, keys, tokens ...). In the normal prompt answer `y` or `a`; with `--dangerously-skip-permissions` rex refuses it unless `permissions.allow` names that exact file. See "Secret files" in section 4. |
 | Git Bash missing (`shell: ... - not found`) | Install Git for Windows, or choose another shell: `--shell powershell` or `--shell cmd` for one run, or `shell = powershell` under `[tools]` in `rex.config`. Running `install.cmd` in the install folder records the shell again. |
 | Wrong or unclear settings | `rex rt --show-config` shows every setting and where it came from. |
 

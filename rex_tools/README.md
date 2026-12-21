@@ -68,8 +68,9 @@ a shipped deny, and a malformed file fails closed. See the user guide, section 4
 
 - The rules read a call and say allow, ask or deny. They look through quotes, `$(...)`, backticks, wrappers such as
   `env` and `sudo`, git options and symlinks, and refuse what they cannot check (an "unsafe" ask). They also protect
-  git control files, rex's own state folders, git remote operations, and the secret folders (`.ssh`, `.aws`,
-  `.gnupg` and the Claude folder) while permissions are switched off.
+  git control files, rex's own state folders and git remote operations. Secret files and folders (`.env`, keys,
+  tokens, `.ssh`, `.aws`, `.gnupg` ...; the list is `permissions/secret_paths.py`) ask before they are read, and are
+  refused while permissions are switched off unless an allow rule names the file.
 - The rules are NOT a sandbox by themselves. They are a gate in front of the tools. A host that skips the gate, or
   runs the tools in local mode, gets only the tools' own checks (the file tool refuses paths outside the current
   folder).

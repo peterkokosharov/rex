@@ -185,6 +185,7 @@ def test_secret_name_followed_by_colon_or_star(tmp_path, command):
 def _home_like(tmp_path):
     (tmp_path / ".ssh").mkdir()
     (tmp_path / ".ssh" / "id_rsa").write_text("TOPSECRETKEY", encoding="utf-8")
+    (tmp_path / ".ssh" / "notes.txt").write_text("TOPSECRETKEY notes", encoding="utf-8")
     (tmp_path / "src").mkdir()
     (tmp_path / "src" / "a.txt").write_text("TOPSECRETKEY too", encoding="utf-8")
     (tmp_path / "src" / ".aws").mkdir()
@@ -207,7 +208,8 @@ def test_fileops_walks_skip_secret_folders_only_in_skip_mode(tmp_path, monkeypat
     paths = {m["path"].replace("\\", "/") for m in grep["matches"]}
     listing = {f.replace("\\", "/") for f in tool._exec_local("list", path=".", recursive=True)["files"]}
     glob = {f.replace("\\", "/") for f in tool._exec_local("glob", pattern="**/*")["matches"]}
-    assert ("src/a.txt" in paths) and ((".ssh/id_rsa" in paths) is not on) and (("src/.aws/c" in paths) is not on)
+    assert ("src/a.txt" in paths) and ((".ssh/notes.txt" in paths) is not on) and (("src/.aws/c" in paths) is not on)
+    assert ".ssh/id_rsa" not in paths  # step 7k: a secret file is never searched, in either mode
     assert (".ssh/id_rsa" in listing) is not on and (".ssh/id_rsa" in glob) is not on
 
 

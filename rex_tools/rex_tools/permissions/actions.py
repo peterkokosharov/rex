@@ -169,8 +169,9 @@ class SecurityManager:
     def _scan(self, action: Action, verdict: RuleVerdict, mode: str) -> RuleVerdict:
         if verdict.decision == PermissionResult.DENY:
             return verdict
-        if self.skip and secret_paths.touches_secret(action.tool, action.args):
-            return RuleVerdict(PermissionResult.DENY, verdict.kind, "deny", None, secret_paths.MESSAGE)
+        secret = self._secret(action, verdict)
+        if secret is not None:
+            return secret
         if action.tool != "bash":
             return verdict
         if self.skip and verdict.source == "unsafe" and verdict.decision == PermissionResult.ASK:
@@ -193,6 +194,19 @@ class SecurityManager:
             return RuleVerdict(PermissionResult.ASK, verdict.kind, "unsafe", None,
                                "Command word built at run time or a script file: cannot be checked")
         return verdict
+
+    def _secret(self, action: Action, verdict: RuleVerdict) -> RuleVerdict | None:
+        """Secret folders and files (7k): skip denies, normal mode asks, both unless an allow rule names the file."""
+        names = secret_paths.secret_names(action.tool, action.args)
+        if not names or (verdict.source == "allow" and secret_paths.rule_names(verdict.rule, names)):
+            return None
+        if self.skip:
+            return RuleVerdict(PermissionResult.DENY, verdict.kind, "deny", None, secret_paths.MESSAGE)
+        if (action.tool == "fileops" and _fileops_op(action.args) in ("list", "glob")) \
+                or (verdict.decision != PermissionResult.ALLOW and verdict.source != "default"):
+            return None  # list / glob show names only; an ask or deny rule of the user stands
+        return RuleVerdict(PermissionResult.ASK, verdict.kind, "secret", None,
+                           f"secret file: {names[0]} may hold passwords, keys or tokens, and what rex reads goes to the model provider")
 
     def _opted_in(self, part: str, mode: str) -> bool:
         op = part_op(part) or part.split()[0]

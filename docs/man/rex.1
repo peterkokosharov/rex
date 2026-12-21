@@ -86,6 +86,13 @@ this overview;
 gives one paragraph, the options and the status of one mode. Status: works.
 .PP
 Modes that are not built print "rex MODE: not implemented yet (planned: ...)" on standard error and exit with 2.
+.SH SECRET FILES
+Reading, searching, writing or editing a secret file (.env, .netrc, id_rsa, *.pem, *.key, credentials, files in .ssh, .aws,
+.gnupg, .kube, .docker and similar; the list is in rex_tools/permissions/secret_paths.py) asks first, because what rex reads
+goes to the model provider. Answers: y (once), a (this exact file, never a folder) or n. A grep over a folder skips such
+files. With
+.B \-\-dangerously\-skip\-permissions
+they are refused unless a permissions.allow rule names the file, for example fileops(read:config/app.pem).
 .SH FILES
 .TP
 .I <install folder>/rex.config

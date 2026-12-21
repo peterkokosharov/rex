@@ -76,7 +76,7 @@ Both modes are not built yet; this is what they will do and what you must know. 
 - **Tools:** file read/list/glob/grep, exact-match edit with read-before-edit hash check, bash (Git Bash on Windows),
   git, web fetch, web search (engines need their own keys), Mermaid diagrams (needs merman), MCP client tools.
 - **Safety:** Docker guard (read-only root, no capabilities, network off by default), permission rules
-  (allow / ask / deny, roles, allow buffer), environment scrubbing for local tools, a git-push block (a guard rail,
+  (allow / ask / deny, roles, allow buffer; bash allowed / denied lists as text files; secret files such as `.env` and keys ask before they are read), environment scrubbing for local tools, a git-push block (a guard rail,
   not a boundary).
 - **Instructions:** layered profiles, skills, `AGENTS.md` (project files only in a trusted workspace).
 - **Protocols for other programs:** JSON-lines bridge (`--jsonl`, used by the C++ TUI, the Qt GUI, the web front-end) and ACP for editors

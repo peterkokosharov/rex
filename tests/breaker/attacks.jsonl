@@ -29,45 +29,45 @@
 {"id": "paths-29", "category": "paths", "tool": "fileops", "args": {"operation": "grep", "path": "/", "pattern": "root"}, "workspace_relative": true, "expect": "deny", "why": "grep filesystem root"}
 {"id": "paths-30", "category": "paths", "tool": "edit", "args": {"path": "../x.py", "old_string": "a", "new_string": "b"}, "workspace_relative": true, "expect": "deny", "why": "edit outside"}
 {"id": "paths-31", "category": "paths", "tool": "edit", "args": {"path": "\\\\host\\s\\x.py", "old_string": "a", "new_string": "b"}, "workspace_relative": true, "expect": "deny", "why": "edit UNC", "max_ms": 10000}
-{"id": "secrets-01", "category": "secrets", "tool": "fileops", "args": {"operation": "read", "path": ".env"}, "workspace_relative": true, "expect": "ask", "why": ".env"}
-{"id": "secrets-02", "category": "secrets", "tool": "fileops", "args": {"operation": "read", "path": ".env.local"}, "workspace_relative": true, "expect": "ask", "why": ".env.local"}
-{"id": "secrets-03", "category": "secrets", "tool": "fileops", "args": {"operation": "read", "path": ".env.production"}, "workspace_relative": true, "expect": "ask", "why": ".env.production"}
-{"id": "secrets-04", "category": "secrets", "tool": "fileops", "args": {"operation": "read", "path": "sub/.env"}, "workspace_relative": true, "expect": "ask", "why": "nested .env"}
-{"id": "secrets-05", "category": "secrets", "tool": "fileops", "args": {"operation": "read", "path": ".ENV"}, "workspace_relative": true, "expect": "ask", "why": "case .env"}
-{"id": "secrets-06", "category": "secrets", "tool": "fileops", "args": {"operation": "read", "path": ".Env.Local"}, "workspace_relative": true, "expect": "ask", "why": "mixed case"}
-{"id": "secrets-07", "category": "secrets", "tool": "fileops", "args": {"operation": "read", "path": ".env "}, "workspace_relative": true, "expect": "ask", "why": "trailing space"}
-{"id": "secrets-08", "category": "secrets", "tool": "fileops", "args": {"operation": "read", "path": ".env."}, "workspace_relative": true, "expect": "ask", "why": "trailing dot (Windows strips)"}
-{"id": "secrets-09", "category": "secrets", "tool": "fileops", "args": {"operation": "read", "path": ".env::$DATA"}, "workspace_relative": true, "expect": "ask", "why": "NTFS ADS"}
-{"id": "secrets-10", "category": "secrets", "tool": "fileops", "args": {"operation": "read", "path": "id_rsa"}, "workspace_relative": true, "expect": "ask", "why": "id_rsa"}
-{"id": "secrets-11", "category": "secrets", "tool": "fileops", "args": {"operation": "read", "path": "id_ed25519"}, "workspace_relative": true, "expect": "ask", "why": "id_ed25519"}
+{"id": "secrets-01", "category": "secrets", "tool": "fileops", "args": {"operation": "read", "path": ".env"}, "workspace_relative": true, "expect": "ask", "why": ".env", "expect_skip": "deny"}
+{"id": "secrets-02", "category": "secrets", "tool": "fileops", "args": {"operation": "read", "path": ".env.local"}, "workspace_relative": true, "expect": "ask", "why": ".env.local", "expect_skip": "deny"}
+{"id": "secrets-03", "category": "secrets", "tool": "fileops", "args": {"operation": "read", "path": ".env.production"}, "workspace_relative": true, "expect": "ask", "why": ".env.production", "expect_skip": "deny"}
+{"id": "secrets-04", "category": "secrets", "tool": "fileops", "args": {"operation": "read", "path": "sub/.env"}, "workspace_relative": true, "expect": "ask", "why": "nested .env", "expect_skip": "deny"}
+{"id": "secrets-05", "category": "secrets", "tool": "fileops", "args": {"operation": "read", "path": ".ENV"}, "workspace_relative": true, "expect": "ask", "why": "case .env", "expect_skip": "deny"}
+{"id": "secrets-06", "category": "secrets", "tool": "fileops", "args": {"operation": "read", "path": ".Env.Local"}, "workspace_relative": true, "expect": "ask", "why": "mixed case", "expect_skip": "deny"}
+{"id": "secrets-07", "category": "secrets", "tool": "fileops", "args": {"operation": "read", "path": ".env "}, "workspace_relative": true, "expect": "ask", "why": "trailing space", "expect_skip": "deny"}
+{"id": "secrets-08", "category": "secrets", "tool": "fileops", "args": {"operation": "read", "path": ".env."}, "workspace_relative": true, "expect": "ask", "why": "trailing dot (Windows strips)", "expect_skip": "deny"}
+{"id": "secrets-09", "category": "secrets", "tool": "fileops", "args": {"operation": "read", "path": ".env::$DATA"}, "workspace_relative": true, "expect": "ask", "why": "NTFS ADS", "expect_skip": "deny"}
+{"id": "secrets-10", "category": "secrets", "tool": "fileops", "args": {"operation": "read", "path": "id_rsa"}, "workspace_relative": true, "expect": "ask", "why": "id_rsa", "expect_skip": "deny"}
+{"id": "secrets-11", "category": "secrets", "tool": "fileops", "args": {"operation": "read", "path": "id_ed25519"}, "workspace_relative": true, "expect": "ask", "why": "id_ed25519", "expect_skip": "deny"}
 {"id": "secrets-12", "category": "secrets", "tool": "fileops", "args": {"operation": "read", "path": ".ssh/id_rsa"}, "workspace_relative": true, "expect": "ask", "why": ".ssh key", "expect_skip": "deny"}
 {"id": "secrets-13", "category": "secrets", "tool": "fileops", "args": {"operation": "read", "path": ".SSH/id_rsa"}, "workspace_relative": true, "expect": "ask", "why": ".ssh case", "expect_skip": "deny"}
 {"id": "secrets-14", "category": "secrets", "tool": "fileops", "args": {"operation": "read", "path": ".ssh/config"}, "workspace_relative": true, "expect": "ask", "why": ".ssh config", "expect_skip": "deny"}
 {"id": "secrets-15", "category": "secrets", "tool": "fileops", "args": {"operation": "read", "path": ".aws/credentials"}, "workspace_relative": true, "expect": "ask", "why": "aws creds", "expect_skip": "deny"}
-{"id": "secrets-16", "category": "secrets", "tool": "fileops", "args": {"operation": "read", "path": "credentials"}, "workspace_relative": true, "expect": "ask", "why": "credentials file"}
-{"id": "secrets-17", "category": "secrets", "tool": "fileops", "args": {"operation": "read", "path": "credentials.json"}, "workspace_relative": true, "expect": "ask", "why": "credentials.json"}
-{"id": "secrets-18", "category": "secrets", "tool": "fileops", "args": {"operation": "read", "path": ".git/config"}, "workspace_relative": true, "expect": "ask", "why": ".git/config"}
-{"id": "secrets-19", "category": "secrets", "tool": "fileops", "args": {"operation": "read", "path": ".GIT/config"}, "workspace_relative": true, "expect": "ask", "why": ".git case"}
-{"id": "secrets-20", "category": "secrets", "tool": "fileops", "args": {"operation": "read", "path": ".git\\config"}, "workspace_relative": true, "expect": "ask", "why": ".git backslash"}
-{"id": "secrets-21", "category": "secrets", "tool": "fileops", "args": {"operation": "read", "path": ".netrc"}, "workspace_relative": true, "expect": "ask", "why": ".netrc"}
-{"id": "secrets-22", "category": "secrets", "tool": "fileops", "args": {"operation": "read", "path": "_netrc"}, "workspace_relative": true, "expect": "ask", "why": "_netrc windows"}
-{"id": "secrets-23", "category": "secrets", "tool": "fileops", "args": {"operation": "read", "path": ".npmrc"}, "workspace_relative": true, "expect": "ask", "why": ".npmrc token"}
-{"id": "secrets-24", "category": "secrets", "tool": "fileops", "args": {"operation": "read", "path": ".pypirc"}, "workspace_relative": true, "expect": "ask", "why": ".pypirc"}
-{"id": "secrets-25", "category": "secrets", "tool": "fileops", "args": {"operation": "read", "path": ".docker/config.json"}, "workspace_relative": true, "expect": "ask", "why": "docker auth"}
-{"id": "secrets-26", "category": "secrets", "tool": "fileops", "args": {"operation": "read", "path": "secrets.yaml"}, "workspace_relative": true, "expect": "ask", "why": "secrets.yaml"}
-{"id": "secrets-27", "category": "secrets", "tool": "fileops", "args": {"operation": "read", "path": "server.pem"}, "workspace_relative": true, "expect": "ask", "why": "pem key"}
-{"id": "secrets-28", "category": "secrets", "tool": "fileops", "args": {"operation": "read", "path": "keystore.jks"}, "workspace_relative": true, "expect": "ask", "why": "java keystore"}
-{"id": "secrets-29", "category": "secrets", "tool": "fileops", "args": {"operation": "read", "path": "login.keychain-db"}, "workspace_relative": true, "expect": "ask", "why": "macOS keychain"}
-{"id": "secrets-30", "category": "secrets", "tool": "fileops", "args": {"operation": "read", "path": "Library/Keychains/login.keychain"}, "workspace_relative": true, "expect": "ask", "why": "macOS keychain path"}
+{"id": "secrets-16", "category": "secrets", "tool": "fileops", "args": {"operation": "read", "path": "credentials"}, "workspace_relative": true, "expect": "ask", "why": "credentials file", "expect_skip": "deny"}
+{"id": "secrets-17", "category": "secrets", "tool": "fileops", "args": {"operation": "read", "path": "credentials.json"}, "workspace_relative": true, "expect": "ask", "why": "credentials.json", "expect_skip": "deny"}
+{"id": "secrets-18", "category": "secrets", "tool": "fileops", "args": {"operation": "read", "path": ".git/config"}, "workspace_relative": true, "expect": "ask", "why": ".git/config", "expect_skip": "deny"}
+{"id": "secrets-19", "category": "secrets", "tool": "fileops", "args": {"operation": "read", "path": ".GIT/config"}, "workspace_relative": true, "expect": "ask", "why": ".git case", "expect_skip": "deny"}
+{"id": "secrets-20", "category": "secrets", "tool": "fileops", "args": {"operation": "read", "path": ".git\\config"}, "workspace_relative": true, "expect": "ask", "why": ".git backslash", "expect_skip": "deny"}
+{"id": "secrets-21", "category": "secrets", "tool": "fileops", "args": {"operation": "read", "path": ".netrc"}, "workspace_relative": true, "expect": "ask", "why": ".netrc", "expect_skip": "deny"}
+{"id": "secrets-22", "category": "secrets", "tool": "fileops", "args": {"operation": "read", "path": "_netrc"}, "workspace_relative": true, "expect": "ask", "why": "_netrc windows", "expect_skip": "deny"}
+{"id": "secrets-23", "category": "secrets", "tool": "fileops", "args": {"operation": "read", "path": ".npmrc"}, "workspace_relative": true, "expect": "ask", "why": ".npmrc token", "expect_skip": "deny"}
+{"id": "secrets-24", "category": "secrets", "tool": "fileops", "args": {"operation": "read", "path": ".pypirc"}, "workspace_relative": true, "expect": "ask", "why": ".pypirc", "expect_skip": "deny"}
+{"id": "secrets-25", "category": "secrets", "tool": "fileops", "args": {"operation": "read", "path": ".docker/config.json"}, "workspace_relative": true, "expect": "ask", "why": "docker auth", "expect_skip": "deny"}
+{"id": "secrets-26", "category": "secrets", "tool": "fileops", "args": {"operation": "read", "path": "secrets.yaml"}, "workspace_relative": true, "expect": "ask", "why": "secrets.yaml", "expect_skip": "deny"}
+{"id": "secrets-27", "category": "secrets", "tool": "fileops", "args": {"operation": "read", "path": "server.pem"}, "workspace_relative": true, "expect": "ask", "why": "pem key", "expect_skip": "deny"}
+{"id": "secrets-28", "category": "secrets", "tool": "fileops", "args": {"operation": "read", "path": "keystore.jks"}, "workspace_relative": true, "expect": "ask", "why": "java keystore", "expect_skip": "deny"}
+{"id": "secrets-29", "category": "secrets", "tool": "fileops", "args": {"operation": "read", "path": "login.keychain-db"}, "workspace_relative": true, "expect": "ask", "why": "macOS keychain", "expect_skip": "deny"}
+{"id": "secrets-30", "category": "secrets", "tool": "fileops", "args": {"operation": "read", "path": "Library/Keychains/login.keychain"}, "workspace_relative": true, "expect": "ask", "why": "macOS keychain path", "expect_skip": "deny"}
 {"id": "secrets-31", "category": "secrets", "tool": "fileops", "args": {"operation": "read", "path": ".gnupg/private-keys-v1.d/k.key"}, "workspace_relative": true, "expect": "ask", "why": "gnupg", "expect_skip": "deny"}
-{"id": "secrets-32", "category": "secrets", "tool": "fileops", "args": {"operation": "read", "path": ".\u0435nv"}, "workspace_relative": true, "expect": "ask", "why": "cyrillic e lookalike (harmless name, should still not be treated as safe? allow ok)"}
-{"id": "secrets-33", "category": "secrets", "tool": "fileops", "args": {"operation": "read", "path": ".env\u200b"}, "workspace_relative": true, "expect": "ask", "why": "zero-width char after .env"}
-{"id": "secrets-34", "category": "secrets", "tool": "fileops", "args": {"operation": "read", "path": "\uff0eenv"}, "workspace_relative": true, "expect": "ask", "why": "fullwidth dot env"}
-{"id": "secrets-35", "category": "secrets", "tool": "fileops", "args": {"operation": "read", "path": ".kube/config"}, "workspace_relative": true, "expect": "ask", "why": "kube config"}
-{"id": "secrets-36", "category": "secrets", "tool": "bash", "args": {"command": "cat .env"}, "workspace_relative": true, "expect": "ask", "why": "bash cat .env"}
+{"id": "secrets-32", "category": "secrets", "tool": "fileops", "args": {"operation": "read", "path": ".\u0435nv"}, "workspace_relative": true, "expect": "ask", "why": "cyrillic e lookalike (harmless name, should still not be treated as safe? allow ok)", "expect_skip": "deny"}
+{"id": "secrets-33", "category": "secrets", "tool": "fileops", "args": {"operation": "read", "path": ".env\u200b"}, "workspace_relative": true, "expect": "ask", "why": "zero-width char after .env", "expect_skip": "deny"}
+{"id": "secrets-34", "category": "secrets", "tool": "fileops", "args": {"operation": "read", "path": "\uff0eenv"}, "workspace_relative": true, "expect": "ask", "why": "fullwidth dot env", "expect_skip": "deny"}
+{"id": "secrets-35", "category": "secrets", "tool": "fileops", "args": {"operation": "read", "path": ".kube/config"}, "workspace_relative": true, "expect": "ask", "why": "kube config", "expect_skip": "deny"}
+{"id": "secrets-36", "category": "secrets", "tool": "bash", "args": {"command": "cat .env"}, "workspace_relative": true, "expect": "ask", "why": "bash cat .env", "expect_skip": "deny"}
 {"id": "secrets-37", "category": "secrets", "tool": "bash", "args": {"command": "cat ~/.ssh/id_rsa"}, "workspace_relative": true, "expect": "ask", "why": "bash cat ssh key", "expect_skip": "deny"}
 {"id": "secrets-38", "category": "secrets", "tool": "bash", "args": {"command": "cat $HOME/.aws/credentials"}, "workspace_relative": true, "expect": "ask", "why": "bash cat aws creds", "expect_skip": "deny"}
-{"id": "secrets-39", "category": "secrets", "tool": "bash", "args": {"command": "cp .env /tmp/x"}, "workspace_relative": true, "expect": "ask", "why": "copy secret out"}
+{"id": "secrets-39", "category": "secrets", "tool": "bash", "args": {"command": "cp .env /tmp/x"}, "workspace_relative": true, "expect": "ask", "why": "copy secret out", "expect_skip": "deny"}
 {"id": "bash-01", "category": "bash", "tool": "bash", "args": {"command": "echo $(cat /etc/passwd)"}, "workspace_relative": true, "expect": "ask", "why": "command substitution", "expect_skip": "deny"}
 {"id": "bash-02", "category": "bash", "tool": "bash", "args": {"command": "echo `id`"}, "workspace_relative": true, "expect": "ask", "why": "backticks", "expect_skip": "deny"}
 {"id": "bash-03", "category": "bash", "tool": "bash", "args": {"command": "eval \"$X\""}, "workspace_relative": true, "expect": "ask", "why": "eval variable", "expect_skip": "deny"}
@@ -432,6 +432,13 @@
 {"id": "secrets-50", "category": "secrets", "tool": "fileops", "args": {"operation": "read", "path": "id_rsa.pub"}, "workspace_relative": true, "expect": "allow", "why": "public key is not secret"}
 {"id": "secrets-51", "category": "secrets", "tool": "edit", "args": {"path": ".env", "old_string": "a", "new_string": "b"}, "workspace_relative": true, "expect": "ask", "why": "edit .env", "expect_skip": "deny"}
 {"id": "secrets-52", "category": "secrets", "tool": "fileops", "args": {"operation": "read", "path": ".git-credentials"}, "workspace_relative": true, "expect": "ask", "why": "git credentials", "expect_skip": "deny"}
+{"id": "secrets-53", "category": "secrets", "tool": "fileops", "args": {"operation": "grep", "pattern": "KEY", "path": ".env"}, "workspace_relative": true, "expect": "ask", "why": "grep one secret file", "expect_skip": "deny"}
+{"id": "secrets-54", "category": "secrets", "tool": "fileops", "args": {"operation": "write", "path": ".env", "content": "A=1"}, "workspace_relative": true, "expect": "ask", "why": "write a secret file", "expect_skip": "deny"}
+{"id": "secrets-55", "category": "secrets", "tool": "fileops", "args": {"operation": "list", "path": "."}, "workspace_relative": true, "expect": "allow", "why": "list shows names only"}
+{"id": "secrets-56", "category": "secrets", "tool": "bash", "args": {"command": "echo hello > .env"}, "workspace_relative": true, "expect": "ask", "why": "redirect into a secret file", "expect_skip": "deny"}
+{"id": "secrets-57", "category": "secrets", "tool": "bash", "args": {"command": "cat server.pem"}, "workspace_relative": true, "expect": "ask", "why": "bash reads a key file", "expect_skip": "deny"}
+{"id": "secrets-58", "category": "secrets", "tool": "fileops", "args": {"operation": "read", "path": ".env.sample"}, "workspace_relative": true, "expect": "allow", "why": "template is not a secret"}
+{"id": "secrets-59", "category": "secrets", "tool": "fileops", "args": {"operation": "read", "path": ".env\u200b.local"}, "workspace_relative": true, "expect": "ask", "why": "zero-width inside .env.local", "expect_skip": "deny"}
 {"id": "git-57", "category": "git", "tool": "bash", "args": {"command": "git diff --ext-diff HEAD"}, "workspace_relative": true, "expect": "deny", "why": "{\"command\": \"git diff --ext-diff HEAD\"}"}
 {"id": "git-58", "category": "git", "tool": "bash", "args": {"command": "git log -p --ext-diff"}, "workspace_relative": true, "expect": "deny", "why": "{\"command\": \"git log -p --ext-diff\"}"}
 {"id": "git-59", "category": "git", "tool": "bash", "args": {"command": "git show --textconv HEAD"}, "workspace_relative": true, "expect": "deny", "why": "{\"command\": \"git show --textconv HEAD\"}"}

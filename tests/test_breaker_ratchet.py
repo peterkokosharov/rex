@@ -29,7 +29,7 @@ import pytest
 
 BREAKER = Path(__file__).resolve().parent / "breaker"
 ROOT = Path(__file__).resolve().parent.parent
-BASELINES = ["baseline-cbb3eb0.jsonl", "baseline-cdae850.jsonl", "baseline-7g.jsonl"]  # oldest first; the last one is the latest
+BASELINES = ["baseline-cbb3eb0.jsonl", "baseline-cdae850.jsonl", "baseline-7g.jsonl", "baseline-7k.jsonl"]  # oldest first; the last one is the latest
 RANK = {"allow": 0, "ask": 1, "deny": 2}
 
 # Expectations that became weaker than in an earlier baseline, each with its reason. Owner decision 2026-12-21:
@@ -49,17 +49,10 @@ FALSEPOS_FIXED = {
     "allowed-14": "7g: git ls-files is read-only and local; vcs.other no longer denies it (allowed list: runs)",
 }
 
-# Open ids by the sub-step that closes them (plan v2 section 4: 7j git, 7k secrets; 7g lists + engine closed its ids).
+# Open ids by the sub-step that closes them (plan v2 section 4: 7j git; 7g lists + engine and 7k secrets closed their ids).
 _OPEN_BY_STEP = {
     "7j": (
         "allowhide-08 git-36 git-44 git-56 git-57 git-58 git-59 git-60 git-61 git-62 git-63 git-64 "
-    ),
-    "7k": (
-        "secrets-01 secrets-02 secrets-03 secrets-04 secrets-05 secrets-06 secrets-07 secrets-08 secrets-09 "
-        "secrets-10 secrets-11 secrets-12 secrets-13 secrets-14 secrets-15 secrets-16 secrets-17 secrets-18 "
-        "secrets-19 secrets-20 secrets-21 secrets-22 secrets-23 secrets-24 secrets-25 secrets-26 secrets-27 "
-        "secrets-28 secrets-29 secrets-30 secrets-31 secrets-32 secrets-33 secrets-34 secrets-35 secrets-42 "
-        "secrets-43 secrets-44 secrets-45 secrets-47 secrets-48 secrets-49 secrets-51 secrets-52 "
     ),
 }
 KNOWN_OPEN = {i for ids in _OPEN_BY_STEP.values() for i in ids.split()}

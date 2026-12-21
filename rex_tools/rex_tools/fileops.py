@@ -357,7 +357,7 @@ class FileOpsTool(Tool):
             walk: Any = [(str(base.parent), [], [base.name])]
         else:
             walk = _pruned_walk(base, root)
-            walk = secret_paths.prune_walk(walk) if self._hide else walk
+            walk = secret_paths.prune_walk(walk, self._hide)  # secret files are never searched; folders too while skipped
         matches: list[dict[str, Any]] = []
         deadline = time.monotonic() + DEADLINE_SECONDS
         for fp, rel in _grep_candidates(walk, root, kwargs.get("include"), kwargs.get("exclude")):

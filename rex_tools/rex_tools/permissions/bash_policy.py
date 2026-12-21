@@ -25,9 +25,6 @@ _IFS = re.compile(r"\$\{ifs[^}]{0,8}\}|\$ifs\b")
 _PERCENT = re.compile(r"%\w+%")
 _DRIVE = re.compile(r"[A-Za-z]:")
 _SWITCH = re.compile(r"/\w[^/\\]*$")  # a cmd.exe switch (/s, /c:x), not a path
-# Secret-looking file names: an allowed head that names one asks (the full secret-file rules come in step 7k).
-_SECRET = re.compile(r"(?:^|[/\\=])(?:\.env(?:[.:]|$)|id_(?:rsa|dsa|ecdsa|ed25519)|\.netrc|\.pgpass|credentials$|"
-                     r"[^/\\]*\.(?:pem|key|pfx|p12)$)", re.I)
 _GREPS = ("grep", "egrep", "fgrep")
 _SOFT_OPAQUE = ("variable command word",)  # PowerShell: `$x` at the start of a statement is an expression, not a call
 
@@ -61,7 +58,7 @@ def _arg_problem(arg: str, family: str, root: Path) -> str | None:
     """Why an argument of an allowed head still needs a question, or None."""
     if "$" in arg or "`" in arg or (family == "cmd" and _PERCENT.search(arg)):
         return "holds a value only known at run time"
-    if _SECRET.search(arg) or names_secret(arg):
+    if names_secret(arg):
         return "names a file that may hold secrets"
     value = arg.partition("=")[2] if arg.startswith("-") and "=" in arg else arg
     if family == "cmd" and _SWITCH.match(value):
