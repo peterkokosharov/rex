@@ -563,6 +563,10 @@ src = "rex_tools/rex_tools/permissions/secret_paths.py"
 dest = "rex_tools/permissions/secret_paths.py"
 
 [[payload.file]]
+src = "rex_tools/rex_tools/permissions/shell_globs.py"
+dest = "rex_tools/permissions/shell_globs.py"
+
+[[payload.file]]
 src = "rex_tools/rex_tools/permissions/skip.py"
 dest = "rex_tools/permissions/skip.py"
 

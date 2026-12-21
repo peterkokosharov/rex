@@ -8,12 +8,14 @@ Licensed under MIT License
 
 ## 0.5.0 (not released yet: waits for the Opus audit)
 
-**Security (steps 7a-7r).**
+**Security (steps 7a-7s).**
 - Bash commands are judged by two lists kept as plain text files (`rex_tools/permissions/data`): allowed and denied
   commands, in four levels (allowed, ask, sticky ask, hard deny). Unknown commands ask, also under skip mode.
   Power, logout, lock and session commands are always denied.
 - Your own override files (user and project) can change the lists; an "always" answer is stored and kept; `sudo` is an opt-in.
 - Secret files (keys, tokens, `.env` ...) ask in normal mode and are denied under skip.
+- 7s: an unquoted `**`, a glob with a `(...)` qualifier, `=cmd` and a `^` glob ask on every shell; zsh, ksh, fish, csh or an
+  unknown shell (the kind comes from the real shell path) asks on every unquoted glob; a drive-relative `C:x` path asks.
 - rex refuses to run as root or Administrator; there is no flag or override.
 - Bash output is capped; terminal escape sequences are removed from output, and a command that sends them asks.
 - git tool fixes: file paths stay inside the workspace (also backslash paths on POSIX), git options that run programs are

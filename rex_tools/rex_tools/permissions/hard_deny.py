@@ -52,4 +52,15 @@ def shell_kind(config: Any) -> str | None:
         return "sh"
     choice = shell_choice(config)
     shell = config_shell(config) if choice == "auto" else None
-    return (shell.kind if shell else None) if choice == "auto" else choice
+    return (shell.kind if shell else None) if choice == "auto" else _recorded_kind(config, choice)
+
+
+def _recorded_kind(config: Any, choice: str) -> str:
+    """``bash`` is only trusted when the recorded ``tools.shell_path`` is a bash / sh / dash; zsh, ksh, fish, csh give
+    their own kind and an unknown name counts as ``ksh``, so that the glob rules turn conservative (step 7s)."""
+    from ..bash import _FAMILY, shell_family
+    path = str(config.get("tools.shell_path") or "")
+    if choice != "bash" or not path:
+        return choice
+    name = os.path.basename(path.replace(chr(92), "/")).lower().removesuffix(".exe").rstrip("-0123456789.")
+    return shell_family(path) if name in _FAMILY else "ksh"

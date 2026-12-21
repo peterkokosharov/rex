@@ -222,7 +222,9 @@ def test_counter_and_classifier():
 # ceiling ~9200.
 # Security step 7r (Opus re-review of 7q): rex_tools 9131 -> 9148 (+17: bracket / ~ / cd .. checks, redirect reads after cd,
 # the "<>" redirect). Owner allows security growth up to ~9300.
-PACKAGE_BUDGET = {"rexlib": 5808, "rex_mcp": 649, "rex_acp": 919, "rex_tools": 9148, "rex_rt": 8412,
+# Security step 7s (Opus re-review of 7r): rex_tools 9148 -> 9212 (+64) (shell_globs.py, shell kind from the real shell path,
+# drive-relative paths).
+PACKAGE_BUDGET = {"rexlib": 5808, "rex_mcp": 649, "rex_acp": 919, "rex_tools": 9212, "rex_rt": 8412,
                   "rex_extras": 1403, "rex_appkit": 861, "rex_cli": 3135, "rex_tui": 757, "rex_web": 1552,
                   "rex_gui": 0}
 

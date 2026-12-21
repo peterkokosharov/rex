@@ -64,7 +64,8 @@ def make_workspace() -> Path:
     # 7r: odd brackets, rg whitelists, a link that leads to .git from inside a folder (a junction on Windows)
     for folder in ("a", "keys", "rgws/.git", "lnk"):
         (ws / folder).mkdir(parents=True)
-    for name in ("a/id_rsa", "keys/id_rsa", "rgws/.env", "rgws/f.py", "rgws/.git/config"):
+    (ws / "a" / "b").mkdir()  # 7s: a/**/x under zsh reaches a/b/id_rsa
+    for name in ("a/b/id_rsa", "a/id_rsa", "keys/id_rsa", "rgws/.env", "rgws/f.py", "rgws/.git/config"):
         (ws / name).write_text("x\n", encoding="utf-8")
     (ws / "rgws" / ".ignore").write_text("!.env\n!.git\n", encoding="utf-8")
     make_dir_link(ws / "lnk" / "jd", ws / ".git")

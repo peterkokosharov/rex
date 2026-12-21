@@ -224,6 +224,8 @@ otherwise, and on any error, it asks.
   pathspec with `:` magic asks. `git ls-files '*.py'` is fine.
   7r: a bracket with `^` or a class (`[^x]`, `[[:alpha:]]`, `[[=i=]]`) asks, because bash and rex's matcher read it
   differently; a plain `[ab]` is fine. A glob in an input redirection (`cat < a/*`) is checked the same way.
+  7s: an unquoted `**`, a glob with a `(...)` qualifier, `=cmd` or a `^` glob asks on every shell, and so does `C:x`; with zsh
+  or another shell that is not bash/sh/dash (the real shell path counts), globs are checked conservatively: every unquoted glob asks.
 - a recursive read walks the folder it names: `grep -r` / `-R`, `grep -d` with anything but `read` or `skip` (also
   abbreviated: `--dir=rec`), `rg` over a folder or with no path (hidden files count too, because an ignore file can
   whitelist them with `!` lines), `diff` over folders. `grep -rn x src` and `rg TODO src` run when `src` is clean and

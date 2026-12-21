@@ -23,6 +23,7 @@ from .cmd_lists import Lists
 from .cmd_norm import Invocation, Normalised, normalise
 from .hard_deny import deny_message, dialects
 from .secret_paths import glob_secret, names_secret
+from .shell_globs import glob_problem
 
 SAFE_WRITES = frozenset(("/dev/null", "nul", "$null", "&1", "&2"))
 _CHEAP = re.compile(r"[\'\"\\^`]")
@@ -30,6 +31,7 @@ _IFS = re.compile(r"\$\{ifs[^}]{0,8}\}|\$ifs\b")
 _GLOB_CHARS = re.compile(r"[*?\[]")
 _PERCENT = re.compile(r"%\w+%")
 _DRIVE = re.compile(r"[A-Za-z]:")
+_DRIVE_REL = re.compile(r"[A-Za-z]:(?![\\/])")  # C:x, relative to the current folder of drive C
 _SWITCH = re.compile(r"/\w[^/\\]*$")  # a cmd.exe switch (/s, /c:x), not a path
 # A terminal escape in the arguments of an allowed command (printf / echo): ESC written as \e \E \033 \x1b \u001b
 # \U0000001b \c[ or a raw 0x1b byte, or an OSC 52 clipboard write. It can clear or hijack the user's terminal.
@@ -99,6 +101,8 @@ def _arg_problem(arg: str, family: str, root: Path, cwd: Path | None = None) -> 
         return "names a file that may hold secrets"
     if family == "cmd" and _SWITCH.match(value):
         return None
+    if _DRIVE_REL.match(value):
+        return "is a drive-relative path (C:x) that rex cannot follow"
     pathlike = "/" in value or "\\" in value or value.startswith(("~", "..")) or _DRIVE.match(value)
     if pathlike or _exists(value, cwd):
         if _outside(value, root, cwd):
@@ -165,6 +169,14 @@ def _unlisted(calls: list[Invocation], lists: Lists) -> list[Invocation]:
     return [c for c in calls if not lists.allows(c)]
 
 
+def _text_problem(command: str, shell: str | None) -> str | None:
+    """Why the raw text asks: a terminal escape sequence, or an unquoted glob form rex cannot follow (step 7s)."""
+    if _ESCAPE.search(command):
+        return "holds a terminal escape sequence (it could rewrite the screen or clipboard)"
+    glob = glob_problem(command, shell)
+    return f"{glob}; it asks" if glob else None
+
+
 def bash_verdict(command: str, shell: str | None, lists: Lists, workspace: str) -> BashVerdict:
     """The verdict of the lists for a bash command (levels 1-4 plus the opaque rule). Errors propagate (fail closed)."""
     norm = normalise(command, dialects(shell), lists.known)
@@ -178,8 +190,9 @@ def bash_verdict(command: str, shell: str | None, lists: Lists, workspace: str) 
         soft = shell == "powershell" and all(r in _SOFT_OPAQUE for r in norm.opaque)  # asks, but skip does not deny it
         why = norm.opaque[0] if norm.opaque else "command word built at run time"
         return BashVerdict("ask", f"cannot be checked ({why}); rewrite it as plain commands", opaque=not soft)
-    if _ESCAPE.search(command):
-        return BashVerdict("ask", "holds a terminal escape sequence (it could rewrite the screen or clipboard)")
+    text = _text_problem(command, shell)
+    if text:
+        return BashVerdict("ask", text)
     word = lists.sweep.search(cheap_unquote(command)) if lists.sweep else None
     if word:
         return BashVerdict("ask", f"mentions the denied command '{word.group(1)}' (bash-deny.txt)")
