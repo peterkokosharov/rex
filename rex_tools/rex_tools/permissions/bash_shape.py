@@ -11,7 +11,7 @@ short name, or too many.
 * An unquoted glob (``cat *.py``) is expanded here like the shell does (dotfiles included); a brace group
   (``cat {a,b}``) always asks. A quoted glob is the command's own pattern (``grep 'a*b' f``). ``ls`` ``echo`` and the
   like print names only and are exempt. Git expands a pathspec glob itself: the worktree is matched, a ``:`` magic asks.
-* A recursive read walks its targets: ``rg`` (a folder or none; hidden files are skipped by rg itself unless ``-g``),
+* A recursive read walks its targets: ``rg`` (a folder or none; hidden files too: an ignore file can whitelist them with ``!`` lines),
   ``grep -r`` / ``-R`` / ``-d`` with anything but ``read`` / ``skip`` (also abbreviated), ``diff`` over folders.
   ``git diff --no-index`` and ``git diff A B`` outside a repository still ask.
 * ``cd`` is allowed with exactly one literal path inside the workspace that is no secret folder; the working folder
@@ -104,12 +104,6 @@ def _rg_paths(args: tuple[str, ...]) -> list[str]:
     return paths if patterned else paths[1:]
 
 
-def _rg_hidden(args: tuple[str, ...]) -> bool:
-    """rg skips hidden files unless a glob option may whitelist them (``--hidden`` / ``-u`` are not on the allowed list)."""
-    return any(a.startswith(("--glob", "--iglob")) or (a.startswith("-") and not a.startswith("--") and "g" in a[1:])
-               for a in args)
-
-
 def _grep_long(name: str, value: str | None, nxt: str) -> tuple[bool, bool, bool]:
     """(recursive, names the pattern, takes the next argument) of a long grep option, abbreviations included."""
     if len(name) < 3:
@@ -159,7 +153,7 @@ def _targets(call: Invocation) -> tuple[list[str], bool] | None:
         words, recursive, patterned = _grep_scan(call.args)
         return (words + ([] if len(words) > (0 if patterned else 1) else ["."]), True) if recursive else None
     if head == "rg" and not any(a in _RG_QUIET for a in call.args):
-        return _rg_paths(call.args) or ["."], _rg_hidden(call.args)
+        return _rg_paths(call.args) or ["."], True  # an ignore file may whitelist hidden files with ! lines
     if head == "diff":
         values = [a.partition("=")[2] for a in call.args if a.startswith("--") and "=" in a]
         return [a for a in call.args if a == "" or not a.startswith("-")] + values, True
@@ -222,8 +216,8 @@ def cd_target(call: Invocation, root: Path, cwd: Path,
     secret folder (links resolved); else ``(why it asks, None)``."""
     arg = call.args[0] if len(call.args) == 1 else ""
     if not arg or arg.startswith(("-", "~")) or any(c in arg for c in "$`%") or _magic(call) or outside(arg, root, cwd) \
-            or SHORT_NAME.search(arg):
-        return "'cd' must have exactly one literal path inside the workspace (later paths count from there)", None
+            or SHORT_NAME.search(arg) or ".." in re.split(r"[\\/]+", arg):
+        return "'cd' must have exactly one literal path inside the workspace, no '..' (later paths count from there)", None
     new = Path(os.path.realpath(cwd / arg))
     why = name_problem(new.relative_to(root).as_posix()) if new.is_relative_to(root) else "it leaves the workspace"
     return (f"'cd' into a folder that is not harmless ({why})", None) if why else (None, new)

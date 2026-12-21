@@ -22,6 +22,7 @@ from .secret_paths import SECRET_DIRS, fold, secret_file
 
 CAP_ENTRIES = 20_000
 CAP_SECONDS = 2.0
+ODD_BRACKET = re.compile(r"\[.*(?:\^|\[[:=.])")  # [^x], [[:alpha:]], [[=i=]]: bash and Python read them differently
 SHORT_NAME = re.compile(r"~\d")  # a Windows 8.3 short name: ENV~1, GIT~1, ID_ED2~1 (checked on every OS)
 _FOLDERS = frozenset((*SECRET_DIRS, ".git"))
 
@@ -103,15 +104,20 @@ class Reach:
         why = name_problem(entry.name)
         if why:
             raise Ask(why)
-        if is_link:
-            self.rel(entry.path)  # a link leaving the workspace asks
+        if is_link:  # a link leaving the workspace asks, and so does one that leads to a secret
+            why = name_problem(self.rel(entry.path))
+            if why:
+                raise Ask(why)
         if is_dir:
             stack.append(entry.path)
 
     def expand(self, pattern: str, cwd: Path, walk: bool, hidden: bool = True) -> None:
         """A glob as the shell would expand it (dotfiles included) from ``cwd``: every match is vetted."""
+        if ODD_BRACKET.search(pattern):
+            raise Ask("a bracket with ^ or a [:class:] cannot be matched like bash does")
         try:
             for hit in glob.iglob(pattern, root_dir=str(cwd), include_hidden=True):
+                self.tick()
                 path = os.path.join(cwd, hit)
                 if walk or not os.path.isdir(path):  # a folder given to cat / head and the like is only an error
                     self.vet(path, walk, hidden)
@@ -140,8 +146,8 @@ class Reach:
 
     def pathspec(self, pattern: str, cwd: Path) -> None:
         """A git pathspec glob (git expands it itself; ``*`` crosses ``/``): the entries it matches are vetted."""
-        if ":" in pattern:
-            raise Ask("a pathspec with magic cannot be checked")
+        if ":" in pattern or ODD_BRACKET.search(pattern):
+            raise Ask("a pathspec with magic, a ^ bracket or a [:class:] cannot be checked")
         want = pattern.replace("\\", "/").removeprefix("./")
         for rel, path in self.worktree(cwd):
             if fnmatch.fnmatchcase(rel, want):

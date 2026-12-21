@@ -17,7 +17,7 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from .bash_disk import SHORT_NAME, Reach
+from .bash_disk import SHORT_NAME, Ask, Reach
 from .bash_shape import MAX_CWDS, cd_target, shape_problem
 from .cmd_lists import Lists
 from .cmd_norm import Invocation, Normalised, normalise
@@ -27,6 +27,7 @@ from .secret_paths import glob_secret, names_secret
 SAFE_WRITES = frozenset(("/dev/null", "nul", "$null", "&1", "&2"))
 _CHEAP = re.compile(r"[\'\"\\^`]")
 _IFS = re.compile(r"\$\{ifs[^}]{0,8}\}|\$ifs\b")
+_GLOB_CHARS = re.compile(r"[*?\[]")
 _PERCENT = re.compile(r"%\w+%")
 _DRIVE = re.compile(r"[A-Za-z]:")
 _SWITCH = re.compile(r"/\w[^/\\]*$")  # a cmd.exe switch (/s, /c:x), not a path
@@ -92,6 +93,8 @@ def _arg_problem(arg: str, family: str, root: Path, cwd: Path | None = None) -> 
     if "$" in arg or "`" in arg or (family == "cmd" and _PERCENT.search(arg)):
         return "holds a value only known at run time"
     value = arg.partition("=")[2] if arg.startswith("-") and "=" in arg else arg
+    if value.startswith("~") and value != "~" and not value.startswith("~/"):
+        return "has a ~ form (~+ ~- ~user ~1) that rex cannot follow"
     if _secret_in(arg, root, cwd) or glob_secret(value, family == "posix"):
         return "names a file that may hold secrets"
     if family == "cmd" and _SWITCH.match(value):
@@ -123,17 +126,31 @@ def _call_problem(call: Invocation, root: Path, cwds: list[Path], reach: Reach) 
     return "the command changes folders too often to be followed" if len(cwds) > MAX_CWDS else None
 
 
-def _redirect_problem(path: str, root: Path) -> str | None:
-    return _arg_problem(path, "posix", root) or ("looks like a Windows short name" if SHORT_NAME.search(path) else None)
+def _redirect_problem(path: str, root: Path, cwd: Path, reach: Reach) -> str | None:
+    """Why reading ``path`` by ``<`` / ``<>`` asks, from the working folder ``cwd`` (a glob is expanded there)."""
+    why = _arg_problem(path, "posix", root, cwd)
+    if why or not _GLOB_CHARS.search(path):
+        return why or ("looks like a Windows short name" if SHORT_NAME.search(path) else None)
+    try:
+        reach.expand(path, cwd, False)
+    except Ask as exc:
+        return str(exc)
+    return None
+
+
+def _read_problem(norm: Normalised, root: Path, cwds: list[Path], reach: Reach) -> str | None:
+    for read in (r for r in norm.reads if r.casefold() not in SAFE_WRITES):
+        for cwd in cwds:
+            why = _redirect_problem(read, root, cwd, reach)
+            if why:
+                return f"reads the file {read[:40]!r} by redirection ({why})"
+    return None
 
 
 def _side_effects(norm: Normalised, root: Path) -> str | None:
     bad = next((w for w in norm.writes if w.casefold() not in SAFE_WRITES), None)
     if bad:
         return f"writes the file {bad[:40]!r}"
-    bad = next((r for r in norm.reads if r.casefold() not in SAFE_WRITES and _redirect_problem(r, root)), None)
-    if bad:
-        return f"reads the file {bad[:40]!r} by redirection ({_redirect_problem(bad, root)})"
     if norm.assigns:
         return "sets an environment variable for a command"
     cwds, reach = [root], Reach(root)
@@ -141,7 +158,7 @@ def _side_effects(norm: Normalised, root: Path) -> str | None:
         why = _call_problem(call, root, cwds, reach)
         if why:
             return why
-    return None
+    return _read_problem(norm, root, cwds, reach)
 
 
 def _unlisted(calls: list[Invocation], lists: Lists) -> list[Invocation]:

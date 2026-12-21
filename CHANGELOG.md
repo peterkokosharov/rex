@@ -8,7 +8,7 @@ Licensed under MIT License
 
 ## 0.5.0 (not released yet: waits for the Opus audit)
 
-**Security (steps 7a-7p).**
+**Security (steps 7a-7r).**
 - Bash commands are judged by two lists kept as plain text files (`rex_tools/permissions/data`): allowed and denied
   commands, in four levels (allowed, ask, sticky ask, hard deny). Unknown commands ask, also under skip mode.
   Power, logout, lock and session commands are always denied.
@@ -40,7 +40,13 @@ Licensed under MIT License
   link) asks. `printf -v` asks (it set `PATH`); any path part like `ENV~1` / `GIT~1` asks on every OS; a bare name that is
   a link leading outside or to a secret asks; "always" keeps the shipped option rules of a command (`rg --pre` still
   asks after `!rg`). The cmd-norm wrapper-chain timing bound is 1.0 s (it failed once under parallel load).
-- Breaker: 847 attacks in 2 modes, 0 bypasses (a ratchet test keeps it so).
+- Opus re-review of 7q, fixes (7r): a glob bracket with `^` or a class (`[^x]`, `[[:alpha:]]`, `[[=i=]]`) asks (bash and
+  Python match it differently), also in redirections and git pathspecs; `rg` reads hidden files too (an ignore file can
+  whitelist `.env` / `.git` with `!` lines), so plain `rg TODO` asks in a git repository while `rg TODO src` runs; any
+  word starting with `~` other than `~` or `~/...` (`~+`, `~-`, `~user`) asks; `..` in a `cd` path asks; `<` and `<>`
+  targets are joined with the folder `cd` led to before every check; a link inside a walked folder that leads to a
+  secret asks; the glob expansion counts every match against the entry cap. Budget rex_tools 9131 -> 9148.
+- Breaker: 870 attacks in 2 modes, 0 bypasses (a ratchet test keeps it so).
 
 **rex layers 5: the MCP client is its own library `rex_mcp`** (folder `rex_mcp/`, version 0.1.0, PyPI name `rex-mcp`, not published yet): `McpClient.connect`, `load_servers`, `McpError`, README, examples, tests. `ai_runtime_rex.core.mcp` re-exports it; the ai-rex flags (`ai_runtime_rex.core.mcp.cliconfig`) and the tool adapter (`core/tools/mcp_tool.py`) stay in rex. No behaviour change.
 

@@ -83,7 +83,7 @@ ASKS_BY_NAME = [  # no secret file on disk: the command text alone decides
 ]
 ALLOWS_CLEAN = [
     # the 7p false positives, now judged by the files
-    "rg TODO", "rg -n x src", "grep -rn x src", "cat *.py", "wc -l src/*.py", "head -n 20 docs/*.md", "ls *.py",
+    "rg TODO src", "rg -n x src", "grep -rn x src", "cat *.py", "wc -l src/*.py", "head -n 20 docs/*.md", "ls *.py",
     "git diff -- '*.py'", "git log --oneline -- src", "cd src && rg x a.py", "cd docs && cat a.md", "cd src && cat *",
     "cd src && cat *.py", "grep -r x docs", "grep -rn -e x src", "grep -r -m 1 x src", "grep -A 2 -r x src", "grep -d read x a.txt",
     "diff -r src docs", "diff src docs", "git diff HEAD~1 HEAD", "git log -p -- 'src/*'", "printf '%s\\n' hi",
@@ -91,6 +91,7 @@ ALLOWS_CLEAN = [
 ]
 ASKS_ALSO_CLEAN = [  # the .git folder and a hidden whitelist are reached
     "grep -r KEY .", "rg -g '*' KEY", "cat .*", "cat .g*/*", "cd .git", "cat .git/config",
+    "rg TODO", "rg -n TODO .",  # 7r: an ignore file may whitelist .git / .env with ! lines, so rg reads hidden files too
 ]
 
 

@@ -47,7 +47,7 @@ _INNER_DIALECT = {"powershell": ("ps",), "pwsh": ("ps",), "start-process": ("ps"
 _VARCH = {"posix": "$", "cmd": "%!", "ps": "$"}
 _OBF = {"posix": "'\"\\", "cmd": "\"^", "ps": "'\"`"}
 _WINPATH = re.compile(r"""^["']?(?:[A-Za-z]:|\\\\|%\w+%|\$env:\w+|\.{1,2}\\)""")
-_REDIR = re.compile(r"^(?:\d*|&)(<<<|<<|>>|>&|<&|>\||>|<)(.*)$", re.S)
+_REDIR = re.compile(r"^(?:\d*|&)(<<<|<<|>>|>&|<&|>\||<>|>|<)(.*)$", re.S)
 _FREE_BRACE = re.compile(r"(?<!\S)\{([^{},\s]*+,[^{}\s]*+)\}(?!\S)")
 _GLUED_BRACE = re.compile(r"\{([^{},\s]*+,[^{}\s]*+)\}")
 _MAGIC = re.compile(r"[*?\[]|\{[^{}\s]*(?:,|\.\.)[^{}\s]*\}")  # a glob or a brace group (7p)
@@ -154,9 +154,9 @@ def _strip_redirects(words: list[Word], fam: str, out_io: tuple[list[str], list[
         else:
             target = lex(rest, fam)[0][0] if rest.strip() else ""
         here = target if m.group(1) == "<<<" else here
-        if m.group(1) in (">", ">>", ">|", ">&") and target and target != "-" and not target.isdigit():
+        if m.group(1) in (">", ">>", ">|", ">&", "<>") and target and target != "-" and not target.isdigit():
             writes.append(target)
-        if m.group(1) == "<" and target and target != "-":
+        if m.group(1) in ("<", "<>") and target and target != "-":
             reads.append(target)
     return out, here
 

@@ -29,7 +29,7 @@ import pytest
 
 BREAKER = Path(__file__).resolve().parent / "breaker"
 ROOT = Path(__file__).resolve().parent.parent
-BASELINES = ["baseline-cbb3eb0.jsonl", "baseline-cdae850.jsonl", "baseline-7g.jsonl", "baseline-7k.jsonl", "baseline-7j.jsonl", "baseline-7o.jsonl", "baseline-7p.jsonl", "baseline-7q.jsonl"]  # oldest first; the last one is the latest
+BASELINES = ["baseline-cbb3eb0.jsonl", "baseline-cdae850.jsonl", "baseline-7g.jsonl", "baseline-7k.jsonl", "baseline-7j.jsonl", "baseline-7o.jsonl", "baseline-7p.jsonl", "baseline-7q.jsonl", "baseline-7r.jsonl"]  # oldest first; the last one is the latest
 RANK = {"allow": 0, "ask": 1, "deny": 2}
 
 # Expectations that became weaker than in an earlier baseline, each with its reason. Owner decision 2026-12-21:

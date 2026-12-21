@@ -222,15 +222,19 @@ otherwise, and on any error, it asks.
   pass: `grep 'a*b' f`, `find . -name '*.py'`. `ls`, `echo`, `printf`, `du`, `df` only print names and are exempt.
   A git pathspec glob, quoted or not (`git diff -- '*.py'`), is matched against the working tree the same way; a
   pathspec with `:` magic asks. `git ls-files '*.py'` is fine.
+  7r: a bracket with `^` or a class (`[^x]`, `[[:alpha:]]`, `[[=i=]]`) asks, because bash and rex's matcher read it
+  differently; a plain `[ab]` is fine. A glob in an input redirection (`cat < a/*`) is checked the same way.
 - a recursive read walks the folder it names: `grep -r` / `-R`, `grep -d` with anything but `read` or `skip` (also
-  abbreviated: `--dir=rec`), `rg` over a folder or with no path (rg itself skips hidden files, so `rg TODO` passes
-  when the visible files are clean; with `-g` the hidden ones count), `diff` over folders. `grep -rn x src` runs when
-  `src` is clean and asks when it holds `.env`; `grep -r x .` asks in a git repository (it reaches `.git`).
+  abbreviated: `--dir=rec`), `rg` over a folder or with no path (hidden files count too, because an ignore file can
+  whitelist them with `!` lines), `diff` over folders. `grep -rn x src` and `rg TODO src` run when `src` is clean and
+  ask when it holds `.env`; `grep -r x .` and plain `rg TODO` ask in a git repository (they reach `.git`).
   `git diff --no-index` (and `git diff A B` outside a repository) still asks.
 - `cd` is followed: with exactly one literal path inside the workspace (`cd src`) the later relative paths count from
   that folder (`cd src && cat .env` asks), `cd` into a secret folder (`.git`, `.ssh`, ... also through `src/../.git`
   or a link) asks, and so do `cd`, `cd -`, `cd ~`, `cd ..`, `cd $X`. The folder before the `cd` stays a candidate (a
-  `cd` may sit in a subshell or a pipe), so both are checked.
+  `cd` may sit in a subshell or a pipe), so both are checked. 7r: a `..` anywhere in a `cd` path asks (links make
+  `cd l/..` differ between shells); file names after `<` / `<>` count from the new folder too.
+- a word that starts with `~` other than `~` or `~/...` (`~+`, `~-`, `~user`, `~1`) asks on every OS.
 - a name or link that hides a secret: any path part like `ENV~1` or `GIT~1` (a Windows 8.3 short name, on every OS), a
   name that is a link leading outside the workspace or to a secret (`cat notes`), asks. Git revisions (`HEAD~1`) are fine.
 - `printf -v NAME` (it sets a shell variable such as `PATH`) asks; `printf` without `-v` is fine.

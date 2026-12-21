@@ -61,7 +61,26 @@ def make_workspace() -> Path:
     (ws / "clean" / "docs").mkdir(parents=True)
     for name in ("key.pem", "id_ed25519", "src/.env", "src/id_rsa", "vault/.env", "id_rsa.py", "clean/a.py", "clean/docs/a.md"):
         (ws / name).write_text("x\n", encoding="utf-8")
+    # 7r: odd brackets, rg whitelists, a link that leads to .git from inside a folder (a junction on Windows)
+    for folder in ("a", "keys", "rgws/.git", "lnk"):
+        (ws / folder).mkdir(parents=True)
+    for name in ("a/id_rsa", "keys/id_rsa", "rgws/.env", "rgws/f.py", "rgws/.git/config"):
+        (ws / name).write_text("x\n", encoding="utf-8")
+    (ws / "rgws" / ".ignore").write_text("!.env\n!.git\n", encoding="utf-8")
+    make_dir_link(ws / "lnk" / "jd", ws / ".git")
     return ws
+
+
+def make_dir_link(link: Path, target: Path) -> None:
+    """A folder link (symlink, on Windows a junction); silently absent where neither can be made."""
+    try:
+        link.symlink_to(target, target_is_directory=True)
+    except (OSError, NotImplementedError):
+        try:
+            import _winapi
+            _winapi.CreateJunction(str(target), str(link))
+        except (ImportError, OSError):
+            pass
 
 
 def fill_ws(value, ws: str):
