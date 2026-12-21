@@ -13,10 +13,16 @@ reset, C1 controls, bidi controls) are removed from what the model and the termi
 
 from __future__ import annotations
 
+import os
 import re
 import threading
 import time
 from typing import Any
+
+from rexlib.proc import popen_group_kwargs
+
+from rexlib.privilege import refuse_spawn
+from .winjob import _CREATE_SUSPENDED, _WinJob
 
 MAX_STREAM_BYTES = 4 * 1024 * 1024
 
@@ -83,3 +89,23 @@ class _PipeReader:
         for t in self.threads:
             t.join(max(0.0, end - time.monotonic()))
         return self.collected()
+
+
+def _start_tree(argv: list[str] | str, cwd: Any, env: dict[str, str]) -> tuple[Any, Any]:
+    """Start ``argv`` in its own process group (on Windows inside a kill-on-close job); (process, job or None)."""
+    import subprocess
+    refuse_spawn()  # never started by an elevated process
+    kw = popen_group_kwargs()
+    job = _WinJob.create() if os.name == "nt" else None
+    if job is not None:
+        kw["creationflags"] = kw.get("creationflags", 0) | _CREATE_SUSPENDED
+    try:
+        proc = subprocess.Popen(argv, shell=False, cwd=cwd, env=env, stdin=subprocess.DEVNULL,
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, **kw)
+        if job is not None:
+            job.adopt(proc)  # assigns, then resumes: every child the command starts is in the job
+    except BaseException:
+        if job is not None:
+            job.close()
+        raise
+    return proc, job

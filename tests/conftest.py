@@ -32,6 +32,22 @@ if os.environ.get("REX_TOOLS_TEST_INSTALLED") != "1" and _REX_TOOLS_PROJECT not 
     sys.path.insert(0, _REX_TOOLS_PROJECT)
 
 
+# Step 7l: rex never runs as root / Administrator, and GitHub's windows-latest runner IS an elevated Administrator.
+# Test harness only (tests are never shipped; the product has no flag, variable or config for this): in-process
+# tests get ``is_elevated`` patched to False below, python children started by tests get tests/_unelevated on
+# PYTHONPATH (its sitecustomize does the same). A test marked ``real_privilege`` sees the real answer.
+_UNELEVATED = str(Path(__file__).resolve().parent / "_unelevated")
+os.environ["PYTHONPATH"] = os.pathsep.join(p for p in (_UNELEVATED, os.environ.get("PYTHONPATH", "")) if p)
+
+
+@pytest.fixture(autouse=True)
+def _not_elevated(request, monkeypatch):
+    if "real_privilege" in request.keywords:
+        return
+    from rexlib import privilege
+    monkeypatch.setattr(privilege, "is_elevated", lambda: False)
+
+
 @pytest.fixture(autouse=True, scope="session")
 def _kikolib_wheel_cached():
     """The checkout launchers run the system Python, which may lack kikolib: they import the pinned wheel cached

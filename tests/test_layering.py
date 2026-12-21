@@ -47,13 +47,14 @@ CLI_ENGINE = ("ai_runtime_rex.api", "ai_runtime_rex.core", "ai_runtime_rex.runti
               "runtime", "lib_runtime_rex", "rexlib", "kikolib")
 # rexlib.container (where the process lives: hints for the renderer) is stdlib-only, core tier and no engine part;
 # any cli module may import it (``rex sysinfo``, the Sysinfo dialog). Nothing else of rexlib.
-CLI_MAY_IMPORT_LIB = ("rexlib.container",)
+CLI_MAY_IMPORT_LIB = ("rexlib.container", "rexlib.privilege")
 CLI_VIEW_GROUPS = ("views", "dialogs", "managers")
 CLI_VIEW_MAY_IMPORT = (CLI + ".commands", CLI + ".theme", CLI + ".views", CLI + ".dialogs")
 # rex web (design D2): the web server imports the standard library, rex's install paths and the launcher helpers
 # (probe, doctor) and the stdlib-only masking (textmask) only; the engine runs only in the child process (``python -m runtime --jsonl``).
 WEB = "ai_runtime_rex.web"
-WEB_MAY_IMPORT = (WEB, "ai_runtime_rex.cli.paths", "ai_runtime_rex.cli.launch", "rexlib.textmask")
+WEB_MAY_IMPORT = (WEB, "ai_runtime_rex.cli.paths", "ai_runtime_rex.cli.launch", "rexlib.textmask",
+                  "rexlib.privilege")
 TOOLKIT = "py_vision_free"
 PRIVATE_TOOLKIT = "py_" + "tvision"  # the old private toolkit (name kept out of the tree)
 

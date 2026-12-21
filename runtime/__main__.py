@@ -102,6 +102,8 @@ __all__ = [  # the names of the module before the split (tests and older callers
 
 def main() -> int:
     """Entry point; output into a closed pipe (``ai-rex ... | head``) ends quietly with 141 like a POSIX tool."""
+    from rexlib.privilege import refuse_if_elevated
+    refuse_if_elevated()  # rex never runs as root / Administrator
     try:
         return _main()
     except BrokenPipeError:
@@ -130,8 +132,7 @@ def _main() -> int:
     if code is not None:
         return code
     parser = create_parser()
-    bad = unknown_option_error(argv, parser)
-    if bad:
+    if bad := unknown_option_error(argv, parser):
         print(f"ai-rex: {bad}", file=sys.stderr)
         return 2
     args = parser.parse_args(argv)
@@ -152,8 +153,7 @@ def _env_only_mode(argv: list[str]) -> bool:
     bridges and copies an old config folder once when the file config is used."""
     protocol_mode = bool(argv) and (argv[0] == "acp" or any(a in ("--jsonl", "--ui-jsonl", "--acp") for a in argv))
     set_quiet(protocol_mode)  # deprecation notes only in REPL / one-shot mode
-    legacy_flag = _legacy_config_arg(argv)
-    env_only = not (protocol_mode or legacy_flag or any(a == "--env-file" or a.startswith("--env-file=") for a in argv)
+    env_only = not (protocol_mode or _legacy_config_arg(argv) or any(a == "--env-file" or a.startswith("--env-file=") for a in argv)
                     or (argv and argv[0] in ("acp", "skills", "profile")))
     if not env_only and not (argv and argv[0] in ("skills", "profile")):
         from rex_tools.permissions.allow_buffer import install_dir as _install_dir

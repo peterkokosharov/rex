@@ -207,8 +207,12 @@ def test_counter_and_classifier():
 # proc_io.py 87 with the capped _PipeReader and _decode moved out of bash.py, the job limit in winjob.py).
 # Security step 7j (git fixes): rex_tools 8642 -> 8678 (+36: path_escapes in git.py, git_files.py, the option check in
 # vcs_remote.py, the gate call in actions.py). KNOWN_OPEN is empty. 122 left under the owner's ceiling (~8800).
-PACKAGE_BUDGET = {"rexlib": 5761, "rex_mcp": 649, "rex_acp": 919, "rex_tools": 8678, "rex_rt": 8412,
-                  "rex_extras": 1403, "rex_appkit": 861, "rex_cli": 3131, "rex_tui": 757, "rex_web": 1552,
+# Security step 7l (never as root / Administrator): rex_tools 8678 -> 8688 (+10: the spawn guards in proc_io.py and
+# git.py); rexlib 5761 -> 5808 (+47: privilege.py with the Windows token check, in rexlib so the stdlib-only web server
+# can use it too); rex_cli 3131 -> 3135 (+4: the entry call in launch.py and rt/__main__.py, planned in the step-7 plan);
+# rex_acp, ai-rex part unchanged (lines folded). rex_tools stays 112 under the owner's ceiling (~8800).
+PACKAGE_BUDGET = {"rexlib": 5808, "rex_mcp": 649, "rex_acp": 919, "rex_tools": 8688, "rex_rt": 8412,
+                  "rex_extras": 1403, "rex_appkit": 861, "rex_cli": 3135, "rex_tui": 757, "rex_web": 1552,
                   "rex_gui": 0}
 
 

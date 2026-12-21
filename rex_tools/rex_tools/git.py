@@ -19,6 +19,7 @@ from .guard import get_guard_client
 from .guard.copyhooks import sync_before_git
 from rex_tools.host import Config
 from rexlib.proc import safe_which
+from rexlib.privilege import refuse_spawn
 
 
 _PARAMETERS: dict[str, Any] = {
@@ -185,6 +186,10 @@ def _local_git_args(operation: str, kwargs: dict[str, Any]) -> list[str]:
 def _run_local_git(operation: str, args: list[str], cwd: Path) -> dict[str, Any]:
     """Run checked ``args``. Never a git.exe planted in the workspace."""
     import subprocess
+    try:
+        refuse_spawn()  # never started by an elevated process
+    except PermissionError as exc:
+        return {"exit_code": 1, "stdout": "", "stderr": str(exc)}
     git = safe_which("git", exclude=(cwd,))
     if git is None:
         return {"exit_code": 127, "stdout": "", "stderr": "git not found on PATH"}

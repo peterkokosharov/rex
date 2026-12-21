@@ -309,6 +309,9 @@ def create_server(workspace: Path, copy_mode: bool = False) -> JSONRPCServer:
 
 def main() -> int:
     """Entry point for guard container."""
+    if os.name != "nt" and os.geteuid() == 0:  # never root: self-contained, the image copies only this package
+        print("rex guard refuses to run as root.", file=sys.stderr)
+        return 5
     workspace = Path(os.environ.get("GUARD_WORKSPACE", "/workspace")).resolve()
     workspace.mkdir(parents=True, exist_ok=True)
 

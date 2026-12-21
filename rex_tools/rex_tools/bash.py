@@ -23,9 +23,9 @@ from rexlib.tools.base import Tool, ToolSchema
 from .guard import get_guard_client
 from .permissions.hard_deny import refusal as power_refusal
 from rex_tools.host import Config
-from rexlib.proc import kill_tree, popen_group_kwargs, safe_which
-from .proc_io import MAX_STREAM_BYTES, _PipeReader, _decode  # noqa: F401  (moved out, step 7i; names stay here)
-from .winjob import _CREATE_SUSPENDED, _WinJob  # moved out (cleanup step 11); bash._WinJob stays
+from rexlib.proc import kill_tree, safe_which
+from .proc_io import MAX_STREAM_BYTES, _PipeReader, _decode, _start_tree  # noqa: F401  (moved out, step 7i)
+from .winjob import _CREATE_SUSPENDED, _WinJob  # noqa: F401  (moved out, cleanup step 11; bash._WinJob stays)
 
 _BIN_SH = "/bin/sh"
 _PS5_LABEL = "Windows PowerShell 5.1"
@@ -460,25 +460,6 @@ class BashTool(Tool):
             return {"exit_code": code, "stdout": out, "stderr": err, "shell": shell.label}
         except Exception as e:
             return {"exit_code": 1, "stdout": "", "stderr": str(e), "shell": shell.label}
-
-
-def _start_tree(argv: list[str] | str, cwd: Any, env: dict[str, str]) -> tuple[Any, Any]:
-    """Start ``argv`` in its own process group (on Windows inside a kill-on-close job); (process, job or None)."""
-    import subprocess
-    kw = popen_group_kwargs()
-    job = _WinJob.create() if os.name == "nt" else None
-    if job is not None:
-        kw["creationflags"] = kw.get("creationflags", 0) | _CREATE_SUSPENDED
-    try:
-        proc = subprocess.Popen(argv, shell=False, cwd=cwd, env=env, stdin=subprocess.DEVNULL,
-                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, **kw)
-        if job is not None:
-            job.adopt(proc)  # assigns, then resumes: every child the command starts is in the job
-    except BaseException:
-        if job is not None:
-            job.close()
-        raise
-    return proc, job
 
 
 def _kill(proc: Any, job: Any) -> None:

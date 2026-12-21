@@ -72,7 +72,7 @@ rex_tools = ["py.typed", "permissions/data/*.txt"]
 testpaths = ["tests"]
 python_files = ["test_*.py"]
 python_functions = ["test_*"]
-markers = ["live: needs network access to real search engines (deselected by default)"]
+markers = ["live: needs network access to real search engines (deselected by default)", "real_privilege: the test sees the real is_elevated (tests/conftest.py patches it to False otherwise)"]
 addopts = "-m 'not live'"
 
 [tool.ruff]

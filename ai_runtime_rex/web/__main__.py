@@ -125,6 +125,8 @@ def serve(cfg: config.Config, wanted_open: bool, out: TextIO,
 
 
 def main(argv: Optional[list[str]] = None, environ: Optional[Mapping[str, str]] = None) -> int:
+    from rexlib.privilege import refuse_if_elevated
+    refuse_if_elevated()  # rex never runs as root / Administrator
     args = parse_args(argv)
     logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO, format="rex web: %(message)s")
     try:

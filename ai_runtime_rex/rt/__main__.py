@@ -10,10 +10,12 @@ from rexlib import GatewayConfig, cli, detect_container
 
 from ai_runtime_rex.core.cli.jsonl_bridge import force_utf8_stdio
 from rex_tools.permissions.skip import FLAG as SKIP_FLAG
+from rexlib.privilege import refuse_if_elevated
 from ai_runtime_rex.rt.parts import banner, config_path, default_tools, first_base_url, options, rex_gate
 
 
 def main(argv: list[str] | None = None) -> int:
+    refuse_if_elevated()  # rex never runs as root / Administrator
     args = [a for a in (sys.argv[1:] if argv is None else argv) if a]  # an empty argument (rex rt "") is nothing
     if args and args != [SKIP_FLAG]:
         print(f"rex rt: unexpected argument {args[0]!r} (only {SKIP_FLAG} is accepted here)", file=sys.stderr)

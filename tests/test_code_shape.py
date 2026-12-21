@@ -33,10 +33,10 @@ MAX_PARAMS = 7
 # (rule, "path" or "path::Qualified.name") -> current value. Lower or delete entries as the cleanup fixes them.
 ALLOWED: dict[tuple[str, str], int] = {
     ("function-params", "ai_runtime_rex/api.py::Agent.__init__"): 9,
-    ("file-lines", "ai_runtime_rex/core/acp/server.py"): 597,
+    ("file-lines", "ai_runtime_rex/core/acp/server.py"): 595,
     ("function-lines", "ai_runtime_rex/core/llm/models.py::ModelRegistry._register_defaults"): 290,
     ("function-params", "ai_runtime_rex/core/mcp/cliconfig.py::apply"): 8,
-    ("file-lines", "rex_tools/rex_tools/bash.py"): 555,
+    ("file-lines", "rex_tools/rex_tools/bash.py"): 536,
     ("function-params", "rex_tools/rex_tools/bash.py::resolve_shell"): 11,
     ("file-lines", "ai_runtime_rex/extras/orchestrator/orchestrator.py"): 532,
     ("function-params", "ai_runtime_rex/runtime/embed.py::Session.__init__"): 11,

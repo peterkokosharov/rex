@@ -46,6 +46,8 @@ import uuid
 from pathlib import Path
 from typing import Any, IO, Optional
 
+from rexlib.privilege import refuse_if_elevated
+
 from .. import __version__
 from rexlib.proc import drop_skip_env
 
@@ -578,13 +580,9 @@ def main(argv: Optional[list[str]] = None) -> int:
         help="Run tools on the host instead of in the Docker guard (calls that need a permission question are denied)",
     )
     args = parser.parse_args(argv)
-
+    refuse_if_elevated()  # rex never runs as root / Administrator
     from ..config import Config, get_config
-
-    if args.config or args.env_file:
-        config = Config.load(args.config, args.env_file)
-    else:
-        config = get_config()
+    config = Config.load(args.config, args.env_file) if args.config or args.env_file else get_config()
     if args.model:
         config.set("liteLLM.model", args.model)
     config.set("cli.unsafe_local_tools", bool(args.local_tools))

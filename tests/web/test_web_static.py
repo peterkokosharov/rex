@@ -19,7 +19,7 @@ LANGS = ("en", "bg", "de", "fr", "ru", "zh")
 def test_production_code_is_stdlib_only():
     allowed = set(sys.stdlib_module_names) | {"__future__"}
     rex = ("ai_runtime_rex", "ai_runtime_rex.web", "ai_runtime_rex.cli.paths", "ai_runtime_rex.cli.launch",
-           "rexlib.textmask")
+           "rexlib.textmask", "rexlib.privilege")
     for py in PKG.glob("*.py"):
         tree = ast.parse(py.read_text(encoding="utf-8"))
         for node in ast.walk(tree):

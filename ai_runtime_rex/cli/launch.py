@@ -173,6 +173,8 @@ def _run_rt(args: list[str]) -> int:
 
 def main(argv: Optional[list[str]] = None) -> int:
     """Run ``rex``; returns the exit code."""
+    from rexlib.privilege import refuse_if_elevated
+    refuse_if_elevated()  # rex never runs as root / Administrator
     args = sys.argv[1:] if argv is None else argv
     word = args[0] if args else "help"
     if word in ("help", "-h", "--help"):

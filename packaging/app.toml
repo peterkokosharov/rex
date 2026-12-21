@@ -31,6 +31,10 @@ src = "rexlib/rexlib/messages.py"
 dest = "rexlib/messages.py"
 
 [[payload.file]]
+src = "rexlib/rexlib/privilege.py"
+dest = "rexlib/privilege.py"
+
+[[payload.file]]
 src = "rexlib/rexlib/proc.py"
 dest = "rexlib/proc.py"
 
@@ -539,6 +543,10 @@ src = "rex_tools/rex_tools/permissions/real_paths.py"
 dest = "rex_tools/permissions/real_paths.py"
 
 [[payload.file]]
+src = "rex_tools/rex_tools/permissions/git_files.py"
+dest = "rex_tools/permissions/git_files.py"
+
+[[payload.file]]
 src = "rex_tools/rex_tools/permissions/rules.py"
 dest = "rex_tools/permissions/rules.py"
 
@@ -557,6 +565,10 @@ dest = "rex_tools/permissions/store.py"
 [[payload.file]]
 src = "rex_tools/rex_tools/permissions/vcs_remote.py"
 dest = "rex_tools/permissions/vcs_remote.py"
+
+[[payload.file]]
+src = "rex_tools/rex_tools/proc_io.py"
+dest = "rex_tools/proc_io.py"
 
 [[payload.file]]
 src = "rex_tools/rex_tools/regex_guard.py"

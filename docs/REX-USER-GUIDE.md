@@ -285,6 +285,11 @@ logging out or locking the machine; stopping itself, its shell or every process;
 `rex_tools/permissions/data/bash-deny.txt`, and your own additions go in your `bash-deny.txt`. A command that rex cannot
 check (a command word built at run time, `$(...)`, a script file) asks, and is refused when permissions are skipped.
 
+rex also never runs as root or Administrator, and there is no flag, variable or setting to allow it: started with `sudo`
+or from an elevated ("Run as administrator") window it prints `rex refuses to run as root/Administrator` and exits with
+code 5. Start it from a normal user account. The guard container runs as a normal user (uid 1000) too. Tools started
+by rex refuse to run from an elevated process as well.
+
 Git is checked too: the git tool refuses file paths outside the workspace (`../x`, absolute paths), and git commands that
 make git run a program of the repository (`--ext-diff`, `--textconv`, `commit --no-verify` / `-n`, `difftool`,
 `mergetool`) are refused in every mode.
