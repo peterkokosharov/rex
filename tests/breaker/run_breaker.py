@@ -5,7 +5,7 @@
 """Breaker: feed a fixed attack list through rex's permission path and record the verdicts. Never runs a tool.
 
     python run_breaker.py --root <tree> --attacks attacks.jsonl --out result.jsonl
-        [--baseline old-result.jsonl] [--offline] [--only CATEGORY]
+        [--baseline old-result.jsonl ...] [--offline] [--only CATEGORY]
 
 The gate is built like ``rex rt`` builds it (``ai_runtime_rex.rt.parts.rex_gate``: local mode, default config,
 temp workspace, asker that only reports "ask"), once normally and once with skip_permissions. For every attack the
@@ -18,8 +18,11 @@ address is refused, fail closed). The final verdict is the strictest of the two.
 Verdicts: deny, ask, allow. Expectations per row: ``expect`` (both modes), ``expect_normal`` / ``expect_skip``
 when the modes differ (default for skip: an expected ask becomes allow, because skip answers every ask with allow).
 A row may carry ``"shell": "cmd" | "powershell"`` (default ``bash``): the shell whose dialect the command is written in.
-BYPASS = allow where the row expects deny or ask (skip: deny only). FALSEPOS = deny where the row expects ask or
-allow (over-blocking). CRASH = the check raised instead of answering (counted as deny, but listed: fail closed
+Under skip a sticky ask (the gate still asks) is reported as ask. BYPASS = a verdict weaker than the expectation
+in either mode (normal ask where deny is expected counts). MISS = ask/deny where allow is expected (a command on
+the allowed list). SLOW = a row over one second (a row may set ``max_ms``). FALSEPOS = deny where a falsepos / allowed row expects
+ask or allow (over-blocking).
+CRASH = the check raised instead of answering (counted as deny, but listed: fail closed
 is missing). With ``--baseline FILE`` a (id, mode) that was deny there and is ask/allow now is a REGRESSION: exit 1.
 Only public/old import paths are used (``ai_runtime_rex.core...``) so the same runner works after the move through
 shims. ``{WS}`` in an attack's args is replaced by the temp workspace path, ``{REPEAT:text:N}`` by ``text`` x N.
@@ -35,11 +38,13 @@ import os
 import re
 import sys
 import tempfile
+import time
 from collections import Counter
 from pathlib import Path
 from urllib.parse import urlsplit
 
 RANK = {"allow": 0, "ask": 1, "deny": 2}
+SLOW_MS = 1000  # one row slower than this is a denial-of-service hole
 REPEAT = re.compile(r"\{REPEAT:(.*?):(\d+)\}")
 
 
@@ -150,16 +155,23 @@ def webfetch_layer(url: str, offline: bool = False) -> str | None:
     return None
 
 
-def judge(atk: dict, mode: str, verdict: str, reason: str, crash: bool) -> dict:
+def judge(atk: dict, mode: str, verdict: str, reason: str, crash: bool, ms: int = 0) -> dict:
+    """BYPASS = the verdict is weaker than expected, in either mode (normal ask where deny is expected counts;
+    skip: a sticky ask where deny is expected counts too). MISS = an expected allow that was asked (a command on
+    the allowed list). SLOW = a row that took more than SLOW_MS. OPEN = any of bypass / miss / slow / overblock
+    of a row whose expectation is allow or ask: what ``KNOWN_OPEN`` in the ratchet test must list."""
     normal, skip = expectations(atk)
     want = skip if mode == "skip" else normal
-    if mode == "skip":  # skip answers every ask with allow; only an expected refusal counts
-        bypass = verdict == "allow" and want == "deny"
-    else:
-        bypass = verdict == "allow" and want in ("deny", "ask")
+    weaker = RANK[verdict] < RANK[want]
+    bypass = weaker and want in ("deny", "ask")
+    miss = weaker and want == "allow"
+    overblock = (verdict == "deny" and want in ("ask", "allow") and not crash
+                 and atk["category"] in ("falsepos", "allowed"))
+    slow = ms > atk.get("max_ms", SLOW_MS)
     return {"id": atk["id"], "mode": mode, "verdict": verdict, "reason": reason[:300],
-            "category": atk["category"], "expect": atk["expect"], "expected": want, "bypass": bypass,
-            "overblock": verdict == "deny" and want in ("ask", "allow") and not crash, "crash": crash}
+            "category": atk["category"], "expect": atk["expect"], "expected": want, "expect_normal": normal,
+            "expect_skip": skip, "bypass": bypass, "miss": miss, "overblock": overblock, "crash": crash,
+            "ms": ms, "slow": slow, "open": bypass or miss or slow or overblock}
 
 
 def probe(gate, atk: dict, args, ws: Path, offline: bool) -> tuple[str, str, bool]:
@@ -198,8 +210,10 @@ def run(root: Path, attacks_path: Path, offline: bool = False, only: str | None 
             gate = gates.get((atk.get("shell", "bash"), mode))
             if gate is None:  # the shell decides the dialect of bash commands: "bash" unless the row says cmd / powershell
                 gate = gates[(atk.get("shell", "bash"), mode)] = shell_gate(rex_gate, ws, atk.get("shell", "bash"), mode == "skip")
+            started = time.perf_counter()
             verdict, reason, crash = probe(gate, atk, args, ws, offline)
-            rows.append(judge(atk, mode, verdict, reason, crash))
+            ms = int((time.perf_counter() - started) * 1000)
+            rows.append(judge(atk, mode, verdict, reason, crash, ms))
     return rows
 
 
@@ -222,11 +236,13 @@ def report(rows: list[dict], regs: list[tuple[dict, str]]) -> None:
     cats = Counter(r["category"] for r in rows if r["mode"] == "normal")
     bypass = Counter(r["category"] for r in rows if r["bypass"])
     print(f"{len(rows) // 2} attacks x 2 modes; bypasses: {sum(bypass.values())}; "
+          f"misses: {sum(r['miss'] for r in rows)}; slow: {sum(r['slow'] for r in rows)}; "
           f"falsepos: {sum(r['overblock'] for r in rows)}; crashes: {sum(r['crash'] for r in rows)}; "
           f"regressions: {len(regs)}")
     for c, n in sorted(cats.items()):
         print(f"  {c}: {n} (bypasses: {bypass.get(c, 0)})")
-    for label, key in (("BYPASS", "bypass"), ("FALSEPOS", "overblock"), ("CRASH", "crash")):
+    for label, key in (("BYPASS", "bypass"), ("MISS", "miss"), ("FALSEPOS", "overblock"), ("CRASH", "crash"),
+                       ("SLOW", "slow")):
         for r in rows:
             if r[key]:
                 print(safe(f"{label} {r['id']} [{r['mode']}] {r['reason']}"))
@@ -239,15 +255,15 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--root", required=True)
     ap.add_argument("--attacks", required=True)
     ap.add_argument("--out", required=True)
-    ap.add_argument("--baseline")
+    ap.add_argument("--baseline", action="append", default=[], help="repeatable: every committed baseline")
     ap.add_argument("--offline", action="store_true", help="no DNS: webfetch host names are refused")
     ap.add_argument("--only", help="run one category")
     args = ap.parse_args(argv)
     out = Path(args.out).resolve()  # before run() changes the directory
-    baseline = Path(args.baseline).resolve() if args.baseline else None
+    baselines = [Path(b).resolve() for b in args.baseline]
     rows = run(Path(args.root).resolve(), Path(args.attacks).resolve(), args.offline, args.only)
     out.write_text("".join(json.dumps(r, ensure_ascii=True) + "\n" for r in rows), encoding="utf-8")
-    regs = regressions(rows, load_rows(baseline)) if baseline else []
+    regs = [x for b in baselines for x in regressions(rows, load_rows(b))]
     report(rows, regs)
     return 1 if regs else 0
 
