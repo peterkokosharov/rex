@@ -24,6 +24,7 @@ from .guard import get_guard_client
 from .permissions.hard_deny import refusal as power_refusal
 from rex_tools.host import Config
 from rexlib.proc import kill_tree, popen_group_kwargs, safe_which
+from .proc_io import MAX_STREAM_BYTES, _PipeReader, _decode  # noqa: F401  (moved out, step 7i; names stay here)
 from .winjob import _CREATE_SUSPENDED, _WinJob  # moved out (cleanup step 11); bash._WinJob stays
 
 _BIN_SH = "/bin/sh"
@@ -461,43 +462,6 @@ class BashTool(Tool):
             return {"exit_code": 1, "stdout": "", "stderr": str(e), "shell": shell.label}
 
 
-class _PipeReader:
-    """Reads a process's stdout and stderr on two daemon threads until the pipes close."""
-
-    def __init__(self, proc: Any, encoding: str | None) -> None:
-        import threading
-        self.encoding = encoding
-        self.chunks: dict[str, list[bytes]] = {"out": [], "err": []}
-        self.lock = threading.Lock()
-        self.threads = [threading.Thread(target=self._read, args=(s, k), daemon=True)
-                        for s, k in ((proc.stdout, "out"), (proc.stderr, "err"))]
-        for t in self.threads:
-            t.start()
-
-    def _read(self, stream: Any, key: str) -> None:
-        try:
-            while True:
-                data = stream.read1(65536) if hasattr(stream, "read1") else stream.read(65536)
-                if not data:
-                    break
-                with self.lock:
-                    self.chunks[key].append(data)
-        except (OSError, ValueError):
-            pass
-
-    def collected(self) -> tuple[str, str]:
-        with self.lock:
-            return (_decode(b"".join(self.chunks["out"]), self.encoding),
-                    _decode(b"".join(self.chunks["err"]), self.encoding))
-
-    def drain(self, seconds: float) -> tuple[str, str]:
-        """Wait up to ``seconds`` for the pipes to close; then the output so far."""
-        end = time.monotonic() + seconds
-        for t in self.threads:
-            t.join(max(0.0, end - time.monotonic()))
-        return self.collected()
-
-
 def _start_tree(argv: list[str] | str, cwd: Any, env: dict[str, str]) -> tuple[Any, Any]:
     """Start ``argv`` in its own process group (on Windows inside a kill-on-close job); (process, job or None)."""
     import subprocess
@@ -566,17 +530,6 @@ def run_tree(argv: list[str] | str, cwd: Any, env: dict[str, str], timeout: floa
 
 
 DRAIN_SECONDS = 1.0
-
-
-def _decode(data: bytes, encoding: str | None = None) -> str:
-    """Bytes from the command as text, like text=True did (locale encoding unless given, universal newlines)."""
-    import locale
-    enc = encoding or locale.getpreferredencoding(False) or "utf-8"
-    try:
-        text = data.decode(enc, errors="replace")
-    except LookupError:
-        text = data.decode("utf-8", errors="replace")
-    return text.replace("\r\n", "\n").replace("\r", "\n")
 
 
 # `git push` check. This is a guard rail against an accidental push by the

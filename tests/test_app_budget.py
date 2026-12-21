@@ -203,7 +203,9 @@ def test_counter_and_classifier():
 # Security step 7k (secret files ask, deny under skip): rex_tools 8515 -> 8598 (+83: secret_paths.py 56 -> 139 with the
 # file list, name folding and rule check; SecurityManager._secret in actions.py; buffer_target and the grep walk; the
 # duplicate secret regex of bash_policy.py removed); rex_rt unchanged. 202 left under the ceiling (~8800) for 7i, 7j, 7l, 7m.
-PACKAGE_BUDGET = {"rexlib": 5761, "rex_mcp": 649, "rex_acp": 919, "rex_tools": 8598, "rex_rt": 8412,
+# Security step 7i (output cap, Windows job process limit, terminal escapes removed): rex_tools 8598 -> 8642 (+44:
+# proc_io.py 87 with the capped _PipeReader and _decode moved out of bash.py, the job limit in winjob.py).
+PACKAGE_BUDGET = {"rexlib": 5761, "rex_mcp": 649, "rex_acp": 919, "rex_tools": 8642, "rex_rt": 8412,
                   "rex_extras": 1403, "rex_appkit": 861, "rex_cli": 3131, "rex_tui": 757, "rex_web": 1552,
                   "rex_gui": 0}
 

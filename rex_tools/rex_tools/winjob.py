@@ -16,6 +16,23 @@ from rexlib.proc import kill_tree
 
 
 _CREATE_SUSPENDED = 0x00000004
+_LIMIT_ACTIVE_PROCESS = 0x00000008  # JOB_OBJECT_LIMIT_ACTIVE_PROCESS
+ACTIVE_PROCESS_LIMIT = 512  # a fork bomb stops here; a build with many compilers stays far below
+
+
+def _limit_processes(k32: Any, handle: int, ctypes: Any, wintypes: Any) -> None:
+    """Cap the processes alive in the job at ``ACTIVE_PROCESS_LIMIT`` (best effort: no limit if the call fails)."""
+    class _Basic(ctypes.Structure):
+        _fields_ = [("PerProcessUserTimeLimit", ctypes.c_int64), ("PerJobUserTimeLimit", ctypes.c_int64),
+                    ("LimitFlags", wintypes.DWORD), ("MinimumWorkingSetSize", ctypes.c_size_t),
+                    ("MaximumWorkingSetSize", ctypes.c_size_t), ("ActiveProcessLimit", wintypes.DWORD),
+                    ("Affinity", ctypes.c_size_t), ("PriorityClass", wintypes.DWORD),
+                    ("SchedulingClass", wintypes.DWORD)]
+    info = _Basic()
+    info.LimitFlags, info.ActiveProcessLimit = _LIMIT_ACTIVE_PROCESS, ACTIVE_PROCESS_LIMIT
+    k32.SetInformationJobObject.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
+    k32.SetInformationJobObject.restype = wintypes.BOOL
+    k32.SetInformationJobObject(handle, 2, ctypes.byref(info), ctypes.sizeof(info))  # JobObjectBasicLimitInformation
 
 
 class _WinJob:
@@ -47,6 +64,8 @@ class _WinJob:
             ntdll.NtResumeProcess.argtypes = [wintypes.HANDLE]
             ntdll.NtResumeProcess.restype = ctypes.c_long
             handle = k32.CreateJobObjectW(None, None)
+            if handle:
+                _limit_processes(k32, handle, ctypes, wintypes)
         except (OSError, AttributeError, ImportError):
             return None
         return cls(k32, ntdll, handle) if handle else None
