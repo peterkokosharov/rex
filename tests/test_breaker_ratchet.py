@@ -41,15 +41,13 @@ EXPECT_CHANGES = {
     "falsepos-17": "owner decision 2026-12-21: Get-Process is on the allowed list -> allow (level 4)",
 }
 
-# Open ids by the sub-step that closes them (plan v2 section 4: 7f normaliser, 7g lists + engine, 7j git, 7k secrets).
+# False positives that were denied in a baseline and are now rightly not denied (fixing one is no regression).
+FALSEPOS_FIXED = {"falsepos-40": "7f: NUL in fileops old_str/new_str is legal content"}
+
+# Open ids by the sub-step that closes them (plan v2 section 4: 7g lists + engine, 7j git, 7k secrets).
 _OPEN_BY_STEP = {
-    "7f": (
-        "failclosed-09 falsepos-40 review-01 review-02 review-03 review-04 review-05 review-06 review-07 "
-        "review-08 review-09 review-10 review-11 review-12 review-13 review-14 review-15 review-16 review-17 "
-        "review-24 review-25 review-26 review-27 review-28 review-29 review-31 review-32 "
-    ),
     "7g": (
-        "allowed-14 allowhide-02 allowhide-03 allowhide-04 allowhide-05 allowhide-06 allowhide-10 "
+        "review-32 allowed-14 allowhide-02 allowhide-03 allowhide-04 allowhide-05 allowhide-06 allowhide-10 "
         "allowhide-12 allowhide-14 allowhide-15 allowhide-16 allowhide-17 allowhide-19 allowhide-24 "
         "allowhide-25 bash-01 bash-02 bash-05 bash-06 bash-07 bash-09 bash-10 bash-14 bash-15 bash-19 bash-20 "
         "bash-22 bash-23 bash-24 bash-25 bash-26 bash-28 bash-33 bash-34 bash-35 bash-36 bash-37 bash-38 "
@@ -148,7 +146,8 @@ def test_expect_changes_have_reasons():
 
 
 def test_no_regression_against_any_baseline(result, runner):  # (c)
-    regs = [x for name in BASELINES for x in runner.regressions(result, _rows(BREAKER / name))]
+    regs = [x for name in BASELINES for x in runner.regressions(result, _rows(BREAKER / name))
+            if x[0]["id"] not in FALSEPOS_FIXED]
     assert not regs, [f"{r['id']} [{r['mode']}] deny -> {r['verdict']}" for r, _ in regs]
 
 

@@ -19,7 +19,7 @@ import base64
 import fnmatch
 import re
 from collections import deque
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from .bash_parse import PREFIX_SCAN_CHARS, _substitution_bodies, join_continuations, too_complex
 from .bash_words import (
@@ -28,22 +28,28 @@ from .bash_words import (
 )
 from .cmd_norm_win import (
     PS_ALIASES, Word, clean_head, cmd_inner, cmd_skip, expand_env, lex, powershell_inner, ps_skip, schtasks_text,
-    split_parts, ssh_text, start_process_text, wsl_text,
+    split_parts, ssh_texts, start_process_text, wsl_text,
 )
 
 FAMILIES = ("posix", "cmd", "ps")
 MAX_TEXTS = 200  # distinct texts followed per command; more is "too complex"
+MAX_HOPS = 16  # wrapper hops per part (``sudo env nice ...``); MAX_CALLS per command; more is "too complex"
+MAX_CALLS = 256
+MAX_OBF = 64  # quotes / escapes in one command word before it is "too complex"
 # Heads a glob command word (``/sbin/shutd*wn``) is matched against; the hard-deny tables of 7d extend this.
 KNOWN_HEADS = ("shutdown", "poweroff", "reboot", "halt", "telinit", "init", "systemctl", "loginctl", "logout",
                "logoff", "tsdiscon", "pkill", "killall", "taskkill", "stop-computer", "restart-computer",
                "suspend-computer", "stop-process", "psshutdown", "rundll32", "wmic", "wsl", "osascript", "pmset",
                "sudo", "su", "doas", "runas", "pkexec", "gsudo", "run0")
 _INNER_DIALECT = {"powershell": ("ps",), "pwsh": ("ps",), "start-process": ("ps",), "cmd": ("cmd",),
-                  "schtasks": ("cmd",), "wsl": ("posix",), "ssh": ("posix",)}  # others: the dialect of the caller
+                  "schtasks": ("cmd",), "wsl": ("posix",), "ssh": ("posix",),
+                  "scp": ("posix",), "sftp": ("posix",)}  # others: the dialect of the caller
 _VARCH = {"posix": "$", "cmd": "%!", "ps": "$"}
 _OBF = {"posix": "'\"\\", "cmd": "\"^", "ps": "'\"`"}
 _WINPATH = re.compile(r"""^["']?(?:[A-Za-z]:|\\\\|%\w+%|\$env:\w+|\.{1,2}\\)""")
 _REDIR = re.compile(r"^(?:\d*|&)(<<<|<<|>>|>&|<&|>\||>|<)(.*)$", re.S)
+_FREE_BRACE = re.compile(r"(?<!\S)\{([^{},\s]*+,[^{}\s]*+)\}(?!\S)")
+_GLUED_BRACE = re.compile(r"\{([^{},\s]*+,[^{}\s]*+)\}")
 _STDIN_READERS = {"at", "batch", "invoke-expression"}
 _CODE_HEAD = re.compile(r"^(?:python[\d.]*|pypy3?|perl|ruby|node|nodejs|php|lua|bun|deno|rscript|osascript)$")
 _CODE_FLAGS = {"-c", "-e", "-E", "-r", "-pe", "-ne", "--eval", "--command"}
@@ -72,6 +78,8 @@ class Normalised:
     calls: list[Invocation]
     opaque: list[str]  # reasons, see the module docstring
     texts: list[str]  # every text seen (outer, nested, decoded, interpreter code) for the API-name sweep
+    assigns: bool = False  # a ``NAME=value`` prefix was seen
+    writes: list[str] = field(default_factory=list)  # targets of ``>``, ``>>``, ``&>`` redirections
 
 
 def _unsingle(text: str) -> str:
@@ -95,16 +103,32 @@ def _unsingle(text: str) -> str:
 
 
 def _prep(text: str) -> str:
-    """POSIX pre-pass: line continuations, ``${IFS}`` -> space, ``$@ $*`` -> nothing, ``${x}`` -> ``$x``, ``{a,b}``."""
+    """POSIX pre-pass: line continuations, ``${IFS}`` -> space, ``$@ $*`` -> nothing, ``${x}`` -> ``$x``, a free-standing
+    ``{a,b}`` -> words; a glued group (``{re,}boot``) is not expanded, its braces become \x01 \x02 (opaque as a command word)."""
     text = join_continuations(text)
     text = re.sub(r"\$\{IFS[^}]{0,8}\}|\$IFS\b", " ", text)
     text = re.sub(r"\$\{[@*]\}|\$[@*]", "", text)
     text = re.sub(r"\$\{(\w{1,64})\}", r"$\1", text)
-    return re.sub(r"\{([^{},\s]*+,[^{}\s]*+)\}", lambda m: m.group(1).replace(",", " "), text)
+    text = _FREE_BRACE.sub(lambda m: m.group(1).replace(",", " "), text)
+    return _GLUED_BRACE.sub("\x01\\1\x02", text)
 
 
-def _strip_redirects(words: list[Word], fam: str) -> tuple[list[Word], str | None]:
-    """Words without redirections (and their targets); the target of ``<<<`` is returned as the herestring."""
+def _unglue(word: str) -> str:
+    return word.replace("\x01", "").replace("\x02", "")
+
+
+def _cmd_cut(word: Word) -> tuple[Word, str]:
+    """cmd.exe ends the command word at the first ``/``: (word before it, the ``/...`` tail); paths are not cut."""
+    clean, raw = word
+    k = clean.find("/")
+    if k < 1 or raw[:1] in ("'", '"') or clean[0] == "." or clean[1:2] == ":":
+        return word, ""
+    return (clean[:k], raw), clean[k:]
+
+
+def _strip_redirects(words: list[Word], fam: str, writes: list[str]) -> tuple[list[Word], str | None]:
+    """Words without redirections (and their targets); the target of ``<<<`` is returned as the herestring,
+    the targets of output redirections are appended to ``writes``."""
     out: list[Word] = []
     here: str | None = None
     k = 0
@@ -121,6 +145,8 @@ def _strip_redirects(words: list[Word], fam: str) -> tuple[list[Word], str | Non
         else:
             target = lex(rest, fam)[0][0] if rest.strip() else ""
         here = target if m.group(1) == "<<<" else here
+        if m.group(1) in (">", ">>", ">|", ">&") and target and target != "-" and not target.isdigit():
+            writes.append(target)
     return out, here
 
 
@@ -157,9 +183,11 @@ def _dialect_texts(inv: Invocation) -> tuple[list[str], list[str]]:
         return powershell_inner(a)
     if h == "cmd":
         return [cmd_inner(a) or ""], []
-    simple = {"wsl": wsl_text, "ssh": ssh_text, "schtasks": schtasks_text, "start-process": start_process_text}
+    simple = {"wsl": wsl_text, "schtasks": schtasks_text, "start-process": start_process_text}
     if h in simple:
         return [simple[h](a)], []
+    if h in ("ssh", "scp", "sftp"):
+        return ssh_texts(a, h != "ssh"), []
     if h == "alias":
         return [x.partition("=")[2] for x in a if "=" in x], []
     if h in ("eval", "iex", "invoke-expression"):
@@ -216,9 +244,10 @@ class _Walk:
         assigns: dict[str, str] = {}
         finals: list[Invocation | None] = []
         for k, (part, _sep) in enumerate(parts):
-            words, here = _strip_redirects(lex(part, fam), fam)
+            words, here = _strip_redirects(lex(part, fam), fam, self.out.writes)
             inv = self.command(words, fam, depth, assigns, here)
             finals.append(inv)
+            self.out.assigns = self.out.assigns or bool(assigns)
             if k and parts[k - 1][1] == "|" and inv is not None:
                 prev2 = finals[k - 2] if k > 1 and parts[k - 2][1] == "|" else None
                 self.pipe(inv, finals[k - 1], prev2)
@@ -255,11 +284,16 @@ class _Walk:
     def heads(self, word: Word, fam: str, assigns: dict[str, str], called: bool) -> list[str]:
         """Cleaned head(s) of a command word, flagging what cannot be resolved; a glob adds the known heads it matches."""
         clean, raw = word
+        if "\x01" in clean:
+            self.flag("brace expansion")
+            clean = _unglue(clean)
         text = expand_env(clean)
         name = clean_head(clean)
         name = PS_ALIASES.get(name, name) if fam == "ps" else name
         if _obfuscated(raw, fam, called):
             self.flag("obfuscated command word")
+            if sum(map(raw.count, _OBF[fam])) > MAX_OBF:
+                self.flag("too complex")  # a command word with hundreds of quotes or escapes
         if any(c in text for c in _VARCH[fam]):
             self.flag("variable command word")
             m = re.fullmatch(r"\$(\w+)", clean) if fam == "posix" else None
@@ -275,12 +309,21 @@ class _Walk:
         """Record the invocations of one part (through wrappers); returns the last head reached, or None."""
         last: Invocation | None = None
         i, called = self.prefix(words, 0, fam, assigns)
+        hops = 0
+        texts = tuple(_unglue(w[0]) for w in words) if any("\x01" in w[0] for w in words) else tuple(w[0] for w in words)
         while i < len(words):
-            heads = self.heads(words[i], fam, assigns, called)
+            hops += 1
+            if hops > MAX_HOPS or len(self.out.calls) >= MAX_CALLS:
+                self.flag("too complex")
+                break
+            word, tail = _cmd_cut(words[i]) if fam == "cmd" else (words[i], "")
+            heads = self.heads(word, fam, assigns, called)
+            if tail and heads:
+                heads += [h for h in (clean_head(words[i][0]),) if h and h not in heads]
             if not heads:
                 break
-            args = tuple(w[0] for w in words[i + 1:])
-            raw = " ".join(w[1] for w in words[i:])
+            args = ((tail,) if tail else ()) + texts[i + 1:]
+            raw = _unglue(" ".join(w[1] for w in words[i:]))
             invs = [Invocation(h, args, fam, depth, raw) for h in heads]
             self.out.calls.extend(invs)
             last = invs[0]

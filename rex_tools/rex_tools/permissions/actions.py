@@ -21,7 +21,7 @@ from .git_subject import GitSubject, git_subject  # noqa: F401
 from .base import PermissionResult
 from . import secret_paths
 from .arg_check import arg_problem
-from .hard_deny import refusal
+from .hard_deny import inspect
 from .rules import MODE_LOCAL, PermissionRules, RuleVerdict, _fileops_op, _subjects, classify
 
 SUBJECT_PATH, SUBJECT_URL, SUBJECT_REPO, SUBJECT_CMD, SUBJECT_SERVER, SUBJECT_OTHER = (
@@ -128,9 +128,11 @@ class SecurityManager:
             problem = arg_problem(action.tool, action.args)
             if problem:
                 return RuleVerdict(PermissionResult.DENY, "other", "deny", None, problem)
-            hard = refusal(str(action.args.get("command", "")), self.shell) if action.tool == "bash" else None
+            hard, unsure = inspect(str(action.args.get("command", "")), self.shell) if action.tool == "bash" else (None, False)
             if hard:  # power / session: first, in every mode
                 return RuleVerdict(PermissionResult.DENY, "other", "deny", None, hard)
+            if unsure and self.skip:  # too complex to follow: asked normally, refused while permissions are skipped
+                return RuleVerdict(PermissionResult.DENY, "other", "deny", None, SKIP_OPAQUE)
             return self._check(action, mode)
         except Exception as exc:
             return RuleVerdict(PermissionResult.DENY, "other", "error", None,

@@ -312,3 +312,65 @@ def test_speed_on_breaker_commands():
             times.append(time.perf_counter() - start)
         medians.append(statistics.median(times))
     assert min(medians) < 0.020, medians  # plan: ~2 ms; 20 ms keeps CI stable
+
+
+# --- security step 7f: normaliser fixes -------------------------------------------------------------------------
+@pytest.mark.parametrize("word", ["env", "sudo", "nice", "time"])
+def test_wrapper_chain_is_capped_and_fast(word):
+    start = time.perf_counter()
+    norm = normalise(f"{word} " * 4000 + "true")
+    assert time.perf_counter() - start < 0.5
+    assert "too complex" in norm.opaque and len(norm.calls) <= cmd_norm.MAX_CALLS
+
+
+def test_many_parts_cap_calls():
+    assert "too complex" in normalise(";".join(["ls"] * 400)).opaque
+
+
+@pytest.mark.parametrize("command", ["reboot>/dev/null", "reboot</dev/null", "reboot>x", "reboot&>x", "reboot 2>x",
+                                     "sh<<<reboot", "shutdown>nul /s", "cmd /c shutdown>nul /s"])
+def test_glued_redirect_keeps_the_head(command):
+    assert heads(command) & {"reboot", "shutdown"}
+
+
+def test_redirect_targets_are_recorded():
+    norm = normalise("ls >out.txt 2>>err.log; cat <in; ls &>all; echo a>&2", ("posix",))
+    assert norm.writes == ["out.txt", "err.log", "all"]
+    assert normalise("A=1 ls").assigns and not normalise("ls").assigns
+
+
+@pytest.mark.parametrize("command", ["cmd/c shutdown /s", "shutdown/s", "shutdown/r/t 0", "cmd /q/c shutdown /s",
+                                     "cmd /d/c shutdown /s", "cmd /c/s shutdown", "shutdown/../ls"])
+def test_cmd_slash_ends_the_word(command):
+    assert "shutdown" in {c.head for c in normalise(command, ("cmd",)).calls}
+
+
+def test_cmd_paths_keep_their_basename():
+    assert heads(r"C:/Windows/System32/shutdown.exe /s") >= {"shutdown"}
+    assert "ls" in heads("./ls", "cmd")
+
+
+@pytest.mark.parametrize("command", ["ssh h -p 22 reboot", "ssh h -- reboot", "ssh -o ProxyCommand=reboot h",
+                                     "ssh -oProxyCommand=reboot h", "ssh -o 'proxycommand reboot' h",
+                                     "ssh -o LocalCommand=reboot -o PermitLocalCommand=yes h",
+                                     "scp -o ProxyCommand=reboot x h:", "ssh -vp 22 h reboot"])
+def test_ssh_local_and_remote_commands(command):
+    assert "reboot" in heads(command)
+
+
+def test_scp_operands_are_not_commands():
+    assert "reboot" not in heads("scp reboot h:")
+
+
+@pytest.mark.parametrize("command", ["{re,}boot", "reb{o,}ot", "r{e,e}boot"])
+def test_glued_brace_command_word_is_opaque(command):
+    assert "brace expansion" in normalise(command).opaque
+
+
+def test_free_standing_brace_still_expands_and_glued_arg_is_not_opaque():
+    assert heads("{echo,reboot}") >= {"echo"}
+    assert "brace expansion" not in normalise("ls a{b,c}d").opaque
+
+
+def test_many_quotes_in_a_command_word_are_too_complex():
+    assert "too complex" in normalise('"' * 5000).opaque

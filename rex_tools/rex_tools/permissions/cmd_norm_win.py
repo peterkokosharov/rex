@@ -32,7 +32,9 @@ _PS_SKIP = {"&", ".", "if", "elseif", "else", "do", "try", "finally"}
 _CMD_COMPARE = {"==", "equ", "neq", "lss", "leq", "gtr", "geq"}
 _SP_VALUE = ("-argumentlist", "-args", "-workingdirectory", "-verb", "-filepath", "-credential", "-windowstyle",
              "-redirectstandardinput", "-redirectstandardoutput", "-redirectstandarderror")
-_SSH_VALUE = set("bcDEeFIiJLlmOopQRSWw")
+_SSH_VALUE = set("bcDEeFIiJLlmOopPQRSWw")
+_REDIR_PRE = re.compile(r"[\d<>&]*")
+_SSH_LOCAL = re.compile(r"\s*(?:proxycommand|localcommand)\s*[= ]\s*(.*)", re.I | re.S)
 
 
 def _ansi_one(m: re.Match[str]) -> str:
@@ -103,6 +105,9 @@ def lex(part: str, fam: str) -> list[Word]:
                 cur, ws = [], -1
             i += 1
             continue
+        if (c in "<>" or (c == "&" and part[i + 1:i + 2] == ">")) and ws >= 0 and not _REDIR_PRE.fullmatch(part[ws:i]):
+            words.append(("".join(cur), part[ws:i]))  # a glued redirection starts a new word (``reboot>x``)
+            cur, ws = [], -1
         ws = i if ws < 0 else ws
         j = span(part, i, fam)
         cur.append(_unquote(part[i:j], fam) if j > i else c)
@@ -206,12 +211,14 @@ def powershell_inner(args: list[str]) -> tuple[list[str], list[str]]:
 
 
 def cmd_inner(args: list[str]) -> str | None:
-    """The command line of ``cmd /c|/k|/r ...`` (also ``//c`` and ``/cCOMMAND``), or None."""
+    """The command line of ``cmd /c|/k|/r ...`` (also ``//c``, ``/cCOMMAND``, glued ``/q/c``, ``/c/s``), or None."""
     for k, a in enumerate(args):
-        low = a.lower()
-        low = low[1:] if low.startswith("//") else low
-        if low[:2] in ("/c", "/k", "/r"):
-            return " ".join([a[len(a) - len(low) + 2:]] + args[k + 1:]).strip()
+        pieces = (a[1:] if a.startswith("//") else a).split("/")[1:] if a.startswith("/") else []
+        j = next((n for n, p in enumerate(pieces) if p[:1].lower() in ("c", "k", "r")), None)
+        if j is not None:
+            text = " ".join(["/".join([pieces[j][1:], *pieces[j + 1:]]) if j + 1 < len(pieces) else pieces[j][1:]]
+                            + args[k + 1:])
+            return re.sub(r"^(?:\s*/[A-Za-z](?=\s|/|$))+", "", text).strip()
     return None
 
 
@@ -222,12 +229,27 @@ def wsl_text(args: list[str]) -> str:
     return " ".join(args[k + (1 if args[k:k + 1] == ["--"] else 0):])
 
 
-def ssh_text(args: list[str]) -> str:
-    """The remote command of ``ssh [options] host command``."""
-    k = 0
-    while k < len(args) and args[k].startswith("-"):
-        k += 2 if len(args[k]) == 2 and args[k][1] in _SSH_VALUE else 1
-    return " ".join(args[k + 1:])
+def ssh_texts(args: list[str], scp: bool = False) -> list[str]:
+    """Command lines ``ssh [options] host [command]`` runs: the local ProxyCommand / LocalCommand option values and
+    the remote command (``scp``/``sftp``: only the option values; their operands are not a command)."""
+    texts: list[str] = []
+    k, n, host = 0, len(args), scp
+    while k < n:
+        a = args[k]
+        if a == "--":
+            k += 1 if host else 2
+            break
+        if not a.startswith("-") or a == "-":
+            if host and not scp:
+                break
+            host, k = True, k + 1
+            continue
+        j = next((x for x in range(1, len(a)) if a[x] in _SSH_VALUE), 0)
+        val = a[j + 1:] or (args[k + 1] if k + 1 < n else "")
+        k += 1 + (1 if j and not a[j + 1:] else 0)
+        m = _SSH_LOCAL.match(val) if j and a[j] == "o" else None
+        texts += [m.group(1)] if m else []
+    return texts + ([] if scp else [" ".join(args[k:])])
 
 
 def schtasks_text(args: list[str]) -> str:

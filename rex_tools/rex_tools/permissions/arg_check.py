@@ -16,7 +16,7 @@ import re
 from typing import Any, Mapping
 
 _BAD = re.compile("[\ud800-\udfff]")
-_CONTENT_KEYS = {"new_string", "old_string", "content", "text"}   # file content may hold NUL
+_CONTENT_KEYS = {"new_string", "old_string", "old_str", "new_str", "content", "text"}   # file content may hold NUL
 # Per tool: keys that must be text when present. REQUIRED_TEXT keys also refuse None.
 _TEXT = {
     "bash": ("command", "cwd"),

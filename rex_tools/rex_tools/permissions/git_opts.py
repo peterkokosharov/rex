@@ -30,8 +30,19 @@ _GC = r"GIT_(?:CONFIG_(?:COUNT|KEY_\d+|VALUE_\d+|PARAMETERS|GLOBAL|SYSTEM)|DIR|W
 GIT_CONFIG_ENV = re.compile(r"\b" + _GC + r"\b")  # a bare name, used for the names of the ``env`` argument
 # In a command line only an env ASSIGNMENT (``GIT_CONFIG_COUNT=1 git ...``, ``export`` / ``env`` forms) counts; the
 # name as text (``grep -r GIT_CONFIG_COUNT src/``) does not.
-GIT_CONFIG_ASSIGN = re.compile(r"(?<![\w./-])" + _GC + r"\s*=|\b(?:export|env|declare|typeset)\s+(?:[^;&|\n]*\s)?"
-                               + _GC + r"\b")
+GIT_CONFIG_ASSIGN = re.compile(r"(?<![\w./-])" + _GC + r"\s*=")
+_ENV_KEYWORD = re.compile(r"\b(?:export|env|declare|typeset)\s")
+_GC_WORD = re.compile(r"(?<=\s)" + _GC + r"\b")
+
+
+def _env_assign(command: str) -> bool:
+    """``export`` / ``env`` / ``declare`` / ``typeset`` followed, in the same command part, by a GIT_CONFIG_* name.
+    Linear: only the first keyword of a part is looked at (a regex gap here was quadratic over ``env env env ...``)."""
+    for part in re.split(r"[;&|\n]", command):
+        m = _ENV_KEYWORD.search(part)
+        if m and _GC_WORD.search(part, m.end() - 1):
+            return True
+    return False
 
 
 def is_git(word: str) -> bool:
@@ -128,5 +139,6 @@ def config_injection(args: dict, subjects: list[str]) -> bool:
     (``subjects`` carry the marker word those leave behind)."""
     env = args.get("env")
     names = " ".join(str(k) for k in env) if isinstance(env, dict) else ""
-    return bool(GIT_CONFIG_ASSIGN.search(str(args.get("command", ""))) or GIT_CONFIG_ENV.search(names)
+    command = str(args.get("command", ""))
+    return bool(GIT_CONFIG_ASSIGN.search(command) or _env_assign(command) or GIT_CONFIG_ENV.search(names)
                 or any(DENIED_WORD in s for s in subjects))

@@ -44,6 +44,7 @@ API_SWEEP = ("exitwindowsex", "initiatesystemshutdown", "initiateshutdown", "loc
              "ntshutdownsystem", "ntsetsystempowerstate", "win32shutdown", "wtslogoffsession", "wtsdisconnectsession",
              "shutdownwindows", "sysrq-trigger", "/sys/power/state")
 HARD_HEADS = tuple(dict.fromkeys((*KNOWN_HEADS, *ALWAYS, *_RULES, "rundll32")))
+UNFOLLOWED = ("too complex", "too deep", "brace expansion")  # opaque reasons that skip mode refuses
 _DIALECTS = {"powershell": ("ps",), "cmd": ("cmd",)}  # every other shell kind is a POSIX one
 
 
@@ -61,17 +62,25 @@ def _hit(call: Invocation) -> bool:
     return bool(pattern.search(" ".join(call.args))) if how == "all" else any(pattern.search(x) for x in call.args)
 
 
-def refusal(command: str, shell: str | None = None) -> str | None:
-    """The refusal message if ``command`` (run by a shell of kind ``shell``: sh, bash, powershell, cmd; None = not
-    known, all dialects are tried) hits the tables, else None. Errors propagate: the callers fail closed."""
+def inspect(command: str, shell: str | None = None) -> tuple[str | None, bool]:
+    """(refusal message or None, the normaliser could not follow the text: too complex / too deep / brace group).
+
+    ``shell`` is the kind of the shell that runs ``command`` (sh, bash, powershell, cmd; None = not known, all dialects
+    are tried). Errors propagate: the callers fail closed."""
     fams = _DIALECTS.get(shell, ("posix",)) if shell else FAMILIES
     norm = normalise(command, fams, HARD_HEADS)
+    unsure = any(r in norm.opaque for r in UNFOLLOWED)
     for call in norm.calls:
         if _hit(call):
-            return MESSAGE.format(call.raw[:60])
+            return MESSAGE.format(call.raw[:60]), unsure
     low = [t.casefold() for t in norm.texts]
     sweep = next((n for n in API_SWEEP if any(n in t for t in low)), None)
-    return MESSAGE.format(sweep) if sweep else None
+    return (MESSAGE.format(sweep) if sweep else None), unsure
+
+
+def refusal(command: str, shell: str | None = None) -> str | None:
+    """The refusal message if ``command`` hits the tables, else None (see :func:`inspect`)."""
+    return inspect(command, shell)[0]
 
 
 def shell_kind(config: Any) -> str | None:

@@ -191,7 +191,9 @@ def test_counter_and_classifier():
 # cmd_norm.py 296, cmd_norm_win.py 254, 5 wrapper names in bash_words.py); docstrings count. 345 left for 7d-7i.
 # Security step 7d (hard deny of power / session commands): rex_tools 8005 -> 8085 (+80: hard_deny.py, wiring in actions.py,
 # bash.py and a dialect parameter in cmd_norm.py); rex_rt 8402 -> 8409 (+7: the gate passes the shell kind). 265 left for 7e-7i.
-PACKAGE_BUDGET = {"rexlib": 5761, "rex_mcp": 649, "rex_acp": 919, "rex_tools": 8085, "rex_rt": 8409,
+# Security step 7f (normaliser fixes): rex_tools 8085 -> 8164 (+79: hop / call caps, glued redirects, cmd slash, ssh
+# options, glued braces, skip refusal of unfollowable commands in actions.py, linear git_opts regex). 186 left for 7g-7i.
+PACKAGE_BUDGET = {"rexlib": 5761, "rex_mcp": 649, "rex_acp": 919, "rex_tools": 8164, "rex_rt": 8409,
                   "rex_extras": 1403, "rex_appkit": 861, "rex_cli": 3131, "rex_tui": 757, "rex_web": 1552,
                   "rex_gui": 0}
 
