@@ -6,7 +6,20 @@ Licensed under MIT License
 
 # Changelog
 
-## Unreleased
+## 0.5.0 (not released yet: waits for the Opus audit)
+
+**Security (steps 7a-7n).**
+- Bash commands are judged by two lists kept as plain text files (`rex_tools/permissions/data`): allowed and denied
+  commands, in four levels (allowed, ask, sticky ask, hard deny). Unknown commands ask, also under skip mode.
+  Power, logout, lock and session commands are always denied.
+- Your own override files (user and project) can change the lists; an "always" answer is stored and kept; `sudo` is an opt-in.
+- Secret files (keys, tokens, `.env` ...) ask in normal mode and are denied under skip.
+- rex refuses to run as root or Administrator; there is no flag or override.
+- Bash output is capped; terminal escape sequences are removed from output, and a command that sends them asks.
+- git tool fixes: file paths stay inside the workspace (also backslash paths on POSIX), git options that run programs are
+  denied, git control files stay protected.
+- The command normaliser handles caps, glued redirects, cmd slashes, ssh and brace forms; every gate fails closed.
+- Breaker: 661 attacks in 2 modes, 0 bypasses (a ratchet test keeps it so).
 
 **rex layers 5: the MCP client is its own library `rex_mcp`** (folder `rex_mcp/`, version 0.1.0, PyPI name `rex-mcp`, not published yet): `McpClient.connect`, `load_servers`, `McpError`, README, examples, tests. `ai_runtime_rex.core.mcp` re-exports it; the ai-rex flags (`ai_runtime_rex.core.mcp.cliconfig`) and the tool adapter (`core/tools/mcp_tool.py`) stay in rex. No behaviour change.
 
