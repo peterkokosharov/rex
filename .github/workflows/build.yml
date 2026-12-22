@@ -38,6 +38,11 @@ jobs:
         # for every child of THIS test interpreter (also python -I). Harmless when not elevated. See TESTING.md.
         run: python tests/_unelevated/install.py install
 
+      - name: Test harness also for the py launcher's interpreter (Windows; rex.cmd and installed launchers use "py -3")
+        if: runner.os == 'Windows'
+        shell: bash
+        run: if command -v py >/dev/null 2>&1; then py -3 tests/_unelevated/install.py install; fi
+
       - name: Install C++ compiler (Linux)
         if: runner.os == 'Linux'
         run: sudo apt-get install -y --no-install-recommends g++
