@@ -48,7 +48,7 @@ ACP is a JSON-RPC server over stdio. It is NOT an interactive terminal tool.
 ### How to configure in IntelliJ
 1. Settings → Tools → AI Assistant → Agents
 2. Add custom agent:
-   - **Command:** `ai-rex-acp` (or `/home/peterk/.local/bin/ai-rex-acp`)
+   - **Command:** `ai-rex-acp` (or `~/.local/bin/ai-rex-acp`)
    - **Args:** (empty)
    - **Working directory:** your project directory
    - **Environment variables:**
@@ -78,7 +78,7 @@ printf '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}\n' | timeout 
 ### 3. No pip / No venv
 - Python environment has no pip or venv module
 - Tests require `PYTHONPATH=vendor:.` and pytest from cache
-- Workaround: use cached pytest at `/home/peterk/.cache/uv/archive-v0/*/bin/pytest`
+- Workaround: use cached pytest at `~/.cache/uv/archive-v0/*/bin/pytest`
 
 ### 4. kiko Status
 - kiko-lite runs on `127.0.0.1:4000`
@@ -93,6 +93,6 @@ printf '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}\n' | timeout 
 - `~/.local/bin/rx` — alias for ai-rex
 
 ## Repo Location
-- Source: `/home/peterk/Documents/Default Project/rex`
+- Source: `~/Documents/Default Project/rex`
 - Installed wrappers: `~/.local/bin/`
 - Config: `~/.config/ai-rex/config.yaml`
