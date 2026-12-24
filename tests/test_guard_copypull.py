@@ -154,3 +154,33 @@ def test_the_copy_is_synced_before_and_after_an_mcp_call(monkeypatch):
     calls.clear()
     mcp_tool.McpTool("s", Server(), "t", "", {}, read_only=True).execute()
     assert calls == ["sync", "call"]
+
+
+def test_read_only_paths_never_reach_the_host(pair):
+    session, client, ws, vol = pair
+    session.settings = CopySettings.from_config({"read_only": ["Core/hooks/", "a.txt"]})
+    (vol / "core/HOOKS/deep").mkdir(parents=True)
+    (vol / "core/HOOKS/deep/x.py").write_text("agent\n")
+    (vol / "core/hooks2.py").write_text("agent\n")
+    (vol / "a.txt").write_text("agent version\n")
+    rep = session.sync(client, approve=lambda *a: True)  # not even with a yes to everything
+    assert rep.applied == ["core/hooks2.py"]
+    assert sorted(p for p, _ in rep.refused) == ["a.txt", "core/HOOKS/deep/x.py"]
+    assert "read-only" in rep.format()
+    assert (ws / "a.txt").read_text() == "a.txt one\n" and not (ws / "core/HOOKS").exists()
+    (vol / "a.txt").unlink()
+    assert [p for p, _ in session.sync(client).refused] == ["a.txt"] and (ws / "a.txt").exists()
+
+
+def test_read_only_except_names_exact_files():
+    settings = CopySettings.from_config({"read_only": ["Tools"], "read_only_except": ["tools/kb.py"]})
+    assert not settings.is_read_only("tools/kb.py") and not settings.is_read_only("tools2/x.py")
+    for path in ("tools", "tools/json.py", "tools/kb.py/x", "tools/KB.py", "tools/__pycache__/kb.cpython-312.pyc"):
+        assert settings.is_read_only(path), path
+
+
+@pytest.mark.parametrize("key", ["read_only", "read_only_except"])
+@pytest.mark.parametrize("bad", ["core", ["/etc"], ["../x"], [""], [7], {"a": 1}])
+def test_a_wrong_read_only_list_is_an_error(key, bad):
+    with pytest.raises(ValueError):
+        CopySettings.from_config({key: bad})

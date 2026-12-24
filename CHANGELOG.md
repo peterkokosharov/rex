@@ -6,6 +6,14 @@ Licensed under MIT License
 
 # Changelog
 
+## 0.5.4 (2026-12-24)
+
+**Read-only paths for the guard copy.** `docker_guard.read_only` is a list of files and folders of the workspace whose changes
+never reach the host. A `pre_tool` hook sees the command, not what a script does; this holds at the sync, for every writer.
+- `docker_guard.read_only_except` names exact files inside such a folder that may change; new files there stay refused.
+- Refused changes are listed in the sync report; there is no question and no approval for them.
+- Limit: it covers the sync. The typed `git` tool (`checkout`) and MCP servers work on the host.
+
 ## 0.5.3 (2026-12-24)
 
 **An MCP server sees the files the agent just wrote.** The server runs on the host, the agent writes in the guard copy, and

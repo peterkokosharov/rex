@@ -28,6 +28,12 @@ approved. A held file stays only in the copy and is listed again at the next syn
 `<state>/copy-sessions/<pid>/held/` and the path is printed. A sync of more than `sync_max_bytes` (500 MiB) or more
 than `max(sync_max_deletes, 20 %)` deletions waits for one yes as a whole.
 
+**Read-only paths** (0.5.4). `docker_guard.read_only: ["core/hooks", "Makefile.local"]` lists files and folders of the
+workspace whose changes never reach the host, whatever changed them (a tool, a script) and without a question. The agent can
+still change its own copy; each refused file is listed at the sync.
+`read_only_except` names exact files inside such a folder that may change; a new file there stays refused. A wrong entry (absolute, `..`) is a config error. This
+covers the sync only: the typed `git` tool and MCP servers run on the host.
+
 **Conflicts.** A host file you changed since the last sync is never overwritten: the host file stays, the container
 version is saved under `<state>/copy-sessions/<pid>/conflicts/` and listed. (No `/sync take|keep` yet: copy it by hand.)
 

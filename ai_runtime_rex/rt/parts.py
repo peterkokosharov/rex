@@ -14,7 +14,7 @@
 - ``options()``: the gate as the prompt's policy (local mode: reads allowed, every write or command asks, network
   asks, user deny/ask/allow rules and pre_tool hooks apply) and webfetch/websearch/bash as outward tools (always ask,
   no "always").
-- ``banner(config)``: the ai-rex start banner (``>> rex 0.5.3 . sonnet via kiko`` and the workspace line).
+- ``banner(config)``: the ai-rex start banner (``>> rex 0.5.4 . sonnet via kiko`` and the workspace line).
 """
 
 from __future__ import annotations

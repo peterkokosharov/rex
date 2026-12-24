@@ -14,7 +14,7 @@ engine never imports ``extras``. The old top-level packages (``runtimelib``, ``r
 ``packaging/app.toml`` (``version_file``) and every shim read it from here.
 """
 
-__version__ = "0.5.3"
+__version__ = "0.5.4"
 
 import sys as _sys
 from pathlib import Path as _Path

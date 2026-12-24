@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# AI models: claude-sonnet-5-5
+# AI models: claude-sonnet-5-5, claude-opus-5-6
 # Licensed under MIT License
 
 """Copy-in of the guard copy mode: which workspace files go into the engine volume, the limits, and the tar
@@ -49,6 +49,8 @@ class CopySettings:
     sync_mode: str = "turn"
     keep_sessions: int = 10
     keep_days: int = 7
+    read_only: tuple[str, ...] = ()
+    read_only_except: tuple[str, ...] = ()
 
     @classmethod
     def from_config(cls, section: dict[str, Any]) -> "CopySettings":
@@ -63,7 +65,22 @@ class CopySettings:
             sync_mode=str(section.get("sync", d.sync_mode)),
             keep_sessions=int(section.get("copy_keep_sessions", d.keep_sessions)),
             keep_days=int(section.get("copy_keep_days", d.keep_days)),
+            read_only=tuple(p.casefold() for p in _paths(section, "read_only")),
+            read_only_except=_paths(section, "read_only_except"),
         )
+
+    def is_read_only(self, path: str) -> bool:
+        """True for a listed path and everything below it, in any letter case; not for a file named in the exceptions."""
+        return path not in self.read_only_except and any(f"{path}/".casefold().startswith(f"{p}/") for p in self.read_only)
+
+
+def _paths(section: dict[str, Any], key: str) -> tuple[str, ...]:
+    """A ``docker_guard`` list of plain paths relative to the workspace. A wrong entry is an error, never skipped."""
+    value = section.get(key) or []
+    names = [v.rstrip("/") if isinstance(v, str) else "" for v in value] if isinstance(value, list) else [""]
+    if any(check_member_name(n) for n in names):
+        raise ValueError(f"docker_guard.{key} must be a list of paths relative to the workspace, without '..'")
+    return tuple(names)
 
 
 @dataclass(frozen=True)
