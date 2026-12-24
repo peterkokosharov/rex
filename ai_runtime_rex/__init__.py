@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# LLM: claude-sonnet-5-5, claude-opus-5-5
+# LLM: claude-sonnet-5-5, claude-opus-5-5, claude-opus-5-6
 # Licensed under MIT License
 """ai_runtime_rex: the one Python namespace of rex.
 
@@ -14,7 +14,7 @@ engine never imports ``extras``. The old top-level packages (``runtimelib``, ``r
 ``packaging/app.toml`` (``version_file``) and every shim read it from here.
 """
 
-__version__ = "0.5.0"
+__version__ = "0.5.1"
 
 import sys as _sys
 from pathlib import Path as _Path

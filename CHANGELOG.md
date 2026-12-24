@@ -1,10 +1,21 @@
 <!--
 Author: Peter Kokosharov <peter.kokosharov@gmail.com>
-AI models: claude-sonnet-5-5
+AI models: claude-sonnet-5-5, claude-opus-5-6
 Licensed under MIT License
 -->
 
 # Changelog
+
+## 0.5.1 (2026-12-24)
+
+**Security: sub-agents of the Python API now stay under your hooks.**
+- `Orchestrator` sub-agents ran without the `hooks` and `permissions.deny` / `ask` rules of the config given to it, so a
+  `pre_tool` guard was never called for them. Both are passed on now. Allow rules are not: a sub-agent has nobody to ask.
+- `REX.run_agent` crashed with a `TypeError` at its end (also on an error), and `REX.spawn_subagent` at the start: the
+  events carried fields that `HookContext` does not have. The values are now in `context.metadata` (`output`, `error`,
+  `child_id`).
+- Known limits, unchanged: the role policies' own `permissions` and `sandbox` are not enforced, and an `Orchestrator`
+  sub-agent works in the current folder of the process, not in the git worktree made for it.
 
 ## 0.5.0 (2026-12-22)
 
