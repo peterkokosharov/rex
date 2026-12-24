@@ -226,7 +226,8 @@ def test_counter_and_classifier():
 # drive-relative paths).
 # Guard copy refresh (0.5.2, owner decision 2026-12-24): rex_tools 9212 -> 9271 (+59: copypull.py and its call in sync.py),
 # rex_rt 8412 -> 8418 (+6: the sync points in loop.py and mcp_tool.py).
-PACKAGE_BUDGET = {"rexlib": 5808, "rex_mcp": 649, "rex_acp": 919, "rex_tools": 9271, "rex_rt": 8418,
+# Sync before an MCP call (0.5.3): rex_rt 8418 -> 8419 (+1, mcp_tool.py).
+PACKAGE_BUDGET = {"rexlib": 5808, "rex_mcp": 649, "rex_acp": 919, "rex_tools": 9271, "rex_rt": 8419,
                   "rex_extras": 1403, "rex_appkit": 861, "rex_cli": 3135, "rex_tui": 757, "rex_web": 1552,
                   "rex_gui": 0}
 

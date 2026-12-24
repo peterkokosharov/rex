@@ -133,21 +133,24 @@ def test_a_failed_pull_is_a_note_and_is_tried_again(pair, monkeypatch):
     assert session.sync(client).pulled == ["a.txt"]
 
 
-def test_an_mcp_call_refreshes_the_copy_also_when_it_fails(monkeypatch):
+def test_the_copy_is_synced_before_and_after_an_mcp_call(monkeypatch):
     from ai_runtime_rex.core.tools import mcp_tool
     calls = []
-    monkeypatch.setattr(mcp_tool, "turn_end", lambda: calls.append(1))
+    monkeypatch.setattr(mcp_tool, "turn_end", lambda: calls.append("sync"))
 
     class Server:
         def call_tool(self, name, args):
+            calls.append("call")
             if args.get("boom"):
                 raise RuntimeError("boom")
             return {"content": [{"type": "text", "text": "ok"}]}
 
     tool = mcp_tool.McpTool("s", Server(), "t", "", {})
-    assert tool.execute() == "ok" and calls == [1]
+    assert tool.execute() == "ok" and calls == ["sync", "call", "sync"]
+    calls.clear()
     with pytest.raises(RuntimeError):
         tool.execute(boom=True)
-    assert calls == [1, 1]
+    assert calls == ["sync", "call", "sync"]
+    calls.clear()
     mcp_tool.McpTool("s", Server(), "t", "", {}, read_only=True).execute()
-    assert calls == [1, 1]
+    assert calls == ["sync", "call"]

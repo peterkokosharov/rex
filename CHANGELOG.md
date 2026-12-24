@@ -6,6 +6,14 @@ Licensed under MIT License
 
 # Changelog
 
+## 0.5.3 (2026-12-24)
+
+**An MCP server sees the files the agent just wrote.** The server runs on the host, the agent writes in the guard copy, and
+the copy was synced only after an MCP call. A tool that reads the project (a test runner, a linter) worked on old files.
+- The copy is now synced before every MCP call too, also one marked read-only (`docker_guard.sync = turn`, the default).
+- Known limit: a failed sync is a note on stderr and the call still runs. Held files (`Makefile`, `package.json`, ...) stay
+  in the copy as before, so the server sees their old version.
+
 ## 0.5.2 (2026-12-24)
 
 **The guard copy follows the host.** Until now rex copied the workspace into the container once per session, so the agent

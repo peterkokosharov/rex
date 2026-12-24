@@ -64,11 +64,12 @@ class McpTool(Tool):
 
     def execute(self, **kwargs: Any) -> Any:
         args = {k: v for k, v in kwargs.items() if k not in INTERNAL_ARGS}
+        turn_end()  # the server runs on the host: it must see the files the agent wrote in the guard copy
         try:
             text, is_error = tool_result_text(self._client.call_tool(self.remote_name, args))
         finally:
             if not self.read_only:
-                turn_end()  # the server runs on the host and may have changed files: refresh the guard copy
+                turn_end()  # it may have changed files: refresh the guard copy
         # The output comes from a program we did not write: no control or bidi characters, bounded size.
         text = _CONTROL.sub("", text)
         if len(text) > MAX_OUTPUT:
