@@ -1,0 +1,153 @@
+# SPDX-License-Identifier: MIT
+# Author: Peter Kokosharov <peter.kokosharov@gmail.com>
+# AI models: claude-opus-5-6
+"""Host changes enter the guard copy at a sync (0.5.2). The volume is a real folder read by the real container-side
+change list (``guard/wsstate.py``); only the container engine is replaced."""
+
+from __future__ import annotations
+
+import tarfile
+
+import pytest
+
+from guard import wsstate
+from rex_tools.guard import copypull, sync as syncmod
+from rex_tools.guard.changeset import Fetched
+from rex_tools.guard.copyin import CopySettings, plan_copy, write_copy_tar
+from rex_tools.guard.copyvol import CopyError
+from rex_tools.guard.sync import CopySession
+
+
+class Client:
+    container_name = "ctr"
+
+    def __init__(self, vol, state):
+        self.state = wsstate._CopyState(vol, state)
+        self.state.ensure_snapshot()
+
+    def ws_changes(self, limit):
+        return self.state.changes(limit)
+
+    def ws_ack(self, entries):
+        self.state.ack(entries)
+
+
+@pytest.fixture
+def pair(tmp_path, monkeypatch):
+    ws, vol = tmp_path / "ws", tmp_path / "vol"
+    ws.mkdir()
+    vol.mkdir()
+    for n in ("a.txt", "b.txt", "d.txt"):
+        (ws / n).write_text(n + " one\n")
+
+    def fill(engine, image, volume, write_tar, timeout):
+        archive = tmp_path / "x.tar"
+        with open(archive, "wb") as f:
+            write_tar(f)
+        with tarfile.open(archive) as tar:
+            tar.extractall(vol, filter="data")
+
+    def fetch(engine, container, entries, staging, timeout):
+        out = Fetched()
+        for i, e in enumerate(entries):
+            out.staged[e.path] = staging / f"f{i}"
+            out.staged[e.path].write_bytes((vol / e.path).read_bytes())
+        return out
+
+    def remove(engine, container, names, timeout):
+        for n in names:
+            (vol / n).unlink(missing_ok=True)
+
+    monkeypatch.setattr(copypull, "fill_volume", fill)
+    monkeypatch.setattr(copypull, "_remove", remove)
+    monkeypatch.setattr(syncmod, "fetch_files", fetch)
+    session = CopySession("eng", ws, CopySettings(), tmp_path / "state")
+    fill("", "", "", lambda s: write_copy_tar(ws, plan_copy(ws, session.settings), s, session.baseline, 60), 60)
+    return session, Client(vol, tmp_path / "manifest"), ws, vol
+
+
+def test_host_changes_reach_the_copy_once(pair):
+    session, client, ws, vol = pair
+    assert session.sync(client).empty
+    (ws / "a.txt").write_text("a.txt two, longer\n")
+    (ws / "sub").mkdir()
+    (ws / "sub/new.txt").write_text("new\n")
+    (ws / "d.txt").unlink()
+    rep = session.sync(client)
+    assert rep.pulled == ["a.txt", "d.txt (deleted)", "sub/new.txt"] and not rep.applied
+    assert (vol / "a.txt").read_text() == "a.txt two, longer\n" and (vol / "sub/new.txt").exists()
+    assert not (vol / "d.txt").exists() and "taken from the host" in rep.format()
+    assert client.ws_changes(1 << 20) == [] and session.sync(client).empty  # nothing bounces back
+
+
+def test_the_agent_can_edit_a_pulled_file_without_a_conflict(pair):
+    session, client, ws, vol = pair
+    (ws / "a.txt").write_text("host version\n")
+    session.sync(client)
+    (vol / "a.txt").write_text("agent version, longer\n")
+    rep = session.sync(client)
+    assert rep.applied == ["a.txt"] and not rep.conflicts and not rep.pulled
+    assert (ws / "a.txt").read_text() == "agent version, longer\n"
+
+
+def test_work_of_the_agent_is_never_overwritten(pair, tmp_path):
+    session, client, ws, vol = pair
+    (vol / "b.txt").write_text("agent edit of b\n")
+    (ws / "a.txt").write_text("host edit of a\n")
+    rep = session.sync(client)
+    assert rep.applied == ["b.txt"] and rep.pulled == ["a.txt"]
+    assert (ws / "b.txt").read_text() == (vol / "b.txt").read_text() == "agent edit of b\n"
+
+    (vol / "b.txt").write_text("agent, second edit\n")  # both sides change the same file
+    (ws / "b.txt").write_text("host edit of b, other\n")
+    rep = session.sync(client)
+    assert [c[0] for c in rep.conflicts] == ["b.txt"] and rep.pulled == []
+    assert (vol / "b.txt").read_text() == "agent, second edit\n"
+    assert (tmp_path / "state/conflicts/b.txt").read_text() == "agent, second edit\n"
+    assert session.sync(client).pulled == ["b.txt"]  # saved aside, so the copy follows the kept host file
+
+
+def test_a_held_file_keeps_the_agents_version_in_the_copy(pair):
+    session, client, ws, vol = pair
+    (vol / "Makefile").write_text("agent:\n")
+    (ws / "Makefile").write_text("host:\n")
+    for _ in range(2):
+        rep = session.sync(client)
+        assert [h[0] for h in rep.held] == ["Makefile"] and rep.pulled == []
+    assert (vol / "Makefile").read_text() == "agent:\n" and (ws / "Makefile").read_text() == "host:\n"
+
+
+def test_a_failed_pull_is_a_note_and_is_tried_again(pair, monkeypatch):
+    session, client, ws, vol = pair
+    real = copypull.fill_volume
+
+    def broken(*a):
+        raise CopyError("engine down")
+
+    (vol / "b.txt").write_text("agent edit of b\n")
+    (ws / "a.txt").write_text("host edit\n")
+    monkeypatch.setattr(copypull, "fill_volume", broken)
+    rep = session.sync(client)
+    assert rep.applied == ["b.txt"] and "engine down" in rep.notes[0]
+    monkeypatch.setattr(copypull, "fill_volume", real)
+    assert session.sync(client).pulled == ["a.txt"]
+
+
+def test_an_mcp_call_refreshes_the_copy_also_when_it_fails(monkeypatch):
+    from ai_runtime_rex.core.tools import mcp_tool
+    calls = []
+    monkeypatch.setattr(mcp_tool, "turn_end", lambda: calls.append(1))
+
+    class Server:
+        def call_tool(self, name, args):
+            if args.get("boom"):
+                raise RuntimeError("boom")
+            return {"content": [{"type": "text", "text": "ok"}]}
+
+    tool = mcp_tool.McpTool("s", Server(), "t", "", {})
+    assert tool.execute() == "ok" and calls == [1]
+    with pytest.raises(RuntimeError):
+        tool.execute(boom=True)
+    assert calls == [1, 1]
+    mcp_tool.McpTool("s", Server(), "t", "", {}, read_only=True).execute()
+    assert calls == [1, 1]

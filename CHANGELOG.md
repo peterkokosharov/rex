@@ -6,6 +6,19 @@ Licensed under MIT License
 
 # Changelog
 
+## 0.5.2 (2026-12-24)
+
+**The guard copy follows the host.** Until now rex copied the workspace into the container once per session, so the agent
+kept reading old files after you, or a program started through an MCP server, changed them.
+- At the start and end of a turn, before a rex `git` call, after an MCP call (not one marked read-only) and on `/sync`,
+  files changed, added or deleted only on the host are taken into the copy and listed in the sync report. With
+  `docker_guard.sync = manual` only `/sync` and `git` do it.
+- A file the container changed is never overwritten by this. When both sides changed one file, the host file stays and
+  the container version is saved aside, as before; the next sync then takes the host file into the copy.
+- The copy-in rules still decide what may enter. A new file that git does not ignore (also a new `.env`) now reaches the
+  copy during the session, not only at the next start.
+- Known limit: a command still running in the container that writes a file in the moment it is refreshed can lose that write.
+
 ## 0.5.1 (2026-12-24)
 
 **Security: sub-agents of the Python API now stay under your hooks.**

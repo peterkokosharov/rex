@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: MIT
 
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# AI models: claude-sonnet-5-5
+# AI models: claude-sonnet-5-5, claude-opus-5-6
 # Licensed under MIT License
 
 """The sync points of the guard copy mode that the app and the tools call (design 2026-12-01, section 3):
-end of an agent turn, before a rex ``git`` call, the ``/sync`` command and the end of the session.
+start and end of an agent turn, after an MCP call, before a rex ``git`` call, the ``/sync`` command and the end of the session.
 
 All of them act on the one process-wide guard client and do nothing when there is none (local tools) or when its
 copy session has not started. A failing turn-end sync is reported on stderr and
@@ -61,7 +61,8 @@ def run_sync(dry: bool = False) -> SyncReport | None:
 
 
 def turn_end() -> None:
-    """After each agent turn (sync = turn): land the container's work on the host."""
+    """Around each agent turn and after an MCP call (sync = turn): land the container's work on the host and take host
+    changes (the user's editor, another program) into the copy."""
     active = _active()
     if active is None or active[0].copy.sync_mode != "turn":
         return

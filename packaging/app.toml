@@ -1,6 +1,6 @@
 # Project values for the Windows zip (built by packaging/vendor/pkgkit/build.py; see packaging/README.md).
 # Author: Peter Kokosharov <peter.kokosharov@gmail.com>
-# AI models: claude-sonnet-5-5, claude-opus-5-5
+# AI models: claude-sonnet-5-5, claude-opus-5-5, claude-opus-5-6
 
 [app]
 name = "ai-rex"
@@ -417,6 +417,10 @@ dest = "rex_tools/guard/copynames.py"
 [[payload.file]]
 src = "rex_tools/rex_tools/guard/copyprompt.py"
 dest = "rex_tools/guard/copyprompt.py"
+
+[[payload.file]]
+src = "rex_tools/rex_tools/guard/copypull.py"
+dest = "rex_tools/guard/copypull.py"
 
 [[payload.file]]
 src = "rex_tools/rex_tools/guard/copyreview.py"
