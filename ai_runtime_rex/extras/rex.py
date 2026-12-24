@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# AI models: nvidia nemotron ultra, claude-opus-5-5, nemotron-super, claude-sonnet-5-5
+# AI models: nvidia nemotron ultra, claude-opus-5-5, nemotron-super, claude-sonnet-5-5, claude-opus-5-6
 # Licensed under MIT License
 
 """REX Runtime API — Main entry point for orchestrators.
@@ -177,13 +177,13 @@ class REX:
 
             # Emit AGENT_END
             self.hook_engine.trigger(HookEvent.AGENT_END,
-                session_id=session_id, agent_id=agent_id, output=result_text)
+                session_id=session_id, agent_id=agent_id, metadata={"output": result_text})
 
             return AgentResult(success=True, output=result_text or "")
 
         except Exception as e:
             self.hook_engine.trigger(HookEvent.AGENT_ERROR,
-                session_id=session_id, agent_id=agent_id, error=str(e))
+                session_id=session_id, agent_id=agent_id, metadata={"error": str(e)})
             return AgentResult(success=False, output="", error=str(e))
         finally:
             self._active_agents.pop(agent_id, None)
@@ -233,8 +233,7 @@ class REX:
         self.hook_engine.trigger(HookEvent.SUBAGENT_SPAWN,
             session_id=parent_context.session_id,
             agent_id=parent_context.agent_id,
-            child_id=child_context.agent_id,
-            role=role.name)
+            role=role.name, metadata={"child_id": child_context.agent_id})
 
         return handle
 

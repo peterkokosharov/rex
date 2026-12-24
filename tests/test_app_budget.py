@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# AI models: claude-opus-5-5, claude-sonnet-5-5
+# AI models: claude-opus-5-5, claude-sonnet-5-5, claude-opus-5-6
 # Licensed under MIT License
 
 """App budget ratchet (rexlib design section 5, step S0).
@@ -224,7 +224,9 @@ def test_counter_and_classifier():
 # the "<>" redirect). Owner allows security growth up to ~9300.
 # Security step 7s (Opus re-review of 7r): rex_tools 9148 -> 9212 (+64) (shell_globs.py, shell kind from the real shell path,
 # drive-relative paths).
-PACKAGE_BUDGET = {"rexlib": 5808, "rex_mcp": 649, "rex_acp": 919, "rex_tools": 9212, "rex_rt": 8412,
+# Guard copy refresh (0.5.2, owner decision 2026-12-24): rex_tools 9212 -> 9271 (+59: copypull.py and its call in sync.py),
+# rex_rt 8412 -> 8418 (+6: the sync points in loop.py and mcp_tool.py).
+PACKAGE_BUDGET = {"rexlib": 5808, "rex_mcp": 649, "rex_acp": 919, "rex_tools": 9271, "rex_rt": 8418,
                   "rex_extras": 1403, "rex_appkit": 861, "rex_cli": 3135, "rex_tui": 757, "rex_web": 1552,
                   "rex_gui": 0}
 

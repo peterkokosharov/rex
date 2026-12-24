@@ -11,7 +11,8 @@ into a private engine volume `rex-copy-<pid>-<n>` and mounts only that at `/work
 A second volume `rex-copy-<pid>-<n>-state` holds the sync manifest at `/var/lib/rex-copy`, outside `/workspace`.
 `docker_guard.mode = mount` (the old bind mount) was removed in 0.4.0: it is a config error that names the change.
 
-**Sync points.** After each agent turn (`docker_guard.sync = turn`, default; `manual` = only on request), before every
+**Sync points.** Around each agent turn and after an MCP call that is not read-only (`docker_guard.sync = turn`, default;
+`manual` = only on request), before every
 rex `git` call, on `/sync` (`/sync --dry` lists the change set and writes nothing; `/sync` is also in the REPL banner
 and `/help`), and at the end of the session. At a sync rex asks the container for a change list, fetches those files
 as a tar, and checks every member on the host before it writes anything: no `.git` spelling (`.GIT`, `.git.`,
@@ -28,6 +29,10 @@ than `max(sync_max_deletes, 20 %)` deletions waits for one yes as a whole.
 
 **Conflicts.** A host file you changed since the last sync is never overwritten: the host file stays, the container
 version is saved under `<state>/copy-sessions/<pid>/conflicts/` and listed. (No `/sync take|keep` yet: copy it by hand.)
+
+**Host changes** (0.5.2). At the same sync points, files you or another program changed, added or deleted only on the host
+are taken into the copy, by the same rules as at the start, and listed. A file the container changed is not touched.
+After a conflict the next sync takes the kept host file into the copy. A failure is a note and is tried again.
 
 **Clean-up.** The saved held and conflict copies of other, finished sessions are removed at the next start when older
 than `copy_keep_days` (7) or not among the newest `copy_keep_sessions` (10). Volumes of crashed sessions (a pid that
@@ -50,15 +55,16 @@ tool runs on the host, after a sync, with the checked command lines (`add`, `com
   anything it holds, including the copy of your source, to any host (`curl`, a script). `GUARD_ALLOWED_DOMAINS` limits
   `net.fetch` only, not `bash`. Network off is the protection against exfiltration.
 - **Secrets in the copy.** Ignored files are not copied, so `.env` stays out only when it is in `.gitignore`. A
-  tracked or untracked-not-ignored `.env`, key or token file is copied and readable by the agent.
+  tracked or untracked-not-ignored `.env`, key or token file is copied and readable by the agent, also when it appears
+  during the session.
 - **Code you run yourself.** The agent writes code; running `pytest`, `npm test` or a script on the host is your act.
   Copy mode closes the paths where a host action runs container-written code without your choosing (git hooks and
   filters, hook managers, `.envrc`, IDE tasks), through the held list.
 - **Approval fatigue.** Every held file asks; answering "all" without reading defeats the list. Read the diff.
 - **Symlinks are skipped** in both directions (a symlink in the copy never reaches the host; one on the host is not copied).
 - **Rename by letter case** (`a.txt` to `A.txt`) on a case-insensitive host is refused, not applied.
-- Host to container: nothing you edit on the host after the start reaches the container (no push yet), and there is no
-  shadow git repository in it. Restart rex to take your edits into the copy.
+- Host to container: a command still running in the container that writes a file in the moment the sync refreshes it can
+  lose that write. There is no shadow git repository in the container.
 - A tool that bypasses the guard (`--local-tools`, `/local on`) works on the host directly: no copy, no checks.
 - Podman: tested on Windows with a podman machine; rootless Linux podman is untested.
 
@@ -90,6 +96,6 @@ tool runs on the host, after a sync, with the checked command lines (`add`, `com
 
 Not needed for quick development: `--local-tools` runs tools on the host without the guard.
 
-Sources: `Dockerfile`, `docker-compose.yml`, `guard/entrypoint.py`, `guard/wsstate.py`, `ai_runtime_rex/core/guard/` (`copyin.py`, `copyvol.py`, `sync.py`, `changeset.py`, `copyapply.py`, `copyreview.py`, `copyclean.py`) in this repository, 2026-12-01; design `docs/design/2026-12-01-guard-copy-mode.md`; timings from the phase 2 live run (podman, 2026-12-01).
+Sources: `Dockerfile`, `docker-compose.yml`, `guard/entrypoint.py`, `guard/wsstate.py`, `ai_runtime_rex/core/guard/` (`copyin.py`, `copyvol.py`, `copypull.py`, `sync.py`, `changeset.py`, `copyapply.py`, `copyreview.py`, `copyclean.py`) in this repository, 2026-12-01; design `docs/design/2026-12-01-guard-copy-mode.md`; timings from the phase 2 live run (podman, 2026-12-01).
 
 In guard mode the container is the security boundary; rex does not apply the bash whitelist or deny-list as protection there.

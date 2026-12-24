@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# LLM: Nemotron 3 Ultra, nemotron-super, claude-opus-5-5, claude-sonnet-5-5
+# LLM: Nemotron 3 Ultra, nemotron-super, claude-opus-5-5, claude-sonnet-5-5, claude-opus-5-6
 # Licensed under MIT License
 
 """Orchestrator — multi-agent orchestration layer for ai-rex.
@@ -298,7 +298,6 @@ class Orchestrator:
         from ai_runtime_rex.core.config import Config
 
         ctx = handle.context
-        llm = self._build_runtime_config(ctx).get("liteLLM", {})
         aid, emit = handle.agent_id, self._emit_hook
         options = LoopOptions(
             on_token=lambda t: emit({"type": "token", "agent_id": aid, "token": t}),
@@ -308,30 +307,23 @@ class Orchestrator:
             on_context=lambda c: emit({"type": "context", "agent_id": aid, **c}),
             agent_id=aid, role=ctx.role, depth=ctx.depth,
         )
-        config = Config({"liteLLM": {
-            "base_url": llm.get("base_url", DEFAULT_LITELLM_URL),
-            "api_key": llm.get("api_key", "dummy"),
-            "model": llm.get("model", "gemini-lite"),
-        }})
+        config = Config(self._build_runtime_config(ctx))
         tools = [t for t in ctx.allowed_tools if t != "task"]
         policy = self.get_policy(ctx.role).agent_policy(max_steps=ctx.max_steps, tools=tools)
         return create_agent_loop(config=config, policy=policy, options=options)
 
     def _build_runtime_config(self, context: AgentContext) -> dict:
-        """Build runtime config dict from agent context."""
+        """The sub-agent's config: the model connection plus every restriction of the orchestrator's config (command
+        hooks, ``permissions.deny`` / ``ask``). Its allow rules are not passed on: a sub-agent has nobody to ask."""
+        llm, perms = self.config.get("liteLLM", {}), self.config.get("permissions") or {}
         return {
             "liteLLM": {
                 "model": context.model,
-                "base_url": self.config.get("liteLLM", {}).get("base_url", DEFAULT_LITELLM_URL),
-                "api_key": self.config.get("liteLLM", {}).get("api_key", "dummy"),
+                "base_url": llm.get("base_url", DEFAULT_LITELLM_URL),
+                "api_key": llm.get("api_key", "dummy"),
             },
-            "agent": {
-                "max_steps": context.max_steps,
-                "allowed_tools": context.allowed_tools,
-            },
-            "sandbox": context.sandbox_profile,
-            "permissions": context.permissions,
-            "workspace": context.worktree_path,
+            "hooks": self.config.get("hooks", {}),
+            "permissions": {k: perms[k] for k in ("deny", "ask") if k in perms},
         }
 
     async def run_agent(

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# AI models: claude-opus-5-5, claude-sonnet-5-5
+# AI models: claude-opus-5-5, claude-sonnet-5-5, claude-opus-5-6
 # Licensed under MIT License
 
 """The owner's code-shape rules for production code, as a test.
@@ -38,7 +38,7 @@ ALLOWED: dict[tuple[str, str], int] = {
     ("function-params", "ai_runtime_rex/core/mcp/cliconfig.py::apply"): 8,
     ("file-lines", "rex_tools/rex_tools/bash.py"): 536,
     ("function-params", "rex_tools/rex_tools/bash.py::resolve_shell"): 11,
-    ("file-lines", "ai_runtime_rex/extras/orchestrator/orchestrator.py"): 532,
+    ("file-lines", "ai_runtime_rex/extras/orchestrator/orchestrator.py"): 524,
     ("function-params", "ai_runtime_rex/runtime/embed.py::Session.__init__"): 11,
     ("function-params", "ai_runtime_rex/runtime/embed.py::serve_acp"): 9,
     ("function-params", "ai_runtime_rex/runtime/envconfig.py::env_config"): 10,

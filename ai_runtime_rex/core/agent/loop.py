@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# LLM: nvidia nemotron ultra, claude-opus-5-5, claude-sonnet-5-5
+# LLM: nvidia nemotron ultra, claude-opus-5-5, claude-sonnet-5-5, claude-opus-5-6
 # Licensed under MIT License
 
 """Agent loop - ReAct pattern with streaming and tool execution."""
@@ -317,6 +317,7 @@ class AgentLoop(ContextStatusMixin):
         try:
             with sigint_scope(self):
                 try:
+                    turn_end()  # take what changed on the host since the last turn into the copy
                     return self._run_request(prompt)
                 except KeyboardInterrupt:  # second Ctrl+C: abort the turn, keep the history consistent
                     if not self._owns_sigint:

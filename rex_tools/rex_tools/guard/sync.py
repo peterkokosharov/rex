@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# AI models: claude-sonnet-5-5
+# AI models: claude-sonnet-5-5, claude-opus-5-6
 # Licensed under MIT License
 
 """One guard copy session: copy in at start, sync back, clean up (design 2026-12-01, sections 2 to 4).
@@ -9,7 +9,8 @@
 ``CopySession.sync`` is the only way container work reaches the host: list (container) -> check every name and
 kind -> fetch the clean entries as staged bytes -> hold what needs approval -> apply with the host checks of
 ``copyapply`` -> tell the container what was dealt with (``ws.ack``). A file that is held, changed during the fetch
-or over a limit is not acknowledged and shows up again at the next sync.
+or over a limit is not acknowledged and shows up again at the next sync. Last, ``copypull`` takes the files that
+changed only on the host into the copy.
 """
 
 from __future__ import annotations
@@ -29,6 +30,7 @@ from .copyclean import prune_sessions
 from .copyapply import ApplyContext, apply_change, host_is_case_insensitive
 from .copyin import CopySettings, HostState, git_dirs, plan_copy, write_copy_tar
 from .copynames import case_collisions
+from .copypull import pull
 from .copyreview import GitDriven, git_driven, review_reason
 from .copyvol import CopyError, create_volume, fill_volume, remove_volume, sweep_stale, volume_name
 
@@ -47,11 +49,13 @@ class SyncReport:
     conflicts: list[tuple[str, str]] = field(default_factory=list)
     refused: list[tuple[str, str]] = field(default_factory=list)
     retry: list[tuple[str, str]] = field(default_factory=list)
+    pulled: list[str] = field(default_factory=list)  # host changes taken into the copy
     notes: list[str] = field(default_factory=list)
 
     @property
     def empty(self) -> bool:
-        return not (self.applied or self.held or self.conflicts or self.refused or self.retry or self.notes)
+        return not (self.applied or self.held or self.conflicts or self.refused or self.retry or self.pulled
+                    or self.notes)
 
     def format(self) -> str:
         if self.empty:
@@ -63,6 +67,7 @@ class SyncReport:
         self._section(lines, "CONFLICT (host file kept)", self.conflicts)
         self._section(lines, "REFUSED", self.refused)
         self._section(lines, "retry at the next sync", self.retry)
+        self._section(lines, "taken from the host into the copy", [(p, "") for p in self.pulled])
         lines.extend(f"  note: {n}" for n in self.notes)
         return "\n".join(lines)
 
@@ -153,6 +158,10 @@ class CopySession:
                 self._ack(client, acks)
                 return report
             self._land(client, todo, fetch, approve, report, acks)
+            try:
+                report.pulled = pull(self, client, {e.path for e in entries})
+            except CopyError as e:  # the way back worked; only the copy stays older
+                report.notes.append(f"host changes were not taken into the copy: {e}")
             return report
 
     def _take_refused(self, todo: Classified, report: SyncReport) -> list[Entry]:

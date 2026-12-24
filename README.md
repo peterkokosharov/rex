@@ -83,7 +83,8 @@ Both modes are not built yet; this is what they will do and what you must know. 
   (`ai-rex acp`). See [docs/PROTOCOLS.md](docs/PROTOCOLS.md).
 - **In-process API:** `ai_runtime_rex.api.Agent` (run / stream / reset / close) for embedding in Python programs.
 
-Not done or only partial (honest list): sub-agent spawning (`task` tool) and the orchestrator pipeline,
+Not done or only partial (honest list): sub-agents from a session (the `task` tool; they exist only in the
+Python API, `ai_runtime_rex.extras`, with the limits named in the changelog under 0.5.1) and the orchestrator pipeline,
 `--session` in the interactive REPL, ACP permission questions (answered *deny*) and `session/load`. The open work
 is planned in [docs/plans/2026-11-29-cleanup-plan.md](docs/plans/2026-11-29-cleanup-plan.md) and the target
 architecture in [docs/design/2026-11-28-rex-architecture.md](docs/design/2026-11-28-rex-architecture.md).

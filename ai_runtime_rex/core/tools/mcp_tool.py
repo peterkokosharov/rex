@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# AI models: claude-sonnet-5-5, claude-opus-5-5
+# AI models: claude-sonnet-5-5, claude-opus-5-5, claude-opus-5-6
 # Licensed under MIT License
 
 """Tools backed by MCP servers (stdio), named ``mcp__<server>__<tool>``.
@@ -24,6 +24,7 @@ from typing import Any
 from .base import INTERNAL_ARGS, Tool, ToolSchema
 from rex_mcp import McpClient, McpClientManager, tool_result_text, valid_server_name
 from rex_mcp.config import server_config
+from rex_tools.guard.copyhooks import turn_end
 
 MAX_NAME = 64
 MAX_OUTPUT = 100_000  # characters of one MCP result handed to the model
@@ -63,7 +64,11 @@ class McpTool(Tool):
 
     def execute(self, **kwargs: Any) -> Any:
         args = {k: v for k, v in kwargs.items() if k not in INTERNAL_ARGS}
-        text, is_error = tool_result_text(self._client.call_tool(self.remote_name, args))
+        try:
+            text, is_error = tool_result_text(self._client.call_tool(self.remote_name, args))
+        finally:
+            if not self.read_only:
+                turn_end()  # the server runs on the host and may have changed files: refresh the guard copy
         # The output comes from a program we did not write: no control or bidi characters, bounded size.
         text = _CONTROL.sub("", text)
         if len(text) > MAX_OUTPUT:
