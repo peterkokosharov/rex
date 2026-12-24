@@ -11,7 +11,8 @@ into a private engine volume `rex-copy-<pid>-<n>` and mounts only that at `/work
 A second volume `rex-copy-<pid>-<n>-state` holds the sync manifest at `/var/lib/rex-copy`, outside `/workspace`.
 `docker_guard.mode = mount` (the old bind mount) was removed in 0.4.0: it is a config error that names the change.
 
-**Sync points.** Around each agent turn and after an MCP call that is not read-only (`docker_guard.sync = turn`, default;
+**Sync points.** Around each agent turn, before every MCP call (0.5.3: the server runs on the host and must see the
+agent's files) and after one that is not read-only (`docker_guard.sync = turn`, default;
 `manual` = only on request), before every
 rex `git` call, on `/sync` (`/sync --dry` lists the change set and writes nothing; `/sync` is also in the REPL banner
 and `/help`), and at the end of the session. At a sync rex asks the container for a change list, fetches those files
@@ -26,6 +27,12 @@ and any file above `docker_guard.sync_max_file_bytes` (4 MiB). With no terminal 
 approved. A held file stays only in the copy and is listed again at the next sync; its bytes are also saved under
 `<state>/copy-sessions/<pid>/held/` and the path is printed. A sync of more than `sync_max_bytes` (500 MiB) or more
 than `max(sync_max_deletes, 20 %)` deletions waits for one yes as a whole.
+
+**Read-only paths** (0.5.4). `docker_guard.read_only: ["core/hooks", "Makefile.local"]` lists files and folders of the
+workspace whose changes never reach the host, whatever changed them (a tool, a script) and without a question. The agent can
+still change its own copy; each refused file is listed at the sync.
+`read_only_except` names exact files inside such a folder that may change; a new file there stays refused. A wrong entry (absolute, `..`) is a config error. This
+covers the sync only: the typed `git` tool and MCP servers run on the host.
 
 **Conflicts.** A host file you changed since the last sync is never overwritten: the host file stays, the container
 version is saved under `<state>/copy-sessions/<pid>/conflicts/` and listed. (No `/sync take|keep` yet: copy it by hand.)

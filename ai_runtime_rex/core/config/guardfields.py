@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# LLM: claude-sonnet-5-5
+# LLM: claude-sonnet-5-5, claude-opus-5-6
 # Licensed under MIT License
 
 """The ``docker_guard`` settings: one field per line, with the names and defaults ``GuardClient.from_config`` reads
@@ -48,6 +48,10 @@ DOCKER_GUARD_FIELDS: tuple[tuple[str, Field], ...] = (
     ("sync_max_file_bytes", Field(type=int, default=4194304,
                                   description="Copy mode: a changed file above this is held for approval")),
     ("sync_max_bytes", Field(type=int, default=524288000, description="Copy mode: a sync above this waits for approval")),
+    ("read_only", Field(type=list, default=[],
+                        description="Copy mode: paths (files or folders) whose changes never reach the host")),
+    ("read_only_except", Field(type=list, default=[],
+                               description="Copy mode: exact files inside a read_only folder that may change")),
     ("sync_max_deletes", Field(type=int, default=50, description="Copy mode: more deletions in one sync wait for approval")),
 )
 
