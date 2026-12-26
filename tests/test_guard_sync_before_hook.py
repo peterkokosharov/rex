@@ -15,7 +15,7 @@ from ai_runtime_rex.core.agent import create_agent_loop, loop as loopmod
 from ai_runtime_rex.core.agent.gate import GateDecision
 from ai_runtime_rex.core.agent.tool_calls import execute_tool_calls
 from ai_runtime_rex.core.config import Config
-from ai_runtime_rex.core.llm import ToolCall
+from ai_runtime_rex.core.llm import ChatCompletionChunk, ToolCall
 from ai_runtime_rex.core.tools import mcp_tool
 from rex_tools import git as gitmod
 
@@ -65,3 +65,20 @@ def test_local_git_syncs_nothing(tmp_path, monkeypatch):
     tool = gitmod.GitTool(Config({"cli": {"unsafe_local_tools": True}}))
     run_call(tool, '{"operation": "status"}', order, tmp_path, monkeypatch)
     assert order == ["hook"]
+
+
+def test_a_turn_syncs_before_the_model_is_asked_and_after_it_answers(tmp_path, monkeypatch):
+    """The start-of-turn sync brings the user's edits into the copy before the model reads anything (0.5.2)."""
+    monkeypatch.chdir(tmp_path)
+    order = []
+
+    def chat_completion(messages, **kwargs):
+        order.append("model")
+        yield ChatCompletionChunk(id="1", model="m", created=0,
+                                  choices=[{"delta": {"content": "done"}, "finish_reason": "stop"}])
+
+    fake = SimpleNamespace(model="m", context_window=lambda model=None: None, chat_completion=chat_completion)
+    monkeypatch.setattr(loopmod, "turn_end", lambda: order.append("sync"))
+    with mock.patch.object(loopmod.LiteLLMClient, "from_config", return_value=fake):
+        assert create_agent_loop(Config({"liteLLM": LLM})).run("hello") == "done"
+    assert order == ["sync", "model", "sync"]

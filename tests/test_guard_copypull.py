@@ -313,3 +313,13 @@ def test_a_sync_resolves_only_the_files_that_differ(pair, monkeypatch):
     assert session.sync(client).pulled == ["a.txt"] and checked == ["a.txt"]
     session.settings = CopySettings(max_files=2)
     assert "3 files to copy; the limit is 2" in session.sync(client).notes[0]
+
+
+def test_a_removal_that_fails_in_the_container_is_a_note(pair):
+    session, client, ws, vol = pair
+    (ws / "d.txt").unlink()
+    (vol / "d.txt").unlink()
+    (vol / "d.txt").mkdir()  # rm -f refuses a folder; the manifest still has the file
+    (vol / "d.txt/keep").write_text("x")
+    with pytest.raises(CopyError, match="cannot remove"):
+        copypull._remove(session.engine, client.container_name, ["gd.txt"], 30)
