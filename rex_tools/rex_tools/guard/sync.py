@@ -346,7 +346,7 @@ class CopySession:
         finally:
             if not done:
                 why = "the last sync did not finish" if report is None else f"{len(report.unsaved)} file(s) unsaved"
-                sys.stderr.write(kept_message(self.engine, self.image, self.volume, why))
+                sys.stderr.write(kept_message(self.engine, self.image, self.state_dir, self.volume, why))
                 if not marked:
                     sys.stderr.write("ai-rex: the mark could not be written: copy the files out before the next start\n")
         if not done:

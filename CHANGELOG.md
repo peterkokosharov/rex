@@ -76,9 +76,10 @@ configuration has no `docker_guard.network` key, it is refused like any request 
 was "to retry" and then removed with the volume. It is saved under `conflicts/` now. Waiting for held files is limited to
 about 1 s per sync, saved copies no longer block or overwrite each other, and the link check looks at each folder once.
 
-**The end of a session never removes unsaved work.** An unapproved bulk or big change was dropped with the volume, and
+**The end of a session no longer drops unsaved work with the volume.** An unapproved bulk or big change was dropped with the volume, and
 so was everything after a failed or interrupted last sync. It is now saved under `held/`, and while anything is unsaved the
-volume is kept, named, and exempt from the start-up sweep.
+volume is kept, named, and exempt from the start-up sweep. Limits (guard-docker.md): files refused for their name or
+kind, writes after the last change list, a session killed before its end, a rex with another state folder.
 
 **A file above `sync_max_file_bytes` never left the copy** (also in 0.5.4): after your yes it was reported as "changed
 while syncing" at every sync. It lands now, and at the end of a session an unapproved one is saved under `held/`.

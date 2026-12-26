@@ -35,8 +35,11 @@ approved, a read-only change) is saved under `held/`; deletions are listed in `h
 anything is neither on the host nor saved (no space, the sync failed or timed out, Ctrl+C, a file that changed while it
 was fetched) the volume is **kept**: rex prints its name and the command that copies the files out, names it again at the
 next start, and the start-up sweep leaves it (the mark is `copy-sessions/kept/<volume>` under the state folder; a rex
-with another state folder does not see it). Run the printed command in cmd or a POSIX shell (Windows PowerShell 5 damages
-binary output). When done: `docker|podman volume rm rex-copy-<pid>-<n> rex-copy-<pid>-<n>-state`. Not covered: a file
+with another state folder does not see the mark and **will remove the volume**). The mark is never removed by rex, so the
+note repeats until you remove the volume and delete the mark file. More than `sync_max_bytes` is not saved under `held/`:
+it stays in the volume. What a background process writes after the last change list is lost. Run the printed command in cmd or a POSIX shell (Windows PowerShell 5 damages
+binary output). It writes the `.tar` into the state folder, not the project. When done:
+`docker|podman volume rm rex-copy-<pid>-<n> rex-copy-<pid>-<n>-state`, then delete the mark. Not covered: a file
 refused for its name or kind, and a session killed before its end (its volume is swept at the next start, as before).
 
 **Read-only paths** (0.5.4). `docker_guard.read_only: ["core/hooks", "Makefile.local"]` lists files and folders of the

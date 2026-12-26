@@ -84,6 +84,8 @@ def test_unsaved_work_keeps_the_volume(ending, monkeypatch, tmp_path, how):
     assert not removed and "next sync" not in text + err
     assert f"volume {session.volume} is KEPT" in err and f"-v {session.volume}:/workspace:ro" in err
     assert f"volume rm {session.volume} {session.state_volume}" in err
+    assert f'> "{tmp_path.parent / session.volume}.tar"' in err  # outside the project
+    assert f"delete {tmp_path / 'kept' / session.volume}" in err
     assert (tmp_path / "kept" / session.volume).exists()
 
 
@@ -119,6 +121,7 @@ def engine_with(monkeypatch, volumes):
 
 
 def test_the_sweep_leaves_a_kept_volume_and_the_next_start_names_it(tmp_path, monkeypatch, capsys):
+    """A mark is never dropped because the current engine does not list the volume: it may be another engine's."""
     from rex_tools.guard import copyend
 
     name, other = "rex-copy-99999999-1", "rex-copy-99999998-1"
@@ -129,8 +132,8 @@ def test_the_sweep_leaves_a_kept_volume_and_the_next_start_names_it(tmp_path, mo
     assert copyvol.sweep_stale("docker", lambda pid: False, kept) == [other] and gone == [other]
     copyend.announce_kept("docker", "img", session_dir)
     err = capsys.readouterr().err
-    assert name in err and "rex-copy-99999997-1" not in err
-    assert copyend.kept_volumes(session_dir) == {name}  # the mark of a removed volume goes
+    assert name in err and "rex-copy-99999997-1" in err
+    assert copyend.kept_volumes(session_dir) == {name, "rex-copy-99999997-1"}
 
 
 def test_a_new_session_does_not_reuse_the_name_of_a_kept_volume(tmp_path):

@@ -8,7 +8,7 @@
 
 A mark (an empty file ``copy-sessions/kept/<volume>``, so it needs no disk space) is set before the last sync and
 removed only when everything is applied or saved. While it is there the start-up sweep leaves the volume alone, the
-next start names it, and no new session takes its name. Removing the volume with the engine ends all that.
+next start names it, and no new session takes its name. Only the user ends that: remove the volume and the mark.
 """
 
 from __future__ import annotations
@@ -60,23 +60,21 @@ def free_names(session_dir: Path) -> tuple[str, str]:
     return copyvol.volume_name(number=number), copyvol.volume_name(number=number, state=True)
 
 
-def kept_message(engine: str, image: str, volume: str, why: str) -> str:
+def kept_message(engine: str, image: str, session_dir: Path, volume: str, why: str) -> str:
+    tar = session_dir.parent.parent / f"{volume}.tar"  # the state folder: not into the project
     engine = f'"{engine}"' if " " in engine else engine
     return (f"ai-rex: {why}: the copy volume {volume} is KEPT\n"
             f"  copy the files out: {engine} run --rm --network none --read-only --user 1000:1000 -v "
-            f"{volume}:/workspace:ro --entrypoint tar {image} -c -f - -C /workspace . > {volume}.tar\n"
-            f"  remove it when done: {engine} volume rm {volume} {volume}-state\n")
+            f"{volume}:/workspace:ro --entrypoint tar {image} -c -f - -C /workspace . > \"{tar}\"\n"
+            f"  remove it when done: {engine} volume rm {volume} {volume}-state\n"
+            f"  and then, to end this note, delete {_marks(session_dir) / volume}\n")
 
 
 def announce_kept(engine: str, image: str, session_dir: Path) -> None:
-    """At a start: one note per kept volume; a mark whose volume was removed goes."""
-    kept = kept_volumes(session_dir)
-    there = copyvol.list_volumes(engine) if kept else None
-    for volume in sorted(kept):
-        if there is not None and volume not in there:
-            unmark(session_dir, volume)
-        else:
-            sys.stderr.write(kept_message(engine, image, volume, "unsaved work of an earlier session"))
+    """At a start: one note per kept volume. A mark is never dropped here: a volume this engine does not list may be
+    another engine's, and without its mark that engine's next sweep would remove it."""
+    for volume in sorted(kept_volumes(session_dir)):
+        sys.stderr.write(kept_message(engine, image, session_dir, volume, "unsaved work of an earlier session"))
 
 
 def set_aside(session: Any, client: Any, entries: list[Entry], deletes: list[Entry], report: Any, tools: Any) -> None:
@@ -84,6 +82,10 @@ def set_aside(session: Any, client: Any, entries: list[Entry], deletes: list[Ent
     be saved goes to ``report.unsaved``. ``tools``: (``changeset.fetch_files``, ``copyapply.save_copy``)."""
     fetch, save = tools
     files = [e for e in entries if e.op != "del"]
+    if sum(e.size for e in files) > session.settings.sync_max_bytes:  # do not fill the host disk: the volume stays
+        report.unsaved.extend(e.path for e in files)
+        report.notes.append(f"{len(files)} file(s) above sync_max_bytes were not saved here; they stay in the volume")
+        files = []
     gone = [e.path for e in (*entries, *deletes) if e.op == "del"]
     if not files and not gone:
         return
@@ -100,7 +102,8 @@ def set_aside(session: Any, client: Any, entries: list[Entry], deletes: list[Ent
             except OSError as e:
                 report.unsaved.append(entry.path)
                 report.notes.append(f"NOT saved: {entry.path} ({e})")
-        report.notes.append(f"not applied to the host; saved under {held}")
+        if files:
+            report.notes.append(f"not applied to the host; saved under {held}")
         if gone:
             listing = stage / "deletions"
             listing.write_text("".join(f"{name}\n" for name in gone), encoding="utf-8", errors="replace")

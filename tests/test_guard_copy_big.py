@@ -48,3 +48,11 @@ def test_an_unapproved_big_file_is_saved_at_the_end(real, tmp_path):
     session, client, ws = real
     session.close(client)
     assert (tmp_path / "state/held/big.csv").read_text() == BIG and not (ws / "big.csv").exists()
+
+
+def test_what_is_above_sync_max_bytes_stays_in_the_kept_volume(real, tmp_path, capsys):
+    session, client, ws = real
+    session.settings = replace(session.settings, sync_max_bytes=20)
+    session.close(client)
+    assert not (tmp_path / "state/held/big.csv").exists() and (tmp_path / "kept" / session.volume).exists()
+    assert "is KEPT" in capsys.readouterr().err
