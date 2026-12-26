@@ -1,6 +1,6 @@
 <!--
 Author: Peter Kokosharov <peter.kokosharov@gmail.com>
-AI models: claude-sonnet-5-5, claude-opus-5-6
+AI models: claude-sonnet-5-5, claude-opus-5-6, claude-sonnet-5-6
 Licensed under MIT License
 -->
 
@@ -21,6 +21,9 @@ made by the first configuration that needs it: a later one that asks for more re
 
 **Host replaces a file by a folder, or a folder by a file.** Every later sync failed. Removals now come before the
 extract; a folder goes only when the sync has dealt with everything the agent had in it.
+
+**The `pre_tool` hook judged old host files.** For MCP and `git` calls the copy was synced after the hook had answered.
+It is now synced before the hook.
 
 ## 0.5.4 (2026-12-24)
 

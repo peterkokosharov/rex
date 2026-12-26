@@ -12,7 +12,7 @@ A second volume `rex-copy-<pid>-<n>-state` holds the sync manifest at `/var/lib/
 `docker_guard.mode = mount` (the old bind mount) was removed in 0.4.0: it is a config error that names the change.
 
 **Sync points.** Around each agent turn, before every MCP call (0.5.3: the server runs on the host and must see the
-agent's files) and after one that is not read-only (`docker_guard.sync = turn`, default;
+agent's files; 0.5.5: before the `pre_tool` hook of an MCP or `git` call too, so the hook judges the same files) and after one that is not read-only (`docker_guard.sync = turn`, default;
 `manual` = only on request), before every
 rex `git` call, on `/sync` (`/sync --dry` lists the change set and writes nothing; `/sync` is also in the REPL banner
 and `/help`), and at the end of the session. At a sync rex asks the container for a change list, fetches those files

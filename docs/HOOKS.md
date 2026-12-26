@@ -144,6 +144,9 @@ so a hook written before them keeps working (tests: `tests/test_hook_caller_ctx.
 - exit 2: deny, stderr is the reason
 - any other exit, timeout, spawn failure or bad output: `hooks.on_error` (`deny` by default, or `ignore`)
 
+For `git` and MCP tools in guard copy mode, which work on the host, rex syncs the copy **before** the hook (0.5.5), so a
+hook that reads files sees what the call will find; a hook that denies does not undo that sync.
+
 The strictest answer wins (deny, then ask, then allow). A hook can never allow `bash` without a question, except in
 sandbox auto bash (below).
 

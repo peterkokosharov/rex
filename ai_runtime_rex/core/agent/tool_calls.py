@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# LLM: claude-opus-5-5, claude-sonnet-5-5
+# LLM: claude-opus-5-5, claude-sonnet-5-5, claude-sonnet-5-6
 # Licensed under MIT License
 
 """Tool-call execution for the agent loop (moved out of ``loop.py``, cleanup plan step 8).
@@ -103,6 +103,9 @@ def _run_one(loop: "AgentLoop", tc: ToolCall, tool_name: str) -> tuple[dict[str,
     decision = None
     try:
         args = _parse_tool_arguments(tc.function.get("arguments", "{}"))
+        prepare = getattr(tool, "before_gate", None)
+        if prepare is not None:
+            prepare()  # a tool that works on the host: the pre_tool hook must judge the files it will find
         # Gate first: a denied call never reaches execute().
         decision = _gate_call(loop, loop.gate.check, tool_name, args, tool)
         # A stop while the gate waited (slow hook, open question) cancels the call even if the gate said yes.

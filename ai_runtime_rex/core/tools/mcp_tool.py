@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# AI models: claude-sonnet-5-5, claude-opus-5-5, claude-opus-5-6
+# AI models: claude-sonnet-5-5, claude-opus-5-5, claude-opus-5-6, claude-sonnet-5-6
 # Licensed under MIT License
 
 """Tools backed by MCP servers (stdio), named ``mcp__<server>__<tool>``.
@@ -61,6 +61,9 @@ class McpTool(Tool):
             desc = desc[:MAX_DESCRIPTION] + " ... (description truncated)"
         text = f"[MCP {server}] {desc}".strip()
         super().__init__(local, text, ToolSchema(local, text, params))
+
+    def before_gate(self) -> None:
+        turn_end()
 
     def execute(self, **kwargs: Any) -> Any:
         args = {k: v for k, v in kwargs.items() if k not in INTERNAL_ARGS}

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# AI models: nvidia nemotron ultra, claude-opus-5-5, claude-sonnet-5-5
+# AI models: nvidia nemotron ultra, claude-opus-5-5, claude-sonnet-5-5, claude-sonnet-5-6
 # Licensed under MIT License
 
 """Git tool: runs on the host (the guard container has no repository, see guard/copyin)."""
@@ -105,9 +105,16 @@ class GitTool(Tool):
             self._guard = get_guard_client(self._config)
         return self._guard
 
+    def _local(self) -> bool:
+        return bool(self._config and self._config.get("cli.unsafe_local_tools"))
+
+    def before_gate(self) -> None:
+        if not self._local():
+            sync_before_git()  # the pre_tool hook judges the host worktree
+
     def execute(self, **kwargs: Any) -> Any:
         operation = kwargs.pop("operation")
-        if self._config and self._config.get("cli.unsafe_local_tools"):
+        if self._local():
             return self._exec_local(operation, **kwargs)  # /local: the host repository, no container, no sync
         return self._exec_copy(operation, kwargs)
 
