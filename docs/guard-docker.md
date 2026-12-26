@@ -31,7 +31,8 @@ than `max(sync_max_deletes, 20 %)` deletions waits for one yes as a whole.
 **Read-only paths** (0.5.4). `docker_guard.read_only: ["core/hooks", "Makefile.local"]` lists files and folders of the
 workspace whose changes never reach the host, whatever changed them (a tool, a script) and without a question. The agent can
 still change its own copy; each refused file is listed at the sync.
-`read_only_except` names exact files inside such a folder that may change; a new file there stays refused. A wrong entry (absolute, `..`) is a config error. This
+`read_only_except` names exact files inside such a folder that may change; a new file there stays refused. A wrong entry (absolute, `..`) is a config error. One guard serves the whole process; an agent (or library caller) whose `docker_guard` section asks for more than the
+running guard has (`read_only`, `engine`, network off, `allowed_domains`) gets an error (0.5.5). This
 covers the sync only: the typed `git` tool and MCP servers run on the host.
 
 **Conflicts.** A host file you changed since the last sync is never overwritten: the host file stays, the container

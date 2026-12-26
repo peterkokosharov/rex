@@ -15,6 +15,10 @@ error, time limit, Ctrl+C), the files that had landed later looked like the agen
 back, a change you reverted was written again. Now such files are marked before the first write; the host is not written
 from them without a conflict, and they are pushed again at the next sync.
 
+**Sub-agents keep the guard settings and the permission mode.** `Orchestrator` sub-agents got no `docker_guard`
+(`read_only`, engine, network) and no `permissions.mode` / `defaults`. They do now. The one guard of the process is
+made by the first configuration that needs it: a later one that asks for more restriction is refused with an error.
+
 ## 0.5.4 (2026-12-24)
 
 **Read-only paths for the guard copy.** `docker_guard.read_only` is a list of files and folders of the workspace whose changes

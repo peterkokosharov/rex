@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Author: Peter Kokosharov <peter.kokosharov@gmail.com>
-# AI models: claude-opus-5-6
+# AI models: claude-opus-5-6, claude-sonnet-5-6
 """Sub-agents of the Python API stay under the caller's command hooks and deny rules (0.5.1), and the ``REX`` facade
 emits its events without a TypeError. Real loop, gate, hook process and tools; only the model is a fake."""
 
@@ -94,7 +94,8 @@ def test_subagent_config_passes_restrictions_only(tmp_path):
     orch = Orchestrator({"liteLLM": LLM, "permissions": perms, "cli": {"unsafe_local_tools": True}}, tmp_path)
     ctx = AgentContext(agent_id="a", role="CODER", worktree_path=str(tmp_path), session_id="s", model="x")
     got = orch._build_runtime_config(ctx)
-    assert got == {"liteLLM": dict(LLM, model="x"), "hooks": {}, "permissions": {"ask": ["git"], "deny": ["webfetch"]}}
+    assert got == {"liteLLM": dict(LLM, model="x"), "hooks": {}, "docker_guard": {},
+                   "permissions": {"ask": ["git"], "deny": ["webfetch"], "mode": "sandbox", "defaults": {}}}
 
 
 def make_rex(run):
@@ -133,3 +134,51 @@ def test_rex_spawn_subagent_emits_the_spawn_event():
     assert result.success
     spawn, = [e for e in events if e.event is HookEvent.SUBAGENT_SPAWN]
     assert spawn.agent_id == "p" and spawn.role == "TESTER" and spawn.metadata == {"child_id": handle.agent_id}
+
+
+GUARDED = {"liteLLM": LLM, "permissions": {"mode": "sandbox", "allow": ["git"],
+                                           "defaults": {"read": "ask", "sandbox": "allow"}},
+           "docker_guard": {"engine": "podman", "read_only": ["core/hooks"], "network": False}}
+
+
+@pytest.fixture
+def fresh_guard(monkeypatch):
+    import rex_tools.guard as guard
+    monkeypatch.setattr(guard, "_guard_client", None)
+    return guard
+
+
+def sub_config(tmp_path, caller) -> Config:
+    ctx = AgentContext(agent_id="a", role="CODER", worktree_path=str(tmp_path), session_id="s", model="x")
+    return Config(Orchestrator(caller, tmp_path)._build_runtime_config(ctx))
+
+
+def test_subagent_keeps_the_guard_settings_and_the_mode(tmp_path, fresh_guard):
+    config = sub_config(tmp_path, GUARDED)
+    assert config.get("permissions.mode") == "sandbox"
+    assert config.get("permissions.defaults") == {"read": "ask"} and config.get("permissions.allow") is None
+    client = fresh_guard.get_guard_client(config)  # the sub-agent is the first to need the guard
+    assert client.engine == "podman" and client.copy.read_only == ("core/hooks",)
+
+
+@pytest.mark.parametrize("stricter", [
+    {"read_only": ["core/hooks"]}, {"engine": "podman"}, {"network": False}, {"allowed_domains": "example.org"},
+])
+def test_a_guard_started_with_weaker_settings_is_refused(fresh_guard, stricter):
+    fresh_guard.get_guard_client(Config({"docker_guard": {"network": True}}))
+    with pytest.raises(RuntimeError, match="weaker"):
+        fresh_guard.get_guard_client(Config({"docker_guard": stricter}))
+
+
+def test_an_exception_of_the_first_configuration_cannot_open_a_protected_file(fresh_guard):
+    first = {"read_only": ["tools"], "read_only_except": ["tools/kb.py"]}
+    fresh_guard.get_guard_client(Config({"docker_guard": first}))
+    with pytest.raises(RuntimeError, match="weaker"):
+        fresh_guard.get_guard_client(Config({"docker_guard": {"read_only": ["tools"]}}))
+
+
+def test_the_same_or_a_weaker_configuration_shares_the_running_guard(fresh_guard):
+    first = fresh_guard.get_guard_client(Config({"docker_guard": {"engine": "podman", "read_only": ["core"]}}))
+    for section in ({}, {"read_only": ["Core/Hooks"]}, {"engine": "podman", "network": True}):
+        assert fresh_guard.get_guard_client(Config({"docker_guard": section})) is first
+    assert fresh_guard.get_guard_client() is first

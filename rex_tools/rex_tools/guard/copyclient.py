@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# AI models: claude-sonnet-5-5
+# AI models: claude-sonnet-5-5, claude-sonnet-5-6
 # Licensed under MIT License
 
 """The copy-mode part of :class:`GuardClient` (kept out of ``guard/__init__.py``, which is at its line budget).
@@ -17,6 +17,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from rex_tools.boolean import parse_bool
 from .copyin import CopySettings
 from .copyvol import STATE_DIR
 from .sync import CopySession
@@ -30,7 +31,28 @@ class CopyClientMixin:
     _name: str
     workspace: Any
     engine: str
+    network_mode: str
+    allowed_domains: str
     _resolve_image: Any  # a method of GuardClient
+
+    def refuse_weaker(self, config: Any) -> None:
+        """One guard serves every agent of the process and the first configuration made it: a caller that asks for
+        more restriction than it has gets an error, never the weaker guard."""
+        section = config.get("docker_guard", {}) or {}
+        asked, has = CopySettings.from_config(section), self.copy
+        offline = ("network" in section or "network_mode" in section) and not (
+            parse_bool(section.get("network"), "docker_guard.network") or section.get("network_mode", "none") != "none")
+        checks = {
+            "read_only": any(not any(f"{p}/".startswith(f"{r}/") for r in has.read_only) for p in asked.read_only)
+            or any(asked.is_read_only(e) and not has.is_read_only(e) for e in has.read_only_except),
+            "engine": str(section.get("engine") or self.engine) != self.engine,
+            "network": offline and self.network_mode != "none",
+            "allowed_domains": section.get("allowed_domains", "") not in ("", self.allowed_domains),
+        }
+        weaker = [name for name, bad in checks.items() if bad]
+        if weaker:
+            raise RuntimeError(f"the guard of this process runs with weaker docker_guard settings ({', '.join(weaker)}) "
+                               "than this agent asks for; give every agent the same docker_guard section")
 
     def configure_copy(self, section: dict[str, Any]) -> None:
         """Read ``docker_guard.mode`` (copy, the default and only mode) and the copy numbers of the config section."""

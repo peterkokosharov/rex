@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# LLM: nvidia nemotron ultra, claude-opus-5-5, claude-sonnet-5-5
+# LLM: nvidia nemotron ultra, claude-opus-5-5, claude-sonnet-5-5, claude-sonnet-5-6
 # Licensed under MIT License
 
 """Guard client - communicates with Docker guard container via JSON-RPC over stdio."""
@@ -420,6 +420,8 @@ def get_guard_client(config: Optional[Config] = None) -> GuardClient:
                 from rex_tools.host import get_config
                 config = get_config()
             _guard_client = GuardClient.from_config(config)
+        elif config is not None and isinstance(_guard_client, GuardClient):
+            _guard_client.refuse_weaker(config)
         return _guard_client
 
 

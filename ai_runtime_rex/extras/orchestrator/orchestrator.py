@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# LLM: Nemotron 3 Ultra, nemotron-super, claude-opus-5-5, claude-sonnet-5-5, claude-opus-5-6
+# LLM: Nemotron 3 Ultra, nemotron-super, claude-opus-5-5, claude-sonnet-5-5, claude-sonnet-5-6, claude-opus-5-6
 # Licensed under MIT License
 
 """Orchestrator — multi-agent orchestration layer for ai-rex.
@@ -314,16 +314,15 @@ class Orchestrator:
 
     def _build_runtime_config(self, context: AgentContext) -> dict:
         """The sub-agent's config: the model connection plus every restriction of the orchestrator's config (command
-        hooks, ``permissions.deny`` / ``ask``). Its allow rules are not passed on: a sub-agent has nobody to ask."""
+        hooks, ``docker_guard``, permission mode, deny / ask). Allow rules are not passed on: nobody can be asked."""
         llm, perms = self.config.get("liteLLM", {}), self.config.get("permissions") or {}
         return {
-            "liteLLM": {
-                "model": context.model,
-                "base_url": llm.get("base_url", DEFAULT_LITELLM_URL),
-                "api_key": llm.get("api_key", "dummy"),
-            },
+            "liteLLM": {"model": context.model, "base_url": llm.get("base_url", DEFAULT_LITELLM_URL),
+                        "api_key": llm.get("api_key", "dummy")},
             "hooks": self.config.get("hooks", {}),
-            "permissions": {k: perms[k] for k in ("deny", "ask") if k in perms},
+            "permissions": {k: perms[k] for k in ("deny", "ask", "mode") if k in perms}
+            | {"defaults": {k: v for k, v in (perms.get("defaults") or {}).items() if v != "allow"}},
+            "docker_guard": self.config.get("docker_guard") or {},
         }
 
     async def run_agent(

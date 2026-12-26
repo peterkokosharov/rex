@@ -230,8 +230,9 @@ def test_counter_and_classifier():
 # Read-only paths of the guard copy (0.5.4): rex_tools 9271 -> 9287 (+16, copyin.py and changeset.py),
 # rex_rt 8419 -> 8423 (+4, the two config fields).
 # 0.5.5 item 1 (broken push): rex_tools 9287 -> 9318, rex_extras 1403 -> 1394.
-PACKAGE_BUDGET = {"rexlib": 5808, "rex_mcp": 649, "rex_acp": 919, "rex_tools": 9318, "rex_rt": 8423,
-                  "rex_extras": 1394, "rex_appkit": 861, "rex_cli": 3135, "rex_tui": 757, "rex_web": 1552,
+# 0.5.5 item 2 (sub-agent guard settings, refusal of a weaker running guard): rex_tools 9318 -> 9341, rex_extras 1394 -> 1393.
+PACKAGE_BUDGET = {"rexlib": 5808, "rex_mcp": 649, "rex_acp": 919, "rex_tools": 9341, "rex_rt": 8423,
+                  "rex_extras": 1393, "rex_appkit": 861, "rex_cli": 3135, "rex_tui": 757, "rex_web": 1552,
                   "rex_gui": 0}
 
 
