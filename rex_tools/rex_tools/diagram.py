@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# LLM: claude-sonnet-5-5
+# LLM: claude-sonnet-5-5, claude-sonnet-5-6
 # Licensed under MIT License
 
 """Diagram tool: renders Mermaid source to an image with merman-cli."""
@@ -21,6 +21,7 @@ from typing import Any
 from rexlib.proc import kill_tree, popen_group_kwargs, safe_which
 from rexlib.tools.base import Tool, ToolSchema
 from .fileops import resolve_in_workspace
+from .guard.copyin import CopySettings
 
 DIAGRAM_DIR = "diagrams"
 TIMEOUT_SECONDS = 30
@@ -96,6 +97,9 @@ class DiagramTool(Tool):
         if stem.split(".")[0].upper() in RESERVED_NAMES:
             stem = "d-" + stem
         rel = f"{DIAGRAM_DIR}/{stem}.{fmt}"
+        section = self._config.get("docker_guard") if self._config else None
+        if CopySettings.from_config(section or {}).is_read_only(rel):  # written on the host, past the sync
+            return {"ok": False, "error": f"cannot write diagram: {rel} is read-only (docker_guard.read_only)"}
 
         binary = find_merman()
         if binary is None:

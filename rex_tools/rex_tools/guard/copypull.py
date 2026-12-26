@@ -34,14 +34,6 @@ _SECOND = 1_000_000_000
 _UNKNOWN = HostState(-1, -1, "")  # the copy may hold anything here: no host file ever matches it
 
 
-def _differs(path: Path, base: HostState | None) -> bool:
-    try:
-        st = os.lstat(path)
-    except OSError:
-        return False
-    return base is None or (st.st_size, st.st_mtime_ns) != (base.size, base.mtime_ns)
-
-
 # One argument per step, the first letter says which: g gone file, e folder left empty, d new file (a folder of that
 # name goes), f parent folder of a new file (anything else of that name goes).
 _REMOVE = """for a; do p=${a#?}; case $a in
@@ -88,13 +80,13 @@ def _steps(ws: Path, new: list[str], gone: list[str]) -> list[str]:
 def pull(session: Any, client: Any, touched: set[str]) -> list[str]:
     """Bring host-only changes into the copy; the names. ``touched``: what the container changed. Raises CopyError."""
     ws, base = session.workspace, session.baseline
-    plan = plan_copy(ws, session.settings)
+    plan = plan_copy(ws, session.settings, known=base)
     above = {p for t in touched for p in _parents(t)}
 
     def agents(name: str) -> bool:  # the agent changed it, something in it or a file in its place
         return name in touched or name in above or not touched.isdisjoint(_parents(name))
 
-    plan.files = [n for n in plan.files if not agents(n) and _differs(ws / n, base.get(n))]
+    plan.files = [n for n in plan.files if not agents(n)]
     gone = [n for n in base if not agents(n) and _left(ws / n)]
     names = [*plan.files, *gone]
     if not names:

@@ -46,6 +46,9 @@ Every later sync now counts it until the copy holds the host's content again.
 **Smaller.** `read_only` accepts `core\hooks` and `./core`, and a wrong entry is named in the error. An error after files
 had landed (an `OSError` in the pull, a failed acknowledgement) no longer loses the sync report.
 
+**Faster syncs on large trees.** Looking for host changes checked every file each time (2 to 3 s for 5000 files on
+Windows); unchanged files are now only `stat`-ed (about 0.3 s). `render_diagram` no longer writes into a `read_only` path.
+
 ## 0.5.4 (2026-12-24)
 
 **Read-only paths for the guard copy.** `docker_guard.read_only` is a list of files and folders of the workspace whose changes

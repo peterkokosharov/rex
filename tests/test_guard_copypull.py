@@ -265,7 +265,7 @@ def test_a_refused_read_only_change_is_not_forgotten(pair):
 def test_an_os_error_after_files_have_landed_keeps_the_report(pair, monkeypatch):
     session, client, ws, vol = pair
 
-    def broken(*a):
+    def broken(*a, **k):
         raise OSError("disk gone")
 
     (vol / "b.txt").write_text("agent edit of b\n")
@@ -298,3 +298,18 @@ def test_the_usual_spellings_of_a_read_only_path_mean_the_same(written):
 def test_a_wrong_read_only_entry_is_named_in_the_error():
     with pytest.raises(ValueError, match="'../up'"):
         CopySettings.from_config({"read_only": ["core", "../up"]})
+
+
+def test_a_sync_resolves_only_the_files_that_differ(pair, monkeypatch):
+    """The expensive checks (real path, git dir) run for new and changed files only; the limits count every file."""
+    from rex_tools.guard import copyin
+
+    session, client, ws, vol = pair
+    checked = []
+    real = copyin._skip_reason
+    monkeypatch.setattr(copyin, "_skip_reason", lambda w, name, g: checked.append(name) or real(w, name, g))
+    assert session.sync(client).empty and checked == []
+    (ws / "a.txt").write_text("a.txt, longer now\n")
+    assert session.sync(client).pulled == ["a.txt"] and checked == ["a.txt"]
+    session.settings = CopySettings(max_files=2)
+    assert "3 files to copy; the limit is 2" in session.sync(client).notes[0]

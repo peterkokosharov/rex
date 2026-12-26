@@ -118,6 +118,19 @@ class CopyPlan:
     files: list[str] = field(default_factory=list)
     total_bytes: int = 0
     notes: list[str] = field(default_factory=list)
+    unchanged: int = 0  # files left out of ``files`` because they are as ``known`` says
+
+
+def _size_if_same(path: Path, state: HostState | None) -> int | None:
+    """The size when ``path`` is still the plain file ``state`` describes (stat only), else None."""
+    if state is None:
+        return None
+    try:
+        st = os.lstat(path)
+    except OSError:
+        return None
+    same = stat.S_ISREG(st.st_mode) and (st.st_size, st.st_mtime_ns) == (state.size, state.mtime_ns)
+    return st.st_size if same else None
 
 
 def _git_env(workspace: Path) -> tuple[str | None, dict[str, str]]:
@@ -200,12 +213,18 @@ def _skip_reason(workspace: Path, name: str, gitdirs: list[Path]) -> str | None:
     return None
 
 
-def plan_copy(workspace: Path, settings: CopySettings) -> CopyPlan:
-    """The file list, sizes and notes; raises :class:`CopyError` above ``max_files`` / ``max_bytes``."""
+def plan_copy(workspace: Path, settings: CopySettings, known: dict[str, HostState] | None = None) -> CopyPlan:
+    """The file list, sizes and notes; raises :class:`CopyError` above ``max_files`` / ``max_bytes``. A file as
+    ``known`` describes it (size and time) counts in the limits but is not checked again or listed."""
     gitdirs = git_dirs(workspace)
     plan = CopyPlan()
     skipped: dict[str, list[str]] = {}
     for name in sorted(set(listed_names(workspace))):
+        size = _size_if_same(workspace / name, known.get(name)) if known else None
+        if size is not None:
+            plan.unchanged += 1
+            plan.total_bytes += size
+            continue
         reason = _skip_reason(workspace, name, gitdirs)
         if reason is None:
             plan.files.append(name)
@@ -220,8 +239,9 @@ def plan_copy(workspace: Path, settings: CopySettings) -> CopyPlan:
 
 
 def _check_limits(plan: CopyPlan, settings: CopySettings) -> None:
-    if len(plan.files) > settings.max_files:
-        raise CopyError(f"the workspace has {len(plan.files)} files to copy; the limit is {settings.max_files} "
+    count = len(plan.files) + plan.unchanged
+    if count > settings.max_files:
+        raise CopyError(f"the workspace has {count} files to copy; the limit is {settings.max_files} "
                         "(docker_guard.copy_max_files). Start rex in a smaller folder or raise the limit yourself.")
     if plan.total_bytes > settings.max_bytes:
         raise CopyError(f"the files to copy are {plan.total_bytes} bytes; the limit is {settings.max_bytes} "

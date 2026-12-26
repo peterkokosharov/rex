@@ -37,7 +37,8 @@ reach the copy.
 exists, not a pattern: `core/hooks/**`, `*.mk` or a path that is not there would protect nothing, so the copy does not
 start (0.5.5). One guard serves the whole process; an agent (or library caller) whose `docker_guard` section asks for more than the
 running guard has (`read_only`, `engine`, network off, `allowed_domains`) gets an error (0.5.5). This
-covers the sync only: the typed `git` tool and MCP servers run on the host. Without a
+covers the sync (and, 0.5.5, `render_diagram`, which writes the host itself): the typed `git` tool and MCP servers
+run on the host. Without a
 container engine rex does not fall back to local tools while `read_only` is set: it is a usage error (0.5.5); with
 `--local-tools` or `/local on`, your own choice, it warns that the list is not enforced. Without a
 container engine rex does not fall back to local tools while `read_only` is set: it is a usage error (0.5.5); with
@@ -60,8 +61,9 @@ is gone) are removed at start; the session's own volumes at its end.
 
 **Timings** (Windows 11, podman machine, measured 2026-12-01 on small trees of 1 to 3 files): copy in plus first
 container start 4 to 5 s (the copy itself 2 to 3 s, mostly engine start-up), a sync with no change 0.01 s, a sync that
-lands 5 changed files 0.6 s. Trees of 1k and 10k files were not measured in this step; the design's targets are 15 s
-and 1 s.
+lands 5 changed files 0.6 s. Each sync also looks for host changes, and that grows with the tree: on 5000 files on
+Windows 11 (git repository, nothing changed, measured 2026-12-26) about 0.3 s in rex, without the engine calls (2 to
+3 s in 0.5.4). Trees of 10k files were not measured; the design's targets are 15 s and 1 s.
 
 **git.** There is no repository in the container: `git status` there says "not a git repository". rex's own `git`
 tool runs on the host, after a sync, with the checked command lines (`add`, `commit`, `switch` included).

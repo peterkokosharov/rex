@@ -241,3 +241,15 @@ def test_real_merman(ws):
     r = DiagramTool().execute(source="graph TD; A-->B", name="real")
     assert r["ok"], r
     assert (ws / "diagrams" / "real.svg").stat().st_size > 0
+
+
+@pytest.mark.parametrize("protected", ["diagrams", "Diagrams/login.svg"])
+def test_a_diagram_is_never_written_to_a_read_only_path(ws, fake_binary, protected):
+    """The tool writes the host itself, past the sync, so it checks ``docker_guard.read_only`` (0.5.5)."""
+    from ai_runtime_rex.core.config import Config
+
+    tool = DiagramTool(Config({"docker_guard": {"read_only": [protected]}}))
+    r = tool.execute(source="graph TD; A-->B", name="login")
+    assert r["ok"] is False and "read_only" in r["error"]
+    assert not (ws / "diagrams").exists()
+    assert DiagramTool(Config({})).execute(source="graph TD; A-->B", name="login")["ok"]
