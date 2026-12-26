@@ -13,11 +13,15 @@ A push that breaks half way (0.5.5: tar error, time limit, Ctrl+C, a dead guard)
 work. Before the first write every path of the push gets the baseline ``_UNKNOWN``: the host is then not written from
 the copy at such a path without a conflict, and the next sync pushes it again. After a failure what did land is also
 acknowledged at once, so it is not even reported.
+
+Removals come first (0.5.5): a file the host replaced by a folder, or a folder by a file, would block the extract. A
+folder is only cleared away when the sync has dealt with everything the agent had in it.
 """
 
 from __future__ import annotations
 
 import os
+import stat
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -38,22 +42,60 @@ def _differs(path: Path, base: HostState | None) -> bool:
     return base is None or (st.st_size, st.st_mtime_ns) != (base.size, base.mtime_ns)
 
 
-def _remove(engine: str, container: str, names: list[str], timeout: float) -> None:
+# One argument per step, the first letter says which: g gone file, e folder left empty, d new file (a folder of that
+# name goes), f parent folder of a new file (anything else of that name goes).
+_REMOVE = """for a; do p=${a#?}; case $a in
+g*) rm -f -- "$p" || exit 1;;
+e*) rmdir -- "$p" 2>/dev/null || true;;
+d*) if [ -d "$p" ] && [ ! -L "$p" ]; then rm -rf -- "$p" || exit 1; fi;;
+f*) if [ -L "$p" ] || { [ -e "$p" ] && [ ! -d "$p" ]; }; then rm -f -- "$p" || exit 1; fi;;
+esac; done"""
+
+
+def _remove(engine: str, container: str, steps: list[str], timeout: float) -> None:
+    command = [engine, "exec", "-i", "-w", "/workspace", container, "xargs", "-0", "sh", "-c", _REMOVE, "sh"]
     try:
-        done = subprocess.run([engine, "exec", "-i", "-w", "/workspace", container, "xargs", "-0", "rm", "-f", "--"],
-                              input=b"\0".join(n.encode("utf-8") for n in names), capture_output=True, timeout=timeout)
+        done = subprocess.run(command, input=b"".join(a.encode("utf-8") + b"\0" for a in steps), capture_output=True,
+                              timeout=timeout)
     except (OSError, subprocess.SubprocessError) as e:
         raise CopyError(f"cannot remove deleted files from the copy: {e}") from None
     if done.returncode != 0:
         raise CopyError(f"cannot remove deleted files from the copy: {done.stderr.decode('utf-8', 'replace')[:200]}")
 
 
+def _parents(name: str) -> list[str]:
+    """``a`` and ``a/b`` for ``a/b/c``."""
+    parts = name.split("/")
+    return ["/".join(parts[:i]) for i in range(1, len(parts))]
+
+
+def _left(path: Path) -> bool:
+    """The host has no plain file here any more (a path that cannot be checked counts as still there)."""
+    try:
+        return not stat.S_ISREG(os.lstat(path).st_mode)
+    except (FileNotFoundError, NotADirectoryError):
+        return True
+    except OSError:
+        return False
+
+
+def _steps(ws: Path, new: list[str], gone: list[str]) -> list[str]:
+    emptied = {p for n in gone for p in _parents(n) if not os.path.isdir(ws / p)}
+    return [*(f"g{n}" for n in gone), *(f"e{p}" for p in sorted(emptied, key=len, reverse=True)),
+            *(f"d{n}" for n in new), *(f"f{p}" for p in sorted({p for n in new for p in _parents(n)}, key=len))]
+
+
 def pull(session: Any, client: Any, touched: set[str]) -> list[str]:
     """Bring host-only changes into the copy; the names. ``touched``: what the container changed. Raises CopyError."""
     ws, base = session.workspace, session.baseline
     plan = plan_copy(ws, session.settings)
-    plan.files = [n for n in plan.files if n not in touched and _differs(ws / n, base.get(n))]
-    gone = [n for n in base if n not in touched and not os.path.lexists(ws / n)]
+    above = {p for t in touched for p in _parents(t)}
+
+    def agents(name: str) -> bool:  # the agent changed it, something in it or a file in its place
+        return name in touched or name in above or not touched.isdisjoint(_parents(name))
+
+    plan.files = [n for n in plan.files if not agents(n) and _differs(ws / n, base.get(n))]
+    gone = [n for n in base if not agents(n) and _left(ws / n)]
     names = [*plan.files, *gone]
     if not names:
         return []
@@ -61,7 +103,8 @@ def pull(session: Any, client: Any, touched: set[str]) -> list[str]:
     base.update(dict.fromkeys(names, _UNKNOWN))  # before the first write: whatever breaks, the host is safe
     fresh: dict[str, HostState] = {}
     try:
-        _push(session, client, plan, gone, fresh)
+        new = [n for n in plan.files if before[n] in (None, _UNKNOWN)]  # only these can meet another kind
+        _push(session, client, plan, _steps(ws, new, gone), fresh)
         acks = [{"path": n, "op": "mod", "kind": "f", "size": s.size, "sha256": s.sha256,
                  "mtime_ns": s.mtime_ns // _SECOND * _SECOND} for n, s in fresh.items()]
         client.ws_ack(acks + [{"path": n, "op": "del"} for n in gone])
@@ -80,13 +123,13 @@ def pull(session: Any, client: Any, touched: set[str]) -> list[str]:
     return sorted([*fresh, *(f"{n} (deleted)" for n in gone)])
 
 
-def _push(session: Any, client: Any, plan: Any, gone: list[str], fresh: dict[str, HostState]) -> None:
+def _push(session: Any, client: Any, plan: Any, steps: list[str], fresh: dict[str, HostState]) -> None:
     ws, limit = session.workspace, session.settings.timeout
+    if steps:
+        _remove(session.engine, client.container_name, steps, limit)
     if plan.files:
         fill_volume(session.engine, session.image, session.volume,
                     lambda stream: write_copy_tar(ws, plan, stream, fresh, limit), limit)
-    if gone:
-        _remove(session.engine, client.container_name, gone, limit)
 
 
 def _settle(client: Any, names: list[str]) -> None:

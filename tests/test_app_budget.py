@@ -231,7 +231,8 @@ def test_counter_and_classifier():
 # rex_rt 8419 -> 8423 (+4, the two config fields).
 # 0.5.5 item 1 (broken push): rex_tools 9287 -> 9318, rex_extras 1403 -> 1394.
 # 0.5.5 item 2 (sub-agent guard settings, refusal of a weaker running guard): rex_tools 9318 -> 9341, rex_extras 1394 -> 1393.
-PACKAGE_BUDGET = {"rexlib": 5808, "rex_mcp": 649, "rex_acp": 919, "rex_tools": 9341, "rex_rt": 8423,
+# 0.5.5 item 3 (removal before extract): rex_tools 9341 -> 9371.
+PACKAGE_BUDGET = {"rexlib": 5808, "rex_mcp": 649, "rex_acp": 919, "rex_tools": 9371, "rex_rt": 8423,
                   "rex_extras": 1393, "rex_appkit": 861, "rex_cli": 3135, "rex_tui": 757, "rex_web": 1552,
                   "rex_gui": 0}
 

@@ -1,12 +1,15 @@
 # SPDX-License-Identifier: MIT
 # Author: Peter Kokosharov <peter.kokosharov@gmail.com>
-# AI models: claude-opus-5-6
+# AI models: claude-opus-5-6, claude-sonnet-5-6
 """Host changes enter the guard copy at a sync (0.5.2). The volume is a real folder read by the real container-side
-change list (``guard/wsstate.py``); only the container engine is replaced."""
+change list (``guard/wsstate.py``); only the container engine is replaced (``engine exec`` runs in the volume folder)."""
 
 from __future__ import annotations
 
+import shutil
+import subprocess
 import tarfile
+from types import SimpleNamespace
 
 import pytest
 
@@ -34,6 +37,8 @@ class Client:
 
 @pytest.fixture
 def pair(tmp_path, monkeypatch):
+    if not (shutil.which("xargs") and shutil.which("sh")):
+        pytest.skip("needs sh and xargs (on Windows: Git Bash)")
     ws, vol = tmp_path / "ws", tmp_path / "vol"
     ws.mkdir()
     vol.mkdir()
@@ -54,12 +59,13 @@ def pair(tmp_path, monkeypatch):
             out.staged[e.path].write_bytes((vol / e.path).read_bytes())
         return out
 
-    def remove(engine, container, names, timeout):
-        for n in names:
-            (vol / n).unlink(missing_ok=True)
+    def exec_in_volume(argv, **kwargs):  # engine exec -i -w /workspace ctr PROGRAM ARGS
+        assert argv[1:6] == ["exec", "-i", "-w", "/workspace", "ctr"]
+        return subprocess.run([shutil.which(argv[6]), *argv[7:]], cwd=vol, **kwargs)
 
     monkeypatch.setattr(copypull, "fill_volume", fill)
-    monkeypatch.setattr(copypull, "_remove", remove)
+    monkeypatch.setattr(copypull, "subprocess", SimpleNamespace(run=exec_in_volume,
+                                                                SubprocessError=subprocess.SubprocessError))
     monkeypatch.setattr(syncmod, "fetch_files", fetch)
     session = CopySession("eng", ws, CopySettings(), tmp_path / "state")
     fill("", "", "", lambda s: write_copy_tar(ws, plan_copy(ws, session.settings), s, session.baseline, 60), 60)
@@ -184,3 +190,57 @@ def test_read_only_except_names_exact_files():
 def test_a_wrong_read_only_list_is_an_error(key, bad):
     with pytest.raises(ValueError):
         CopySettings.from_config({key: bad})
+
+
+def tree(root):
+    return {p.relative_to(root).as_posix(): p.read_text() for p in root.rglob("*") if p.is_file()}
+
+
+def settled(session, client, ws, vol):
+    report = session.sync(client, approve=lambda *a: True)
+    assert not report.notes and not report.conflicts and not report.applied, report.format()
+    assert tree(vol) == tree(ws)
+    assert session.sync(client).empty and client.ws_changes(1 << 20) == []
+
+
+def test_files_replaced_by_folders_and_folders_by_files_on_the_host(pair):
+    session, client, ws, vol = pair
+    (ws / "dir/deep").mkdir(parents=True)
+    (ws / "dir/deep/one.txt").write_text("one\n")
+    (ws / "-odd name").write_text("odd\n")
+    settled(session, client, ws, vol)
+    (ws / "a.txt").unlink()
+    (ws / "a.txt").mkdir()
+    (ws / "a.txt/inner.txt").write_text("inner\n")
+    shutil.rmtree(ws / "dir")
+    (ws / "dir").write_text("dir is a file now\n")
+    (ws / "-odd name").unlink()
+    settled(session, client, ws, vol)
+    shutil.rmtree(ws / "a.txt")
+    (ws / "a.txt").write_text("a file again\n")
+    settled(session, client, ws, vol)
+
+
+def test_leftovers_in_a_folder_the_host_turned_into_a_file(pair):
+    session, client, ws, vol = pair
+    (ws / "dir").mkdir()
+    (ws / "dir/x.txt").write_text("x\n")
+    session.sync(client)
+    (vol / "dir/empty").mkdir()  # nothing the sync can list
+    shutil.rmtree(ws / "dir")
+    (ws / "dir").write_text("a file now\n")
+    settled(session, client, ws, vol)
+
+
+def test_agent_work_in_a_folder_is_dealt_with_before_the_folder_goes(pair):
+    session, client, ws, vol = pair
+    (ws / "dir").mkdir()
+    (ws / "dir/x.txt").write_text("x\n")
+    session.sync(client)
+    (vol / "dir/Makefile").write_text("agent: held\n")
+    shutil.rmtree(ws / "dir")
+    (ws / "dir").write_text("a file now\n")
+    for _ in range(2):
+        report = session.sync(client)  # held: it stays in the copy, so the folder stays too
+        assert [h[0] for h in report.held] == ["dir/Makefile"] and not report.notes, report.format()
+        assert (vol / "dir/Makefile").read_text() == "agent: held\n"

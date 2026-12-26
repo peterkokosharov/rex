@@ -19,6 +19,9 @@ from them without a conflict, and they are pushed again at the next sync.
 (`read_only`, engine, network) and no `permissions.mode` / `defaults`. They do now. The one guard of the process is
 made by the first configuration that needs it: a later one that asks for more restriction is refused with an error.
 
+**Host replaces a file by a folder, or a folder by a file.** Every later sync failed. Removals now come before the
+extract; a folder goes only when the sync has dealt with everything the agent had in it.
+
 ## 0.5.4 (2026-12-24)
 
 **Read-only paths for the guard copy.** `docker_guard.read_only` is a list of files and folders of the workspace whose changes
