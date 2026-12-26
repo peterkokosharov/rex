@@ -135,9 +135,10 @@ def _push(session: Any, client: Any, plan: Any, steps: list[str], fresh: dict[st
 def _settle(client: Any, names: list[str]) -> None:
     """After a broken push: what lies at its paths now is ours, so tell the container's manifest. Best effort: without
     it the next sync lists these paths and ``_UNKNOWN`` turns a difference into a conflict."""
-    ours = set(names)
+    ours, above = set(names), {p for n in names for p in _parents(n)}  # ``above``: where we removed a link
     try:
-        landed = [e.as_ack() for e in parse_entries(client.ws_changes(0)) if e.path in ours]
+        landed = [e.as_ack() for e in parse_entries(client.ws_changes(0))
+                  if e.path in ours or (e.op == "del" and e.path in above)]
         if landed:
             client.ws_ack(landed)
     except Exception:  # NOSONAR the first error is the one to report

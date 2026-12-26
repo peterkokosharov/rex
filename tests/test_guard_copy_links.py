@@ -104,3 +104,38 @@ def test_a_folder_the_host_turned_into_a_link_leaves_the_copy(pair):  # noqa: F8
     link(ws / "e", ws / "d")
     settle(session, client)
     assert not (vol / "d/w").exists() and (ws / "e/w").read_text() == "e\n" and (vol / "e/w").exists()
+
+
+def test_a_push_that_fails_after_removing_a_link_reports_nothing_as_the_agents(pair, monkeypatch):  # noqa: F811
+    from rex_tools.guard import copypull
+
+    session, client, ws, vol = pair
+    folders(ws, v2_x="x\n")
+    settle(session, client, 1)
+    link(vol / "v2", vol / "current")
+    settle(session, client, 1)
+    folders(ws, current_x="new\n")
+
+    def broken(*a, **kw):
+        raise RuntimeError("tar failed")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(copypull, "fill_volume", broken)
+        session.sync(client)
+    report = session.sync(client, approve=YES)
+    assert not report.refused and not report.notes and not report.applied, report.format()
+    assert (ws / "current/x").read_text() == "new\n" and (vol / "current/x").read_text() == "new\n"
+
+
+@pytest.mark.skipif(os.name == "nt", reason="needs a real file symlink; Windows has no right to make one as a user")
+def test_a_file_link_the_agent_left_is_replaced_not_written_through(pair):  # noqa: F811
+    session, client, ws, vol = pair
+    folders(ws, a="a user\n", b="b user\n")
+    settle(session, client, 1)
+    (vol / "a").unlink()
+    os.symlink("b", vol / "a")
+    client.ws_ack(client.ws_changes(1 << 20))
+    (ws / "a").write_text("a edited by the user\n")
+    settle(session, client)
+    assert (ws / "b").read_text() == "b user\n" and (vol / "b").read_text() == "b user\n"
+    assert (vol / "a").read_text() == "a edited by the user\n" and not (vol / "a").is_symlink()
