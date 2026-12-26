@@ -70,6 +70,8 @@ written or deleted. (Taking host changes into the copy still looks at size and t
 **Broken hook configuration: better message.** It names the key or value, the allowed keys and the file to repair; a
 malformed `post_tool` is reported instead of dropped.
 
+**`from ai_runtime_rex.core.guard import sandbox` failed** (since the sandbox moved to `extras`). It works again.
+
 ## 0.5.4 (2026-12-24)
 
 **Read-only paths for the guard copy.** `docker_guard.read_only` is a list of files and folders of the workspace whose changes

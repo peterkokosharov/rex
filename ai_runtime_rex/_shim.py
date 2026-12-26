@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# AI models: claude-opus-5-5, claude-sonnet-5-5
+# AI models: claude-opus-5-5, claude-sonnet-5-5, claude-sonnet-5-6
 # Licensed under MIT License
 """Back-compat aliases for moved modules and names (cleanup plan step 12; removed one release later).
 
@@ -123,6 +123,8 @@ def moved_name(package: str, name: str) -> Any:
     Warns once per name (the value is then cached on the package); raises AttributeError for unknown names.
     """
     target = MOVED_NAMES.get((package, name))
+    if target is None and f"{package}.{name}" in MOVED_MODULES:  # ``from old.package import moved_module``
+        return importlib.import_module(f"{package}.{name}")
     if target is None:
         raise AttributeError(f"module {package!r} has no attribute {name!r}")
     deprecated(f"{package}.{name}", f"{target}.{name}", stacklevel=4)

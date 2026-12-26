@@ -245,7 +245,8 @@ def test_counter_and_classifier():
 # 0.5.5 review 2: no second sync between the hook and the call: rex_tools 9475 -> 9479, rex_rt 8454 -> 8458.
 # 0.5.5 review 2: content decides before a host file is overwritten: rex_tools 9479 -> 9477.
 # 0.5.5 review 2: hook configuration messages: rex_rt 8458 -> 8468.
-PACKAGE_BUDGET = {"rexlib": 5808, "rex_mcp": 649, "rex_acp": 919, "rex_tools": 9477, "rex_rt": 8468,
+# 0.5.5 review 2: the moved sandbox module imports from its old package: rex_rt 8468 -> 8470.
+PACKAGE_BUDGET = {"rexlib": 5808, "rex_mcp": 649, "rex_acp": 919, "rex_tools": 9477, "rex_rt": 8470,
                   "rex_extras": 1393, "rex_appkit": 861, "rex_cli": 3135, "rex_tui": 757, "rex_web": 1552,
                   "rex_gui": 0}
 

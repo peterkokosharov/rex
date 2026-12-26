@@ -65,3 +65,15 @@ def test_singleton_created_once_under_threads(tmp_path, monkeypatch):
     [t.join() for t in threads]
     assert len(created) == 1
     assert len({id(g) for g in got}) == 1
+
+
+def test_every_moved_module_can_be_imported_from_its_old_package():
+    """``from old.package import module`` must work like ``import old.package.module`` (0.5.5)."""
+    import importlib
+
+    from ai_runtime_rex import _shim
+
+    for old in (*_shim.MOVED_MODULES, *_shim.LIBRARY_MODULES):
+        package, _, name = old.rpartition(".")
+        found = __import__(package, fromlist=[name])
+        assert getattr(found, name) is importlib.import_module(old), old
