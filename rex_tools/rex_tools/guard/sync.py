@@ -160,7 +160,7 @@ class CopySession:
             self._land(client, todo, fetch, approve, report, acks)
             try:
                 report.pulled = pull(self, client, {e.path for e in entries})
-            except CopyError as e:  # the way back worked; only the copy stays older
+            except Exception as e:  # the way back worked; only the copy stays older
                 report.notes.append(f"host changes were not taken into the copy: {e}")
             return report
 

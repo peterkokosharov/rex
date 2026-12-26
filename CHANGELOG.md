@@ -6,6 +6,15 @@ Licensed under MIT License
 
 # Changelog
 
+## 0.5.5 (2026-12-26)
+
+Fixes from an independent review of 0.5.1 to 0.5.4.
+
+**A broken push of host changes could undo your work.** When taking host changes into the copy failed half way (`tar`
+error, time limit, Ctrl+C), the files that had landed later looked like the agent's work: a file you then deleted came
+back, a change you reverted was written again. Now such files are marked before the first write; the host is not written
+from them without a conflict, and they are pushed again at the next sync.
+
 ## 0.5.4 (2026-12-24)
 
 **Read-only paths for the guard copy.** `docker_guard.read_only` is a list of files and folders of the workspace whose changes
