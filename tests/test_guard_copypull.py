@@ -260,3 +260,41 @@ def test_a_refused_read_only_change_is_not_forgotten(pair):
     (vol / "a.txt").write_text((ws / "a.txt").read_text())  # the agent undoes it
     assert session.sync(client).empty and client.ws_changes(1 << 20) == []
     assert (ws / "a.txt").read_text() == "a.txt one\n"
+
+
+def test_an_os_error_after_files_have_landed_keeps_the_report(pair, monkeypatch):
+    session, client, ws, vol = pair
+
+    def broken(*a):
+        raise OSError("disk gone")
+
+    (vol / "b.txt").write_text("agent edit of b\n")
+    monkeypatch.setattr(copypull, "plan_copy", broken)
+    report = session.sync(client)
+    assert report.applied == ["b.txt"] and "disk gone" in report.notes[0]
+
+
+def test_a_failed_acknowledgement_after_files_have_landed_keeps_the_report(pair):
+    session, client, ws, vol = pair
+    real = client.ws_ack
+
+    def broken(entries):
+        raise TimeoutError("guard did not answer")
+
+    (vol / "b.txt").write_text("agent edit of b\n")
+    client.ws_ack = broken
+    report = session.sync(client)
+    assert report.applied == ["b.txt"] and "guard did not answer" in report.notes[0]
+    client.ws_ack = real
+    again = session.sync(client)
+    assert again.identical == 1 and not again.conflicts and session.sync(client).empty
+
+
+@pytest.mark.parametrize("written", ["./core/hooks", "core\\hooks", ".\\Core\\Hooks\\", "core/hooks/"])
+def test_the_usual_spellings_of_a_read_only_path_mean_the_same(written):
+    assert CopySettings.from_config({"read_only": [written]}).read_only == ("core/hooks",)
+
+
+def test_a_wrong_read_only_entry_is_named_in_the_error():
+    with pytest.raises(ValueError, match="'../up'"):
+        CopySettings.from_config({"read_only": ["core", "../up"]})

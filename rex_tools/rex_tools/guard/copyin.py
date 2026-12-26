@@ -75,11 +75,15 @@ class CopySettings:
 
 
 def _paths(section: dict[str, Any], key: str) -> tuple[str, ...]:
-    """A ``docker_guard`` list of plain paths relative to the workspace. A wrong entry is an error, never skipped."""
+    """A ``docker_guard`` list of plain paths relative to the workspace, with ``/`` or ``\\`` and an optional ``./``.
+    A wrong entry is an error that names it, never skipped."""
     value = section.get(key) or []
-    names = [v.rstrip("/") if isinstance(v, str) else "" for v in value] if isinstance(value, list) else [""]
-    if any(check_member_name(n) for n in names):
-        raise ValueError(f"docker_guard.{key} must be a list of paths relative to the workspace, without '..'")
+    names = [v.replace("\\", "/").removeprefix("./").rstrip("/") if isinstance(v, str) else "" for v in value
+             ] if isinstance(value, list) else [""]
+    bad = [repr(v) for v, n in zip(value if isinstance(value, list) else [value], names) if check_member_name(n)]
+    if bad:
+        raise ValueError(f"docker_guard.{key} must be a list of paths relative to the workspace, without '..'; "
+                         f"wrong: {', '.join(bad)}")
     return tuple(names)
 
 

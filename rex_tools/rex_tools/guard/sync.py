@@ -241,10 +241,16 @@ class CopySession:
             wanted = fetch + todo.deletes
             clashes = case_collisions([e.path for e in wanted]) if self._insensitive else {}
             for entry in wanted:
-                self._one(ctx, entry, fetched, approve, report, acks, clashes)
+                try:
+                    self._one(ctx, entry, fetched, approve, report, acks, clashes)
+                except OSError as e:  # e.g. the held copy cannot be saved: the other files still count
+                    report.retry.append((entry.path, str(e)))
         finally:
             shutil.rmtree(stage, ignore_errors=True)
-        self._ack(client, acks)
+        try:
+            self._ack(client, acks)
+        except Exception as e:  # the files have landed: the report must not be lost
+            report.notes.append(f"the container was not told what landed, so it is listed again: {e}")
 
     def _one(self, ctx: ApplyContext, e: Entry, fetched: Fetched, approve: Approver | None, report: SyncReport,
              acks: list[Entry], clashes: dict[str, str]) -> None:

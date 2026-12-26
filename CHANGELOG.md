@@ -43,6 +43,9 @@ was dropped and the call allowed; a misspelt `decision` key counted as no opinio
 **A refused `read_only` change stays visible.** It was listed once and then the copy kept the agent's version in silence.
 Every later sync now counts it until the copy holds the host's content again.
 
+**Smaller.** `read_only` accepts `core\hooks` and `./core`, and a wrong entry is named in the error. An error after files
+had landed (an `OSError` in the pull, a failed acknowledgement) no longer loses the sync report.
+
 ## 0.5.4 (2026-12-24)
 
 **Read-only paths for the guard copy.** `docker_guard.read_only` is a list of files and folders of the workspace whose changes
