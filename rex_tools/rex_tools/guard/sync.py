@@ -25,9 +25,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
-from .changeset import Classified, Entry, Fetched, classify, fetch_files, parse_entries
+from .changeset import READ_ONLY, Classified, Entry, Fetched, classify, fetch_files, parse_entries
 from .copyclean import prune_sessions
-from .copyapply import ApplyContext, apply_change, host_is_case_insensitive
+from .copyapply import ApplyContext, apply_change, file_sha256, host_is_case_insensitive
 from .copyin import CopySettings, HostState, check_read_only, git_dirs, plan_copy, write_copy_tar
 from .copynames import case_collisions
 from .copypull import pull
@@ -115,6 +115,7 @@ class CopySession:
         self._driven = GitDriven()
         self._gitdirs: list[Path] = []
         self._insensitive = False
+        self._told: set[tuple[str, str, str, int]] = set()  # refused read-only changes already listed
 
     def prepare(self, image: str) -> None:
         """Sweep old volumes, check the limits, create the volume and fill it. Raises CopyError."""
@@ -166,9 +167,30 @@ class CopySession:
             return report
 
     def _take_refused(self, todo: Classified, report: SyncReport) -> list[Entry]:
+        """The refused entries to acknowledge. A read-only change is not one while the copy differs from the host: it
+        stays visible, in full the first time and as a count after that."""
+        acks, still = [], 0
         for entry, why in todo.refused:
+            key = (entry.path, entry.op, entry.sha256, entry.size)
+            if why != READ_ONLY:
+                acks.append(entry)
+            elif self._on_host(entry):
+                acks.append(entry)
+                continue
+            elif key in self._told:
+                still += 1
+                continue
+            self._told.add(key)
             report.refused.append((entry.path, why))
-        return [e for e, _ in todo.refused]
+        if still:
+            report.notes.append(f"{still} change(s) to read-only paths are still only in the copy, not on the host")
+        return acks
+
+    def _on_host(self, entry: Entry) -> bool:
+        try:
+            return entry.op != "del" and file_sha256(self.workspace / entry.path) == entry.sha256
+        except OSError:
+            return False
 
     def _dry(self, todo: Classified, report: SyncReport) -> SyncReport:
         for entry, why in todo.refused:

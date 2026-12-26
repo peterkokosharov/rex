@@ -30,7 +30,9 @@ than `max(sync_max_deletes, 20 %)` deletions waits for one yes as a whole.
 
 **Read-only paths** (0.5.4). `docker_guard.read_only: ["core/hooks", "Makefile.local"]` lists files and folders of the
 workspace whose changes never reach the host, whatever changed them (a tool, a script) and without a question. The agent can
-still change its own copy; each refused file is listed at the sync.
+still change its own copy; each refused file is listed at the sync, and counted
+at every later one for as long as the copy differs from the host (0.5.5); meanwhile host changes to that file do not
+reach the copy.
 `read_only_except` names exact files inside such a folder that may change; a new file there stays refused. A wrong entry (absolute, `..`) is a config error. An entry is a plain path that
 exists, not a pattern: `core/hooks/**`, `*.mk` or a path that is not there would protect nothing, so the copy does not
 start (0.5.5). One guard serves the whole process; an agent (or library caller) whose `docker_guard` section asks for more than the

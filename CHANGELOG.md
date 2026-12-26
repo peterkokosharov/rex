@@ -40,6 +40,9 @@ tools, where the list does nothing. That is now a usage error; `--local-tools` a
 **A broken `pre_tool` configuration no longer allows everything.** A malformed entry (a string, a mapping, a `cmd` typo)
 was dropped and the call allowed; a misspelt `decision` key counted as no opinion. Both deny now.
 
+**A refused `read_only` change stays visible.** It was listed once and then the copy kept the agent's version in silence.
+Every later sync now counts it until the copy holds the host's content again.
+
 ## 0.5.4 (2026-12-24)
 
 **Read-only paths for the guard copy.** `docker_guard.read_only` is a list of files and folders of the workspace whose changes

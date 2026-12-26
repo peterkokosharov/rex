@@ -244,3 +244,19 @@ def test_agent_work_in_a_folder_is_dealt_with_before_the_folder_goes(pair):
         report = session.sync(client)  # held: it stays in the copy, so the folder stays too
         assert [h[0] for h in report.held] == ["dir/Makefile"] and not report.notes, report.format()
         assert (vol / "dir/Makefile").read_text() == "agent: held\n"
+
+
+def test_a_refused_read_only_change_is_not_forgotten(pair):
+    """Told once in full, then as one line at every sync for as long as the copy differs from the host (0.5.5)."""
+    session, client, ws, vol = pair
+    session.settings = CopySettings.from_config({"read_only": ["a.txt"]})
+    (vol / "a.txt").write_text("agent version\n")
+    assert [p for p, _ in session.sync(client).refused] == ["a.txt"]
+    for _ in range(2):
+        report = session.sync(client)
+        assert not report.refused and "1 change(s) to read-only paths" in report.format()
+    (vol / "a.txt").write_text("another agent version\n")
+    assert [p for p, _ in session.sync(client).refused] == ["a.txt"]  # new content: listed again
+    (vol / "a.txt").write_text((ws / "a.txt").read_text())  # the agent undoes it
+    assert session.sync(client).empty and client.ws_changes(1 << 20) == []
+    assert (ws / "a.txt").read_text() == "a.txt one\n"

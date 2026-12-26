@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# AI models: claude-sonnet-5-5, claude-opus-5-6
+# AI models: claude-sonnet-5-5, claude-opus-5-6, claude-sonnet-5-6
 # Licensed under MIT License
 
 """The way back of the guard copy mode, container side to staging (design 2026-12-01, section 3).
@@ -27,6 +27,7 @@ from .copyin import CopySettings
 from .copynames import check_member_name
 
 _OPS = ("add", "mod", "del")
+READ_ONLY = "read-only for the agent (docker_guard.read_only)"
 _KIND_TEXT = {"g": "git folder: never synced", "l": "symlink", "o": "special file", "x": "name is not valid UTF-8"}
 
 
@@ -87,7 +88,7 @@ def classify(entries: list[Entry], settings: CopySettings) -> Classified:
         if problem is None and e.kind != "f":
             problem = _KIND_TEXT.get(e.kind, "not a regular file")
         if problem is None and settings.is_read_only(e.path):
-            problem = "read-only for the agent (docker_guard.read_only)"
+            problem = READ_ONLY
         if problem:
             out.refused.append((e, problem))
         elif e.op == "del":
