@@ -376,3 +376,45 @@ def test_a_write_between_the_listing_and_the_removal_keeps_the_folder(pair):
     client.ws_changes = listing
     session.sync(client)
     assert (vol / "x/late.txt").read_text() == "late\n"
+
+
+def test_a_locked_host_file_is_tried_again_and_not_acknowledged(pair, monkeypatch):
+    """A scanner or an editor holds the file (Windows: ``os.replace`` raises): the change must not be lost."""
+    from rex_tools.guard import copyapply
+
+    session, client, ws, vol = pair
+    real = copyapply.os.replace
+    held = []
+
+    def locked(src, dst):
+        held.append(dst)
+        raise PermissionError(13, "held by another program")
+
+    monkeypatch.setattr(copyapply.os, "replace", locked)
+    (vol / "a.txt").write_text("agent work\n")
+    for _ in range(2):
+        report = session.sync(client)
+        assert [p for p, _ in report.retry] == ["a.txt"] and not report.refused and not report.pulled
+    monkeypatch.setattr(copyapply.os, "replace", real)
+    assert session.sync(client).applied == ["a.txt"] and (ws / "a.txt").read_text() == "agent work\n"
+
+
+@pytest.mark.parametrize("name, tries", [("nt", 3), ("posix", 1)])
+def test_a_short_lock_on_windows_is_waited_out(tmp_path, monkeypatch, name, tries):
+    from rex_tools.guard import copyapply
+
+    calls = []
+
+    def twice_locked():
+        calls.append(1)
+        if len(calls) < 3:
+            raise PermissionError(13, "held")
+
+    monkeypatch.setattr(copyapply.time, "sleep", lambda s: None)
+    monkeypatch.setattr(copyapply, "_ON_WINDOWS", name == "nt")
+    if name == "nt":
+        copyapply.retry_locked(twice_locked)
+    else:
+        with pytest.raises(PermissionError):
+            copyapply.retry_locked(twice_locked)
+    assert len(calls) == tries

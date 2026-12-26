@@ -287,6 +287,9 @@ class CopySession:
 
     @staticmethod
     def _file_status(e: Entry, status: str, report: SyncReport, acks: list[Entry]) -> None:
+        if status.startswith("retry"):  # not acknowledged: it comes again
+            report.retry.append((e.path, status.partition(": ")[2]))
+            return
         if status == "identical":
             report.identical += 1
         elif status.startswith("conflict"):

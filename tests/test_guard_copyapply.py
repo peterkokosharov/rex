@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# AI models: claude-sonnet-5-5
+# AI models: claude-sonnet-5-5, claude-sonnet-5-6
 # Licensed under MIT License
 
 """Host side of the copy mode: target checks, the conflict matrix and the atomic write."""
@@ -208,7 +208,7 @@ def test_unwritable_target_is_reported_not_raised(ws, tmp_path, monkeypatch):
     def boom(*a, **k):
         raise PermissionError(13, "denied")
     monkeypatch.setattr(mod, "write_atomic", boom)
-    assert apply_change(ctx_for(ws, tmp_path), ent("a.txt", op="add"), staged(tmp_path)).startswith("refused")
+    assert apply_change(ctx_for(ws, tmp_path), ent("a.txt", op="add"), staged(tmp_path)).startswith("retry")
 
 
 # --- atomic write ---

@@ -21,12 +21,28 @@ import hashlib
 import os
 import shutil
 import sys
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Callable
 
 from .changeset import Entry
 from .copyin import HostState, link_like
 from .copynames import has_git_component
+
+_ON_WINDOWS = os.name == "nt"
+_LOCK_WAITS = (0.05, 0.1, 0.2, 0.4)
+
+
+def retry_locked(action: Callable[[], object]) -> None:
+    """On Windows a scanner or an editor can hold a file for a moment: try a few times, then let the error out."""
+    for wait in _LOCK_WAITS if _ON_WINDOWS else ():
+        try:
+            action()
+            return
+        except PermissionError:
+            time.sleep(wait)
+    action()
 
 
 @dataclass
@@ -156,7 +172,7 @@ def write_atomic(target: Path, staged: Path, exec_bit: bool) -> None:
             current = target.stat().st_mode & 0o777 if target.exists() else 0o644
             current = (current | 0o111) if exec_bit else (current & ~0o111)
             os.chmod(tmp, current)
-        os.replace(tmp, target)
+        retry_locked(lambda: os.replace(tmp, target))
     finally:
         tmp.unlink(missing_ok=True)
 
@@ -174,7 +190,7 @@ def _apply_delete(ctx: ApplyContext, rel: str) -> str:
         return "identical"
     if not unchanged_since(target, ctx.baseline.get(rel)):
         return "conflict: the host file changed since the last sync, so it was not deleted"
-    target.unlink()
+    retry_locked(target.unlink)
     ctx.baseline.pop(rel, None)
     return "applied"
 
@@ -195,7 +211,7 @@ def _apply_write(ctx: ApplyContext, e: Entry, staged: Path, exec_bit: bool) -> s
 
 
 def apply_change(ctx: ApplyContext, e: Entry, staged: Path | None, exec_bit: bool = False) -> str:
-    """Apply one entry to the host. Returns ``applied``, ``identical``, ``refused: why`` or ``conflict: ...``."""
+    """Apply one entry to the host. Returns ``applied``, ``identical``, ``refused: why``, ``conflict: ...`` or ``retry: ...``."""
     problem = check_target(ctx, e.path)
     try:
         if problem:  # e.g. the host turned a folder into a file: the edit is kept aside, it will not come again
@@ -207,4 +223,4 @@ def apply_change(ctx: ApplyContext, e: Entry, staged: Path | None, exec_bit: boo
             return "refused: no staged content"
         return _apply_write(ctx, e, staged, exec_bit)
     except OSError as err:
-        return f"refused: {err.__class__.__name__} while writing ({err.strerror or err})"
+        return f"retry: {err.__class__.__name__} while writing ({err.strerror or err})"

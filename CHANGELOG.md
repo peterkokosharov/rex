@@ -58,6 +58,9 @@ files from where it points into the copy.
 there, the edit was refused and later removed. It is now saved under `conflicts/`, and the changes are listed once more
 right before anything is removed from the copy.
 
+**A change to a file held by a scanner or editor was lost.** It was reported as refused and never offered again. It now
+stays "to retry", and on Windows rex waits a moment first.
+
 ## 0.5.4 (2026-12-24)
 
 **Read-only paths for the guard copy.** `docker_guard.read_only` is a list of files and folders of the workspace whose changes
