@@ -6,6 +6,13 @@ from the repository root, in a POSIX shell (Git Bash on Windows) as a normal use
 The script (`tests/live/guard_copy_live.py`) was written without an engine and **has never been run against one**: a
 Python traceback may be a fault of the script itself. Report it as it is.
 
+**Read before step 1.**
+- Every script step starts like a normal rex, with the real state folder: it removes unmarked `rex-copy-*` volumes whose
+  process is gone and prunes old saved copies (older than 7 days or beyond the newest 10). Copy out what you still need
+  first. Do not run this while a rex of another system (Windows and WSL) uses the same engine.
+- Step 2 replaces the local image `ai-rex-guard:latest`. Step 10 stops the engine, with all other containers on it.
+- After steps 9 and 10 the "KEPT" note repeats until the mark file it names is deleted as well.
+
 | # | Command | Expected | If not |
 |---|---|---|---|
 | 1 | `E version` | client and server versions | the engine is not running (`podman machine start`); report and stop |

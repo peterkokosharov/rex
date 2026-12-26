@@ -41,6 +41,7 @@ it stays in the volume. What a background process writes after the last change l
 binary output). It writes the `.tar` into the state folder, not the project. When done:
 `docker|podman volume rm rex-copy-<pid>-<n> rex-copy-<pid>-<n>-state`, then delete the mark. Not covered: a file
 refused for its name or kind, and a session killed before its end (its volume is swept at the next start, as before).
+A file the guard cannot read (`chmod 000`) is left out of the change list and nobody is told (to fix in 0.5.6).
 
 **Read-only paths** (0.5.4). `docker_guard.read_only: ["core/hooks", "Makefile.local"]` lists files and folders of the
 workspace whose changes never reach the host, whatever changed them (a tool, a script) and without a question. The agent can
