@@ -37,6 +37,9 @@ tools, where the list does nothing. That is now a usage error; `--local-tools` a
 **No silent fallback past `read_only`.** Without a container engine the plain REPL and one-shot modes switched to local
 tools, where the list does nothing. That is now a usage error; `--local-tools` and `/local on` warn.
 
+**A broken `pre_tool` configuration no longer allows everything.** A malformed entry (a string, a mapping, a `cmd` typo)
+was dropped and the call allowed; a misspelt `decision` key counted as no opinion. Both deny now.
+
 ## 0.5.4 (2026-12-24)
 
 **Read-only paths for the guard copy.** `docker_guard.read_only` is a list of files and folders of the workspace whose changes

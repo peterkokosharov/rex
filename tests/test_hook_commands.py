@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# LLM: claude-sonnet-5-5
+# LLM: claude-sonnet-5-5, claude-sonnet-5-6
 # Licensed under MIT License
 
 """Tests for the hook command runner. Tiny Python hook scripts, no network."""
@@ -236,9 +236,10 @@ class ConfigTests(unittest.TestCase):
         self.assertTrue(runner.has_hooks)
 
     def test_from_config_empty_or_bad(self):
-        for cfg in (None, {}, "junk", {"pre_tool": "x", "on_error": 5}):
+        for cfg, broken in ((None, False), ({}, False), ("junk", True), ({"pre_tool": "x", "on_error": 5}, True)):
             runner = CommandHookRunner.from_config(cfg)
-            self.assertFalse(runner.has_hooks)
+            self.assertEqual((runner.has_hooks, bool(runner.broken)), (broken, broken))
+            self.assertEqual(runner.run_pre("bash").denied, broken)  # 0.5.5: a broken guard denies
             self.assertEqual(runner.on_error, "deny")
 
     def test_parse_skips_bad_entries(self):
@@ -252,3 +253,39 @@ class ConfigTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BrokenConfigFailsClosedTests(HookTestBase):
+    """A pre_tool guard that is written wrong must not turn into no guard at all (0.5.5)."""
+
+    def gate(self, hooks):
+        from ai_runtime_rex.core.agent.gate import PermissionGate
+        from ai_runtime_rex.core.config import Config
+
+        return PermissionGate.from_config(Config({"hooks": hooks}), workspace=str(self.dir), persist=False)
+
+    def check(self, hooks) -> bool:
+        return self.gate(hooks).check("fileops", {"operation": "read", "path": "a.txt"}).allowed
+
+    def test_a_malformed_entry_or_section_denies_every_call(self):
+        for hooks in ({"pre_tool": ["python check.py"]}, {"pre_tool": {"command": ["x"]}},
+                      {"pre_tool": "python check.py"}, {"pre_tool": [{"cmd": ["x"]}]},
+                      {"pre_tool": [{"command": "python check.py"}]}, {"pre_tool": [{"command": []}]},
+                      {"pretool": [{"command": ["x"]}]}, ["x"], {"on_error": "ignore", "pre_tool": [{"cmd": ["x"]}]}):
+            with self.subTest(hooks=hooks):
+                self.assertFalse(self.check(hooks))
+
+    def test_no_hooks_or_an_empty_list_stays_allowed(self):
+        for hooks in (None, {}, {"pre_tool": []}, {"on_error": "deny"}, {"stop": [{"command": ["x"]}]}):
+            with self.subTest(hooks=hooks):
+                self.assertTrue(self.check(hooks))
+
+    def test_a_misspelt_decision_is_a_failed_hook(self):
+        cmd = self.script("d.py", """
+            import sys; sys.stdin.read(); print('{"decison": "deny", "reason": "no"}')
+        """)
+        r = self.runner(pre=[HookCommand("*", tuple(cmd))]).run_pre("bash")
+        self.assertEqual((r.decision, r.error), ("deny", True))
+        for quiet in ("{}", '{"reason": "fine"}', '{"decision": null}'):
+            cmd = self.script("q.py", f"import sys; sys.stdin.read(); print('{quiet}')")
+            self.assertIsNone(self.runner(pre=[HookCommand("*", tuple(cmd))]).run_pre("bash").decision, quiet)

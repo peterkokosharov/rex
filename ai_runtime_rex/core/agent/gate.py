@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# AI models: claude-sonnet-5-5, claude-opus-5-5
+# AI models: claude-sonnet-5-5, claude-opus-5-5, claude-sonnet-5-6
 # Licensed under MIT License
 
 """Permission gate for tool calls in the agent loop.
@@ -239,7 +239,7 @@ class PermissionGate:
         attach_allow_buffer(rules, config, workspace, notify)
         hooks_cfg = config.get("hooks", {}) if config is not None else {}
         hooks = CommandHookRunner.from_config(
-            hooks_cfg if isinstance(hooks_cfg, dict) else {}, cwd=workspace, session=session, mode=mode
+            hooks_cfg, cwd=workspace, session=session, mode=mode
         )
         gate = cls(rules, hooks if hooks.has_hooks else None, asker, mode, config=config, id_prefix=id_prefix)
         if gate.skip_asks:

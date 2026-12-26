@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# AI models: claude-sonnet-5-5
+# AI models: claude-sonnet-5-5, claude-sonnet-5-6
 # Licensed under MIT License
 
 """User-configured hook commands (pre_tool / post_tool and the host events).
@@ -142,6 +142,27 @@ def parse_hooks(raw: Any, default_timeout: float = DEFAULT_TIMEOUT) -> list[Hook
     return hooks
 
 
+def pre_hook_problem(hooks_config: Any) -> str:
+    """Why the pre_tool guard of this ``hooks`` section cannot be trusted ("" = it can). A guard that is written wrong
+    must fail closed: ``parse_hooks`` alone would drop it and every call would be allowed."""
+    if hooks_config is None:
+        return ""
+    if not isinstance(hooks_config, Mapping):
+        return "the hooks section is not a mapping"
+    unknown = sorted(str(k) for k in hooks_config if k not in ("pre_tool", "post_tool", "on_error", *EVENT_NAMES))
+    if unknown:
+        return f"unknown key under hooks: {', '.join(unknown)}"
+    raw = hooks_config.get("pre_tool")
+    if raw is None:
+        return ""
+    if not isinstance(raw, (list, tuple)):
+        return "hooks.pre_tool is not a list"
+    for number, entry in enumerate(raw, 1):
+        if not parse_hooks([entry]):
+            return f"hooks.pre_tool entry {number} has no usable command list"
+    return ""
+
+
 @dataclass
 class _Outcome:
     returncode: Optional[int]
@@ -169,6 +190,7 @@ class CommandHookRunner:
         # who is calling (agent_id, role, session_id): set by the loop that owns this runner, added to every payload
         self.caller: dict[str, Any] = {}
         self.on_error = on_error if on_error in ON_ERROR_VALUES else "deny"
+        self.broken = ""  # why the configured pre_tool guard is unusable: every call is then denied
         self.cwd = cwd
         self.session = session
         self.mode = mode
@@ -187,7 +209,7 @@ class CommandHookRunner:
         """Build from the ``hooks`` section of the user config (may be None)."""
         cfg: Mapping[str, Any] = hooks_config if isinstance(hooks_config, Mapping) else {}
         on_error = cfg.get("on_error", "deny")
-        return cls(
+        runner = cls(
             pre_tool=parse_hooks(cfg.get("pre_tool")),
             post_tool=parse_hooks(cfg.get("post_tool")),
             on_error=on_error if isinstance(on_error, str) else "deny",
@@ -196,10 +218,12 @@ class CommandHookRunner:
             mode=mode,
             events={name: parse_hooks(cfg.get(name), EVENT_TIMEOUT) for name in EVENT_NAMES},
         )
+        runner.broken = pre_hook_problem(hooks_config)
+        return runner
 
     @property
     def has_hooks(self) -> bool:
-        return bool(self.pre_tool or self.post_tool or self.events)
+        return bool(self.pre_tool or self.post_tool or self.events or self.broken)
 
     def run_event(self, event: str, payload: Mapping[str, Any]) -> None:
         """Send ``payload`` to every hook command of a host event. Observe only: the answer is ignored, a failure
@@ -219,6 +243,8 @@ class CommandHookRunner:
     def run_pre(self, tool: str, args: Optional[Mapping[str, Any]] = None,
                 caller: Optional[Mapping[str, Any]] = None) -> PreHookResult:
         """Run all matching pre hooks; the strictest decision wins (deny > ask > allow)."""
+        if self.broken:
+            return PreHookResult("deny", f"pre_tool hook config is invalid: {self.broken}", True)
         best = PreHookResult()
         payload = self._payload("pre_tool", tool, args, caller)
         for hook in self.pre_tool:
@@ -352,6 +378,8 @@ class CommandHookRunner:
         if not isinstance(obj, dict):
             return self._on_error(hook, "stdout JSON is not an object")
         decision = obj.get("decision")
+        if "decision" not in obj and set(obj) - {"reason"}:  # a misspelt key is not "no opinion"
+            return self._on_error(hook, "stdout JSON has no \"decision\" key")
         if decision is None:
             return PreHookResult()
         if decision not in DECISIONS:

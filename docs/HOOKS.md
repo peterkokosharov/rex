@@ -147,6 +147,10 @@ so a hook written before them keeps working (tests: `tests/test_hook_caller_ctx.
 For `git` and MCP tools in guard copy mode, which work on the host, rex syncs the copy **before** the hook (0.5.5), so a
 hook that reads files sees what the call will find; a hook that denies does not undo that sync.
 
+A stdout object with other keys and no `decision` (a misspelt one) is bad output too. A **malformed configuration** fails
+closed, whatever `on_error` says: a `hooks` section that is not a mapping or has an unknown key, a `pre_tool` that is not
+a list, or an entry without a `command` list denies every call, with the reason (0.5.5).
+
 The strictest answer wins (deny, then ask, then allow). A hook can never allow `bash` without a question, except in
 sandbox auto bash (below).
 

@@ -235,7 +235,8 @@ def test_counter_and_classifier():
 # 0.5.5 item 4 (sync before the hook): rex_tools 9371 -> 9376, rex_rt 8423 -> 8428.
 # 0.5.5 item 6 (read_only that protects nothing is refused): rex_tools 9376 -> 9390.
 # 0.5.5 item 7 (no silent fallback past read_only): rex_tools 9390 -> 9397.
-PACKAGE_BUDGET = {"rexlib": 5808, "rex_mcp": 649, "rex_acp": 919, "rex_tools": 9397, "rex_rt": 8428,
+# 0.5.5 item 8 (broken pre_tool configuration fails closed): rex_rt 8428 -> 8454.
+PACKAGE_BUDGET = {"rexlib": 5808, "rex_mcp": 649, "rex_acp": 919, "rex_tools": 9397, "rex_rt": 8454,
                   "rex_extras": 1393, "rex_appkit": 861, "rex_cli": 3135, "rex_tui": 757, "rex_web": 1552,
                   "rex_gui": 0}
 
