@@ -27,13 +27,13 @@ from typing import Any, Callable
 
 from .changeset import READ_ONLY, Classified, Entry, Fetched, classify, fetch_files, parse_entries
 from .copyclean import prune_sessions
-from .copyend import set_aside
+from .copyend import announce_kept, free_names, kept_message, kept_volumes, mark_kept, set_aside, unmark
 from .copyapply import ApplyContext, apply_change, file_sha256, host_is_case_insensitive, save_copy
 from .copyin import CopySettings, HostState, check_read_only, git_dirs, plan_copy, write_copy_tar
 from .copynames import case_collisions
 from .copypull import pull
 from .copyreview import GitDriven, git_driven, review_reason
-from .copyvol import CopyError, create_volume, fill_volume, remove_volume, sweep_stale, volume_name
+from .copyvol import CopyError, create_volume, fill_volume, remove_volume, sweep_stale
 
 Approver = Callable[[str, str, str], bool]  # (kind "held" | "big" | "bulk", title, detail) -> yes
 _SHOW = 20
@@ -104,8 +104,7 @@ class CopySession:
         self.workspace = Path(workspace)
         self.settings = settings
         self.state_dir = Path(state_dir)
-        self.volume = volume_name()
-        self.state_volume = volume_name(state=True)  # the manifest of the sync: not mounted under /workspace
+        self.volume, self.state_volume = free_names(self.state_dir)  # the state one is not mounted under /workspace
         self.seeded = False  # True once the first container wrote the manifest
         self.image = ""
         self.baseline: dict[str, HostState] = {}
@@ -125,7 +124,8 @@ class CopySession:
         started = time.monotonic()
         self.image = image
         check_read_only(self.workspace, self.settings)
-        sweep_stale(self.engine)
+        sweep_stale(self.engine, kept=kept_volumes(self.state_dir))
+        announce_kept(self.engine, image, self.state_dir)
         prune_sessions(self.state_dir.parent, self.state_dir, self.settings.keep_sessions, self.settings.keep_days)
         plan = plan_copy(self.workspace, self.settings)
         create_volume(self.engine, self.volume)
@@ -332,13 +332,26 @@ class CopySession:
         return path
 
     def close(self, client: Any, approve: Approver | None = None) -> SyncReport | None:
-        """Last sync, stop the guard, remove the volume. Held files and conflict copies stay under ``state_dir``."""
-        report = None
+        """Last sync, stop the guard, remove the volume. Held files and conflict copies stay under ``state_dir``.
+        While anything is unsaved (a failed or interrupted sync too) the volume is kept, see ``copyend``."""
+        report, done = None, False
+        marked = mark_kept(self.state_dir, self.volume)  # first: whatever ends this, the sweep leaves the volume
         try:
-            report = self.sync(client, approve, last=True)
-        except Exception as e:  # the volume goes either way; the work in it is gone after this
-            sys.stderr.write(f"ai-rex: the last copy sync failed ({e}); the volume is removed anyway\n")
-        client.stop()
+            try:
+                report = self.sync(client, approve, last=True)
+                done = not report.unsaved
+            except Exception as e:
+                sys.stderr.write(f"ai-rex: the last copy sync failed ({e})\n")
+            client.stop()
+        finally:
+            if not done:
+                why = "the last sync did not finish" if report is None else f"{len(report.unsaved)} file(s) unsaved"
+                sys.stderr.write(kept_message(self.engine, self.image, self.volume, why))
+                if not marked:
+                    sys.stderr.write("ai-rex: the mark could not be written: copy the files out before the next start\n")
+        if not done:
+            return report
+        unmark(self.state_dir, self.volume)
         for _ in range(5):  # the container may still be going away
             if remove_volume(self.engine, self.volume) & remove_volume(self.engine, self.state_volume):
                 break

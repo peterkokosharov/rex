@@ -29,8 +29,13 @@ approved. A held file stays only in the copy and is listed again at the next syn
 than `max(sync_max_deletes, 20 %)` deletions waits for one yes as a whole.
 
 **The end of a session** (0.5.5). The last sync has no next one. What it does not apply (a big or bulk change nobody
-approved, a read-only change) is saved under `held/`; deletions are listed in `held/DELETIONS-NOT-APPLIED.txt`. Not covered: a file
-refused for its name or kind.
+approved, a read-only change) is saved under `held/`; deletions are listed in `held/DELETIONS-NOT-APPLIED.txt`. While
+anything is neither on the host nor saved (no space, the sync failed or timed out, Ctrl+C, a file that changed while it
+was fetched) the volume is **kept**: rex prints its name and the command that copies the files out, names it again at the
+next start, and the start-up sweep leaves it (the mark is `copy-sessions/kept/<volume>` under the state folder; a rex
+with another state folder does not see it). Run the printed command in cmd or a POSIX shell (Windows PowerShell 5 damages
+binary output). When done: `docker|podman volume rm rex-copy-<pid>-<n> rex-copy-<pid>-<n>-state`. Not covered: a file
+refused for its name or kind, and a session killed before its end (its volume is swept at the next start, as before).
 
 **Read-only paths** (0.5.4). `docker_guard.read_only: ["core/hooks", "Makefile.local"]` lists files and folders of the
 workspace whose changes never reach the host, whatever changed them (a tool, a script) and without a question. The agent can

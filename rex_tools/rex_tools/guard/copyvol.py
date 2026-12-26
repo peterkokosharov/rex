@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# AI models: claude-sonnet-5-5
+# AI models: claude-sonnet-5-5, claude-sonnet-5-6
 # Licensed under MIT License
 
 """The engine volume of one guard copy session: create, fill from a tar stream, remove, sweep old ones.
@@ -87,17 +87,25 @@ def remove_volume(engine: str, name: str) -> bool:
         return False
 
 
-def sweep_stale(engine: str, is_alive: Callable[[int], bool] = pid_alive) -> list[str]:
-    """Remove labelled volumes whose creating process is gone (a crashed session). Returns the removed names."""
+def list_volumes(engine: str) -> list[str] | None:
+    """The names of the labelled volumes; None when the engine cannot say."""
     try:
         done = _run(engine, ["volume", "ls", "--filter", f"label={LABEL}", "--format", "{{.Name}}"], timeout=30)
     except CopyError:
-        return []
+        return None
+    return [line.strip() for line in done.stdout.splitlines()] if done.returncode == 0 else None
+
+
+def sweep_stale(engine: str, is_alive: Callable[[int], bool] = pid_alive,
+                kept: set[str] | frozenset[str] = frozenset()) -> list[str]:
+    """Remove labelled volumes whose creating process is gone (a crashed session), but none of ``kept`` (unsaved work,
+    with its ``-state`` volume). Returns the removed names."""
     removed: list[str] = []
-    for line in done.stdout.splitlines():
-        match = _NAME.match(line.strip())
-        if match and not is_alive(int(match.group(1))) and remove_volume(engine, line.strip()):
-            removed.append(line.strip())
+    for name in list_volumes(engine) or []:
+        match = _NAME.match(name)
+        if (match and name.removesuffix("-state") not in kept and not is_alive(int(match.group(1)))
+                and remove_volume(engine, name)):
+            removed.append(name)
     return removed
 
 

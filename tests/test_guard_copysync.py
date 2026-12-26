@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# AI models: claude-sonnet-5-5
+# AI models: claude-sonnet-5-5, claude-sonnet-5-6
 # Licensed under MIT License
 
 """One copy sync end to end with a fake guard client and a fake fetch: held files, big files, bulk limits,
@@ -245,7 +245,7 @@ def test_close_syncs_stops_and_removes_the_volume(env, monkeypatch):
     assert (ws / "a.txt").exists() and c.stopped and removed == [session.volume, session.state_volume] and rep.applied == ["a.txt"]
 
 
-def test_close_removes_the_volume_even_when_the_last_sync_fails(env, monkeypatch):
+def test_close_keeps_the_volume_when_the_last_sync_fails(env, monkeypatch):
     session, ws, contents, _ = env
     removed = []
     monkeypatch.setattr(syncmod, "remove_volume", lambda engine, name: removed.append(name) or True)
@@ -253,7 +253,7 @@ def test_close_removes_the_volume_even_when_the_last_sync_fails(env, monkeypatch
     class Broken(FakeClient):
         def ws_changes(self, n):
             raise RuntimeError("guard gone")
-    assert session.close(Broken([])) is None and removed == [session.volume, session.state_volume]
+    assert session.close(Broken([])) is None and removed == []  # the work in it is not saved anywhere else
 
 
 # --- the sync points ---
@@ -357,7 +357,7 @@ def test_prepare_creates_both_volumes_prunes_old_sessions_and_removes_both_on_fa
     session, ws, _, _ = env
     (ws / "a.txt").write_text("a")
     calls = []
-    monkeypatch.setattr(syncmod, "sweep_stale", lambda engine: calls.append("sweep"))
+    monkeypatch.setattr(syncmod, "sweep_stale", lambda engine, **kw: calls.append("sweep"))
     monkeypatch.setattr(syncmod, "prune_sessions", lambda *a: calls.append(("prune", a[1:])))
     monkeypatch.setattr(syncmod, "create_volume", lambda engine, name: calls.append(("create", name)))
     monkeypatch.setattr(syncmod, "remove_volume", lambda engine, name: calls.append(("remove", name)) or True)

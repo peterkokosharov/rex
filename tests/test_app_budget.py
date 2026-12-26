@@ -249,7 +249,8 @@ def test_counter_and_classifier():
 # 0.5.5 review 2: a failed push acknowledges the links it removed: rex_tools 9477 -> 9478.
 # 0.5.5 review 3: last sync saves, bounded waits, free names for saved copies, one look per folder: rex_tools 9478 -> 9515.
 # 0.5.5 review 4: the last sync saves what it does not apply: rex_tools 9515 -> 9569.
-PACKAGE_BUDGET = {"rexlib": 5808, "rex_mcp": 649, "rex_acp": 919, "rex_tools": 9569, "rex_rt": 8470,
+# 0.5.5 review 4: unsaved work keeps the volume: rex_tools 9569 -> 9635.
+PACKAGE_BUDGET = {"rexlib": 5808, "rex_mcp": 649, "rex_acp": 919, "rex_tools": 9635, "rex_rt": 8470,
                   "rex_extras": 1393, "rex_appkit": 861, "rex_cli": 3135, "rex_tui": 757, "rex_web": 1552,
                   "rex_gui": 0}
 

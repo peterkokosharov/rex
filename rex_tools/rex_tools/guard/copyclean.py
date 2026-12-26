@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# AI models: claude-sonnet-5-5
+# AI models: claude-sonnet-5-5, claude-sonnet-5-6
 # Licensed under MIT License
 
 """Clean-up of the saved held and conflicting container versions of old copy sessions.
@@ -44,7 +44,7 @@ def prune_sessions(root: Path, own: Path, keep_sessions: int, keep_days: int, no
     except OSError:
         return []
     for folder in children:
-        if folder.name.isdigit() and is_alive(int(folder.name)):
+        if folder.name == "kept" or folder.name.isdigit() and is_alive(int(folder.name)):  # kept: the marks of copyend
             continue
         try:
             found.append((_newest_mtime(folder), folder))

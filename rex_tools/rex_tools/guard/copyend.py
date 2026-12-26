@@ -4,16 +4,79 @@
 # AI models: claude-sonnet-5-6
 # Licensed under MIT License
 
-"""The last sync of a copy session: what is not applied is saved."""
+"""The end of a copy session: nothing unsaved goes with the volume.
+
+A mark (an empty file ``copy-sessions/kept/<volume>``, so it needs no disk space) is set before the last sync and
+removed only when everything is applied or saved. While it is there the start-up sweep leaves the volume alone, the
+next start names it, and no new session takes its name. Removing the volume with the engine ends all that.
+"""
 
 from __future__ import annotations
 
 import shutil
+import sys
 import tempfile
 from pathlib import Path
 from typing import Any
 
+from . import copyvol
 from .changeset import Entry
+
+KEPT = "kept"
+
+
+def _marks(session_dir: Path) -> Path:
+    return session_dir.parent / KEPT
+
+
+def mark_kept(session_dir: Path, volume: str) -> bool:
+    try:
+        _marks(session_dir).mkdir(parents=True, exist_ok=True)
+        (_marks(session_dir) / volume).touch()
+        return True
+    except OSError:
+        return False
+
+
+def unmark(session_dir: Path, volume: str) -> None:
+    try:
+        (_marks(session_dir) / volume).unlink(missing_ok=True)
+    except OSError:
+        pass  # the next start drops a mark whose volume is gone
+
+
+def kept_volumes(session_dir: Path) -> set[str]:
+    try:
+        return {p.name for p in _marks(session_dir).iterdir()}
+    except OSError:
+        return set()
+
+
+def free_names(session_dir: Path) -> tuple[str, str]:
+    """(workspace volume, state volume) of a new session: never the names of a kept one (a pid comes again)."""
+    kept, number = kept_volumes(session_dir), 1
+    while copyvol.volume_name(number=number) in kept:
+        number += 1
+    return copyvol.volume_name(number=number), copyvol.volume_name(number=number, state=True)
+
+
+def kept_message(engine: str, image: str, volume: str, why: str) -> str:
+    engine = f'"{engine}"' if " " in engine else engine
+    return (f"ai-rex: {why}: the copy volume {volume} is KEPT\n"
+            f"  copy the files out: {engine} run --rm --network none --read-only --user 1000:1000 -v "
+            f"{volume}:/workspace:ro --entrypoint tar {image} -c -f - -C /workspace . > {volume}.tar\n"
+            f"  remove it when done: {engine} volume rm {volume} {volume}-state\n")
+
+
+def announce_kept(engine: str, image: str, session_dir: Path) -> None:
+    """At a start: one note per kept volume; a mark whose volume was removed goes."""
+    kept = kept_volumes(session_dir)
+    there = copyvol.list_volumes(engine) if kept else None
+    for volume in sorted(kept):
+        if there is not None and volume not in there:
+            unmark(session_dir, volume)
+        else:
+            sys.stderr.write(kept_message(engine, image, volume, "unsaved work of an earlier session"))
 
 
 def set_aside(session: Any, client: Any, entries: list[Entry], deletes: list[Entry], report: Any, tools: Any) -> None:
