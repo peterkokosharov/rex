@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# AI models: claude-sonnet-5-5
+# AI models: claude-sonnet-5-5, claude-sonnet-5-6
 # Licensed under MIT License
 
 """Host side of the guard copy mode: checks and the atomic write of one staged file (design 2026-12-01,
@@ -20,13 +20,12 @@ from __future__ import annotations
 import hashlib
 import os
 import shutil
-import stat
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from .changeset import Entry
-from .copyin import HostState
+from .copyin import HostState, link_like
 from .copynames import has_git_component
 
 
@@ -51,21 +50,13 @@ def host_is_case_insensitive(workspace: Path) -> bool:
     return sys.platform in ("win32", "darwin")
 
 
-def _link_like(path: Path) -> bool:
-    try:
-        st = os.lstat(path)
-    except OSError:
-        return False
-    return stat.S_ISLNK(st.st_mode) or bool(getattr(st, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT)
-
-
 def _check_parents(workspace: Path, rel: str) -> str | None:
     cur = workspace
     for part in rel.split("/")[:-1]:
         cur = cur / part
         if not os.path.lexists(cur):
             return None  # the rest is created by us, one real folder at a time
-        if _link_like(cur):
+        if link_like(cur):
             return f"parent folder {part} is a symlink or junction"
         if not cur.is_dir():
             return f"parent {part} is not a folder"
@@ -102,7 +93,7 @@ def _check_case(ctx: ApplyContext, rel: str) -> str | None:
 def _check_existing(target: Path) -> str | None:
     if not os.path.lexists(target):
         return None
-    if _link_like(target):
+    if link_like(target):
         return "the host path is a symlink"
     if not target.is_file():
         return "the host path is not a plain file"

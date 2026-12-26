@@ -14,8 +14,10 @@ work. Before the first write every path of the push gets the baseline ``_UNKNOWN
 the copy at such a path without a conflict, and the next sync pushes it again. After a failure what did land is also
 acknowledged at once, so it is not even reported.
 
-Removals come first (0.5.5): a file the host replaced by a folder, or a folder by a file, would block the extract. A
-folder is only cleared away when the sync has dealt with everything the agent had in it.
+Removals come first (0.5.5): a file the host replaced by a folder, or a folder by a file, would block the extract, and
+a link the agent left in the copy would carry a removal or the extract to another folder. So every link or non-folder
+above any path of the push goes first. A folder is only cleared away when the sync has dealt with everything the agent
+had in it.
 """
 
 from __future__ import annotations
@@ -27,20 +29,20 @@ from pathlib import Path
 from typing import Any
 
 from .changeset import parse_entries
-from .copyin import HostState, plan_copy, write_copy_tar
+from .copyin import HostState, linked_parent, plan_copy, write_copy_tar
 from .copyvol import CopyError, fill_volume
 
 _SECOND = 1_000_000_000
 _UNKNOWN = HostState(-1, -1, "")  # the copy may hold anything here: no host file ever matches it
 
 
-# One argument per step, the first letter says which: g gone file, e folder left empty, d new file (a folder of that
-# name goes), f parent folder of a new file (anything else of that name goes).
+# One argument per step, the first letter says which, in this order: f folder above a path (a link or anything else that
+# is no folder goes), g gone file, e folder left empty, d file to be written (a link or folder of that name goes).
 _REMOVE = """for a; do p=${a#?}; case $a in
+f*) if [ -L "$p" ] || { [ -e "$p" ] && [ ! -d "$p" ]; }; then rm -f -- "$p" || exit 1; fi;;
 g*) rm -f -- "$p" || exit 1;;
 e*) rmdir -- "$p" 2>/dev/null || true;;
-d*) if [ -d "$p" ] && [ ! -L "$p" ]; then rm -rf -- "$p" || exit 1; fi;;
-f*) if [ -L "$p" ] || { [ -e "$p" ] && [ ! -d "$p" ]; }; then rm -f -- "$p" || exit 1; fi;;
+d*) if [ -L "$p" ]; then rm -f -- "$p" || exit 1; elif [ -d "$p" ]; then rm -rf -- "$p" || exit 1; fi;;
 esac; done"""
 
 
@@ -61,20 +63,21 @@ def _parents(name: str) -> list[str]:
     return ["/".join(parts[:i]) for i in range(1, len(parts))]
 
 
-def _left(path: Path) -> bool:
-    """The host has no plain file here any more (a path that cannot be checked counts as still there)."""
+def _left(ws: Path, name: str) -> bool:
+    """The host has no plain file of this workspace here any more (a path that cannot be checked counts as there)."""
     try:
-        return not stat.S_ISREG(os.lstat(path).st_mode)
+        return linked_parent(ws, name) or not stat.S_ISREG(os.lstat(ws / name).st_mode)
     except (FileNotFoundError, NotADirectoryError):
         return True
     except OSError:
         return False
 
 
-def _steps(ws: Path, new: list[str], gone: list[str]) -> list[str]:
+def _steps(ws: Path, files: list[str], gone: list[str]) -> list[str]:
+    above = sorted({p for n in (*files, *gone) for p in _parents(n)}, key=len)  # outermost first
     emptied = {p for n in gone for p in _parents(n) if not os.path.isdir(ws / p)}
-    return [*(f"g{n}" for n in gone), *(f"e{p}" for p in sorted(emptied, key=len, reverse=True)),
-            *(f"d{n}" for n in new), *(f"f{p}" for p in sorted({p for n in new for p in _parents(n)}, key=len))]
+    return [*(f"f{p}" for p in above), *(f"g{n}" for n in gone),
+            *(f"e{p}" for p in sorted(emptied, key=len, reverse=True)), *(f"d{n}" for n in files)]
 
 
 def pull(session: Any, client: Any, touched: set[str]) -> list[str]:
@@ -87,7 +90,7 @@ def pull(session: Any, client: Any, touched: set[str]) -> list[str]:
         return name in touched or name in above or not touched.isdisjoint(_parents(name))
 
     plan.files = [n for n in plan.files if not agents(n)]
-    gone = [n for n in base if not agents(n) and _left(ws / n)]
+    gone = [n for n in base if not agents(n) and _left(ws, n)]
     names = [*plan.files, *gone]
     if not names:
         return []
@@ -95,11 +98,11 @@ def pull(session: Any, client: Any, touched: set[str]) -> list[str]:
     base.update(dict.fromkeys(names, _UNKNOWN))  # before the first write: whatever breaks, the host is safe
     fresh: dict[str, HostState] = {}
     try:
-        new = [n for n in plan.files if before[n] in (None, _UNKNOWN)]  # only these can meet another kind
-        _push(session, client, plan, _steps(ws, new, gone), fresh)
+        _push(session, client, plan, _steps(ws, plan.files, gone), fresh)
         acks = [{"path": n, "op": "mod", "kind": "f", "size": s.size, "sha256": s.sha256,
                  "mtime_ns": s.mtime_ns // _SECOND * _SECOND} for n, s in fresh.items()]
-        client.ws_ack(acks + [{"path": n, "op": "del"} for n in gone])
+        dels = {*gone, *(p for n in names for p in _parents(n))}  # a link removed above a path is gone too
+        client.ws_ack([{"path": n, "op": "del"} for n in sorted(dels)] + acks)  # first: ``acks`` wins
     except BaseException:
         _settle(client, names)
         raise

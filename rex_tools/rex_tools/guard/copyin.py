@@ -121,6 +121,20 @@ class CopyPlan:
     unchanged: int = 0  # files left out of ``files`` because they are as ``known`` says
 
 
+def link_like(path: Path) -> bool:
+    """A symlink, junction or other reparse point."""
+    try:
+        st = os.lstat(path)
+    except OSError:
+        return False
+    return stat.S_ISLNK(st.st_mode) or bool(getattr(st, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT)
+
+
+def linked_parent(workspace: Path, name: str) -> bool:
+    """True when a folder above ``name`` is a link: the path then names a file somewhere else."""
+    return any(link_like(workspace.joinpath(*name.split("/")[:i])) for i in range(1, name.count("/") + 1))
+
+
 def _size_if_same(path: Path, state: HostState | None) -> int | None:
     """The size when ``path`` is still the plain file ``state`` describes (stat only), else None."""
     if state is None:
@@ -202,6 +216,8 @@ def _skip_reason(workspace: Path, name: str, gitdirs: list[Path]) -> str | None:
     if problem:
         return problem
     full = workspace / name
+    if linked_parent(workspace, name):
+        return "below a symlink or junction"
     try:
         mode = os.lstat(full).st_mode
     except OSError:

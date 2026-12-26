@@ -49,6 +49,11 @@ had landed (an `OSError` in the pull, a failed acknowledgement) no longer loses 
 **Faster syncs on large trees.** Looking for host changes checked every file each time (2 to 3 s for 5000 files on
 Windows); unchanged files are now only `stat`-ed (about 0.3 s). `render_diagram` no longer writes into a `read_only` path.
 
+**A link the agent left in the copy could carry the push elsewhere.** With `current -> v2` in the copy, a new host file
+`current/x` could empty `v2/x`, and the next sync deleted your files there; a host edit below a linked folder was written
+into the link's target. Links above the pushed paths are now removed first. A linked folder on the host no longer brings
+files from where it points into the copy.
+
 ## 0.5.4 (2026-12-24)
 
 **Read-only paths for the guard copy.** `docker_guard.read_only` is a list of files and folders of the workspace whose changes
