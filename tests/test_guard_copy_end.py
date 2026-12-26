@@ -9,6 +9,9 @@ from __future__ import annotations
 import os
 import shutil
 import stat
+import threading
+import time
+from types import SimpleNamespace
 
 import pytest
 
@@ -29,7 +32,7 @@ def held_by_another(monkeypatch):
 
     sleeps = []
     monkeypatch.setattr(copyapply.os, "replace", locked)
-    monkeypatch.setattr(copyapply.time, "sleep", sleeps.append)
+    monkeypatch.setattr(copyapply, "time", SimpleNamespace(sleep=sleeps.append))  # that module's sleeps only
     monkeypatch.setattr(copyapply, "_ON_WINDOWS", True)
     return sleeps
 
@@ -59,12 +62,22 @@ def test_waiting_for_held_files_is_bounded_per_sync(pair, monkeypatch, read_only
         if read_only:
             os.chmod(ws / n, stat.S_IREAD)
     sleeps = held_by_another(monkeypatch)
+    done = threading.Event()
+
+    def another_thread():  # e.g. one left over from an earlier test: its sleeps are not the sync's
+        while not done.is_set():
+            time.sleep(0.001)
+
+    other = threading.Thread(target=another_thread, daemon=True)
+    other.start()
     try:
         for _ in range(2):  # the budget is per sync, not per session
             sleeps.clear()
             assert len(session.sync(client).retry) == 30
             assert sum(sleeps) <= most and bool(sleeps) is not read_only
     finally:
+        done.set()
+        other.join(5)
         for n in names:
             os.chmod(ws / n, stat.S_IREAD | stat.S_IWRITE)
 
