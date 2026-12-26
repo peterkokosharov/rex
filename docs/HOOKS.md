@@ -145,7 +145,12 @@ so a hook written before them keeps working (tests: `tests/test_hook_caller_ctx.
 - any other exit, timeout, spawn failure or bad output: `hooks.on_error` (`deny` by default, or `ignore`)
 
 For `git` and MCP tools in guard copy mode, which work on the host, rex syncs the copy **before** the hook (0.5.5), so a
-hook that reads files sees what the call will find; a hook that denies does not undo that sync.
+hook that reads files sees what the call will find; a hook that denies does not undo that sync. There is no second sync
+between the hook's answer and the call, so what the agent writes in the copy after the hook looked (a background
+process) does not reach that call. A hook is still a look at one moment, not a lock. Between its answer and the call
+(long, when a question is open) the files can change through: you or any program on the host, also a running MCP server;
+another agent of the same process (an `Orchestrator` sub-agent) or `/sync`, which sync the one shared copy. After a
+sync that failed, an MCP call runs on the older files (a `git` call does not run).
 
 A stdout object with other keys and no `decision` (a misspelt one) is bad output too. A **malformed configuration** fails
 closed, whatever `on_error` says: a `hooks` section that is not a mapping or has an unknown key, a `pre_tool` that is not

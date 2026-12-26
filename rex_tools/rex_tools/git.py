@@ -108,9 +108,12 @@ class GitTool(Tool):
     def _local(self) -> bool:
         return bool(self._config and self._config.get("cli.unsafe_local_tools"))
 
+    _synced = False  # before_gate has synced for the coming call: no second sync between the hook and the call
+
     def before_gate(self) -> None:
         if not self._local():
             sync_before_git()  # the pre_tool hook judges the host worktree
+            self._synced = True
 
     def execute(self, **kwargs: Any) -> Any:
         operation = kwargs.pop("operation")
@@ -121,7 +124,9 @@ class GitTool(Tool):
     def _exec_copy(self, operation: str, kwargs: dict[str, Any]) -> Any:
         """Copy mode: the container works on a copy, so git runs on the host, after the container's changes
         were synced (and only validated ones landed). Same checked command lines as the local tools."""
-        sync_before_git()
+        synced, self._synced = self._synced, False
+        if not synced:
+            sync_before_git()
         return self._exec_local(operation, root=Path(self._get_guard().workspace), **kwargs)
 
     def _exec_local(self, operation: str, root: Path | None = None, **kwargs: Any) -> Any:

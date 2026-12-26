@@ -22,13 +22,13 @@ from rex_tools import git as gitmod
 LLM = {"base_url": "http://127.0.0.1:9", "api_key": "none", "model": "m"}
 
 
-def run_call(tool, arguments, order, tmp_path, monkeypatch):
+def run_call(tool, arguments, order, tmp_path, monkeypatch, allow=False):
     monkeypatch.chdir(tmp_path)
     fake = SimpleNamespace(model="m", context_window=lambda model=None: None)
     with mock.patch.object(loopmod.LiteLLMClient, "from_config", return_value=fake):
         loop = create_agent_loop(Config({"liteLLM": LLM}))
     loop.tools[tool.name] = tool
-    loop.gate = SimpleNamespace(check=lambda *a: order.append("hook") or GateDecision(False, "no", "hook"),
+    loop.gate = SimpleNamespace(check=lambda *a: order.append("hook") or GateDecision(allow, "no", "hook"),
                                 post=lambda *a: None)
     execute_tool_calls(loop, [ToolCall(id="c1", type="function",
                                        function={"name": tool.name, "arguments": arguments})])
@@ -82,3 +82,27 @@ def test_a_turn_syncs_before_the_model_is_asked_and_after_it_answers(tmp_path, m
     with mock.patch.object(loopmod.LiteLLMClient, "from_config", return_value=fake):
         assert create_agent_loop(Config({"liteLLM": LLM})).run("hello") == "done"
     assert order == ["sync", "model", "sync"]
+
+
+def test_nothing_is_synced_between_the_hook_and_the_call(tmp_path, monkeypatch):
+    """A second sync after the hook would let a background process swap the file the hook has just judged (0.5.5)."""
+    order = []
+    monkeypatch.setattr(mcp_tool, "turn_end", lambda: order.append("sync"))
+    monkeypatch.setattr(gitmod, "sync_before_git", lambda: order.append("sync"))
+
+    class Server:
+        def call_tool(self, name, args):
+            order.append("call")
+            return {"content": [{"type": "text", "text": "ok"}]}
+
+    git = gitmod.GitTool()
+    monkeypatch.setattr(git, "_get_guard", lambda: SimpleNamespace(workspace=tmp_path))
+    monkeypatch.setattr(git, "_exec_local", lambda operation, **kw: order.append("call"))
+    for tool, arguments, after in ((mcp_tool.McpTool("s", Server(), "t", "", {}), "{}", ["sync"]),
+                                   (git, '{"operation": "status"}', [])):
+        order.clear()
+        run_call(tool, arguments, order, tmp_path, monkeypatch, allow=True)
+        assert order == ["sync", "hook", "call", *after]
+        order.clear()
+        tool.execute(**({"operation": "status"} if tool is git else {}))  # a caller without a gate still syncs
+        assert order[:2] == ["sync", "call"]

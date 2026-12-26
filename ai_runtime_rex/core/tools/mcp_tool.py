@@ -62,12 +62,17 @@ class McpTool(Tool):
         text = f"[MCP {server}] {desc}".strip()
         super().__init__(local, text, ToolSchema(local, text, params))
 
+    _synced = False  # before_gate has synced for the coming call: no second sync between the hook and the call
+
     def before_gate(self) -> None:
         turn_end()
+        self._synced = True
 
     def execute(self, **kwargs: Any) -> Any:
         args = {k: v for k, v in kwargs.items() if k not in INTERNAL_ARGS}
-        turn_end()  # the server runs on the host: it must see the files the agent wrote in the guard copy
+        synced, self._synced = self._synced, False
+        if not synced:
+            turn_end()  # the server runs on the host: it must see the files the agent wrote in the guard copy
         try:
             text, is_error = tool_result_text(self._client.call_tool(self.remote_name, args))
         finally:
