@@ -154,7 +154,7 @@ def _stage_member(tar: tarfile.TarFile, member: tarfile.TarInfo, want: Entry, de
         for chunk in iter(lambda: src.read(1 << 20), b""):
             digest.update(chunk)
             out.write(chunk)
-    if digest.hexdigest() != want.sha256:
+    if want.sha256 and digest.hexdigest() != want.sha256:  # the guard lists no hash above sync_max_file_bytes
         return "changed while syncing; it comes with the next sync"
     return None
 

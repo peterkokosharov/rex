@@ -80,6 +80,9 @@ about 1 s per sync, saved copies no longer block or overwrite each other, and th
 so was everything after a failed or interrupted last sync. It is now saved under `held/`, and while anything is unsaved the
 volume is kept, named, and exempt from the start-up sweep.
 
+**A file above `sync_max_file_bytes` never left the copy** (also in 0.5.4): after your yes it was reported as "changed
+while syncing" at every sync. It lands now, and at the end of a session an unapproved one is saved under `held/`.
+
 ## 0.5.4 (2026-12-24)
 
 **Read-only paths for the guard copy.** `docker_guard.read_only` is a list of files and folders of the workspace whose changes

@@ -230,7 +230,7 @@ def _apply_delete(ctx: ApplyContext, rel: str) -> str:
 def _apply_write(ctx: ApplyContext, e: Entry, staged: Path, exec_bit: bool) -> str:
     target = ctx.workspace / e.path
     exists = os.path.lexists(target)
-    if exists and file_sha256(target) == e.sha256:
+    if exists and file_sha256(target) == (e.sha256 or file_sha256(staged)):
         _record(ctx, e.path)
         return "identical"
     base = ctx.baseline.get(e.path)

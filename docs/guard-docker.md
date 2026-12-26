@@ -24,8 +24,10 @@ symlink or junction, nothing that escapes the workspace. Only regular files that
 a diff, in a terminal: `.pre-commit-config.yaml`, `.husky/**`, `lefthook*`, `package.json`, `Makefile`, `*.mk`,
 `.envrc`, `.gitattributes`, `.gitmodules`, the `core.hooksPath` folder, `.vscode/**`, `.idea/**`, `.devcontainer/**`,
 and any file above `docker_guard.sync_max_file_bytes` (4 MiB). With no terminal (one-shot, bridge) nothing is
-approved. A held file stays only in the copy and is listed again at the next sync; its bytes are also saved under
-`<state>/copy-sessions/<pid>/held/` and the path is printed. A sync of more than `sync_max_bytes` (500 MiB) or more
+approved. A held file stays only in the copy and is listed again at the next sync; the bytes of a file held for its
+name are also saved under `<state>/copy-sessions/<pid>/held/` and the path is printed (a big file or a bulk change is
+saved there by the sync at the end of the session). A big file has no listed hash: only its size is checked against the
+listing (0.5.5; before that it never left the copy). A sync of more than `sync_max_bytes` (500 MiB) or more
 than `max(sync_max_deletes, 20 %)` deletions waits for one yes as a whole.
 
 **The end of a session** (0.5.5). The last sync has no next one. What it does not apply (a big or bulk change nobody
