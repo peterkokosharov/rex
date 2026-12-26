@@ -122,6 +122,10 @@ the app loop is (A) to be located in `runtime/__main__.py` / `rt`.
 
 **Update 2026-12-24 (0.5.2): the third bullet is built** (`copypull.py`), also after MCP calls and at the start of a turn.
 
+**Update 2026-12-26 (0.5.5): a push that breaks half way.** Before the first write every path of the push gets an
+"unknown" baseline, so the host is never written from it without a conflict and it is pushed again; after a failure the
+paths are also acknowledged at once. Removals come before the extract (file and folder may swap places).
+
 **Phase 1 cut (review 2026-12-01, superseded for the push): container to host only.** Nothing is pushed from the host into the copy. The baseline B (below) is only used to detect that the host file changed; a changed host file is a conflict (host kept, container version saved aside). The third bullet (host-only changes pushed into the copy) is deferred.
 
 rex keeps a host baseline manifest B (path -> size, mtime_ns, sha256) of the state it last loaded or synced. At a sync,
