@@ -40,8 +40,8 @@ class CopyClientMixin:
         more restriction than it has gets an error, never the weaker guard."""
         section = config.get("docker_guard", {}) or {}
         asked, has = CopySettings.from_config(section), self.copy
-        offline = ("network" in section or "network_mode" in section) and not (
-            parse_bool(section.get("network"), "docker_guard.network") or section.get("network_mode", "none") != "none")
+        offline = not (parse_bool(section.get("network"), "docker_guard.network")  # no key means no network
+                       or section.get("network_mode", "none") != "none")
         checks = {
             "read_only": any(not any(f"{p}/".startswith(f"{r}/") for r in has.read_only) for p in asked.read_only)
             or any(asked.is_read_only(e) and not has.is_read_only(e) for e in has.read_only_except),

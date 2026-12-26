@@ -34,9 +34,6 @@ The guard copy now does not start: entries are plain paths that exist.
 **No silent fallback past `read_only`.** Without a container engine the plain REPL and one-shot modes switched to local
 tools, where the list does nothing. That is now a usage error; `--local-tools` and `/local on` warn.
 
-**No silent fallback past `read_only`.** Without a container engine the plain REPL and one-shot modes switched to local
-tools, where the list does nothing. That is now a usage error; `--local-tools` and `/local on` warn.
-
 **A broken `pre_tool` configuration no longer allows everything.** A malformed entry (a string, a mapping, a `cmd` typo)
 was dropped and the call allowed; a misspelt `decision` key counted as no opinion. Both deny now.
 
@@ -71,6 +68,9 @@ written or deleted. (Taking host changes into the copy still looks at size and t
 malformed `post_tool` is reported instead of dropped.
 
 **`from ai_runtime_rex.core.guard import sandbox` failed** (since the sandbox moved to `extras`). It works again.
+
+**An agent without a `network` setting never inherits one.** If the running guard has a network and a later
+configuration has no `docker_guard.network` key, it is refused like any request for more restriction.
 
 ## 0.5.4 (2026-12-24)
 

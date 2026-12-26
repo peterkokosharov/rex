@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import pytest
 
+from ai_runtime_rex.core.config import Config
+
 from rex_tools.guard import sync as syncmod
 from rex_tools.guard.copyin import CopySettings
 from rex_tools.guard.copyvol import CopyError
@@ -48,3 +50,15 @@ def test_an_entry_that_protects_nothing_refuses_the_start(prepare, section):
 ])
 def test_existing_paths_in_any_letter_case_are_accepted(prepare, section):
     assert prepare(section)
+
+
+@pytest.mark.parametrize("asks", [{}, {"docker_guard": {}}, {"docker_guard": {"read_only": []}}])
+def test_a_caller_without_a_network_key_is_not_given_the_running_network(asks):
+    """No ``network`` key means "none": a guard that has a network is weaker than that caller asks for (0.5.5)."""
+    from rex_tools.guard import GuardClient
+
+    open_guard = GuardClient.from_config(Config({"docker_guard": {"network_mode": "bridge"}}))
+    with pytest.raises(RuntimeError, match="network"):
+        open_guard.refuse_weaker(Config(asks))
+    open_guard.refuse_weaker(Config({"docker_guard": {"network_mode": "bridge"}}))
+    GuardClient.from_config(Config({})).refuse_weaker(Config(asks))
