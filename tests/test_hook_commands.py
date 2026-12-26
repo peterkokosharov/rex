@@ -289,3 +289,35 @@ class BrokenConfigFailsClosedTests(HookTestBase):
         for quiet in ("{}", '{"reason": "fine"}', '{"decision": null}'):
             cmd = self.script("q.py", f"import sys; sys.stdin.read(); print('{quiet}')")
             self.assertIsNone(self.runner(pre=[HookCommand("*", tuple(cmd))]).run_pre("bash").decision, quiet)
+
+
+class BrokenConfigMessageTests(HookTestBase):
+    def gate(self, hooks, sources=()):
+        from ai_runtime_rex.core.agent.gate import PermissionGate
+        from ai_runtime_rex.core.config import Config
+
+        return PermissionGate.from_config(Config({"hooks": hooks}, sources=sources), workspace=str(self.dir),
+                                          persist=False)
+
+    def reason(self, hooks, sources=()):
+        return self.gate(hooks, sources).check("fileops", {"operation": "read", "path": "a.txt"}).reason
+
+    def test_the_message_names_the_key_the_allowed_keys_and_the_file(self):
+        text = self.reason({"pretool": []}, sources=[self.dir / "config.yaml"])
+        for part in ("pretool", "pre_tool", "post_tool", "on_error", "session_start", "config.yaml"):
+            self.assertIn(part, text)
+
+    def test_empty_values_that_are_not_a_section_say_how_to_repair(self):
+        for hooks in ([], False, ""):
+            with self.subTest(hooks=hooks):
+                text = self.reason(hooks)
+                self.assertIn(repr(hooks), text)
+                self.assertIn("Repair the hooks section", text)
+
+    def test_a_malformed_post_tool_is_reported_and_blocks_nothing(self):
+        for raw in ("ruff format", [{"cmd": ["ruff"]}]):
+            with self.subTest(raw=raw), self.assertLogs("ai_runtime_rex.core.hooks.commands", "WARNING") as logs:
+                gate = self.gate({"post_tool": raw})
+                self.assertIn("post_tool", logs.output[0])
+                self.assertTrue(gate.check("fileops", {"operation": "read", "path": "a.txt"}).allowed)
+                self.assertIn("post_tool", gate.post("fileops", {}, True, None, "") or "")

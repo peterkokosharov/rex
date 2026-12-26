@@ -154,7 +154,10 @@ sync that failed, an MCP call runs on the older files (a `git` call does not run
 
 A stdout object with other keys and no `decision` (a misspelt one) is bad output too. A **malformed configuration** fails
 closed, whatever `on_error` says: a `hooks` section that is not a mapping or has an unknown key, a `pre_tool` that is not
-a list, or an entry without a `command` list denies every call, with the reason (0.5.5).
+a list, or an entry without a `command` list denies every call, with the reason (0.5.5): the message names the wrong
+key or value, the allowed keys and the config file to repair. `hooks: []`, `false` and `""` are not a mapping either
+(leave the section out for no hooks). A malformed `post_tool` is reported (a warning and a note on each result) and
+blocks nothing.
 
 The strictest answer wins (deny, then ask, then allow). A hook can never allow `bash` without a question, except in
 sandbox auto bash (below).

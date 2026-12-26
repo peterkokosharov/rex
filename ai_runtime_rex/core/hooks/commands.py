@@ -142,25 +142,31 @@ def parse_hooks(raw: Any, default_timeout: float = DEFAULT_TIMEOUT) -> list[Hook
     return hooks
 
 
+def _list_problem(section: Mapping[str, Any], name: str) -> str:
+    """What is wrong with the hook list ``hooks.<name>`` ("" = nothing)."""
+    raw = section.get(name)
+    if raw is None:
+        return ""
+    if not isinstance(raw, (list, tuple)):
+        return f"hooks.{name} is not a list"
+    for number, entry in enumerate(raw, 1):
+        if not parse_hooks([entry]):
+            return f"hooks.{name} entry {number} has no usable command list"
+    return ""
+
+
 def pre_hook_problem(hooks_config: Any) -> str:
     """Why the pre_tool guard of this ``hooks`` section cannot be trusted ("" = it can). A guard that is written wrong
     must fail closed: ``parse_hooks`` alone would drop it and every call would be allowed."""
     if hooks_config is None:
         return ""
     if not isinstance(hooks_config, Mapping):
-        return "the hooks section is not a mapping"
-    unknown = sorted(str(k) for k in hooks_config if k not in ("pre_tool", "post_tool", "on_error", *EVENT_NAMES))
+        return f"the hooks section is {hooks_config!r:.60} and not a mapping"
+    allowed = ("pre_tool", "post_tool", "on_error", *EVENT_NAMES)
+    unknown = sorted(str(k) for k in hooks_config if k not in allowed)
     if unknown:
-        return f"unknown key under hooks: {', '.join(unknown)}"
-    raw = hooks_config.get("pre_tool")
-    if raw is None:
-        return ""
-    if not isinstance(raw, (list, tuple)):
-        return "hooks.pre_tool is not a list"
-    for number, entry in enumerate(raw, 1):
-        if not parse_hooks([entry]):
-            return f"hooks.pre_tool entry {number} has no usable command list"
-    return ""
+        return f"unknown key under hooks: {', '.join(unknown)} (allowed: {', '.join(allowed)})"
+    return _list_problem(hooks_config, "pre_tool")
 
 
 @dataclass
@@ -191,6 +197,8 @@ class CommandHookRunner:
         self.caller: dict[str, Any] = {}
         self.on_error = on_error if on_error in ON_ERROR_VALUES else "deny"
         self.broken = ""  # why the configured pre_tool guard is unusable: every call is then denied
+        self.post_problem = ""  # why a post_tool entry was dropped: reported, never blocking
+        self.config_files: Sequence[Any] = ()  # where the hooks section can be repaired (set by the gate)
         self.cwd = cwd
         self.session = session
         self.mode = mode
@@ -219,11 +227,14 @@ class CommandHookRunner:
             events={name: parse_hooks(cfg.get(name), EVENT_TIMEOUT) for name in EVENT_NAMES},
         )
         runner.broken = pre_hook_problem(hooks_config)
+        runner.post_problem = _list_problem(cfg, "post_tool")
+        if runner.post_problem:
+            log.warning("hook config: %s; it does not run", runner.post_problem)
         return runner
 
     @property
     def has_hooks(self) -> bool:
-        return bool(self.pre_tool or self.post_tool or self.events or self.broken)
+        return bool(self.pre_tool or self.post_tool or self.events or self.broken or self.post_problem)
 
     def run_event(self, event: str, payload: Mapping[str, Any]) -> None:
         """Send ``payload`` to every hook command of a host event. Observe only: the answer is ignored, a failure
@@ -244,7 +255,9 @@ class CommandHookRunner:
                 caller: Optional[Mapping[str, Any]] = None) -> PreHookResult:
         """Run all matching pre hooks; the strictest decision wins (deny > ask > allow)."""
         if self.broken:
-            return PreHookResult("deny", f"pre_tool hook config is invalid: {self.broken}", True)
+            where = ", ".join(str(f) for f in self.config_files) or "your config file"
+            return PreHookResult("deny", f"pre_tool hook config is invalid: {self.broken}. Repair the hooks section in "
+                                         f"{where} or the AI_REX_HOOKS__* variables", True)
         best = PreHookResult()
         payload = self._payload("pre_tool", tool, args, caller)
         for hook in self.pre_tool:
@@ -273,7 +286,7 @@ class CommandHookRunner:
         payload["ok"] = bool(ok)
         payload["error"] = error
         payload["result_preview"] = result_preview
-        notes: list[str] = []
+        notes: list[str] = [f"[hook config: {self.post_problem}]"] if self.post_problem else []
         for hook in self.post_tool:
             if not hook.matches(tool):
                 continue

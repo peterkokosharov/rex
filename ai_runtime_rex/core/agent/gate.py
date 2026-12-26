@@ -238,9 +238,8 @@ class PermissionGate:
         rules = PermissionRules(perms if isinstance(perms, dict) else {}, workspace, persist=persist)
         attach_allow_buffer(rules, config, workspace, notify)
         hooks_cfg = config.get("hooks", {}) if config is not None else {}
-        hooks = CommandHookRunner.from_config(
-            hooks_cfg, cwd=workspace, session=session, mode=mode
-        )
+        hooks = CommandHookRunner.from_config(hooks_cfg, cwd=workspace, session=session, mode=mode)
+        hooks.config_files = getattr(config, "sources", ())
         gate = cls(rules, hooks if hooks.has_hooks else None, asker, mode, config=config, id_prefix=id_prefix)
         if gate.skip_asks:
             skip.announce()  # also when the setting came from the environment or a file: always loud
