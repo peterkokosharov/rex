@@ -66,6 +66,9 @@ tool runs on the host, after a sync, with the checked command lines (`add`, `com
 - **Secrets in the copy.** Ignored files are not copied, so `.env` stays out only when it is in `.gitignore`. A
   tracked or untracked-not-ignored `.env`, key or token file is copied and readable by the agent, also when it appears
   during the session.
+- **MCP servers.** They run on the host, outside the container. An MCP test runner (or a build or lint tool) **executes
+  agent-written code on your machine**, with your rights; `docker_guard.read_only` does not cover what it writes. A failed
+  sync before an MCP call is only a note on stderr: **the call still runs**, on the files the host has then.
 - **Code you run yourself.** The agent writes code; running `pytest`, `npm test` or a script on the host is your act.
   Copy mode closes the paths where a host action runs container-written code without your choosing (git hooks and
   filters, hook managers, `.envrc`, IDE tasks), through the held list.

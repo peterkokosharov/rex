@@ -1,6 +1,6 @@
 <!--
 Author: Peter Kokosharov <peter.kokosharov@gmail.com>
-AI models: claude-sonnet-5-5, claude-opus-5-5
+AI models: claude-sonnet-5-5, claude-opus-5-5, claude-sonnet-5-6
 Licensed under MIT License
 -->
 
@@ -379,6 +379,11 @@ without asking (a `deny` rule still wins). Allow more with `--mcp-allow`: `--mcp
 characters (they go into the system prompt). HTTP servers: redirects are refused (urllib would send the configured
 `Authorization` header to the new host; configure the final URL) and a reply over 8 MB is refused. An unset `${VAR}`
 without a default prints one warning and becomes an empty value.
+
+**MCP and the guard copy.** A server runs on the host, not in the guard container. A server that runs tests, builds or
+linters **executes code the agent wrote, on your machine**, with your rights; the guard's `docker_guard.read_only` list
+does not cover what such code writes. rex syncs the copy before the call, but **a failed sync is only a note and the call
+still runs**, on whatever files the host has then. Allow such tools (`--mcp-allow`) only if that is fine for you.
 
 **Lifecycle.** Servers start when the agent starts working (not while flags are parsed), one after the other, and
 are stopped at exit (the whole process tree on Windows). A server that is missing, slow or crashing prints one line

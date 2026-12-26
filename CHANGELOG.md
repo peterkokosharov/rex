@@ -25,6 +25,9 @@ extract; a folder goes only when the sync has dealt with everything the agent ha
 **The `pre_tool` hook judged old host files.** For MCP and `git` calls the copy was synced after the hook had answered.
 It is now synced before the hook.
 
+**Documented:** an MCP server runs on the host. A test runner there executes agent-written code outside the container,
+`read_only` does not cover it, and a failed sync still lets the call run (guard-docker.md, AI-REX.md).
+
 ## 0.5.4 (2026-12-24)
 
 **Read-only paths for the guard copy.** `docker_guard.read_only` is a list of files and folders of the workspace whose changes
