@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# AI models: claude-opus-5-5, claude-sonnet-5-5
+# AI models: claude-opus-5-5, claude-sonnet-5-5, claude-sonnet-5-6
 # Licensed under MIT License
 
 """rex web glue in the JSONL bridge (design 2026-12-12-rex-web, G1 + G3).
@@ -568,12 +568,16 @@ def test_tool_start_args_are_badged_too():
     assert second["args"] == {"content": "x⟦U+200B⟧y"} and second["has_hidden"] is True
 
 
-def test_huge_results_are_capped_before_masking():
+def test_huge_results_are_capped_before_masking(monkeypatch):
     from ai_runtime_rex.core.cli.jsonl_bridge import tool_preview
+    from rexlib import textmask
     import time
-    t0 = time.perf_counter()
+    masked, real = [], textmask.mask_text
+    monkeypatch.setattr(textmask, "mask_text", lambda text: masked.append(len(text)) or real(text))
+    t0 = time.thread_time()  # CPU time of this thread: other programs' load does not count against the limit
     preview, diff = tool_preview({"stdout": "API_KEY=abc " * 1_000_000, "diff": "d" * 3_000_000})
-    assert time.perf_counter() - t0 < 20 and "abc" not in preview and len(preview) <= 2000
+    assert time.thread_time() - t0 < 20 and "abc" not in preview and len(preview) <= 2000
+    assert 1_000_000 < max(masked) <= textmask.MAX_MASK_CHARS  # capped, and the cap is what was masked
 
 
 # ---------- round 9: Bulgarian text stays readable; only look-alikes, RTL letters and invisibles are badged ----------
