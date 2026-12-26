@@ -73,6 +73,12 @@ def _left(ws: Path, name: str) -> bool:
         return False
 
 
+def _free(names: Any, touched: set[str]) -> list[str]:
+    """The names the agent did not change, with nothing changed in them and no file of its in their place."""
+    above = {p for t in touched for p in _parents(t)}
+    return [n for n in names if n not in touched and n not in above and touched.isdisjoint(_parents(n))]
+
+
 def _steps(ws: Path, files: list[str], gone: list[str]) -> list[str]:
     above = sorted({p for n in (*files, *gone) for p in _parents(n)}, key=len)  # outermost first
     emptied = {p for n in gone for p in _parents(n) if not os.path.isdir(ws / p)}
@@ -84,13 +90,12 @@ def pull(session: Any, client: Any, touched: set[str]) -> list[str]:
     """Bring host-only changes into the copy; the names. ``touched``: what the container changed. Raises CopyError."""
     ws, base = session.workspace, session.baseline
     plan = plan_copy(ws, session.settings, known=base)
-    above = {p for t in touched for p in _parents(t)}
-
-    def agents(name: str) -> bool:  # the agent changed it, something in it or a file in its place
-        return name in touched or name in above or not touched.isdisjoint(_parents(name))
-
-    plan.files = [n for n in plan.files if not agents(n)]
-    gone = [n for n in base if not agents(n) and _left(ws, n)]
+    plan.files = _free(plan.files, touched)
+    gone = [n for n in _free(base, touched) if _left(ws, n)]
+    if not plan.files and not gone:
+        return []
+    late = {e.path for e in parse_entries(client.ws_changes(0))}  # listed again, right before anything is removed
+    plan.files, gone = _free(plan.files, late), _free(gone, late)
     names = [*plan.files, *gone]
     if not names:
         return []

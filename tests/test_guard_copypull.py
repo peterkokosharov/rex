@@ -323,3 +323,56 @@ def test_a_removal_that_fails_in_the_container_is_a_note(pair):
     (vol / "d.txt/keep").write_text("x")
     with pytest.raises(CopyError, match="cannot remove"):
         copypull._remove(session.engine, client.container_name, ["gd.txt"], 30)
+
+
+def saved(tmp_path):
+    return {p.relative_to(tmp_path / "state/conflicts").as_posix(): p.read_text()
+            for p in (tmp_path / "state/conflicts").rglob("*") if p.is_file()}
+
+
+def test_edits_in_a_folder_the_host_turned_into_a_file_are_saved(pair, tmp_path):
+    session, client, ws, vol = pair
+    (ws / "x").mkdir()
+    (ws / "x/y.txt").write_text("y\n")
+    session.sync(client)
+    (vol / "x/y.txt").write_text("agent edit\n")
+    (vol / "x/new.txt").write_text("agent new\n")
+    shutil.rmtree(ws / "x")
+    (ws / "x").write_text("now a file\n")
+    report = session.sync(client, approve=lambda *a: True)
+    assert sorted(p for p, _ in report.refused) == ["x/new.txt", "x/y.txt"] and "saved at" in report.format()
+    assert saved(tmp_path) == {"x/y.txt": "agent edit\n", "x/new.txt": "agent new\n"}
+    session.sync(client)
+    assert (vol / "x").read_text() == "now a file\n"
+
+
+def test_an_edit_of_a_file_the_host_turned_into_a_folder_is_saved(pair, tmp_path):
+    session, client, ws, vol = pair
+    (vol / "a.txt").write_text("agent edit\n")
+    (ws / "a.txt").unlink()
+    (ws / "a.txt").mkdir()
+    (ws / "a.txt/k").write_text("k\n")
+    assert [p for p, _ in session.sync(client).refused] == ["a.txt"]
+    assert saved(tmp_path) == {"a.txt": "agent edit\n"}
+
+
+def test_a_write_between_the_listing_and_the_removal_keeps_the_folder(pair):
+    session, client, ws, vol = pair
+    (ws / "x").mkdir()
+    (ws / "x/y.txt").write_text("y\n")
+    session.sync(client)
+    shutil.rmtree(ws / "x")
+    (ws / "x").write_text("now a file\n")
+    real = client.ws_changes
+    seen = []
+
+    def listing(limit):
+        out = real(limit)
+        if not seen:  # a background process writes right after the sync has listed the changes
+            (vol / "x/late.txt").write_text("late\n")
+        seen.append(limit)
+        return out
+
+    client.ws_changes = listing
+    session.sync(client)
+    assert (vol / "x/late.txt").read_text() == "late\n"

@@ -49,7 +49,10 @@ version is saved under `<state>/copy-sessions/<pid>/conflicts/` and listed. (No 
 
 **Host changes** (0.5.2). At the same sync points, files you or another program changed, added or deleted only on the host
 are taken into the copy, by the same rules as at the start, and listed. A file the container changed is not touched.
-After a conflict the next sync takes the kept host file into the copy. A failure is a note and is tried again; what a
+After a conflict the next sync takes the kept host file into the copy. An
+edit that has no place any more (the host turned its folder into a file, or the file into a folder) is refused and saved
+under `conflicts/` too (0.5.5). The change list is read once more right before anything is removed from the copy; a
+write in the moment after that can still be lost. A failure is a note and is tried again; what a
 broken push left in the copy is never written to the host (0.5.5).
 
 **Clean-up.** The saved held and conflict copies of other, finished sessions are removed at the next start when older

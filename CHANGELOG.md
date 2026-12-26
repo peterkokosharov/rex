@@ -54,6 +54,10 @@ Windows); unchanged files are now only `stat`-ed (about 0.3 s). `render_diagram`
 into the link's target. Links above the pushed paths are now removed first. A linked folder on the host no longer brings
 files from where it points into the copy.
 
+**Edits without a place are saved.** When the host turned a folder into a file (or back) while the agent had edited
+there, the edit was refused and later removed. It is now saved under `conflicts/`, and the changes are listed once more
+right before anything is removed from the copy.
+
 ## 0.5.4 (2026-12-24)
 
 **Read-only paths for the guard copy.** `docker_guard.read_only` is a list of files and folders of the workspace whose changes

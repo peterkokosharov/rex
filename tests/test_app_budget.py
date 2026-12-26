@@ -240,7 +240,8 @@ def test_counter_and_classifier():
 # 0.5.5 item 10 (path spellings, the report survives late errors): rex_tools 9419 -> 9429.
 # 0.5.5 item 11 (cheap plan, render_diagram and read_only): rex_tools 9429 -> 9445.
 # 0.5.5 review 2: links never carry a sync elsewhere: rex_tools 9445 -> 9453.
-PACKAGE_BUDGET = {"rexlib": 5808, "rex_mcp": 649, "rex_acp": 919, "rex_tools": 9453, "rex_rt": 8454,
+# 0.5.5 review 2: refused edits are saved, list again before removing: rex_tools 9453 -> 9459.
+PACKAGE_BUDGET = {"rexlib": 5808, "rex_mcp": 649, "rex_acp": 919, "rex_tools": 9459, "rex_rt": 8454,
                   "rex_extras": 1393, "rex_appkit": 861, "rex_cli": 3135, "rex_tui": 757, "rex_web": 1552,
                   "rex_gui": 0}
 

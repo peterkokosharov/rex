@@ -197,9 +197,10 @@ def _apply_write(ctx: ApplyContext, e: Entry, staged: Path, exec_bit: bool) -> s
 def apply_change(ctx: ApplyContext, e: Entry, staged: Path | None, exec_bit: bool = False) -> str:
     """Apply one entry to the host. Returns ``applied``, ``identical``, ``refused: why`` or ``conflict: ...``."""
     problem = check_target(ctx, e.path)
-    if problem:
-        return f"refused: {problem}"
     try:
+        if problem:  # e.g. the host turned a folder into a file: the edit is kept aside, it will not come again
+            where = "" if staged is None else f"; {_save_aside(ctx, e.path, staged)}"
+            return f"refused: {problem}{where}"
         if e.op == "del":
             return _apply_delete(ctx, e.path)
         if staged is None:
