@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# AI models: claude-sonnet-5-5, claude-opus-5-6
+# AI models: claude-sonnet-5-5, claude-opus-5-6, claude-sonnet-5-6
 # Licensed under MIT License
 
 """Copy-in of the guard copy mode: which workspace files go into the engine volume, the limits, and the tar
@@ -81,6 +81,23 @@ def _paths(section: dict[str, Any], key: str) -> tuple[str, ...]:
     if any(check_member_name(n) for n in names):
         raise ValueError(f"docker_guard.{key} must be a list of paths relative to the workspace, without '..'")
     return tuple(names)
+
+
+def _in_any_case(workspace: Path, name: str) -> bool:
+    found = [workspace]
+    for part in name.casefold().split("/"):
+        found = [d / e for d in found if d.is_dir() for e in os.listdir(d) if e.casefold() == part]
+    return bool(found)
+
+
+def check_read_only(workspace: Path, settings: CopySettings) -> None:
+    """A ``read_only`` entry that names nothing (a typo, a pattern) would protect nothing without a word, so the copy
+    does not start. An exception may name a file that is not there yet, but no pattern."""
+    bad = [p for p in settings.read_only if not _in_any_case(workspace, p)]
+    bad += [e for e in settings.read_only_except if ("*" in e or "?" in e) and not _in_any_case(workspace, e)]
+    if bad:
+        raise CopyError(f"docker_guard.read_only / read_only_except: nothing in the workspace is named "
+                        f"{', '.join(bad)}. Use plain paths that exist (no patterns such as * or **).")
 
 
 @dataclass(frozen=True)

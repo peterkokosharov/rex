@@ -28,6 +28,9 @@ It is now synced before the hook.
 **Documented:** an MCP server runs on the host. A test runner there executes agent-written code outside the container,
 `read_only` does not cover it, and a failed sync still lets the call run (guard-docker.md, AI-REX.md).
 
+**`read_only` that protects nothing is refused.** `core/hooks/**`, `*.mk` or a missing path was accepted and ignored.
+The guard copy now does not start: entries are plain paths that exist.
+
 ## 0.5.4 (2026-12-24)
 
 **Read-only paths for the guard copy.** `docker_guard.read_only` is a list of files and folders of the workspace whose changes

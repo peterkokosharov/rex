@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# AI models: claude-sonnet-5-5, claude-opus-5-6
+# AI models: claude-sonnet-5-5, claude-opus-5-6, claude-sonnet-5-6
 # Licensed under MIT License
 
 """One guard copy session: copy in at start, sync back, clean up (design 2026-12-01, sections 2 to 4).
@@ -28,7 +28,7 @@ from typing import Any, Callable
 from .changeset import Classified, Entry, Fetched, classify, fetch_files, parse_entries
 from .copyclean import prune_sessions
 from .copyapply import ApplyContext, apply_change, host_is_case_insensitive
-from .copyin import CopySettings, HostState, git_dirs, plan_copy, write_copy_tar
+from .copyin import CopySettings, HostState, check_read_only, git_dirs, plan_copy, write_copy_tar
 from .copynames import case_collisions
 from .copypull import pull
 from .copyreview import GitDriven, git_driven, review_reason
@@ -120,6 +120,7 @@ class CopySession:
         """Sweep old volumes, check the limits, create the volume and fill it. Raises CopyError."""
         started = time.monotonic()
         self.image = image
+        check_read_only(self.workspace, self.settings)
         sweep_stale(self.engine)
         prune_sessions(self.state_dir.parent, self.state_dir, self.settings.keep_sessions, self.settings.keep_days)
         plan = plan_copy(self.workspace, self.settings)
