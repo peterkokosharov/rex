@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# LLM: nvidia nemotron ultra, claude-sonnet-5-5, claude-opus-5-5
+# LLM: nvidia nemotron ultra, claude-sonnet-5-5, claude-opus-5-5, claude-sonnet-5-6
 # Licensed under MIT License
 
 """Config assembly for ai-rex (moved out of ``runtime/__main__.py``, cleanup plan step 10).
@@ -194,12 +194,10 @@ def apply_tool_mode(config: Config, flag: bool, env_only: bool, docker: Optional
     (``docker_guard.engine``, default ``docker``), tools run locally behind the permission gate: reads are allowed,
     every write or command asks (and is denied when nobody can answer). A SET but missing engine is a usage error.
     """
-    if flag:
-        config.set(KEY_LOCAL_TOOLS, True)
-        return None
-    explicit = config.get(KEY_LOCAL_TOOLS)
+    explicit = True if flag else config.get(KEY_LOCAL_TOOLS)
     if explicit is not None:
         config.set(KEY_LOCAL_TOOLS, explicit is True or str(explicit).lower() in ("1", "true", "yes", "on"))
+        skip.warn_read_only_local(config)
         return None
     config.set(KEY_LOCAL_TOOLS, False)
     if not env_only or config.get("permissions.mode"):

@@ -238,3 +238,25 @@ def test_permission_prompt_goes_to_stderr_not_stdout(monkeypatch):
 
     assert asker.ask(Req()) == "allow_once"
     assert out.getvalue() == "" and "Allow?" in err.getvalue()
+
+
+def test_read_only_paths_never_fall_back_to_local_tools(monkeypatch):
+    """Local tools write the host directly: with ``docker_guard.read_only`` set, a missing Docker is an error."""
+    cfg = env_config(port=1)
+    cfg.set("docker_guard.read_only", ["core/hooks"])
+    with pytest.raises(cli.UsageError, match="read_only"):
+        cli.apply_tool_mode(cfg, flag=False, env_only=True, docker=False)
+    assert not cfg.get("cli.unsafe_local_tools")
+    assert cli.apply_tool_mode(cfg, flag=False, env_only=True, docker=True) is None
+
+
+def test_choosing_local_tools_says_that_read_only_is_not_enforced(capsys):
+    cfg = env_config(port=1)
+    cfg.set("docker_guard.read_only", ["core/hooks"])
+    assert cli.apply_tool_mode(cfg, flag=True, env_only=True, docker=False) is None
+    assert "read_only is not enforced" in capsys.readouterr().err
+    cfg.set("cli.unsafe_local_tools", False)
+    registry = cli.CommandRegistry()
+    cli.register_core_commands(registry, cfg)
+    registry.execute("local", {"_0": "on"})
+    assert "read_only is not enforced" in capsys.readouterr().err

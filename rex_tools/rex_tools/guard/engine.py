@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# LLM: claude-sonnet-5-5
+# LLM: claude-sonnet-5-5, claude-sonnet-5-6
 # Licensed under MIT License
 
 """Which container engine runs the guard: ``docker`` (default), ``podman``, or a full path (``docker_guard.engine``).
@@ -46,7 +46,7 @@ def engine_available(engine: str) -> bool:
 
 
 def engine_problem(config: Any, available: bool | None = None) -> tuple[str | None, bool]:
-    """``(message, explicit)``: ``message`` is None when the engine of ``config`` can be run (``available`` forces
+    """``(message, explicit)`` (also explicit when ``docker_guard.read_only`` is set): ``message`` is None when the engine of ``config`` can be run (``available`` forces
     the answer, for tests), else why not. ``explicit`` is True when the user set ``docker_guard.engine`` (config
     file or ``AI_REX_DOCKER_GUARD__ENGINE``): the guard was asked for by name, so a missing engine is an error and
     never a reason to run the tools locally."""
@@ -55,8 +55,11 @@ def engine_problem(config: Any, available: bool | None = None) -> tuple[str | No
     engine = value if explicit else DEFAULT_ENGINE
     if engine_available(engine) if available is None else available:
         return None, explicit
-    return (f"the Docker guard engine {engine!r} (docker_guard.engine) was not found; install it, fix "
-            "docker_guard.engine, or choose local tools explicitly with --local-tools"), explicit
+    why = (f"the Docker guard engine {engine!r} (docker_guard.engine) was not found; install it, fix "
+           "docker_guard.engine, or choose local tools explicitly with --local-tools")
+    if config.get("docker_guard.read_only"):  # local tools do not enforce it: no silent fallback either
+        return why + ". docker_guard.read_only is set, and local tools do not enforce it", True
+    return why, explicit
 
 
 def configured_name() -> str:

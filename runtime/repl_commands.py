@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# LLM: nvidia nemotron ultra, claude-sonnet-5-5, claude-opus-5-5
+# LLM: nvidia nemotron ultra, claude-sonnet-5-5, claude-opus-5-5, claude-sonnet-5-6
 # Licensed under MIT License
 
 """The core slash commands of the ai-rex REPL (moved out of ``runtime/__main__.py``, cleanup plan step 10).
@@ -276,6 +276,7 @@ def _cmd_verbose(config: Config, args: dict[str, Any]) -> int:
 def _cmd_local(config: Config, args: dict[str, Any]) -> int:
     if _toggle(config, KEY_LOCAL_TOOLS, args):
         print("WARNING: local tools ON. Tools run on host without Docker guard.")
+        skip.warn_read_only_local(config)
     else:
         print("local tools: off (Docker guard)")
     return 0

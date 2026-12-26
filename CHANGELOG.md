@@ -31,6 +31,12 @@ It is now synced before the hook.
 **`read_only` that protects nothing is refused.** `core/hooks/**`, `*.mk` or a missing path was accepted and ignored.
 The guard copy now does not start: entries are plain paths that exist.
 
+**No silent fallback past `read_only`.** Without a container engine the plain REPL and one-shot modes switched to local
+tools, where the list does nothing. That is now a usage error; `--local-tools` and `/local on` warn.
+
+**No silent fallback past `read_only`.** Without a container engine the plain REPL and one-shot modes switched to local
+tools, where the list does nothing. That is now a usage error; `--local-tools` and `/local on` warn.
+
 ## 0.5.4 (2026-12-24)
 
 **Read-only paths for the guard copy.** `docker_guard.read_only` is a list of files and folders of the workspace whose changes

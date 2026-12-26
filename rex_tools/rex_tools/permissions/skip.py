@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# AI models: claude-sonnet-5-5
+# AI models: claude-sonnet-5-5, claude-sonnet-5-6
 # Licensed under MIT License
 """The owner-chosen bypass of permission questions (``--dangerously-skip-permissions``).
 
@@ -94,6 +94,12 @@ def log_auto_allowed(config: Any, tool: str, summary: str) -> None:
                                             details={"tool": tool, "target": clip_target(summary)})
     except OSError as exc:
         sys.stderr.write(f"ai-rex: skip-permissions audit not written: {exc}\n")
+
+
+def warn_read_only_local(config: Any) -> None:
+    """Local tools write the host directly: a ``docker_guard.read_only`` list protects nothing there, so say it."""
+    if config.get("cli.unsafe_local_tools") and config.get("docker_guard.read_only"):
+        sys.stderr.write("WARNING: docker_guard.read_only is not enforced with local tools.\n")
 
 
 def add_flag(parser: Any) -> None:

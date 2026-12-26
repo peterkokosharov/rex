@@ -35,7 +35,11 @@ still change its own copy; each refused file is listed at the sync.
 exists, not a pattern: `core/hooks/**`, `*.mk` or a path that is not there would protect nothing, so the copy does not
 start (0.5.5). One guard serves the whole process; an agent (or library caller) whose `docker_guard` section asks for more than the
 running guard has (`read_only`, `engine`, network off, `allowed_domains`) gets an error (0.5.5). This
-covers the sync only: the typed `git` tool and MCP servers run on the host.
+covers the sync only: the typed `git` tool and MCP servers run on the host. Without a
+container engine rex does not fall back to local tools while `read_only` is set: it is a usage error (0.5.5); with
+`--local-tools` or `/local on`, your own choice, it warns that the list is not enforced. Without a
+container engine rex does not fall back to local tools while `read_only` is set: it is a usage error (0.5.5); with
+`--local-tools` or `/local on`, your own choice, it warns that the list is not enforced.
 
 **Conflicts.** A host file you changed since the last sync is never overwritten: the host file stays, the container
 version is saved under `<state>/copy-sessions/<pid>/conflicts/` and listed. (No `/sync take|keep` yet: copy it by hand.)
