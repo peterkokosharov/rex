@@ -243,7 +243,8 @@ def test_counter_and_classifier():
 # 0.5.5 review 2: refused edits are saved, list again before removing: rex_tools 9453 -> 9459.
 # 0.5.5 review 2: a locked host file is retried: rex_tools 9459 -> 9475.
 # 0.5.5 review 2: no second sync between the hook and the call: rex_tools 9475 -> 9479, rex_rt 8454 -> 8458.
-PACKAGE_BUDGET = {"rexlib": 5808, "rex_mcp": 649, "rex_acp": 919, "rex_tools": 9479, "rex_rt": 8458,
+# 0.5.5 review 2: content decides before a host file is overwritten: rex_tools 9479 -> 9477.
+PACKAGE_BUDGET = {"rexlib": 5808, "rex_mcp": 649, "rex_acp": 919, "rex_tools": 9477, "rex_rt": 8458,
                   "rex_extras": 1393, "rex_appkit": 861, "rex_cli": 3135, "rex_tui": 757, "rex_web": 1552,
                   "rex_gui": 0}
 

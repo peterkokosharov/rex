@@ -50,6 +50,9 @@ version is saved under `<state>/copy-sessions/<pid>/conflicts/` and listed. (No 
 A change that cannot be written now (the file is held by another program) is not acknowledged and is tried again at the
 next sync, on Windows after a few short waits (0.5.5).
 
+Before a host file is overwritten or deleted its content is compared, not only size and time (0.5.5). Looking for host
+changes to take into the copy compares size and time only: a change that keeps both is not taken in.
+
 **Host changes** (0.5.2). At the same sync points, files you or another program changed, added or deleted only on the host
 are taken into the copy, by the same rules as at the start, and listed. A file the container changed is not touched.
 After a conflict the next sync takes the kept host file into the copy. An

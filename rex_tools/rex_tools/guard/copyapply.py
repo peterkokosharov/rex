@@ -136,13 +136,11 @@ def file_sha256(path: Path) -> str:
 
 
 def unchanged_since(path: Path, base: HostState | None) -> bool:
-    """True when the host file is still what rex last loaded or wrote (stat first, then content)."""
+    """True when the host file is still what rex last loaded or wrote. Asked before a host file is overwritten or
+    deleted, so the content decides: a change can keep the size and the time."""
     if base is None or not path.is_file():
         return False
-    st = path.stat()
-    if st.st_size == base.size and st.st_mtime_ns == base.mtime_ns:
-        return True
-    return st.st_size == base.size and file_sha256(path) == base.sha256
+    return path.stat().st_size == base.size and file_sha256(path) == base.sha256
 
 
 def _save_aside(ctx: ApplyContext, rel: str, staged: Path | None) -> str:

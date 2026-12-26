@@ -64,6 +64,9 @@ stays "to retry", and on Windows rex waits a moment first.
 **No second sync between the hook and the call.** A background process in the container could swap a file after the hook
 had judged it.
 
+**A host change with the same size and time is no longer overwritten.** The content is compared before a host file is
+written or deleted. (Taking host changes into the copy still looks at size and time.)
+
 ## 0.5.4 (2026-12-24)
 
 **Read-only paths for the guard copy.** `docker_guard.read_only` is a list of files and folders of the workspace whose changes

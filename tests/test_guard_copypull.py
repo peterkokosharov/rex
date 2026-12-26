@@ -6,6 +6,7 @@ change list (``guard/wsstate.py``); only the container engine is replaced (``eng
 
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 import tarfile
@@ -418,3 +419,15 @@ def test_a_short_lock_on_windows_is_waited_out(tmp_path, monkeypatch, name, trie
         with pytest.raises(PermissionError):
             copyapply.retry_locked(twice_locked)
     assert len(calls) == tries
+
+
+@pytest.mark.parametrize("agent", ["edit", "delete"])
+def test_a_host_change_with_the_same_size_and_time_is_never_overwritten(pair, agent):
+    session, client, ws, vol = pair
+    st = (ws / "a.txt").stat()
+    (ws / "a.txt").write_text("a.txt two\n")  # as long as "a.txt one\n"
+    os.utime(ws / "a.txt", ns=(st.st_atime_ns, st.st_mtime_ns))
+    session.sync(client)
+    (vol / "a.txt").write_text("agent version\n") if agent == "edit" else (vol / "a.txt").unlink()
+    report = session.sync(client)
+    assert [p for p, _ in report.conflicts] == ["a.txt"] and (ws / "a.txt").read_text() == "a.txt two\n"
