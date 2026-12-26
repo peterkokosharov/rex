@@ -63,10 +63,10 @@ def _parents(name: str) -> list[str]:
     return ["/".join(parts[:i]) for i in range(1, len(parts))]
 
 
-def _left(ws: Path, name: str) -> bool:
+def _left(ws: Path, name: str, linked: dict[str, bool]) -> bool:
     """The host has no plain file of this workspace here any more (a path that cannot be checked counts as there)."""
     try:
-        return linked_parent(ws, name) or not stat.S_ISREG(os.lstat(ws / name).st_mode)
+        return linked_parent(ws, name, linked) or not stat.S_ISREG(os.lstat(ws / name).st_mode)
     except (FileNotFoundError, NotADirectoryError):
         return True
     except OSError:
@@ -91,7 +91,8 @@ def pull(session: Any, client: Any, touched: set[str]) -> list[str]:
     ws, base = session.workspace, session.baseline
     plan = plan_copy(ws, session.settings, known=base)
     plan.files = _free(plan.files, touched)
-    gone = [n for n in _free(base, touched) if _left(ws, n)]
+    linked: dict[str, bool] = {}
+    gone = [n for n in _free(base, touched) if _left(ws, n, linked)]
     if not plan.files and not gone:
         return []
     late = {e.path for e in parse_entries(client.ws_changes(0))}  # listed again, right before anything is removed

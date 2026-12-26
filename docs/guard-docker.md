@@ -46,7 +46,9 @@ container engine rex does not fall back to local tools while `read_only` is set:
 version is saved under `<state>/copy-sessions/<pid>/conflicts/` and listed. (No `/sync take|keep` yet: copy it by hand.)
 
 A change that cannot be written now (the file is held by another program) is not acknowledged and is tried again at the
-next sync, on Windows after a few short waits (0.5.5).
+next sync, on Windows after a few short waits (0.5.5; about 1 s per sync over all files, none for a file marked
+read-only). The sync at the end of the session has no next one: what it cannot write is saved under `conflicts/` and
+listed as NOT written. A saved copy never replaces another one: a taken name gets `~2`, `~3`, ...
 
 Before a host file is overwritten or deleted its content is compared, not only size and time (0.5.5). Looking for host
 changes to take into the copy compares size and time only: a change that keeps both is not taken in.
@@ -56,7 +58,9 @@ are taken into the copy, by the same rules as at the start, and listed. A file t
 After a conflict the next sync takes the kept host file into the copy. An
 edit that has no place any more (the host turned its folder into a file, or the file into a folder) is refused and saved
 under `conflicts/` too (0.5.5). The change list is read once more right before anything is removed from the copy; a
-write in the moment after that can still be lost. A failure is a note and is tried again; what a
+write after that reading can still be lost until the push into the copy has ended, the start of its containers
+included (seconds with a real engine).
+Not tried with a real engine: a folder that git does not track, renamed only in letter case on Windows. A failure is a note and is tried again; what a
 broken push left in the copy is never written to the host (0.5.5).
 
 **Clean-up.** The saved held and conflict copies of other, finished sessions are removed at the next start when older
@@ -69,7 +73,7 @@ is gone) are removed at start; the session's own volumes at its end.
 **Timings** (Windows 11, podman machine, measured 2026-12-01 on small trees of 1 to 3 files): copy in plus first
 container start 4 to 5 s (the copy itself 2 to 3 s, mostly engine start-up), a sync with no change 0.01 s, a sync that
 lands 5 changed files 0.6 s. Each sync also looks for host changes, and that grows with the tree: on 5000 files on
-Windows 11 (git repository, nothing changed, measured 2026-12-26) about 0.3 s in rex, without the engine calls (2 to
+Windows 11 (git repository, nothing changed, measured 2026-12-26) about 0.5 s in rex, without the engine calls (2 to
 3 s in 0.5.4). Trees of 10k files were not measured; the design's targets are 15 s and 1 s.
 
 **git.** There is no repository in the container: `git status` there says "not a git repository". rex's own `git`

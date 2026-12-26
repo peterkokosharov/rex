@@ -308,7 +308,7 @@ def test_a_sync_resolves_only_the_files_that_differ(pair, monkeypatch):
     session, client, ws, vol = pair
     checked = []
     real = copyin._skip_reason
-    monkeypatch.setattr(copyin, "_skip_reason", lambda w, name, g: checked.append(name) or real(w, name, g))
+    monkeypatch.setattr(copyin, "_skip_reason", lambda w, name, *rest: checked.append(name) or real(w, name, *rest))
     assert session.sync(client).empty and checked == []
     (ws / "a.txt").write_text("a.txt, longer now\n")
     assert session.sync(client).pulled == ["a.txt"] and checked == ["a.txt"]

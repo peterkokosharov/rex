@@ -130,9 +130,17 @@ def link_like(path: Path) -> bool:
     return stat.S_ISLNK(st.st_mode) or bool(getattr(st, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT)
 
 
-def linked_parent(workspace: Path, name: str) -> bool:
-    """True when a folder above ``name`` is a link: the path then names a file somewhere else."""
-    return any(link_like(workspace.joinpath(*name.split("/")[:i])) for i in range(1, name.count("/") + 1))
+def linked_parent(workspace: Path, name: str, seen: dict[str, bool]) -> bool:
+    """True when a folder above ``name`` is a link: the path then names a file somewhere else. ``seen`` keeps the
+    answer per folder, for one pass over many names."""
+    parts = name.split("/")
+    for i in range(1, len(parts)):
+        folder = "/".join(parts[:i])
+        if folder not in seen:
+            seen[folder] = link_like(workspace / folder)
+        if seen[folder]:
+            return True
+    return False
 
 
 def _size_if_same(path: Path, state: HostState | None) -> int | None:
@@ -208,7 +216,7 @@ def _inside(path: Path, parents: list[Path]) -> bool:
     return any(path == p or p in path.parents for p in parents)
 
 
-def _skip_reason(workspace: Path, name: str, gitdirs: list[Path]) -> str | None:
+def _skip_reason(workspace: Path, name: str, gitdirs: list[Path], linked: dict[str, bool]) -> str | None:
     """Why ``name`` is not copied (None: copy it). ``.git`` spellings are skipped without a reason (always)."""
     if has_git_component(name):
         return ""
@@ -216,7 +224,7 @@ def _skip_reason(workspace: Path, name: str, gitdirs: list[Path]) -> str | None:
     if problem:
         return problem
     full = workspace / name
-    if linked_parent(workspace, name):
+    if linked_parent(workspace, name, linked):
         return "below a symlink or junction"
     try:
         mode = os.lstat(full).st_mode
@@ -235,13 +243,14 @@ def plan_copy(workspace: Path, settings: CopySettings, known: dict[str, HostStat
     gitdirs = git_dirs(workspace)
     plan = CopyPlan()
     skipped: dict[str, list[str]] = {}
+    linked: dict[str, bool] = {}
     for name in sorted(set(listed_names(workspace))):
         size = _size_if_same(workspace / name, known.get(name)) if known else None
         if size is not None:
             plan.unchanged += 1
             plan.total_bytes += size
             continue
-        reason = _skip_reason(workspace, name, gitdirs)
+        reason = _skip_reason(workspace, name, gitdirs, linked)
         if reason is None:
             plan.files.append(name)
             plan.total_bytes += os.lstat(workspace / name).st_size

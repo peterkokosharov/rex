@@ -27,7 +27,7 @@ from typing import Any, Callable
 
 from .changeset import READ_ONLY, Classified, Entry, Fetched, classify, fetch_files, parse_entries
 from .copyclean import prune_sessions
-from .copyapply import ApplyContext, apply_change, file_sha256, host_is_case_insensitive
+from .copyapply import ApplyContext, apply_change, file_sha256, host_is_case_insensitive, save_copy
 from .copyin import CopySettings, HostState, check_read_only, git_dirs, plan_copy, write_copy_tar
 from .copynames import case_collisions
 from .copypull import pull
@@ -51,6 +51,7 @@ class SyncReport:
     retry: list[tuple[str, str]] = field(default_factory=list)
     pulled: list[str] = field(default_factory=list)  # host changes taken into the copy
     notes: list[str] = field(default_factory=list)
+    last: bool = False  # the sync at the end of the session: nothing is tried again
 
     @property
     def empty(self) -> bool:
@@ -66,7 +67,7 @@ class SyncReport:
         self._section(lines, "HELD (not applied, needs your yes)", self.held)
         self._section(lines, "CONFLICT (host file kept)", self.conflicts)
         self._section(lines, "REFUSED", self.refused)
-        self._section(lines, "retry at the next sync", self.retry)
+        self._section(lines, "NOT written to the host" if self.last else "retry at the next sync", self.retry)
         self._section(lines, "taken from the host into the copy", [(p, "") for p in self.pulled])
         lines.extend(f"  note: {n}" for n in self.notes)
         return "\n".join(lines)
@@ -143,10 +144,10 @@ class CopySession:
         for note in plan.notes:
             sys.stderr.write(f"ai-rex: {note}\n")
 
-    def sync(self, client: Any, approve: Approver | None = None, dry: bool = False) -> SyncReport:
+    def sync(self, client: Any, approve: Approver | None = None, dry: bool = False, last: bool = False) -> SyncReport:
         """Bring the container's changes to the host (see the module text). Never raises for a bad entry."""
         with self._lock:
-            report = SyncReport()
+            report = SyncReport(last=last)
             begin = getattr(approve, "begin", None)
             if callable(begin):
                 begin()  # an "all" answer of the last sync does not carry over
@@ -266,6 +267,8 @@ class CopySession:
         if not self._cleared(ctx, e, staged, approve, report):
             return
         status = apply_change(ctx, e, staged, bool(fetched.modes.get(e.path, 0) & 0o111))
+        if report.last and status.startswith("retry") and staged is not None:  # the volume goes: keep the content
+            status += f"; container version saved at {save_copy(self._dir('conflicts'), e.path, staged)}"
         self._file_status(e, status, report, acks)
 
     def _cleared(self, ctx: ApplyContext, e: Entry, staged: Path | None, approve: Approver | None,
@@ -278,10 +281,7 @@ class CopySession:
             return True
         where = ""
         if staged is not None:
-            dest = self._dir("held") / e.path
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(staged, dest)
-            where = f"; copy saved at {dest}"
+            where = f"; copy saved at {save_copy(self._dir('held'), e.path, staged)}"
         report.held.append((e.path, reason + where))
         return False
 
@@ -317,7 +317,7 @@ class CopySession:
         """Last sync, stop the guard, remove the volume. Held files and conflict copies stay under ``state_dir``."""
         report = None
         try:
-            report = self.sync(client, approve)
+            report = self.sync(client, approve, last=True)
         except Exception as e:  # the volume goes either way; the work in it is gone after this
             sys.stderr.write(f"ai-rex: the last copy sync failed ({e}); the volume is removed anyway\n")
         client.stop()

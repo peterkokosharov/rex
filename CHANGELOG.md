@@ -44,7 +44,7 @@ Every later sync now counts it until the copy holds the host's content again.
 had landed (an `OSError` in the pull, a failed acknowledgement) no longer loses the sync report.
 
 **Faster syncs on large trees.** Looking for host changes checked every file each time (2 to 3 s for 5000 files on
-Windows); unchanged files are now only `stat`-ed (about 0.3 s). `render_diagram` no longer writes into a `read_only` path.
+Windows); unchanged files are now only `stat`-ed (about 0.5 s). `render_diagram` no longer writes into a `read_only` path.
 
 **A link the agent left in the copy could carry the push elsewhere.** With `current -> v2` in the copy, a new host file
 `current/x` could empty `v2/x`, and the next sync deleted your files there; a host edit below a linked folder was written
@@ -71,6 +71,10 @@ malformed `post_tool` is reported instead of dropped.
 
 **An agent without a `network` setting never inherits one.** If the running guard has a network and a later
 configuration has no `docker_guard.network` key, it is refused like any request for more restriction.
+
+**The end of a session no longer loses what could not be written.** A file held by another program or marked read-only
+was "to retry" and then removed with the volume. It is saved under `conflicts/` now. Waiting for held files is limited to
+about 1 s per sync, saved copies no longer block or overwrite each other, and the link check looks at each folder once.
 
 ## 0.5.4 (2026-12-24)
 

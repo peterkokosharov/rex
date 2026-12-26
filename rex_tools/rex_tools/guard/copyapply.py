@@ -20,6 +20,7 @@ from __future__ import annotations
 import hashlib
 import os
 import shutil
+import stat
 import sys
 import time
 from dataclasses import dataclass, field
@@ -34,13 +35,32 @@ _ON_WINDOWS = os.name == "nt"
 _LOCK_WAITS = (0.05, 0.1, 0.2, 0.4)
 
 
-def retry_locked(action: Callable[[], object]) -> None:
+@dataclass
+class WaitBudget:
+    """The seconds one sync may still spend on waiting for held files, over all of them."""
+
+    left: float = 1.0
+
+
+def _read_only(path: Path | None) -> bool:
+    """A file marked read-only: waiting does not clear that."""
+    try:
+        return path is not None and not os.stat(path).st_mode & stat.S_IWRITE
+    except OSError:
+        return False
+
+
+def retry_locked(action: Callable[[], object], budget: WaitBudget | None = None, target: Path | None = None) -> None:
     """On Windows a scanner or an editor can hold a file for a moment: try a few times, then let the error out."""
-    for wait in _LOCK_WAITS if _ON_WINDOWS else ():
+    budget = budget or WaitBudget()
+    for wait in _LOCK_WAITS if _ON_WINDOWS and not _read_only(target) else ():
         try:
             action()
             return
         except PermissionError:
+            if budget.left < wait:
+                break
+            budget.left -= wait
             time.sleep(wait)
     action()
 
@@ -55,6 +75,7 @@ class ApplyContext:
     aside: Path
     insensitive: bool = False
     listings: dict[str, list[str]] = field(default_factory=dict)
+    waits: WaitBudget = field(default_factory=WaitBudget)
 
 
 def host_is_case_insensitive(workspace: Path) -> bool:
@@ -143,13 +164,26 @@ def unchanged_since(path: Path, base: HostState | None) -> bool:
     return path.stat().st_size == base.size and file_sha256(path) == base.sha256
 
 
+def save_copy(root: Path, rel: str, staged: Path) -> Path:
+    """Copy ``staged`` to ``root/rel``. A file in the way of a folder, or another content under the name, is left
+    alone: that part of the path gets ``~2``, ``~3``, ... (the same content is saved once)."""
+    dest, parts = root, rel.split("/")
+    for number, part in enumerate(parts, 1):
+        name, count = dest / part, 1
+        while os.path.lexists(name) and not (name.is_dir() if number < len(parts)
+                                             else name.is_file() and file_sha256(name) == file_sha256(staged)):
+            count += 1
+            name = dest / f"{part}~{count}"
+        dest = name
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(staged, dest)
+    return dest
+
+
 def _save_aside(ctx: ApplyContext, rel: str, staged: Path | None) -> str:
     if staged is None:
         return "nothing to save"
-    dest = ctx.aside / rel
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(staged, dest)
-    return f"container version saved at {dest}"
+    return f"container version saved at {save_copy(ctx.aside, rel, staged)}"
 
 
 def _ensure_parents(workspace: Path, rel: str) -> None:
@@ -160,7 +194,7 @@ def _ensure_parents(workspace: Path, rel: str) -> None:
             cur.mkdir()
 
 
-def write_atomic(target: Path, staged: Path, exec_bit: bool) -> None:
+def write_atomic(target: Path, staged: Path, exec_bit: bool, budget: WaitBudget | None = None) -> None:
     """Copy ``staged`` next to ``target`` and ``os.replace`` it. POSIX: the mode of an existing file is kept (a new
     file gets 0o644) and its execute bits follow ``exec_bit``, the bit the container had."""
     tmp = target.with_name(f".{target.name}.rex-{os.getpid()}.tmp")
@@ -170,7 +204,7 @@ def write_atomic(target: Path, staged: Path, exec_bit: bool) -> None:
             current = target.stat().st_mode & 0o777 if target.exists() else 0o644
             current = (current | 0o111) if exec_bit else (current & ~0o111)
             os.chmod(tmp, current)
-        retry_locked(lambda: os.replace(tmp, target))
+        retry_locked(lambda: os.replace(tmp, target), budget, target)
     finally:
         tmp.unlink(missing_ok=True)
 
@@ -188,7 +222,7 @@ def _apply_delete(ctx: ApplyContext, rel: str) -> str:
         return "identical"
     if not unchanged_since(target, ctx.baseline.get(rel)):
         return "conflict: the host file changed since the last sync, so it was not deleted"
-    retry_locked(target.unlink)
+    retry_locked(target.unlink, ctx.waits, target)
     ctx.baseline.pop(rel, None)
     return "applied"
 
@@ -203,7 +237,7 @@ def _apply_write(ctx: ApplyContext, e: Entry, staged: Path, exec_bit: bool) -> s
     if (exists or base is not None) and not unchanged_since(target, base):
         return "conflict: the host file changed since the last sync; " + _save_aside(ctx, e.path, staged)
     _ensure_parents(ctx.workspace, e.path)
-    write_atomic(target, staged, exec_bit)
+    write_atomic(target, staged, exec_bit, ctx.waits)
     _record(ctx, e.path)
     return "applied"
 
