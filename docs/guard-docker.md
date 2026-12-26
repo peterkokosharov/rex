@@ -28,6 +28,10 @@ approved. A held file stays only in the copy and is listed again at the next syn
 `<state>/copy-sessions/<pid>/held/` and the path is printed. A sync of more than `sync_max_bytes` (500 MiB) or more
 than `max(sync_max_deletes, 20 %)` deletions waits for one yes as a whole.
 
+**The end of a session** (0.5.5). The last sync has no next one. What it does not apply (a big or bulk change nobody
+approved, a read-only change) is saved under `held/`; deletions are listed in `held/DELETIONS-NOT-APPLIED.txt`. Not covered: a file
+refused for its name or kind.
+
 **Read-only paths** (0.5.4). `docker_guard.read_only: ["core/hooks", "Makefile.local"]` lists files and folders of the
 workspace whose changes never reach the host, whatever changed them (a tool, a script) and without a question. The agent can
 still change its own copy; each refused file is listed at the sync, and counted

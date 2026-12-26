@@ -76,6 +76,9 @@ configuration has no `docker_guard.network` key, it is refused like any request 
 was "to retry" and then removed with the volume. It is saved under `conflicts/` now. Waiting for held files is limited to
 about 1 s per sync, saved copies no longer block or overwrite each other, and the link check looks at each folder once.
 
+**An unapproved bulk or big change at the end of a session is saved.** It was dropped with the volume; it is now
+saved under `held/`, with the deletions listed there.
+
 ## 0.5.4 (2026-12-24)
 
 **Read-only paths for the guard copy.** `docker_guard.read_only` is a list of files and folders of the workspace whose changes

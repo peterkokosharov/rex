@@ -27,6 +27,7 @@ from typing import Any, Callable
 
 from .changeset import READ_ONLY, Classified, Entry, Fetched, classify, fetch_files, parse_entries
 from .copyclean import prune_sessions
+from .copyend import set_aside
 from .copyapply import ApplyContext, apply_change, file_sha256, host_is_case_insensitive, save_copy
 from .copyin import CopySettings, HostState, check_read_only, git_dirs, plan_copy, write_copy_tar
 from .copynames import case_collisions
@@ -52,6 +53,7 @@ class SyncReport:
     pulled: list[str] = field(default_factory=list)  # host changes taken into the copy
     notes: list[str] = field(default_factory=list)
     last: bool = False  # the sync at the end of the session: nothing is tried again
+    unsaved: list[str] = field(default_factory=list)  # last sync: neither on the host nor saved; keeps the volume
 
     @property
     def empty(self) -> bool:
@@ -64,7 +66,7 @@ class SyncReport:
         lines = [f"copy sync: {len(self.applied)} applied, {len(self.held)} held, {len(self.conflicts)} conflict(s), "
                  f"{len(self.refused)} refused, {len(self.retry)} to retry"]
         self._section(lines, "applied", [(p, "") for p in self.applied])
-        self._section(lines, "HELD (not applied, needs your yes)", self.held)
+        self._section(lines, "HELD, NOT applied" if self.last else "HELD (not applied, needs your yes)", self.held)
         self._section(lines, "CONFLICT (host file kept)", self.conflicts)
         self._section(lines, "REFUSED", self.refused)
         self._section(lines, "NOT written to the host" if self.last else "retry at the next sync", self.retry)
@@ -155,19 +157,26 @@ class CopySession:
             todo = classify(entries, self.settings)
             if dry:
                 return self._dry(todo, report)
-            acks = self._take_refused(todo, report)
-            fetch = self._with_approved_big(todo, approve, report)
+            left: list[Entry] = []  # not to be applied: the last sync saves them
+            acks = self._take_refused(todo, report, left)
+            fetch = self._with_approved_big(todo, approve, report, left)
             if not self._bulk_ok(todo, fetch, approve, report):
                 self._ack(client, acks)
+                if last:
+                    report.notes.append("nothing of this sync was applied")
+                    set_aside(self, client, fetch + left, todo.deletes, report, (fetch_files, save_copy))
                 return report
             self._land(client, todo, fetch, approve, report, acks)
+            if last:  # the volume goes: nothing is taken into it any more
+                set_aside(self, client, left, [], report, (fetch_files, save_copy))
+                return report
             try:
                 report.pulled = pull(self, client, {e.path for e in entries})
             except Exception as e:  # the way back worked; only the copy stays older
                 report.notes.append(f"host changes were not taken into the copy: {e}")
             return report
 
-    def _take_refused(self, todo: Classified, report: SyncReport) -> list[Entry]:
+    def _take_refused(self, todo: Classified, report: SyncReport, left: list[Entry]) -> list[Entry]:
         """The refused entries to acknowledge. A read-only change is not one while the copy differs from the host: it
         stays visible, in full the first time and as a count after that."""
         acks, still = [], 0
@@ -178,7 +187,9 @@ class CopySession:
             elif self._on_host(entry):
                 acks.append(entry)
                 continue
-            elif key in self._told:
+            if why == READ_ONLY and report.last:
+                left.append(entry)
+            if why == READ_ONLY and key in self._told:
                 still += 1
                 continue
             self._told.add(key)
@@ -205,7 +216,8 @@ class CopySession:
         report.notes.append("dry run: nothing was fetched or written")
         return report
 
-    def _with_approved_big(self, todo: Classified, approve: Approver | None, report: SyncReport) -> list[Entry]:
+    def _with_approved_big(self, todo: Classified, approve: Approver | None, report: SyncReport,
+                           left: list[Entry]) -> list[Entry]:
         fetch = list(todo.fetch)
         for entry in todo.big:
             if approve is not None and approve("big", f"{entry.path} is {entry.size} bytes (limit "
@@ -213,6 +225,7 @@ class CopySession:
                 fetch.append(entry)
             else:
                 report.held.append((entry.path, f"{entry.size} bytes, above the per-file limit"))
+                left.append(entry)
         return fetch
 
     def _bulk_ok(self, todo: Classified, fetch: list[Entry], approve: Approver | None, report: SyncReport) -> bool:
@@ -246,6 +259,8 @@ class CopySession:
                     self._one(ctx, entry, fetched, approve, report, acks, clashes)
                 except OSError as e:  # e.g. the held copy cannot be saved: the other files still count
                     report.retry.append((entry.path, str(e)))
+                    if report.last and entry.op != "del":
+                        report.unsaved.append(entry.path)
         finally:
             shutil.rmtree(stage, ignore_errors=True)
         try:
@@ -257,6 +272,9 @@ class CopySession:
              acks: list[Entry], clashes: dict[str, str]) -> None:
         problem = fetched.problems.get(e.path) if e.op != "del" else None
         if problem:
+            if report.last:  # there is no next sync to promise
+                problem = problem.removesuffix("; it comes with the next sync")
+                report.unsaved.append(e.path)
             report.retry.append((e.path, problem))
             return
         if e.path in clashes:
