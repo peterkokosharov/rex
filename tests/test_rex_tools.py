@@ -1,5 +1,5 @@
 # Copyright (c) 2026 Peter Kokosharov <peter.kokosharov@gmail.com>
-# AI models: claude-sonnet-5-5
+# AI models: claude-sonnet-5-5, claude-sonnet-5-6
 # Licensed under MIT License
 
 """rex_tools as a library: the three examples, the exports, the version, the host defaults, standalone import."""
@@ -102,6 +102,7 @@ def test_standalone_import_without_the_app():
 def test_host_defaults_work_standalone(tmp_path, monkeypatch):
     from rex_tools import host
 
+    monkeypatch.setattr(host, "_hooks", dict(host._hooks))  # reset() below must not unwire the app for later tests
     host.reset()
     monkeypatch.setenv("AI_REX_STATE_DIR", str(tmp_path / "state"))
     try:
