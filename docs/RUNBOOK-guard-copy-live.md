@@ -3,8 +3,12 @@
 Executor: a Claude Code session in a rex clone on the fix branch or the tag. Do the steps in order, one command each,
 from the repository root, in a POSIX shell (Git Bash on Windows) as a normal user. Change nothing, commit nothing.
 `E` below is `docker` or `podman`: run the whole list once for each engine you have. No network and no model are needed.
-The script (`tests/live/guard_copy_live.py`) was written without an engine and **has never been run against one**: a
-Python traceback may be a fault of the script itself. Report it as it is.
+A Python traceback may be a fault of the script (`tests/live/guard_copy_live.py`) itself: report it as it is.
+
+**Run so far** (2026-12-28, commit 6d44684): Linux (WSL2 Ubuntu 24.04), Docker 29.1.3 client and server, rootful daemon,
+ordinary user in the `docker` group. Steps 1 to 8 passed (`check` 2, `sync` 4, `end` 3, `kept` 5, `case` 2 lines
+`PASS`), no `rex-copy-...` volume left. **Still open:** steps 9 and 10 (need a person), Podman, Windows and macOS. Step 7
+on Linux says nothing about a case-insensitive file system: it stays a blocker for handing out the Windows zip.
 
 **Read before step 1.**
 - Every script step starts like a normal rex, with the real state folder: it removes unmarked `rex-copy-*` volumes whose

@@ -6,7 +6,7 @@ Licensed under MIT License
 
 # Changelog
 
-## 0.5.5 (2026-12-26)
+## 0.5.5 (2026-12-28)
 
 Fixes from an independent review of 0.5.1 to 0.5.4.
 
@@ -79,7 +79,11 @@ about 1 s per sync, saved copies no longer block or overwrite each other, and th
 **The end of a session no longer drops unsaved work with the volume.** An unapproved bulk or big change was dropped with the volume, and
 so was everything after a failed or interrupted last sync. It is now saved under `held/`, and while anything is unsaved the
 volume is kept, named, and exempt from the start-up sweep. Limits (guard-docker.md): files refused for their name or
-kind, writes after the last change list, a session killed before its end, a rex with another state folder.
+kind, writes after the last change list, a session killed before its end, a rex with another state folder. A file the
+guard cannot read (`chmod 000`) is left out of the change list and nobody is told (to fix in 0.5.6).
+
+**Live check** (guard-docker copy mode, Linux under WSL2 with Docker, 2026-12-28): the automated steps of
+docs/RUNBOOK-guard-copy-live.md passed. Not run: Ctrl+C and a stopped engine (need a person), podman, Windows, macOS.
 
 **A file above `sync_max_file_bytes` never left the copy** (also in 0.5.4): after your yes it was reported as "changed
 while syncing" at every sync. It lands now, and at the end of a session an unapproved one is saved under `held/`.
